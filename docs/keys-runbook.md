@@ -1,0 +1,39 @@
+# Keys runbook (owners at the computer)
+
+Agents never run these. Each step needs a person, a terminal and a YubiKey touch or a passphrase. Both owners hold their own
+YubiKeys (a primary and a spare each); the human bundle is sealed to all of them plus one offline recovery key. Run from the
+repository, with `HOUSE=first` (or any house id).
+
+## First setup (once per house)
+
+1. Install: `brew install age age-plugin-yubikey`, then `make install`.
+2. Stop every agent session on the computer (`unlock` of the human bundle refuses while `claude`, `codex` or `agy` runs).
+3. Each owner enrolls their primary and then their spare, plugged in alone: `make add-yubikey HOUSE=first OWNER=alpha
+   KIND=primary` (PIN policy once, touch always). Compare the printed key's last 8 characters when asked.
+4. Recovery key, on a computer that is offline: `make recovery-key HOUSE=first`. Choose a passphrase, print the block, store the paper in two off-site
+   places and the passphrase apart from it. Never store the recovery key in a password manager tier.
+5. Agent key: `make agent-key HOUSE=first OUT=$HOME/agent-house.key`, move it into the agent tier of the vault
+   (the agent tier of the password manager), delete the file.
+6. `make approve HOUSE=first` on each computer, after checking the printed keys with the other owner (call or in
+   person; a Git author name is not proof).
+7. Create `houses/first/unlocked/human/` with the sealed files, then `make seal HOUSE=first B=human`, `make lock
+   HOUSE=first B=human`, then the same for `B=agent` with what the agent may read (a note is enough to start). Commit each bundle's `.age`,
+   `.recipients` and `.sealed-to` files.
+
+## Everyday
+
+- Read or edit: `make unlock B=human`, edit, `make seal B=human`, `make lock B=human`. Commit the `.age` file.
+- Identity file for unlock: `age-plugin-yubikey --identity > ~/.config/house/identity-human.txt` (public handle, not a secret).
+- Back up: `make backup DEST=/Volumes/backup/house`; test a restore yearly, offline, from the paper recovery key.
+
+## Two owners edit
+
+`make seal` refuses when the `.age` file changed since you unlocked (the other owner's commit arrived). Copy your edits out,
+`make lock B=human DISCARD=1`, `make unlock B=human`, re-apply them, `make seal`.
+
+## A key is lost or retired
+
+1. Remove its line from `sealed/human.recipients`, `make approve`, `make unlock B=human`, `make seal B=human` (a changed recipients
+   file re-wraps the data), `make lock B=human`, commit `.age`, `.recipients` and `.sealed-to`. New ciphertext is no longer readable by that key.
+2. Rotate every secret the key could read: old history still opens with it.
+3. The other owner runs `make approve` after checking the change.

@@ -1,0 +1,23 @@
+# What may be tracked and what may never appear in plain spec files. One file, used by the hook, CI and `make check`.
+
+[repo]
+name = "dfarrell07/house"
+
+# Globs (case-insensitive): a pattern without "/" matches the basename, one with "/" the full path; "*" never crosses "/",
+# "**/" matches zero or more directories. A path passes when it matches allow and not deny.
+[files]
+allow = ["*.md", "*.toml", "*.py", "*.sh", "*.yml", "*.yaml", "*.age", "*.recipients", "*.sealed-to", "Makefile", ".gitignore",
+         ".gitattributes", ".githooks/*", "requirements*.txt", "requirements*.in"]
+deny = ["**/private/**", "**/originals/**", "**/unlocked/**", "**/build/**", "*.pem", "*.key", "**/identity*", "*.ifc", "*.glb", "*.usd*"]
+max_mib = 5
+
+[spec]
+# Keys only: values are never scanned, so a sealed value under an innocent key is not caught.
+# Fields that belong only in sealed bundles (address, georeference, codes, access). A plain spec file naming one fails.
+sealed_fields = ["address", "street", "parcel", "latitude", "longitude", "lat", "lon", "true_north", "elevation_asl",
+                 "lot_outline", "alarm_code", "door_code", "safe", "camera", "account", "zip", "postal", "gps", "coordinates", "lng", "coords", "geo",
+                 "location", "gate_code", "garage_code", "wifi_password", "pin", "lockbox", "password"]
+
+[keys]
+# Owners who each need a primary key in the human bundle (docs/foundation.md, keys and recovery).
+owners = ["alpha", "beta"]

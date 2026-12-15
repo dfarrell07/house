@@ -1,0 +1,14 @@
+schema_version: 1
+levels:
+  - id: lv-1
+    elevation: 0 m
+rooms:
+  - id: rm-kitchen
+    level: lv-1
+    height: 8 ft
+    area: 12 m2
+walls:
+  - id: wall-n-01
+    level: lv-1
+    thickness: 140 mm
+    height: 2.4 m

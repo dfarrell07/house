@@ -1,0 +1,8 @@
+/.venv
+__pycache__/
+/build/
+**/private/
+**/originals/
+.claude/settings.local.json
+.DS_Store
+**/unlocked/

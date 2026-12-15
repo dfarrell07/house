@@ -1,0 +1,14 @@
+schema_version: 1
+circuits:
+  - id: cir-07
+    breaker: 20 A
+    voltage: 120 V
+devices:
+  - id: dev-fridge
+    circuit: cir-07
+    room: rm-kitchen
+    load: 700 W
+fixtures:
+  - id: fx-sink-kitchen
+    room: rm-kitchen
+    flow: 8 L/min

@@ -1,0 +1,5 @@
+# A fictional house: the only house review panels and tests ever see.
+schema_version: 1
+id: example
+uuid: d17955e1-e678-4893-8514-a10b849594e3
+name: Example cottage

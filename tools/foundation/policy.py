@@ -1,0 +1,68 @@
+"""Tracked-file policy: what may be committed (policy.toml [files]). One data file, used by the hook, CI and `make check`."""
+
+import fnmatch
+import os
+import re
+import subprocess
+import tomllib
+from pathlib import Path
+
+
+def load(path):
+    with open(path, "rb") as f:
+        return tomllib.load(f)
+
+
+def _match(pattern, path):
+    """A pattern without "/" matches the basename. With "/": "**/" is zero or more directories, "**" anything including
+    "/", "*" anything but "/", "?" one character but "/"."""
+    if "/" not in pattern:
+        return fnmatch.fnmatchcase(path.rsplit("/", 1)[-1], pattern)
+    out, i = "", 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out += "(?:.*/)?"
+            i += 3
+        elif pattern.startswith("**", i):
+            out += ".*"
+            i += 2
+        elif pattern[i] == "*":
+            out += "[^/]*"
+            i += 1
+        elif pattern[i] == "?":
+            out += "[^/]"
+            i += 1
+        else:
+            out += re.escape(pattern[i])
+            i += 1
+    return re.fullmatch(out, path) is not None
+
+
+def tracked(root):
+    out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], check=True, capture_output=True, text=True).stdout
+    return [p for p in out.split("\0") if p]
+
+
+def _size(path):
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return 0
+    return st.st_size
+
+
+def violations(paths, files_policy, root=None):
+    """Problems for these repo-relative paths: not allowed, denied, or over the size cap. Case-insensitive globs."""
+    allow = [a.lower() for a in files_policy["allow"]]
+    deny = [d.lower() for d in files_policy.get("deny", [])]
+    cap = int(files_policy.get("max_mib", 10)) * 1024 * 1024
+    out = []
+    for p in paths:
+        low = p.lower()
+        if any(_match(d, low) for d in deny):
+            out.append(f"{p}: denied by policy")
+        elif not any(_match(a, low) for a in allow):
+            out.append(f"{p}: not allowed by policy.toml [files] allow")
+        elif root is not None and _size(Path(root) / p) > cap:
+            out.append(f"{p}: larger than {files_policy.get('max_mib', 10)} MiB")
+    return out

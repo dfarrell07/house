@@ -1,0 +1,31 @@
+# Element kinds of a house spec (schema_version 1). A top-level key in a spec file is a kind; every element carries an `id`
+# starting with the kind's prefix. `fields`: quantity fields and their one dimension. `refs`: reference fields and the id
+# prefix they must point to. Add a kind here before using it; ids are stable and never reused (docs/foundation.md section 5).
+
+[levels]
+prefix = "lv"
+fields = { elevation = "length" }
+
+[rooms]
+prefix = "rm"
+fields = { height = "length", area = "area" }
+refs = { level = "lv" }
+
+[walls]
+prefix = "wall"
+fields = { thickness = "length", height = "length" }
+refs = { level = "lv" }
+
+[circuits]
+prefix = "cir"
+fields = { breaker = "current", voltage = "voltage" }
+
+[devices]
+prefix = "dev"
+fields = { load = "power" }
+refs = { circuit = "cir", room = "rm" }
+
+[fixtures]
+prefix = "fx"
+fields = { flow = "flow" }
+refs = { room = "rm" }
