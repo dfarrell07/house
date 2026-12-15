@@ -1,6 +1,8 @@
 """Sealed bundles against the real `age` CLI with plain (software) keys; YubiKey steps are interactive and not run here."""
 
+import contextlib
 import fcntl
+import hashlib
 import io
 import os
 import re
@@ -18,6 +20,7 @@ from tools.foundation import __main__ as cli  # noqa: E402
 from tools.foundation import seal  # noqa: E402
 
 OWNERS = ["alpha", "beta"]
+REAL_EXCLUDE = seal.exclude_from_backup
 
 
 def keygen(path):
@@ -42,6 +45,9 @@ class Bundles(unittest.TestCase):
             seal.add_recipient(self.house, ["human"], who, kind, self.keys[who][1])
         # the agents-running guard is accident prevention; these tests are not run under it
         p = mock.patch.object(seal, "agents_running", return_value=[])
+        p.start()
+        self.addCleanup(p.stop)
+        p = mock.patch.object(seal, "exclude_from_backup")  # never run the real tmutil from tests
         p.start()
         self.addCleanup(p.stop)
 
@@ -314,8 +320,7 @@ class Bundles(unittest.TestCase):
         self.assertTrue(seal.seal(self.house, "human", OWNERS))
 
     def hold_lock(self):
-        (self.house / "sealed").mkdir(exist_ok=True)
-        fd = os.open(self.house / "sealed" / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+        fd = os.open(seal.lock_file(self.house), os.O_RDWR | os.O_CREAT, 0o600)
         self.addCleanup(os.close, fd)
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
@@ -352,23 +357,20 @@ class Bundles(unittest.TestCase):
         self.make("v1")
         seal.seal(self.house, "human", OWNERS)
         (self.human() / "codes.yml").write_text("v2")
-        with self.fail_on_write(3), self.assertRaises(RuntimeError):  # ciphertext, sidecar written; the stamp is not
+        with self.fail_on_write(4), self.assertRaises(RuntimeError):  # marker, ciphertext, sidecar written; the stamp is not
             seal.seal(self.house, "human", OWNERS)
         self.assertEqual(seal.check_bundle(self.house, "human", OWNERS), [])  # the tracked files agree
         self.assertTrue(seal.seal(self.house, "human", OWNERS))  # no force
         self.assertTrue(seal.lock(self.house, "human"))
 
-    def test_crash_after_the_ciphertext_needs_force_and_repairs(self):
+    def test_crash_after_the_ciphertext_is_repaired_by_a_plain_reseal(self):
         self.make("v1")
         seal.seal(self.house, "human", OWNERS)
         (self.human() / "codes.yml").write_text("v2")
-        with self.fail_on_write(2), self.assertRaises(RuntimeError):  # only the ciphertext was replaced
+        with self.fail_on_write(3), self.assertRaises(RuntimeError):  # marker and ciphertext were written, the sidecar not
             seal.seal(self.house, "human", OWNERS)
         self.assertTrue(seal.check_bundle(self.house, "human", OWNERS))  # the gate notices the stale sidecar
-        with self.assertRaises(seal.SealError) as caught:
-            seal.seal(self.house, "human", OWNERS)
-        self.assertIn("FORCE=1", str(caught.exception))
-        self.assertTrue(seal.seal(self.house, "human", OWNERS, force=True))
+        self.assertTrue(seal.seal(self.house, "human", OWNERS))  # the marker proves it: no force
         self.assertEqual(seal.check_bundle(self.house, "human", OWNERS), [])
         seal.lock(self.house, "human")
         seal.unlock(self.house, "human", self.keys["alpha"][0], OWNERS)
@@ -377,7 +379,7 @@ class Bundles(unittest.TestCase):
     def test_seal_leaves_no_temporary_files(self):
         self.make()
         seal.seal(self.house, "human", OWNERS)
-        self.assertEqual(sorted(p.name for p in (self.house / "sealed").iterdir() if p.name != ".lock"),
+        self.assertEqual(sorted(p.name for p in (self.house / "sealed").iterdir() if not p.name.startswith(".")),
                          ["human.age", "human.recipients", "human.sealed-to"])
 
     def test_unlock_of_human_is_refused_under_an_agent_session(self):
@@ -433,7 +435,6 @@ class Bundles(unittest.TestCase):
         spare = keygen(self.tmp / "spare.txt")
         seal.add_recipient(self.house, ["human"], "beta", "spare", spare)
         rec = self.house / "sealed" / "human.recipients"
-        rec = self.house / "sealed" / "human.recipients"
         changes = seal.recipient_changes(self.house, "human")
         self.assertEqual(len(changes), 1)
         self.assertIn("ADDED", changes[0])
@@ -445,6 +446,134 @@ class Bundles(unittest.TestCase):
         rec.write_text(rec.read_text().replace(f"# beta primary\n{lost}\n", "").replace("# beta spare", "# gamma spare"))
         kinds = sorted(c.split()[0] for c in seal.recipient_changes(self.house, "human"))
         self.assertEqual(kinds, ["CHANGED", "REMOVED"])
+
+    def test_seal_without_a_stamp_never_overwrites_an_existing_ciphertext(self):
+        self.make("original")
+        seal.seal(self.house, "human", OWNERS)
+        age_file = self.house / "sealed" / "human.age"
+        before = age_file.read_bytes()
+        seal.lock(self.house, "human")
+        self.human().mkdir(parents=True)  # a working copy that never came from unlock
+        (self.human() / "other.yml").write_text("other")
+        with self.assertRaises(seal.SealError) as caught:
+            seal.seal(self.house, "human", OWNERS)
+        self.assertIn("changed since you unlocked", str(caught.exception))
+        self.assertEqual(age_file.read_bytes(), before)
+
+    def _fail_once(self, name, target):
+        real = getattr(seal, name)
+
+        def wrapper(*a, **k):
+            if target(*a, **k):
+                raise OSError("simulated crash")
+            return real(*a, **k)
+        return mock.patch.object(seal, name, side_effect=wrapper)
+
+    def test_interrupted_seal_recovers_by_plain_reseal(self):
+        self.make("v1")
+        seal.seal(self.house, "human", OWNERS)
+        (self.human() / "codes.yml").write_text("v2")
+        with self._fail_once("write_stamp", lambda *a, **k: True):
+            with self.assertRaises(OSError):
+                seal.seal(self.house, "human", OWNERS)
+        self.assertTrue((self.house / "sealed" / ".human.sealing").exists())
+        self.assertTrue(seal.seal(self.house, "human", OWNERS))  # no force
+        self.assertFalse((self.house / "sealed" / ".human.sealing").exists())
+        seal.lock(self.house, "human")
+        seal.unlock(self.house, "human", self.keys["alpha"][0], OWNERS)
+        self.assertEqual((self.human() / "codes.yml").read_text(), "v2")
+
+    def test_crash_between_ciphertext_and_sidecar_says_interrupted(self):
+        self.make("v1")
+        seal.seal(self.house, "human", OWNERS)
+        (self.human() / "codes.yml").write_text("v2")
+        side = seal.sidecar(self.house, "human")
+        with self._fail_once("atomic_write", lambda path, *a, **k: Path(path) == side):
+            with self.assertRaises(OSError):
+                seal.seal(self.house, "human", OWNERS)
+        problems = seal.check_bundle(self.house, "human", OWNERS)
+        self.assertTrue(any("previous seal was interrupted" in p for p in problems), problems)
+        self.assertFalse(any("changed since you unlocked" in p for p in problems))
+        self.assertTrue(seal.seal(self.house, "human", OWNERS))  # the marker proves it: no force
+        self.assertEqual(seal.check_bundle(self.house, "human", OWNERS), [])
+
+    def test_stale_marker_does_not_allow_overwriting_a_pulled_ciphertext(self):
+        self.make("v1")
+        seal.seal(self.house, "human", OWNERS)
+        (self.human() / "codes.yml").write_text("v2")
+        with self._fail_once("write_stamp", lambda *a, **k: True):
+            with self.assertRaises(OSError):
+                seal.seal(self.house, "human", OWNERS)
+        other = self.tmp / "other"
+        other.mkdir()
+        (other / "theirs.yml").write_text("theirs")
+        age_file = self.house / "sealed" / "human.age"
+        theirs = seal.age(["-R", str(self.house / "sealed" / "human.recipients")], seal.pack(seal.read_tree(other)))
+        age_file.write_bytes(theirs)  # a pull replaced it after the crash
+        with self.assertRaises(seal.SealError):
+            seal.seal(self.house, "human", OWNERS)
+        self.assertEqual(age_file.read_bytes(), theirs)
+
+    def test_add_recipient_writes_neither_file_when_staging_fails(self):
+        before = (self.house / "sealed" / "human.recipients").read_text()
+        calls = []
+        real = seal._stage
+
+        def flaky(path, data):
+            calls.append(path)
+            if len(calls) == 2:
+                raise OSError("disk full")
+            return real(path, data)
+        with mock.patch.object(seal, "_stage", side_effect=flaky):
+            with self.assertRaises(OSError):
+                seal.add_recipient(self.house, ["human", "agent"], "alpha", "agent", keygen(self.tmp / "ag.txt"))
+        self.assertEqual((self.house / "sealed" / "human.recipients").read_text(), before)
+        self.assertFalse((self.house / "sealed" / "agent.recipients").exists())
+        self.assertEqual(list((self.house / "sealed").glob("*.tmp")), [])
+
+    def test_locked_refuses_an_unknown_house_without_creating_it(self):
+        ghost = self.tmp / "houses" / "nope"
+        with self.assertRaises(seal.SealError):
+            seal.lock(ghost, "human")
+        self.assertFalse(ghost.exists())
+
+    def test_unlock_excludes_the_working_folder_from_time_machine(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        seal.lock(self.house, "human")
+        seal.unlock(self.house, "human", self.keys["alpha"][0], OWNERS)
+        seal.exclude_from_backup.assert_called_once_with(self.house / "unlocked")
+
+    def test_git_missing_inside_a_checkout_refuses_seal_and_lock(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        self.git("init", "-q", "-b", "main")
+        with mock.patch.object(seal.subprocess, "run", side_effect=FileNotFoundError("git")):
+            with self.assertRaises(seal.SealError) as caught:
+                seal.seal(self.house, "human", OWNERS)
+            self.assertIn("cannot run git", str(caught.exception))
+            with self.assertRaises(seal.SealError):
+                seal.lock(self.house, "human")
+
+    def test_approve_records_the_hash_of_the_bytes_it_parsed(self):
+        rec = self.house / "sealed" / "human.recipients"
+        raw = rec.read_bytes()
+        seal.approve(self.house, "human", OWNERS)
+        self.assertTrue(seal.approved(self.house, "human"))
+        self.assertEqual(seal._entry(self.house, "human")["sha256"], hashlib.sha256(raw).hexdigest())
+
+    def test_agent_detection_scans_every_argument_after_a_launcher_ignoring_case(self):
+        for argv in (["node", "--max-old-space-size=4096", "--no-warnings", "/x/claude-code/cli.js"], ["npm", "exec", "-y", "codex"],
+                     ["/usr/bin/Node", "/x/CLAUDE/cli.js"]):
+            self.assertTrue(seal._agent_in(argv), argv)
+        self.assertFalse(seal._agent_in(["node", "server.js"]))
+        self.assertFalse(seal._agent_in(["vim", "claude.txt"]))
+
+    def test_exclude_from_backup_runs_tmutil_on_macos_and_ignores_failure(self):
+        with mock.patch.object(seal.sys, "platform", "darwin"), mock.patch.object(seal.shutil, "which", return_value="/usr/bin/tmutil"), \
+                mock.patch.object(seal.subprocess, "run", side_effect=OSError("no")) as run:
+            REAL_EXCLUDE(Path("/x/unlocked"))
+        self.assertEqual(run.call_args[0][0], ["tmutil", "addexclusion", "/x/unlocked"])
 
 
 class Pure(unittest.TestCase):
@@ -550,7 +679,7 @@ class Pure(unittest.TestCase):
                 seal.age(["-d"])
             self.assertIn("age is not installed (brew install", str(caught.exception))
             with mock.patch.object(cli, "need_person"), mock.patch.object(cli, "house_dir"):
-                with self.assertRaises(seal.SealError) as caught:
+                with self.assertRaises(seal.SealError) as caught, contextlib.redirect_stdout(io.StringIO()):
                     cli.cmd_recovery_key(mock.Mock(house="x"))
                 self.assertIn("age-keygen is not installed (brew install", str(caught.exception))
                 with self.assertRaises(seal.SealError) as caught:

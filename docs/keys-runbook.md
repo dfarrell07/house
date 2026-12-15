@@ -40,8 +40,10 @@ repository, with `HOUSE=first` (or any house id).
 
 ## Plaintext, backups and restore
 
-- `houses/*/unlocked/` is plaintext inside the checkout (git-ignored, not encrypted). Exclude it from Time Machine and
-  cloud sync, and lock when done. Session logs keep plaintext an agent reads: keep `cleanupPeriodDays` at 14 or less.
+- `houses/*/unlocked/` is plaintext inside the checkout (git-ignored, not encrypted). `make unlock` runs `tmutil addexclusion` on that folder on macOS when `tmutil` exists (failures are ignored); also keep it out
+  of cloud sync, and lock when done. Unlock of the human bundle refuses while a process path or launcher argument has any
+  part named `claude`, `codex`, `agy` or `gemini` or starting with `claude-` (and so on), case ignored: it fails closed.
+  An interrupted seal leaves an untracked `sealed/.<name>.sealing` marker; a plain `make seal` then repairs it. Session logs keep plaintext an agent reads: keep `cleanupPeriodDays` at 14 or less.
 - The recovery key on an offline computer still needs a copy of this repository there (the `.age` files and this tooling,
   with `age` installed): carry them on a USB stick you format afterwards, or a checkout you made before going offline.
 - Restore drill, yearly: restore a backup (`make backup` output) to an empty folder on an offline computer and open

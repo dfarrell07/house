@@ -17,6 +17,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 from pathlib import Path
@@ -117,6 +118,8 @@ def check_bundle(house, name, owners):
         data = age.read_bytes()
         if not data.startswith(MAGIC):
             problems.append(f"{where}: {age.name} is not an age file")
+        elif not sidecar_current(house, name) and sealing_marker(house, name).exists():
+            problems.append(f"{where}: a previous seal was interrupted (the working copy still holds the content): re-seal: make seal")
         elif not sidecar_current(house, name):
             problems.append(f"{where}: {age.name} is not the file sealed to the current recipients (re-seal: make seal)")
         elif stanza_count(data) != len(entries):
@@ -232,12 +235,17 @@ def age(args, data=None, interactive=False):
 
 
 def _agent_in(argv):
-    """The agent program an argv names: argv[0] by basename or path component, and argv[1:3] too when argv[0] is a launcher
-    (`node .../claude-code/cli.js`, `npm exec codex`)."""
+    """The agent program an argv names: argv[0] by path component, and every non-flag argument too when argv[0] is a launcher
+    (`node .../claude-code/cli.js`, `npm exec codex`). A path component equal to an agent name or starting with `<agent>-`
+    (claude-code, claude-...) counts, so any such folder in the path blocks unlock: it fails closed. Case is ignored."""
     found = set()
     first = os.path.basename(argv[0]) if argv else ""
-    for tok in argv[:3] if first in LAUNCHERS else argv[:1]:
-        for part in tok.split("/"):
+    if first.lower() in LAUNCHERS:  # every non-flag argument: `node --max-old-space-size=4096 .../claude-code/cli.js`
+        toks = argv[:1] + [a for a in argv[1:] if not a.startswith("-")]
+    else:
+        toks = argv[:1]
+    for tok in toks:
+        for part in tok.lower().split("/"):  # case-insensitive: `Claude`, `CLAUDE` are agents too
             for agent in AGENT_PROCESSES:
                 if part == agent or part.startswith(agent + "-"):
                     found.add(agent)
@@ -316,13 +324,14 @@ def approve(house, name, owners):
     """Record this computer's approval of the recipients now in the file (its hash and its key lines, so the next approval
     shows only what changed). The caller shows the changes first."""
     age_path, rec, _, _ = paths(house, name)
-    entries = parse_recipients(rec.read_text())
+    raw = rec.read_bytes()  # read once: the hash recorded is of the exact bytes the keys were parsed from
+    entries = parse_recipients(raw.decode(errors="replace"))
     problems = check_recipients(name, entries, owners)
     if problems:
         raise SealError("; ".join(problems))
     f = _approved_file()
     data = _approved_data()
-    data[f"{Path(house).resolve()}/{name}"] = {"sha256": recipients_hash(rec), "keys": [list(e) for e in entries]}
+    data[f"{Path(house).resolve()}/{name}"] = {"sha256": hashlib.sha256(raw).hexdigest(), "keys": [list(e) for e in entries]}
     f.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     atomic_write(f, json.dumps(data, indent=1, sort_keys=True).encode())
     return data
@@ -387,28 +396,67 @@ def refuse_symlinks(house, plain):
         raise SealError("unlocked/ must be a real folder, not a link")
 
 
+def in_git_checkout(house):
+    return any((p / ".git").exists() for p in (Path(house).resolve(), *Path(house).resolve().parents))
+
+
 def refuse_unmerged(house, name):
-    """A ciphertext or sidecar with an unresolved merge conflict is never sealed over. Skipped outside a git checkout."""
+    """A ciphertext or sidecar with an unresolved merge conflict is never sealed or unlocked over. Skipped outside a git
+    checkout; inside one, a git that is missing, times out or fails refuses too (the check cannot be done)."""
+    if not in_git_checkout(house):
+        return
     for path in (paths(house, name)[0], sidecar(house, name)):
         try:
             done = subprocess.run(["git", "-C", str(Path(house).resolve()), "ls-files", "--unmerged", "--", str(path.resolve())],
                                   capture_output=True, text=True, timeout=30)
-        except (OSError, subprocess.SubprocessError):
-            return
-        if done.returncode == 0 and done.stdout.strip():
+        except (OSError, subprocess.SubprocessError) as e:
+            raise SealError(f"cannot run git to check {path.name} for a merge conflict ({e}); refusing") from e
+        if done.returncode:
+            raise SealError(f"git could not check {path.name} for a merge conflict; refusing")
+        if done.stdout.strip():
             raise SealError(
                 f"{path.name} is unmerged in git (a merge conflict): resolve it by hand, not by sealing. Copy your edits out, "
                 "make lock DISCARD=1, take one side of the conflict, git add it, make unlock, re-apply your edits, then seal"
             )
 
 
+def lock_file(house):
+    """The flock file lives under the config dir, keyed by the resolved house path, away from the tracked tree."""
+    d = config_dir() / "locks"
+    d.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return d / hashlib.sha256(str(Path(house).resolve()).encode()).hexdigest()
+
+
+def sealing_marker(house, name):
+    """Untracked marker: a seal started and has not finished. Holds `pending:<old ciphertext sha>:<new ciphertext sha>`."""
+    return paths(house, name)[0].parent / f".{name}.sealing"
+
+
+def interrupted_seal(house, name):
+    """True only when the marker exists and the ciphertext on disk is the old one or the one the seal was writing: a
+    ciphertext that arrived later (a pull) matches neither, so the marker never licenses overwriting it."""
+    marker = sealing_marker(house, name)
+    try:
+        kind, old, new = marker.read_text().strip().split(":")
+    except (OSError, ValueError):
+        return False
+    return kind == "pending" and file_sha(paths(house, name)[0]) in (old, new)
+
+
+def exclude_from_backup(folder):
+    """Keep the plaintext folder out of Time Machine on macOS (best effort: failures are ignored)."""
+    if sys.platform == "darwin" and shutil.which("tmutil"):
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(["tmutil", "addexclusion", str(folder)], capture_output=True, timeout=30)
+
+
 def locked(fn):
     """Run seal, unlock or lock one at a time per house: a second one fails at once instead of interleaving."""
     @functools.wraps(fn)
     def run(house, *args, **kwargs):
-        sealed = Path(house) / "sealed"  # real folder of the tracked tree; the lock file is git-ignored
-        sealed.mkdir(parents=True, exist_ok=True)
-        fd = os.open(sealed / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+        if not Path(house).is_dir():
+            raise SealError(f"no such house folder: {house}")
+        fd = os.open(lock_file(house), os.O_RDWR | os.O_CREAT, 0o600)
         try:
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -426,10 +474,11 @@ def seal(house, name, owners, force=False):
     It is rewritten when the content changed, when the recipients differ from those the ciphertext was sealed to (a key
     added or removed), or when the ciphertext on disk is not the one the working copy came from.
 
-    Write order and crash states: the stamp is removed, then the ciphertext, the sidecar and the stamp are each replaced
-    atomically. A crash before the ciphertext or after the sidecar leaves the sidecar matching the ciphertext on disk and
-    the stamp missing: a plain re-seal repairs it. A crash between the ciphertext and the sidecar leaves the sidecar
-    stale (the gate fails): re-seal with FORCE=1, the working copy still holds the content."""
+    Write order and crash states: the marker `sealed/.<name>.sealing` (old and new ciphertext sha, untracked) is written, the
+    stamp is removed, then the ciphertext, the sidecar and the stamp are each replaced atomically, and the marker is
+    removed last. A missing stamp alone never licenses overwriting a ciphertext. After a crash the marker is present and
+    a plain re-seal is allowed while the ciphertext on disk is the old or the new one (a ciphertext that arrived by a
+    pull matches neither and is refused without FORCE); the gate reports "a previous seal was interrupted"."""
     age_path, rec, plain, stamp = paths(house, name)
     refuse_symlinks(house, plain)
     refuse_unmerged(house, name)
@@ -445,20 +494,24 @@ def seal(house, name, owners, force=False):
     files = read_tree(plain)
     side = sidecar(house, name)
     came_from = stamp.exists() and stamp.read_text().strip().endswith(":" + file_sha(age_path))
-    interrupted = not stamp.exists() and sidecar_current(house, name)  # a crash before the stamp was written
+    interrupted = not stamp.exists() and interrupted_seal(house, name)  # only the marker proves a crash mid-seal
     if age_path.exists() and not force and not came_from and not interrupted:
         raise SealError(
             f"{age_path.name} changed since you unlocked (a pull or a checkout?): sealing now would drop what it "
             "gained. Copy your edits out, make lock DISCARD=1, unlock again, re-apply them, then seal (FORCE=1 overrides)"
         )
     if age_path.exists() and sidecar_current(house, name) and in_step(stamp, files, age_path):
+        sealing_marker(house, name).unlink(missing_ok=True)
         return False
     cipher = age(["-R", str(rec)], pack(files))
     age_path.parent.mkdir(parents=True, exist_ok=True)
+    marker = sealing_marker(house, name)
+    atomic_write(marker, f"pending:{file_sha(age_path)}:{hashlib.sha256(cipher).hexdigest()}".encode())
     stamp.unlink(missing_ok=True)
     atomic_write(age_path, cipher, 0o644)
     atomic_write(side, (sealed_pair(house, name) + "\n").encode(), 0o644)
     write_stamp(stamp, files, age_path)
+    marker.unlink(missing_ok=True)
     return True
 
 
@@ -468,6 +521,7 @@ def unlock(house, name, identity, owners):
     `age-plugin-yubikey --identity`). The human bundle is refused while an agent program runs."""
     age_path, rec, plain, stamp = paths(house, name)
     refuse_symlinks(house, plain)
+    refuse_unmerged(house, name)
     if not age_path.exists():
         raise SealError(f"{age_path.name} does not exist")
     if name == "human":
@@ -485,7 +539,9 @@ def unlock(house, name, identity, owners):
     cipher = age_path.read_bytes()  # read once: what is decrypted is what the stamp binds
     files = unpack(age(["-d", "-i", str(identity)], cipher, interactive=True))
     write_tree(plain, files)
+    exclude_from_backup(plain.parent)
     write_stamp(stamp, files, age_path, hashlib.sha256(cipher).hexdigest())
+    sealing_marker(house, name).unlink(missing_ok=True)
     return sorted(files)
 
 
@@ -497,10 +553,13 @@ def lock(house, name, discard=False):
     refuse_symlinks(house, plain)
     if not plain.exists():
         return False
+    if not discard:
+        refuse_unmerged(house, name)  # DISCARD=1 is the way out of a conflict, so only the plain lock refuses
     if not discard and not in_step(stamp, read_tree(plain), age_path):
         raise SealError(f"{plain.name} has changes that are not sealed (make seal), or discard them: make lock DISCARD=1")
     shutil.rmtree(plain)
     stamp.unlink(missing_ok=True)
+    sealing_marker(house, name).unlink(missing_ok=True)
     return True
 
 
@@ -568,10 +627,35 @@ def add_recipient(house, names, owner, kind, key):
         raise SealError("owner is lowercase letters; kind is " + "|".join(KINDS))
     if not RECIPIENT.fullmatch(key):
         raise SealError("not an age public key")
-    for name in names:
-        _, rec, _, _ = paths(house, name)
-        rec.parent.mkdir(parents=True, exist_ok=True)
-        text = rec.read_text() if rec.exists() else ""
-        if key in text.split():
-            raise SealError(f"{key[:14]}... is already a recipient of {name}")
-        rec.write_text(text + ("" if text.endswith("\n") or not text else "\n") + f"# {owner} {kind}\n{key}\n")
+    staged = []
+    try:
+        for name in names:  # stage every file first: a failure on a later one leaves the earlier ones untouched
+            _, rec, _, _ = paths(house, name)
+            rec.parent.mkdir(parents=True, exist_ok=True)
+            text = rec.read_text() if rec.exists() else ""
+            if key in text.split():
+                raise SealError(f"{key[:14]}... is already a recipient of {name}")
+            new = text + ("" if text.endswith("\n") or not text else "\n") + f"# {owner} {kind}\n{key}\n"
+            staged.append((_stage(rec, new.encode()), rec))
+        while staged:
+            tmp, rec = staged.pop(0)
+            os.replace(tmp, rec)
+    finally:
+        for tmp, _ in staged:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+
+
+def _stage(path, data):
+    """Write data to a temporary file next to path and return its name; the caller renames it into place."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+    return tmp
