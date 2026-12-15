@@ -1,16 +1,20 @@
 """Sealed bundles against the real `age` CLI with plain (software) keys; YubiKey steps are interactive and not run here."""
 
+import fcntl
+import io
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.foundation import __main__ as cli  # noqa: E402
 from tools.foundation import seal  # noqa: E402
 
 OWNERS = ["alpha", "beta"]
@@ -31,6 +35,7 @@ class Bundles(unittest.TestCase):
         self.env = mock.patch.dict(os.environ, {"HOUSE_CONFIG": str(self.tmp / "cfg")})
         self.env.start()
         self.addCleanup(self.env.stop)
+        os.environ.pop("CLAUDECODE", None)  # restored by env.stop; these tests may run under an agent
         self.keys = {}
         for who, kind in (("alpha", "primary"), ("beta", "primary"), ("offline", "recovery")):
             self.keys[who] = (self.tmp / f"{who}.txt", keygen(self.tmp / f"{who}.txt"))
@@ -80,16 +85,25 @@ class Bundles(unittest.TestCase):
         self.assertTrue(seal.lock(self.house, "human"))
         self.assertFalse((self.house / "unlocked").joinpath(".human.sha256").exists())
 
-    def test_unapproved_recipient_change_blocks_seal_and_unlock(self):
+    def test_unapproved_recipient_change_blocks_unlock(self):
         self.make()
         seal.seal(self.house, "human", OWNERS)
         seal.lock(self.house, "human")
         extra = keygen(self.tmp / "evil.txt")
         seal.add_recipient(self.house, ["human"], "alpha", "spare", extra)
-        with self.assertRaises(seal.SealError):
+        with self.assertRaises(seal.SealError) as caught:
             seal.unlock(self.house, "human", self.keys["alpha"][0], OWNERS)
+        self.assertIn("never approved", str(caught.exception))
         # the stale ciphertext no longer matches the recipients: the gate says so
         self.assertTrue(any("sealed to the current recipients" in p for p in seal.check_bundle(self.house, "human", OWNERS)))
+
+    def test_unapproved_recipient_change_blocks_seal(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        seal.add_recipient(self.house, ["human"], "alpha", "spare", keygen(self.tmp / "evil.txt"))
+        with self.assertRaises(seal.SealError) as caught:
+            seal.seal(self.house, "human", OWNERS)
+        self.assertIn("was not approved", str(caught.exception))
 
     def test_adding_a_key_rewraps_in_runbook_order(self):
         self.make()
@@ -268,6 +282,170 @@ class Bundles(unittest.TestCase):
         with self.assertRaises(seal.SealError):
             seal.unlock(self.house, "human", self.tmp / "agent.txt", OWNERS)
 
+    # --- review fix round ---
+
+    def git(self, *args, check=True):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                               "-C", str(self.tmp), *args], capture_output=True, text=True, check=check)
+
+    def test_seal_refuses_while_the_ciphertext_is_unmerged_in_git(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        age_file = self.house / "sealed" / "human.age"
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "houses/x/sealed")
+        self.git("commit", "-q", "-m", "base")
+        self.git("checkout", "-q", "-b", "other")
+        age_file.write_bytes(age_file.read_bytes() + b"theirs")
+        self.git("commit", "-q", "-a", "-m", "theirs")
+        self.git("checkout", "-q", "main")
+        age_file.write_bytes(age_file.read_bytes() + b"mine")
+        self.git("commit", "-q", "-a", "-m", "mine")
+        self.assertNotEqual(self.git("merge", "other", check=False).returncode, 0)
+        (self.human() / "codes.yml").write_text("edited during the conflict")
+        for force in (False, True):
+            with self.assertRaises(seal.SealError) as caught:
+                seal.seal(self.house, "human", OWNERS, force=force)
+            self.assertIn("unmerged", str(caught.exception))
+            self.assertIn("DISCARD=1", str(caught.exception))
+
+    def test_seal_outside_git_is_not_blocked_by_the_unmerged_check(self):
+        self.make()
+        self.assertTrue(seal.seal(self.house, "human", OWNERS))
+
+    def hold_lock(self):
+        (self.house / "sealed").mkdir(exist_ok=True)
+        fd = os.open(self.house / "sealed" / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+        self.addCleanup(os.close, fd)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_a_second_seal_unlock_or_lock_is_refused_while_one_runs(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        self.hold_lock()
+        calls = (lambda: seal.seal(self.house, "human", OWNERS),
+                 lambda: seal.unlock(self.house, "human", self.keys["alpha"][0], OWNERS),
+                 lambda: seal.lock(self.house, "human"))
+        for call in calls:
+            with self.assertRaises(seal.SealError) as caught:
+                call()
+            self.assertIn("another seal/unlock/lock is running", str(caught.exception))
+        self.assertTrue(self.human().exists())
+
+    def test_lock_file_is_released_after_each_operation(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        self.assertTrue(seal.lock(self.house, "human"))
+        seal.unlock(self.house, "human", self.keys["alpha"][0], OWNERS)
+
+    def fail_on_write(self, nth):
+        real, count = seal.atomic_write, [0]
+
+        def flaky(*a, **k):
+            count[0] += 1
+            if count[0] == nth:
+                raise RuntimeError("simulated crash")
+            return real(*a, **k)
+        return mock.patch.object(seal, "atomic_write", flaky)
+
+    def test_crash_after_the_sidecar_leaves_a_state_a_plain_reseal_repairs(self):
+        self.make("v1")
+        seal.seal(self.house, "human", OWNERS)
+        (self.human() / "codes.yml").write_text("v2")
+        with self.fail_on_write(3), self.assertRaises(RuntimeError):  # ciphertext, sidecar written; the stamp is not
+            seal.seal(self.house, "human", OWNERS)
+        self.assertEqual(seal.check_bundle(self.house, "human", OWNERS), [])  # the tracked files agree
+        self.assertTrue(seal.seal(self.house, "human", OWNERS))  # no force
+        self.assertTrue(seal.lock(self.house, "human"))
+
+    def test_crash_after_the_ciphertext_needs_force_and_repairs(self):
+        self.make("v1")
+        seal.seal(self.house, "human", OWNERS)
+        (self.human() / "codes.yml").write_text("v2")
+        with self.fail_on_write(2), self.assertRaises(RuntimeError):  # only the ciphertext was replaced
+            seal.seal(self.house, "human", OWNERS)
+        self.assertTrue(seal.check_bundle(self.house, "human", OWNERS))  # the gate notices the stale sidecar
+        with self.assertRaises(seal.SealError) as caught:
+            seal.seal(self.house, "human", OWNERS)
+        self.assertIn("FORCE=1", str(caught.exception))
+        self.assertTrue(seal.seal(self.house, "human", OWNERS, force=True))
+        self.assertEqual(seal.check_bundle(self.house, "human", OWNERS), [])
+        seal.lock(self.house, "human")
+        seal.unlock(self.house, "human", self.keys["alpha"][0], OWNERS)
+        self.assertEqual((self.human() / "codes.yml").read_text(), "v2")
+
+    def test_seal_leaves_no_temporary_files(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        self.assertEqual(sorted(p.name for p in (self.house / "sealed").iterdir() if p.name != ".lock"),
+                         ["human.age", "human.recipients", "human.sealed-to"])
+
+    def test_unlock_of_human_is_refused_under_an_agent_session(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        seal.lock(self.house, "human")
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
+            with self.assertRaises(seal.SealError) as caught:
+                seal.unlock(self.house, "human", self.keys["alpha"][0], OWNERS)
+        self.assertIn("agent", str(caught.exception))
+
+    def test_swap_files_and_backup_files_are_not_sealed(self):
+        self.make()
+        for junk in (".codes.yml.swp", "codes.yml~", ".DS_Store"):
+            (self.human() / junk).write_bytes(b"junk")
+        self.assertEqual(sorted(seal.read_tree(self.human())), ["codes.yml"])
+
+    def test_symlinked_unlocked_folder_is_refused_by_seal_and_lock(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        shutil.rmtree(self.house / "unlocked")
+        (self.house / "unlocked").symlink_to(elsewhere)
+        for call in (lambda: seal.seal(self.house, "human", OWNERS), lambda: seal.lock(self.house, "human", discard=True)):
+            with self.assertRaises(seal.SealError) as caught:
+                call()
+            self.assertIn("real folder", str(caught.exception))
+
+    def test_a_symlink_inside_the_working_copy_is_refused(self):
+        self.make()
+        (self.human() / "l").symlink_to("/etc/hosts")
+        with self.assertRaises(seal.SealError) as caught:
+            seal.seal(self.house, "human", OWNERS)
+        self.assertIn("symbolic link", str(caught.exception))
+
+    def test_a_plain_human_working_copy_symlink_is_refused_by_lock(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        real = self.tmp / "real"
+        shutil.move(self.human(), real)
+        self.human().symlink_to(real)
+        with self.assertRaises(seal.SealError) as caught:
+            seal.lock(self.house, "human")
+        self.assertIn("real folder", str(caught.exception))
+
+    def test_approve_shows_only_changes_since_the_last_approval(self):
+        first = seal.recipient_changes(self.house, "human")
+        self.assertEqual(len(first), 3)
+        self.assertTrue(all(c.startswith("ADDED") for c in first))
+        seal.approve(self.house, "human", OWNERS)
+        self.assertEqual(seal.recipient_changes(self.house, "human"), [])
+        spare = keygen(self.tmp / "spare.txt")
+        seal.add_recipient(self.house, ["human"], "beta", "spare", spare)
+        rec = self.house / "sealed" / "human.recipients"
+        rec = self.house / "sealed" / "human.recipients"
+        changes = seal.recipient_changes(self.house, "human")
+        self.assertEqual(len(changes), 1)
+        self.assertIn("ADDED", changes[0])
+        self.assertIn(spare, changes[0])
+        self.assertIn(seal.fingerprint(spare), changes[0])
+        self.assertEqual(len(seal.fingerprint(spare)), 12)
+        seal.approve(self.house, "human", OWNERS)
+        lost = self.keys["beta"][1]
+        rec.write_text(rec.read_text().replace(f"# beta primary\n{lost}\n", "").replace("# beta spare", "# gamma spare"))
+        kinds = sorted(c.split()[0] for c in seal.recipient_changes(self.house, "human"))
+        self.assertEqual(kinds, ["CHANGED", "REMOVED"])
+
 
 class Pure(unittest.TestCase):
     """No age needed."""
@@ -306,6 +484,94 @@ class Pure(unittest.TestCase):
             t.addfile(i)
         with self.assertRaises(seal.SealError):
             seal.unpack(buf.getvalue())
+
+    def test_unpack_limits(self):
+        with self.assertRaises(seal.SealError) as caught:
+            seal.unpack(seal.pack({"big": b"x" * (seal.MAX_FILE_MIB * 2**20 + 1)}))
+        self.assertIn("too large", str(caught.exception))
+        with mock.patch.object(seal, "MAX_FILES", 2):
+            with self.assertRaises(seal.SealError) as caught:
+                seal.unpack(seal.pack({"a": b"1", "b": b"2", "c": b"3"}))
+        self.assertIn("too many", str(caught.exception))
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as t:
+            for _ in range(2):
+                i = tarfile.TarInfo("dup")
+                i.size = 1
+                t.addfile(i, io.BytesIO(b"x"))
+        with self.assertRaises(seal.SealError) as caught:
+            seal.unpack(buf.getvalue())
+        self.assertIn("not allowed", str(caught.exception))
+
+    def ps(self, text, returncode=0):
+        return mock.patch.object(seal.subprocess, "run", return_value=subprocess.CompletedProcess([], returncode, text, ""))
+
+    def test_agents_running_finds_agents_started_through_node(self):
+        listing = "\n".join([
+            "/sbin/launchd", "/usr/bin/vim notes.md", "/bin/zsh -l",
+            "node /opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/cli.js --resume",
+            "/usr/local/bin/node /Users/x/.npm/_npx/1/node_modules/.bin/codex exec",
+            "/Users/x/.local/bin/agy chat", "npm exec gemini", "/Users/x/bin/claude"])
+        with self.ps(listing):
+            self.assertEqual(seal.agents_running(), ["agy", "claude", "codex", "gemini"])
+
+    def test_agents_running_ignores_look_alikes(self):
+        with self.ps("/usr/bin/vim claude-notes.md\n/usr/bin/grep codex file\n/bin/zsh\n"):
+            self.assertEqual(seal.agents_running(), [])
+
+    def test_agents_running_fails_closed(self):
+        with mock.patch.object(seal.subprocess, "run", side_effect=FileNotFoundError("ps")):
+            with self.assertRaises(seal.SealError) as caught:
+                seal.agents_running()
+        self.assertIn("ps", str(caught.exception))
+        with self.ps("", returncode=1):
+            with self.assertRaises(seal.SealError):
+                seal.agents_running()
+
+    def test_need_person_refuses_without_a_terminal_under_claude_or_with_agents(self):
+        tty = mock.patch.object(cli.sys.stdin, "isatty", return_value=True)
+        with tty, mock.patch.dict(os.environ, {}), mock.patch.object(seal, "agents_running", return_value=[]):
+            os.environ.pop("CLAUDECODE", None)
+            cli.need_person()  # a person at a terminal: fine
+            with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}), self.assertRaises(seal.SealError) as caught:
+                cli.need_person()
+            self.assertIn("person at a terminal", str(caught.exception))
+            with mock.patch.object(seal, "agents_running", return_value=["codex"]), self.assertRaises(seal.SealError):
+                cli.need_person()
+        with mock.patch.object(cli.sys.stdin, "isatty", return_value=False), self.assertRaises(seal.SealError):
+            cli.need_person()
+
+    def test_missing_tools_are_a_clear_error_not_a_traceback(self):
+        with mock.patch.object(seal.subprocess, "run", side_effect=FileNotFoundError("x")):
+            with self.assertRaises(seal.SealError) as caught:
+                seal.new_yubikey("a-primary")
+            self.assertIn("age-plugin-yubikey is not installed (brew install", str(caught.exception))
+            with self.assertRaises(seal.SealError) as caught:
+                seal.age(["-d"])
+            self.assertIn("age is not installed (brew install", str(caught.exception))
+            with mock.patch.object(cli, "need_person"), mock.patch.object(cli, "house_dir"):
+                with self.assertRaises(seal.SealError) as caught:
+                    cli.cmd_recovery_key(mock.Mock(house="x"))
+                self.assertIn("age-keygen is not installed (brew install", str(caught.exception))
+                with self.assertRaises(seal.SealError) as caught:
+                    cli.cmd_agent_key(mock.Mock(house="x", out="/nonexistent-dir/agent.key"))
+                self.assertIn("age-keygen is not installed (brew install", str(caught.exception))
+
+    def test_serial_must_be_digits(self):
+        for bad in ("12 --x", "abc", "1;2", ""):
+            with self.assertRaises(seal.SealError) as caught:
+                seal.new_yubikey("a-primary", bad)
+            self.assertIn("serial", str(caught.exception))
+
+    def test_owners_from_policy_must_be_lowercase_letters(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root / "policy.toml").write_text('[keys]\nowners = ["alpha", "Bad Owner"]\n')
+        with self.assertRaises(seal.SealError) as caught:
+            cli.owners(root)
+        self.assertIn("owner", str(caught.exception))
+        (root / "policy.toml").write_text('[keys]\nowners = ["alpha", "beta"]\n')
+        self.assertEqual(cli.owners(root), ["alpha", "beta"])
 
     def test_pack_is_deterministic(self):
         self.assertEqual(seal.pack({"b": b"2", "a": b"1"}), seal.pack({"a": b"1", "b": b"2"}))

@@ -14,7 +14,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def owners(root=ROOT):
-    return policy.load(Path(root) / "policy.toml").get("keys", {}).get("owners", [])
+    found = policy.load(Path(root) / "policy.toml").get("keys", {}).get("owners", [])
+    for owner in found:
+        if not isinstance(owner, str) or not re.fullmatch(r"[a-z]+", owner):
+            raise seal.SealError(f"policy.toml [keys] owners: {owner!r} is not an owner name (lowercase letters only)")
+    return found
 
 
 def house_dir(root, house):
@@ -67,13 +71,13 @@ def cmd_recovery_key(args):
     need_person()
     d = house_dir(ROOT, args.house)
     print("Run this on a computer that is offline, then switch it off or keep it offline until the paper is stored.")
-    gen = subprocess.run(["age-keygen"], capture_output=True, text=True)
+    gen = seal.run_tool(["age-keygen"], capture_output=True, text=True)
     pub = re.search(r"public key: (age1[a-z0-9]+)", gen.stderr + gen.stdout)
     if gen.returncode or not pub:
         raise seal.SealError("age-keygen failed")
     secret = "\n".join(ln for ln in gen.stdout.splitlines() if ln.startswith("AGE-SECRET-KEY-")) + "\n"
     print("Choose a passphrase for the paper copy; keep it apart from the paper.")
-    armored = subprocess.run(["age", "-p", "-a"], input=secret.encode(), stdout=subprocess.PIPE)
+    armored = seal.run_tool(["age", "-p", "-a"], input=secret.encode(), stdout=subprocess.PIPE)
     if armored.returncode:
         raise seal.SealError("age -p failed; nothing added")
     print("Print this block, store it in two off-site places, then clear the screen:\n")
@@ -88,7 +92,7 @@ def cmd_agent_key(args):
     out = Path(args.out).resolve()
     if out.exists() or ROOT in out.parents:
         raise seal.SealError(f"{out} exists or is inside the repository; write it elsewhere")
-    gen = subprocess.run(["age-keygen", "-o", str(out)], capture_output=True, text=True)
+    gen = seal.run_tool(["age-keygen", "-o", str(out)], capture_output=True, text=True)
     pub = re.search(r"(age1[a-z0-9]+)", gen.stderr + gen.stdout)
     if gen.returncode or not pub:
         raise seal.SealError("age-keygen failed")
@@ -103,8 +107,10 @@ def cmd_approve(args):
     for name in seal.BUNDLES:
         _, rec, _, _ = seal.paths(d, name)
         if rec.exists():
-            print(f"--- {name}.recipients")
-            print(rec.read_text())
+            changes = seal.recipient_changes(d, name)
+            print(f"--- {name}.recipients: changes since the last approval on this computer")
+            print("\n".join(changes) if changes else "none (the keys are the ones you approved before)")
+    print("Compare each fingerprint with the other owner out loud (call or in person).")
     if input("Have you checked these keys with the other owner? Type yes: ").strip() != "yes":
         raise seal.SealError("not approved")
     for name in seal.BUNDLES:  # check all before recording any

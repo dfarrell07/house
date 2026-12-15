@@ -153,13 +153,16 @@ secret; opening needs a YubiKey (PIN and touch).
    copies in two places away from the house (a bank box, a
    relative), and test a restore yearly, offline. No single lost key locks anyone out.
    PIN and touch are properties of each key's age slot: `make add-yubikey` sets PIN once and touch always explicitly.
-   A key added to `recipients` is approved per computer (health's `make lock` refuses it until `FORCE=1`, with a
-   fingerprint comparison); the approval list is kept outside the repository's tracked files and outside agent write access (deny
-   rule), and author names are never the trust anchor. Removing a key needs no force switch; accepting an added key names its
-   fingerprint.
-2. Add a key: plug in, `make add-yubikey`, `make lock` (health's `docs/upkeep.md` Keys). Lose one: delete its line,
-   `make lock` (removal never accepts an unapproved addition). Old ciphertext in git history still opens with the lost key, so a
-   lost key also means rotating
+   A recipients file is approved per computer: `make approve` shows only the keys ADDED, CHANGED or REMOVED since the last
+   approval on that computer (the first approval shows all), each with a short fingerprint (12 hex characters of the sha256
+   of the key line) to compare out loud with the other owner, and asks for `yes`. `unlock` and `seal` refuse until the
+   current file is approved. The approval list (`approved.json` in `~/.config/house/`) is outside the repository, and author
+   names are never the trust anchor.
+   The tracked `<bundle>.sealed-to` sidecar (hashes of the recipients and the ciphertext) is a consistency check that catches
+   a swapped key or a stale ciphertext; it is not authentication, since anyone who can write the repository can rewrite it.
+2. Add a key: plug in, `make add-yubikey`, `make approve`, `make unlock B=human`, `make seal B=human` (a changed recipients
+   file re-wraps the data), `make lock B=human`. Lose one: delete its line and run the same steps. Old ciphertext in git
+   history still opens with the lost key, so a lost key also means rotating
    whatever secrets the bundle held (door codes), not only re-sealing.
 3. Owner-only steps (enrollment, recovery generation, key removal) are never agent steps; they are written for the first owner as
    `make` targets plus `todo-here` entries.
@@ -167,13 +170,17 @@ secret; opening needs a YubiKey (PIN and touch).
 **Agent access, least privilege and revocable.**
 
 - Default: agents see T0 only, in every checkout and on hosted sessions.
-- Agents that need sealed data run on a records machine where a human unlocked **only `agent.age`** into ignored working
-  copies (health model, sealed on commit). `human.age` is unlocked only while no agent session runs, enforced on the records
-  machine by `make unlock-human`
-  refusing while agent processes exist, autostarted sessions held back until `make lock-down` has run, and a deny rule
-  on the plaintext paths. Agents run as the same user, so this is accident prevention, not isolation. Session logs keep plaintext,
-  so `docs/security.md` carries health's "session logs" caveat
-  (`cleanupPeriodDays` 14 or less), and `make backup`/`restore` for `private/` originals are ported from health.
+- Agents that need sealed data run on a records machine where a human unlocked **only `agent.age`** into the ignored
+  `houses/<id>/unlocked/agent/`. `human.age` is unlocked only while no agent session runs: `make unlock B=human` refuses when
+  `CLAUDECODE` is set, when an agent program (`claude`, `codex`, `agy`, `gemini`, also started through node or npm) shows in
+  the process list, or when the process list cannot be read. Agents run as the same user, so this is accident prevention, not
+  isolation. Session logs keep plaintext an agent reads (`cleanupPeriodDays` 14 or less).
+- The flow, for either bundle: `make approve` (keys changed), `make unlock`, edit, `make seal`, `make lock`. Both owners edit
+  the same bundle: `seal` refuses when the `.age` file changed since your unlock, or is unmerged in git, and the runbook says
+  what to do by hand. `seal`, `unlock` and `lock` take one lock per house, so two runs cannot interleave.
+- Not done yet: an agent deny rule for `approved.json`, the identity files and `houses/*/unlocked/` (needs the agent settings of
+  a records machine), and `HOUSE_CONFIG` and `HOUSE_IDENTITY` can move the approval store and identity files elsewhere, so a
+  deny rule must follow where they point. Until then the guard is the process check above, not a deny rule.
 - **Agent bundle** (may be empty): only data an agent needs lives in `sealed/agent.age`, readable by an **agent age key**
   that sits in the agent tier (a separate manager project for agents). The key reaches disk,
   environment and session logs when used. Revoke: drop the recipient, re-seal, and rotate every secret `agent.age`

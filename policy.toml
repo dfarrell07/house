@@ -16,7 +16,7 @@ max_mib = 5
 # Fields that belong only in sealed bundles (address, georeference, codes, access). A plain spec file naming one fails.
 sealed_fields = ["address", "street", "parcel", "latitude", "longitude", "lat", "lon", "true_north", "elevation_asl",
                  "lot_outline", "alarm_code", "door_code", "safe", "camera", "account", "zip", "postal", "gps", "coordinates", "lng", "coords", "geo",
-                 "location", "gate_code", "garage_code", "wifi_password", "pin", "lockbox", "password"]
+                 "location", "gate_code", "garage_code", "wifi_password", "pin", "lockbox", "password", "token", "secret", "ssid"]
 
 [keys]
 # Owners who each need a primary key in the human bundle (docs/foundation.md, keys and recovery).

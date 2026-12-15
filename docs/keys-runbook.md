@@ -37,3 +37,22 @@ repository, with `HOUSE=first` (or any house id).
    file re-wraps the data), `make lock B=human`, commit `.age`, `.recipients` and `.sealed-to`. New ciphertext is no longer readable by that key.
 2. Rotate every secret the key could read: old history still opens with it.
 3. The other owner runs `make approve` after checking the change.
+
+## Plaintext, backups and restore
+
+- `houses/*/unlocked/` is plaintext inside the checkout (git-ignored, not encrypted). Exclude it from Time Machine and
+  cloud sync, and lock when done. Session logs keep plaintext an agent reads: keep `cleanupPeriodDays` at 14 or less.
+- The recovery key on an offline computer still needs a copy of this repository there (the `.age` files and this tooling,
+  with `age` installed): carry them on a USB stick you format afterwards, or a checkout you made before going offline.
+- Restore drill, yearly: restore a backup (`make backup` output) to an empty folder on an offline computer and open
+  `human.age` using only the paper recovery key and its passphrase. Check: the paper decrypts with the passphrase, the
+  identity opens `human.age`, `make verify-backup DEST=...` passes, the files are the ones you expect. Fix what failed, then
+  note the date.
+- One backup place is not a backup: keep the backup in at least two places (one away from the house) and the paper recovery
+  key in two off-site places.
+
+## Merge conflict on a `.age` file
+
+`make seal` refuses while `human.age` or `human.sealed-to` is unmerged. Resolve it by hand: copy your edits out of
+`unlocked/human/`, `make lock B=human DISCARD=1`, take one side of the conflict (`git checkout --theirs` or `--ours`, then
+`git add`), `make unlock B=human`, re-apply your edits, `make seal B=human`.
