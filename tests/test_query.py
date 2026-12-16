@@ -37,6 +37,10 @@ class Query(unittest.TestCase):
         self.assertEqual(got, [("dev-fridge", "room"), ("eq-sink-kitchen", "room"), ("med-kitchen-wall", "of[1]"), ("wall-n-01", "bounds[0]"),
                                ("zn-kitchen-reno", "rooms[0]")])
 
+    def test_refs_and_show_find_the_measurements_of_an_element(self):
+        self.assertIn(("ms-wall-n-01-thickness", "of"), query.refs(self.house, KINDS, "wall-n-01"))
+        self.assertIn("ms-wall-n-01-thickness.of", query.show(self.house, KINDS, "wall-n-01"))
+
     def test_refs_reach_nested_items(self):
         kinds = {**KINDS, "walls": {**KINDS["walls"], "fields": {
             **KINDS["walls"]["fields"], "finish": {"items": {"fields": {"room": {"ref": "rm"}}}}}}}

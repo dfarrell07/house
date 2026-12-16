@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from . import spec
+from . import derived, spec
 
 
 class QueryError(Exception):
@@ -72,13 +72,19 @@ def _refs_in(item, schema, path=""):
                 yield from _refs_in(v, fs["items"], where + ".")
 
 
+def _measured(e):
+    """A measurement names its element inside `of` (<element id>.<field>), which is text, not a ref field."""
+    m = derived.OF.match(e["data"].get("of", "")) if e["kind"] == "measurements" and isinstance(e["data"].get("of"), str) else None
+    return [("of", m.group(1))] if m else []
+
+
 def refs(house_dir, kinds, eid):
     """Elements that point at `eid`: a sorted list of (element id, field path)."""
     idx = index(house_dir)
     if eid not in idx:
         raise QueryError(f"no element {eid!r}")
     return sorted((other, where) for other, e in idx.items() if e["kind"] in kinds
-                  for where, target in _refs_in(e["data"], kinds[e["kind"]]) if target == eid)
+                  for where, target in [*_refs_in(e["data"], kinds[e["kind"]]), *_measured(e)] if target == eid)
 
 
 def show(house_dir, kinds, eid):

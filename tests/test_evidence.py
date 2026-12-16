@@ -95,7 +95,7 @@ class Measurements(HouseCase):
         self.has("ms-wall-n-01-thickness", "not a quantity")
         self.edit("structure.yml", "value: '141'", "value: 141")
         self.has("ms-wall-n-01-thickness.value", "must be text")
-        self.assertEqual(len([p for p in self.problems() if "ms-wall-n-01-thickness" in p and "141" in p]), 1)
+        self.assertEqual(len([p for p in self.problems() if "ms-wall-n-01-thickness" in p]), 1)
 
     def test_of_must_name_an_element_and_a_single_quantity_field(self):
         for bad, word in (("wall-zzz.thickness", "no element"), ("wall-n-01.colour", "no single quantity field"),

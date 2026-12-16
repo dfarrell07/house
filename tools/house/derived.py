@@ -9,6 +9,7 @@ import re
 from fractions import Fraction
 
 from . import geometry, units
+from .redact import shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
 AREA_SLACK_M2 = Fraction(5, 100)  # ... or 0.05 m2, whichever is larger (rounded tape-measure figures)
@@ -206,16 +207,16 @@ def _measurement(mid, item, f, elements, err, kinds, latest):
     of = item.get("of")
     m = OF.fullmatch(of) if isinstance(of, str) else None
     if not m:
-        err(f, item, "of", f"{mid}.of must be <element id>.<field>, got {str(of)[:60]!r}")
+        err(f, item, "of", f"{mid}.of must be <element id>.<field>, got {shown_value(of)}")
         return
     target, field = m.groups()
     if target not in elements:
-        err(f, item, "of", f"{mid}.of: no element {target!r}")
+        err(f, item, "of", f"{mid}.of: no element {shown_name(target)}")
         return
     kind = elements[target][0]
     fs = kinds.get(kind, {}).get("fields", {}).get(field)
     if not fs or "dim" not in fs or fs.get("many"):
-        err(f, item, "of", f"{mid}.of: {kind} has no single quantity field {field!r}")
+        err(f, item, "of", f"{mid}.of: {kind} has no single quantity field {shown_name(field)}")
         return
     if not all(isinstance(item.get(k), str) for k in ("value", "tol")):
         return  # missing or not text: the field checks already say so
