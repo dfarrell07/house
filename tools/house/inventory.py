@@ -3,9 +3,12 @@
 Containers and items are sealed kinds. They live in one file, `inventory.yml`: in an unlocked bundle for a real house
 (`houses/<id>/unlocked/inventory/`), and in `fixtures/example/inventory/` for the fictional one, the only plain copy allowed.
 `in` names a room or piece of furniture of the plain spec, or a container, so containment nests to any depth. A missing parent
-makes a thing unplaced, never lost. This tool rewrites the file, so comments in it do not survive."""
+makes a thing unplaced, never lost. A real house's inventory is refused while an agent runs, like the codes. `--state` looks
+at the rooms and furniture of a planned state. This tool rewrites the file, so comments in it do not survive."""
 
+import contextlib
 import datetime
+import fcntl
 import os
 import re
 import secrets
@@ -13,13 +16,15 @@ from pathlib import Path
 
 import yaml
 
-from . import query, spec
+from ..foundation import seal
+from . import query, spec, states
 from .redact import shown_id
 
 FILE = "inventory.yml"
 KINDS = ("containers", "items")
 HOLDERS = ("rm-", "fur-", "box-")
 ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # no 0/o, 1/i/l: an id is written on a box by hand
+CHANGING = ("add", "mv", "count", "lend", "return", "rm")
 
 
 class InventoryError(Exception):
@@ -36,9 +41,35 @@ def folder(house):
         if not where.is_dir():
             raise InventoryError(f"there is no unlocked inventory for {house.name}: a real house's inventory is only ever sealed "
                                  "(the inventory bundle comes with a newer template; docs/spec-format.md)")
+        _refuse_agents()
     if where.is_symlink() or where.parent.is_symlink() or (where / FILE).is_symlink():
         raise InventoryError(f"{where}: must not be a symlink")
     return where
+
+
+def _refuse_agents():
+    """The rule of the human bundle: what a real house holds is not read or changed while an agent runs (accident
+    prevention, not isolation)."""
+    if os.environ.get("CLAUDECODE"):
+        raise InventoryError("a real house's inventory stays closed under an agent session (CLAUDECODE is set)")
+    try:
+        running = seal.agents_running()
+    except seal.SealError as e:
+        raise InventoryError(str(e)) from None
+    if running:
+        raise InventoryError(f"a real house's inventory stays closed while agent programs run ({', '.join(running)})")
+
+
+@contextlib.contextmanager
+def _locked(where):
+    """One writer at a time: a lock on the folder itself, so no lock file is left in the data."""
+    where.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(where, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
 def load(house):
@@ -69,17 +100,22 @@ def save(house, data):
     temp.unlink(missing_ok=True)
     with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
         f.write("# Written by `make inv`: comments are not kept.\n" + text)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(temp, where / FILE)
 
 
-def places(house):
-    """The rooms and furniture of the plain spec: id -> (name, parent id or None)."""
+def places(house, kinds=None, state=None):
+    """The rooms and furniture of the plain spec, or of a planned state: id -> (name, parent id or None)."""
+    if state and state != states.AS_BUILT:
+        found = states.apply(house, kinds, state)[0].items()
+    else:
+        found = [(eid, (e["kind"], e["data"])) for eid, e in query.index(house).items()]
     out = {}
-    for eid, e in query.index(house).items():
-        d = e["data"]
-        if e["kind"] == "rooms":
+    for eid, (kind, d) in found:
+        if kind == "rooms":
             out[eid] = (str(d.get("name", eid)), None)
-        elif e["kind"] == "furnishings":
+        elif kind == "furnishings":
             out[eid] = (str(d.get("name") or d.get("form", eid)), d.get("room") if isinstance(d.get("room"), str) else None)
     return out
 
@@ -102,7 +138,13 @@ def problems(house, kinds, data):
     check = spec._Check(kinds, set(), {}, out)
     where = Path(house).name + "/" + FILE
     seen = set()
-    retired = {r for r in data["retired"] if isinstance(r, str)}
+    retired = set()
+    prefixes = tuple(kinds[k]["prefix"] for k in KINDS)
+    for i, r in enumerate(data["retired"]):
+        if isinstance(r, str) and spec.ID.fullmatch(r) and r.split("-")[0] in prefixes:
+            retired.add(r)
+        else:
+            out.append(f"{where}: retired element {i} must be the id of a removed container or item")
     for kind in KINDS:
         prefix = kinds[kind]["prefix"]
         for i, item in enumerate(data[kind]):
@@ -183,30 +225,34 @@ def _children(entries, known):
     return out
 
 
-def _holds(eid, children, seen):
-    """A place is worth listing when something is stored in it, at any depth."""
-    return eid.startswith(("box-", "it-")) or (eid not in seen and any(_holds(c, children, seen | {eid}) for c in children.get(eid, [])))
+def _in_use(entries, known):
+    """Everything stored, and every holder above it: a place is worth listing when something is in it, at any depth."""
+    used = set()
+    for at in entries:
+        while at not in used:
+            used.add(at)
+            up = entries[at].get("in") if at in entries else known[at][1]
+            if not isinstance(up, str) or (up not in entries and up not in known):
+                break
+            at = up
+    return used
 
 
 def tree(root, entries, known, deep=True):
-    children = _children(entries, known)
+    """A stack rather than recursion: containment has no depth limit."""
+    children, used = _children(entries, known), _in_use(entries, known)
+    rooms = [e for e, (_, parent) in sorted(known.items()) if not parent and e in used]
+    stack = [(root, 0)] if root else [(room, 0) for room in reversed(rooms)]
     out, seen = [], set()
-
-    def walk(eid, depth):
+    while stack:
+        eid, depth = stack.pop()
         out.append("  " * depth + label(eid, entries, known))
         if eid in seen or (not deep and depth):
-            return
+            continue
         seen.add(eid)
-        for child in sorted(children.get(eid, []), key=lambda c: label(c, entries, known).split("  ", 1)[1].lower()):
-            if _holds(child, children, set()):
-                walk(child, depth + 1)
-
-    if root:
-        walk(root, 0)
-    else:
-        for room in sorted(e for e, (_, parent) in known.items() if not parent):
-            if _holds(room, children, set()):
-                walk(room, 0)
+        below = sorted((c for c in children.get(eid, []) if c in used),
+                       key=lambda c: label(c, entries, known).split("  ", 1)[1].lower())
+        stack.extend((child, depth + 1) for child in reversed(below))
     return out
 
 
@@ -217,6 +263,7 @@ def find(data, known, words):
         parts = [eid, *(str(e[k]) for k in ("name", "notes", "ends", "length") if k in e)]
         parts += [str(t) for t in e.get("tags", [])]
         parts += [f"{p.get('name')} {p.get('value')}" for p in e.get("props", []) if isinstance(p, dict)]
+        parts += [f"{k} {v}" for k, v in e.items() if k.startswith("x-")]
         text = " ".join(parts).lower()
         if all(w.lower() in text for w in words):
             out.append(label(eid, entries, known) + "   in " + where(eid, data, known))
@@ -255,10 +302,18 @@ def _destination(dest, entries, known):
 COUNT = re.compile(r"^[+-]?[0-9]{1,6}$", re.ASCII)
 
 
+def _text(what, value):
+    if value is not None and (not value.strip() or not value.isprintable()):
+        raise InventoryError(f"{what} must be printable text, not blank")
+
+
 def change(data, known, args):
     """Apply one changing command to `data` in place; return the line to print."""
     entries = _entries(data)
     if args.action == "add":
+        for what, value in (("the name", args.name), ("--ends", args.ends), *(("--tag", t) for t in args.tag or []),
+                            *(("--prop", p) for p in args.prop or [])):
+            _text(what, value)
         kind = "containers" if args.what == "box" else "items"
         entry = {"id": new_id("box" if args.what == "box" else "it", data), "name": args.name}
         if args.into:
@@ -276,13 +331,14 @@ def change(data, known, args):
         return f"added {entry['id']}"
     if args.action == "mv":
         dest = None if args.unplaced else _destination(args.into, entries, known)
-        for eid in args.ids:
+        ids = list(dict.fromkeys(args.ids))
+        for eid in ids:
             entry = _get(entries, eid)
             if dest is None:
                 entry.pop("in", None)
             else:
                 entry["in"] = dest
-        return f"moved {len(args.ids)}"
+        return f"moved {len(ids)}"
     entry = _get(entries, args.id)
     if args.action == "count":
         if not args.id.startswith("it-") or not COUNT.fullmatch(args.value):
@@ -293,10 +349,12 @@ def change(data, known, args):
         entry["count"] = total
         return f"{args.id}: {total}"
     if args.action == "lend":
+        _text("--to", args.to)
         entry["out"] = {"to": args.to, "since": datetime.date.today().isoformat()}
         return f"lent {args.id}"
     if args.action == "return":
-        entry.pop("out", None)
+        if entry.pop("out", None) is None:
+            raise InventoryError(f"{args.id} is not lent")
         return f"returned {args.id}"
     inside = [e for e in entries.values() if e.get("in") == args.id]
     for e in inside:  # removing a box never removes what was in it
@@ -310,6 +368,7 @@ def change(data, known, args):
 def add_parser(sub):
     p = sub.add_parser("inv", help="what is stored where: find, ls, where, add, mv, count, lend, return, rm, check")
     p.add_argument("--house")
+    p.add_argument("--state", help="look at the rooms and furniture of a planned state (ls, find, where, check)")
     a = p.add_subparsers(dest="action", required=True)
     a.add_parser("find", help="things whose name, tags or properties hold every word").add_argument("words", nargs="+")
     c = a.add_parser("ls", help="what is in a room, piece of furniture or container")
@@ -345,8 +404,17 @@ def add_parser(sub):
 
 def run(house, kinds, args):
     """The lines to print, and the exit code."""
+    if args.action not in CHANGING:
+        return _run(house, kinds, args)
+    if args.state:
+        raise InventoryError("a state is a plan: look with ls, find, where or check; change the inventory without --state")
+    with _locked(folder(house)):
+        return _run(house, kinds, args)
+
+
+def _run(house, kinds, args):
     data = load(house)
-    known = places(house)
+    known = places(house, kinds, args.state)
     found = problems(house, kinds, data)
     if args.action == "check":
         loose = [f"unplaced: {label(e, _entries(data), known)}" for e in unplaced(data, known)] if not found else []

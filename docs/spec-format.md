@@ -158,6 +158,12 @@ make inv HOUSE=example ARGS="mv it-w4n7 --to box-k7q3"
 Also `count ID +2`, `lend ID --to WHO`, `return ID`, `rm ID` (the id is kept in `retired`), `ls --unplaced` and `check`.
 The inventory of a real house opens once the shared template has an `inventory` bundle; until then the command refuses.
 
+`--state <id>` (`make inv ARGS="--state kitchen-reno ls --unplaced"`) reads the rooms and furniture of a planned state, so you
+see what would lose its place; it changes nothing, and a plan cannot yet move the things themselves. A real house's inventory is
+refused while an agent runs, as the codes are. Something in a safe goes in a container you name for it: a sealed spec element
+cannot hold inventory. make expands `$` in `ARGS`, so write `$$` for a dollar sign.
+
+
 ## Future states
 
 A future is a set of changes to the as-built spec, never a copy of it. `fixtures/example/states/kitchen-reno` is an example.
