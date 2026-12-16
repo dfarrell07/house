@@ -104,7 +104,13 @@ class ClosedSchema(HouseCase):
 
     def test_problems_name_the_line(self):
         self.edit("structure.yml", "thickness: 140 mm", "thickness: -140 mm")
-        self.has("structure.yml:", "wall-n-01.thickness")
+        text = (self.house / "spec" / "structure.yml").read_text().splitlines()
+        line = 1 + next(i for i, t in enumerate(text) if "thickness: -140" in t)
+        self.has(f"structure.yml:{line}: wall-n-01.thickness")
+        self.edit("structure.yml", "  - id: wall-n-01", "  - id: wall-n-01\n    heigth: 1 m")
+        text = (self.house / "spec" / "structure.yml").read_text().splitlines()
+        line = 1 + next(i for i, t in enumerate(text) if "heigth" in t)
+        self.has(f"structure.yml:{line}: wall-n-01", "unknown field 'heigth'")
 
 
 class ReferenceLists(HouseCase):

@@ -34,8 +34,25 @@ Loader.add_implicit_resolver("tag:yaml.org,2002:int", re.compile(r"^-?(?:0|[1-9]
 Loader.add_implicit_resolver("tag:yaml.org,2002:float", re.compile(r"^-?(?:0|[1-9][0-9]*)\.[0-9]+$"), list("-0123456789"))
 
 
+class Map(dict):
+    """A mapping that remembers its source line and the line of each key (for error messages)."""
+
+    line = None
+    lines = {}
+
+
+def _loc(path, line):
+    return f"{path}:{line}" if line else f"{path}"
+
+
+class _At:
+    def __init__(self, line):
+        self.line = line
+
+
 def _construct_mapping(loader, node, deep=False):
     seen = set()
+    lines = {}
     for key_node, _ in node.value:
         key = loader.construct_object(key_node, deep=True)
         if not isinstance(key, str):
@@ -43,7 +60,10 @@ def _construct_mapping(loader, node, deep=False):
         if key in seen:
             raise yaml.constructor.ConstructorError(None, None, f"duplicate key {key!r}", key_node.start_mark)
         seen.add(key)
-    return yaml.SafeLoader.construct_mapping(loader, node, deep)
+        lines[key] = key_node.start_mark.line + 1
+    result = Map(yaml.SafeLoader.construct_mapping(loader, node, deep))
+    result.line, result.lines = node.start_mark.line + 1, lines
+    return result
 
 
 def _compose_node(self, parent, index):
@@ -236,8 +256,7 @@ class _Check:
         self.sealed_prefixes = {k["prefix"] for k in kinds.values() if k.get("sealed")}
 
     def err(self, f, node, msg):
-        line = getattr(node, "line", None)
-        self.problems.append(f"{f}:{line}: {msg}" if line else f"{f}: {msg}")
+        self.problems.append(f"{_loc(f, getattr(node, 'line', None))}: {msg}")
 
     def scan(self, f, node):
         _sealed_keys(node, self.sealed, str(f), self.problems)
@@ -249,7 +268,7 @@ class _Check:
                 continue
             if key in fields:
                 n = len(self.problems)
-                self.field(f, item, value, fields[key], f"{label}.{key}")
+                self.field(f, _At(item.lines.get(key)), value, fields[key], f"{label}.{key}")
                 if len(self.problems) > n and isinstance(value, (dict, list)):
                     self.scan(f, value)
             elif isinstance(key, str) and key.startswith("x-"):
@@ -257,7 +276,7 @@ class _Check:
             else:
                 near = difflib.get_close_matches(str(key), list(fields), n=1)
                 hint = f"; did you mean {near[0]!r}?" if near else ""
-                self.err(f, item, f"{label}: unknown field {key!r}{hint}")
+                self.err(f, _At(item.lines.get(key)), f"{label}: unknown field {key!r}{hint}")
                 self.scan(f, {key: value})
         for key in schema.get("required", []):
             if key not in item:
@@ -401,22 +420,22 @@ def validate_house(house_dir, kinds, sealed_fields=()):
             if kind == "schema_version":
                 continue
             if kind not in kinds:
-                problems.append(f"{f}: unknown kind {kind!r}")
+                problems.append(f"{_loc(f, doc.lines.get(kind))}: unknown kind {kind!r}")
                 _sealed_keys({kind: items}, sealed, str(f), problems)
                 continue
             if not isinstance(items, list):
-                problems.append(f"{f}: {kind} must be a list")
+                problems.append(f"{_loc(f, doc.lines.get(kind))}: {kind} must be a list")
                 continue
             if kinds[kind].get("sealed"):
-                problems.append(f"{f}: kind {kind!r} is sealed: its elements belong in sealed bundles only")
+                problems.append(f"{_loc(f, doc.lines.get(kind))}: kind {kind!r} is sealed: its elements belong in sealed bundles only")
                 continue
             prefix = kinds[kind]["prefix"]
             for item in items:
                 eid = item.get("id") if isinstance(item, dict) else None
                 if not isinstance(eid, str) or not ID.fullmatch(eid) or eid.split("-")[0] != prefix:
-                    problems.append(f"{f}: {kind} element needs an id starting {prefix}-, got {eid!r}")
+                    problems.append(f"{_loc(f, getattr(item, 'line', None))}: {kind} element needs an id starting {prefix}-, got {eid!r}")
                 elif eid in elements:
-                    problems.append(f"{f}: duplicate id {eid} (also in {elements[eid][1]})")
+                    problems.append(f"{_loc(f, item.line)}: duplicate id {eid} (also in {elements[eid][1]})")
                 else:
                     elements[eid] = (kind, f)
 
@@ -431,7 +450,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
                 continue
             for i, item in enumerate(items):
                 if not isinstance(item, dict):
-                    problems.append(f"{f}: {kind} element is not a mapping")
+                    problems.append(f"{_loc(f, getattr(items, 'line', None))}: {kind} element {i} is not a mapping")
                     continue
                 label = item["id"] if isinstance(item.get("id"), str) else f"{kind}[{i}]"
                 check.item(f, item, kinds[kind], label, top=True)
