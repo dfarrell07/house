@@ -208,6 +208,32 @@ def detail_problems(root, unit, paths, choice):
     return out
 
 
+PLAIN_INVENTORY = "fixtures/example/inventory/"
+
+
+def inventory_problems(root, units, paths):
+    """Inventory is sealed data: no plain copy, whole or partial, outside the fictional house's own folder."""
+    out = []
+    for path in sorted(paths):
+        low = path.lower()
+        if not low.startswith((units.lower() + "/", "fixtures/")) or path.startswith(PLAIN_INVENTORY):
+            continue
+        if "inventory" in low.split("/")[1:-1] or low.rsplit("/", 1)[-1].startswith("inventory."):
+            out.append(f"{path}: inventory is sealed data: only {PLAIN_INVENTORY} (fiction) may be plain")
+            continue
+        if not low.endswith((".yml", ".yaml")):
+            continue
+        try:
+            doc = spec.load_yaml(Path(root) / path)
+        except Exception:  # noqa: BLE001,S112 - the validator reports an unreadable file
+            continue
+        for node in _mappings(doc):
+            eid = node.get("id")
+            if isinstance(eid, str) and eid.startswith(("box-", "it-")):
+                out.append(f"{path}:{getattr(node, 'line', '?')}: a container or item belongs in sealed data only")
+    return out
+
+
 def _owner_lines(text):
     return [line.split() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
@@ -256,6 +282,7 @@ def problems(root, git_root, pol, paths):
     chosen, out = load(pol)
     units = pol.get("repo", {}).get("units_dir", "houses")
     out += layout_problems(root, units, paths, chosen["layout"]) + sealed_problems(root, units, paths)
+    out += inventory_problems(root, units, paths)
     for base, choice in ((units, chosen), ("fixtures", RECOMMENDED)):
         folder = Path(root) / base
         for house in sorted(p for p in folder.glob("*") if p.is_dir()) if folder.is_dir() else []:

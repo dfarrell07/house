@@ -188,6 +188,30 @@ required = ["room"]
 room = { ref = "rm" }
 circuit = { ref = "cir" }
 
+# Inventory (docs/spec-format.md "Inventory"): what is stored where. Sealed: a list of what someone owns and where it sits is a
+# shopping list for a burglar. `in` is a room, furniture or container id, checked by `make inv` (a missing one means unplaced).
+[containers]
+prefix = "box"
+sealed = true
+required = ["name"]
+[containers.fields]
+in = { type = "text" }
+fixed = { type = "bool" }
+out = { items = { required = ["since"], fields = { to = { type = "text" }, since = { type = "date" } } } }
+
+[items]
+prefix = "it"
+sealed = true
+required = ["name"]
+[items.fields]
+in = { type = "text" }
+count = { type = "int", min = 0 }
+tags = { type = "text", many = true }
+length = { dim = "length", min = "0 mm" }
+ends = { type = "text" }
+props = { many = true, items = { required = ["name", "value"], fields = { name = { type = "text" }, value = { type = "text" } } } }
+out = { items = { required = ["since"], fields = { to = { type = "text" }, since = { type = "date" } } } }
+
 [locks]
 prefix = "lck"
 sealed = true

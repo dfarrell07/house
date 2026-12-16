@@ -60,6 +60,9 @@ state-diff: ## ids a future state adds, changes and removes: make state-diff STA
 new: ## stub element that fails check until filled in: make new KIND=rooms ID=rm-den [HOUSE=example]
 	$(PY) -m tools.house new $(if $(HOUSE),--house $(HOUSE)) $(KIND) $(ID)
 
+inv: ## what is stored where: make inv ARGS="find hdmi" [HOUSE=example]  (also ls, where, add, mv, count, lend, rm, check)
+	$(PY) -m tools.house inv $(if $(HOUSE),--house $(HOUSE)) $(ARGS)
+
 # Sealed bundles (docs/foundation.md, docs/keys-runbook.md): seal, unlock, lock, backup, approve, add-yubikey, recovery-key,
 # verify-backup and agent-key come from the shared foundation.mk.
 include foundation.mk

@@ -8,7 +8,7 @@ from pathlib import Path
 from tools.foundation import __main__ as foundation
 from tools.foundation import policy, scan
 
-from . import decisions, export, plan, query, spec, states, words
+from . import decisions, export, inventory, plan, query, spec, states, words
 
 SHA256_LINE = re.compile(r"^[ \t]*(?:- )?sha256:[ \t]*(\x22?|\x27?)[0-9a-f]{64}\1[ \t]*\r?$", re.MULTILINE | re.ASCII)
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,6 +71,11 @@ def check(root, only=None, git_root=None):
             continue
         found = spec.validate_house(h, kinds, sealed)
         problems += found or states.validate_states(h, kinds, sealed)  # states apply to a valid as-built spec only
+        if h.parent.name == "fixtures" and (h / "inventory").is_dir() and not found:  # the one plain inventory there may be
+            try:
+                problems += inventory.problems(h, kinds, inventory.load(h))
+            except inventory.InventoryError as e:
+                problems.append(str(e))
     problems += decisions.problems(root, git_root or root, pol, policy.tracked(git_root or root))
     return problems + screen(root, git_root or root) + foundation.check_all(root)
 
@@ -130,6 +135,17 @@ def run_query(args, root=ROOT):
     return 0
 
 
+def run_inventory(args, root=ROOT):
+    try:
+        house = query.find_house(root, args.house)
+        lines, code = inventory.run(house, spec.load_kinds(root / "schemas" / "kinds.toml"), args)
+    except (inventory.InventoryError, query.QueryError, OSError, ValueError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print("\n".join(lines))
+    return code
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="tools.house")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -157,6 +173,7 @@ def main(argv=None):
             o.add_argument("--level")
     w = sub.add_parser("words", help="the untracked private-word list: create it, or screen files and history")
     w.add_argument("action", choices=("init", "check"))
+    inventory.add_parser(sub)
     c = sub.add_parser("codeowners", help="print the CODEOWNERS file for decision 2, option A")
     c.add_argument("first")
     c.add_argument("second")
@@ -173,6 +190,8 @@ def main(argv=None):
     if args.cmd == "houses":
         print("\n".join(h.name for h in houses(ROOT)))
         return 0
+    if args.cmd == "inv":
+        return run_inventory(args)
     if args.cmd in ("show", "refs", "list", "new", "export", "plan", "state-diff"):
         return run_query(args)
     problems = check(Path(args.content_root).resolve(), args.house, ROOT) if args.content_root else check(ROOT, args.house)
