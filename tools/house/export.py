@@ -98,7 +98,7 @@ def _derive(idx):
         except (KeyError, units.UnitError, ArithmeticError):
             continue
         derived[cid] = {"load": {"si": _number(load), "unit": "W"}, "capacity": {"si": _number(capacity), "unit": "VA"},
-                        "utilisation": _number(load / capacity) if capacity else None}
+                        "utilisation": {"si": _number(load / capacity) if capacity else None, "unit": "1"}}
     return derived
 
 
