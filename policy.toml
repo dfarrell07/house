@@ -10,7 +10,7 @@ units_dir = "houses"
 [files]
 allow = ["*.md", "*.toml", "*.py", "*.sh", "*.yml", "*.yaml", "*.age", "*.recipients", "*.sealed-to", "Makefile", ".gitignore",
          ".gitattributes", ".githooks/*", "requirements*.txt", "requirements*.in",
-         ".claude/settings.json", "foundation.manifest", ".foundation-managed", "foundation.mk"]
+         ".claude/settings.json", "trust/*", "foundation.manifest", ".foundation-managed", "foundation.mk"]
 deny = ["**/private/**", "**/originals/**", "**/unlocked/**", "**/build/**", "*.pem", "*.key", "**/identity*", "*.ifc", "*.glb", "*.usd*", "GNUmakefile"]  # a lowercase makefile is refused in the code too: make reads both before Makefile
 max_mib = 5
 

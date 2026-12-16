@@ -107,6 +107,8 @@ These must never change unless both of you have agreed in person or on a call, w
   `foundation.manifest` and `AGENTS.md`;
 - any locked file (`.age`) you did not both expect.
 
+A change to who can read the data also needs a signature from your hardware key: see [trust.md](trust.md).
+
 For those, ask the sender "why?" and compare the key fingerprints out loud (`make approve` prints them) before you approve. A
 name on a commit proves nothing.
 

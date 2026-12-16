@@ -1,0 +1,37 @@
+name: Trust
+
+# A change to who can read the sealed data needs an owner's hardware-key signature (tools/house/trust.py). This runs the base
+# branch's workflow and checker, so a pull request cannot edit the check that judges it. The pull request is fetched as git
+# objects only: none of its code runs here.
+on:
+  pull_request_target:  # zizmor: ignore[dangerous-triggers]
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  approval:
+    name: Trust approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the base branch with its history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check the pull request's protected files
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags origin "refs/pull/${NUMBER}/head"
+          python3 -I tools/house/trust.py check --base "$BASE" --head "$HEAD_SHA"
