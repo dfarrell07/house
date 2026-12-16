@@ -116,6 +116,18 @@ def _holder(house_dir, kind):
     return None
 
 
+def _refuse_links(house_dir, path):
+    """Never write through a symlink: the file, any folder between it and the house, or a target outside the house."""
+    house = Path(house_dir)
+    for p in (path, *path.parents):
+        if p == house:
+            break
+        if p.is_symlink():
+            raise QueryError(f"{p} is a symlink; refusing to write through it")
+    if not path.resolve().is_relative_to(house.resolve()):
+        raise QueryError(f"{path} is outside the house; refusing to write")
+
+
 def new(house_dir, kinds, kind, eid):
     """Append a stub element of `kind` to the spec file that already holds that kind (else `spec/<kind>.yml`)."""
     if kind not in kinds:
@@ -134,7 +146,10 @@ def new(house_dir, kinds, kind, eid):
     if eid in retired:
         raise QueryError(f"{eid} is retired and cannot be used again")
     path = _holder(house_dir, kind) or Path(house_dir) / "spec" / f"{kind}.yml"
-    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else ["schema_version: 1"]
+    _refuse_links(house_dir, path)
+    raw = path.read_bytes().decode("utf-8") if path.exists() else "schema_version: 1\n"
+    eol = "\r\n" if "\r\n" in raw else "\n"
+    lines = raw.splitlines()
     head = re.compile(rf"""(["']?){kind}\1\s*:\s*(\[\s*\])?\s*(#.*)?""")
     start = next((i for i, t in enumerate(lines) if head.fullmatch(t)), None)
     end = None if start is None else start + 1
@@ -153,7 +168,7 @@ def new(house_dir, kinds, kind, eid):
         lines += [f"{kind}:"] + block
     else:
         lines[end:end] = block
-    text = "\n".join(lines) + "\n"
+    text = eol.join(lines) + eol
     try:  # re-parse before writing: a scaffold must never leave a file that does not load
         doc = yaml.load(text, Loader=spec.Loader)  # noqa: S506 - Loader subclasses SafeLoader
         ok = any(isinstance(e, dict) and e.get("id") == eid for e in doc[kind])
@@ -162,5 +177,5 @@ def new(house_dir, kinds, kind, eid):
     if not ok:
         raise QueryError(f"cannot add {eid} to {path} safely; add it by hand (file left unchanged)")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_bytes(text.encode("utf-8"))
     return path

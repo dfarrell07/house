@@ -110,6 +110,32 @@ class Query(unittest.TestCase):
                 query.new(self.house, KINDS, "rooms", "rm-den")
             self.assertEqual(f.read_text(), text)
 
+    def test_new_refuses_to_write_through_symlinks(self):
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        target = outside / "structure.yml"
+        target.write_text("schema_version: 1\nrooms: []\n")
+        f = self.house / "spec" / "structure.yml"
+        f.unlink()
+        f.symlink_to(target)
+        with self.assertRaisesRegex(query.QueryError, "symlink"):
+            query.new(self.house, KINDS, "rooms", "rm-den")
+        self.assertEqual(target.read_text(), "schema_version: 1\nrooms: []\n")
+        f.unlink()
+        shutil.rmtree(self.house / "spec")
+        (self.house / "spec").symlink_to(outside)
+        with self.assertRaisesRegex(query.QueryError, "symlink"):
+            query.new(self.house, KINDS, "rooms", "rm-den")
+        self.assertEqual(target.read_text(), "schema_version: 1\nrooms: []\n")
+
+    def test_new_keeps_crlf_line_endings(self):
+        f = self.house / "spec" / "structure.yml"
+        f.write_bytes(f.read_bytes().replace(b"\n", b"\r\n"))
+        query.new(self.house, KINDS, "rooms", "rm-den")
+        data = f.read_bytes()
+        self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
+        self.assertIn(b"rm-den", data)
+
     def test_new_refuses_bad_ids_duplicates_retired_and_sealed_kinds(self):
         for kind, eid in (("rooms", "wall-x"), ("rooms", "Rm-X"), ("rooms", "rm-kitchen"), ("devices", "dev-oven"),
                           ("cameras", "cam-x"), ("nokind", "no-x")):
