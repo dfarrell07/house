@@ -3,7 +3,7 @@ PY ?= .venv/bin/python
 .PHONY: help install check test gate drift houses show refs list new
 
 help: ## list the targets
-	@awk -F':.*## ' 'BEGIN{n=split("seal unlock approve add-yubikey recovery-key agent-key backup",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-12s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
+	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey recovery-key agent-key",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-12s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
 
 install: ## create .venv from requirements-dev.txt and install the git hooks (needs Python 3.11 or newer)
 	@python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || { echo "make install: Python 3.11 or newer is needed; python3 is $$(python3 --version 2>&1). Install a newer one (macOS: brew install python@3.12), put it first on PATH, then run make install again."; exit 1; }
