@@ -187,5 +187,6 @@ Recommended: **A**. If the second owner does not want a YubiKey yet, take **B** 
 
 Furniture is drawn from plain data: form, size and position in a room. A name, a finish, a maker and a model also say what a room
 is used for and what is worth taking, and a public commit cannot be taken back. `furnishing_detail = "size"` (and `open`, until
-you answer) refuses them for a real house, along with products and descriptive ids; `"full"` allows them. Recommended: `size`,
+you answer) refuses them for a real house, along with products, appliance links and descriptive ids (comments and the prose
+of a change set are not read); `"full"` allows them. Recommended: `size`,
 in `policy.toml [decisions]`.

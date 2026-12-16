@@ -2,7 +2,6 @@
 
 import sys
 import tempfile
-import tomllib
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -70,6 +69,18 @@ class Checks(HouseCase):
         self.edit("structure.yml", "    room: rm-office\n    form: lamp", "    room: rm-kitchen\n    form: lamp")
         self.has("fur-lamp.on: 'fur-desk' is in another room")
 
+    def test_a_stacked_piece_is_over_the_one_below(self):
+        self.edit("structure.yml", "at: [-2.1 m, 0.3 m]", "at: [-2.5 m, 2.6 m]")
+        self.has("fur-lamp.at is not over 'fur-desk'")
+
+    def test_the_outside_corner_of_a_bent_wall_is_wall(self):
+        wall = {"path": [["0 m", "0 m"], ["1 m", "0 m"], ["1 m", "-1 m"]], "thickness": "140 mm"}
+        piece = {"at": ["1.235 m", "0.235 m"], "width": "0.4 m", "depth": "0.4 m"}
+        corners = furnishings.footprint(piece, {})
+        self.assertTrue(any(furnishings._overlap_area(corners, box) > 1e-9 for box in furnishings._wall_boxes(wall)))
+        straight = {**wall, "path": [["0 m", "0 m"], ["1 m", "0 m"]]}
+        self.assertFalse(any(furnishings._overlap_area(corners, box) > 1e-9 for box in furnishings._wall_boxes(straight)))
+
     def test_height_of_the_underside_follows_the_piece_below(self):
         elements = {"fur-a": ("furnishings", {"height": "750 mm", "base": "1 mm"}),
                     "fur-b": ("furnishings", {"on": "fur-a", "height": "10 cm"}),
@@ -101,6 +112,13 @@ class Drawing(HouseCase):
         self.assertEqual([c.tag for c in lamp], [f"{SVG}g"])
         office = next(t for t in self.parsed().iter(f"{SVG}text") if t.text == "Office")
         self.assertGreater(float(office.get("y")), 1500)  # below the chair, not on it
+
+    def test_a_piece_is_drawn_over_the_one_it_stands_on_even_without_its_height(self):
+        self.edit("structure.yml", "    height: 1.8 m\n    shelves: 4\n",
+                  "    shelves: 4\n  - id: fur-appliance\n    room: rm-office\n    form: appliance\n"
+                  "    at: [-2.72 m, 1.9 m]\n    on: fur-shelving\n    width: 0.2 m\n    depth: 0.2 m\n")
+        ids = [g.get("id") for g in self.groups()]
+        self.assertLess(ids.index("fur-shelving"), ids.index("fur-appliance"))
 
     def test_an_unmeasured_piece_is_a_marker(self):
         self.edit("structure.yml", "    width: 0.6 m\n    depth: 0.6 m\n", "")
@@ -135,11 +153,29 @@ class Switch(unittest.TestCase):
         self.assertEqual(len(self.check("operations:\n  - {op: add, kind: furnishings, element: {id: fur-desk, form: desk, name: x}}\n",
                                         "open")), 1)
 
-    def test_the_fictional_house_runs_with_full_and_the_real_policy_is_open(self):
-        with open(ROOT / "policy.toml", "rb") as f:
-            chosen, problems = decisions.load(tomllib.load(f))
-        self.assertEqual((decisions.RECOMMENDED["furnishing_detail"], chosen["furnishing_detail"], problems), ("full", "open", []))
+    def test_records_about_a_piece_say_nothing_either(self):
+        for body in ("measurements:\n  - {id: ms-1, of: fur-desk.width, notes: x}\n",
+                     "measurements:\n  - {id: ms-gun-safe, of: fur-desk.width}\n",
+                     "media:\n  - {id: med-1, of: [rm-a, fur-desk], name: x}\n",
+                     "furnishings:\n  - {id: fur-desk, form: desk, device: eq-1}\n",
+                     "retired:\n  - {id: fur-gun-safe, on: '2026-12-01'}\n",
+                     "media:\n  - {id: med-1, of: [fur-desk]}\noperations:\n  - {op: set, id: med-1, expect: {}, to: {name: x}}\n"):
+            self.assertEqual(len(self.check(body, "size")), 1, body)
+            self.assertEqual(self.check(body, "full"), [], body)
+        self.assertEqual(self.check("measurements:\n  - {id: ms-7, of: fur-desk.width}\nretired:\n  - {id: fur-desk-2}\n", "size"), [])
 
+    def test_the_switch_reaches_a_real_house_through_the_whole_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = "houses/first/spec/a.yml"
+            (Path(tmp) / path).parent.mkdir(parents=True)
+            (Path(tmp) / path).write_text("furnishings:\n  - {id: fur-desk, form: desk, name: x}\n")
+            for choice, count in (("open", 1), ("size", 1), ("full", 0)):
+                found = decisions.problems(tmp, tmp, {"decisions": {"layout": "B", "furnishing_detail": choice}}, [path])
+                self.assertEqual(len([p for p in found if "furnishing" in p]), count, (choice, found))
+
+    def test_the_forms_the_switch_knows_are_the_schema_forms(self):
+        self.assertEqual(decisions.FORMS.split("|"), KINDS["furnishings"]["fields"]["form"]["enum"])
+        self.assertEqual(decisions.RECOMMENDED["furnishing_detail"], "full")
 
 if __name__ == "__main__":
     unittest.main()
