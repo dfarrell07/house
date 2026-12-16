@@ -67,7 +67,16 @@ here: those are sealed words. Three shapes:
   of its bottom (0 for a door, left out means 0) and `head` the height of its top. `head` must be above `sill` and not above the
   wall's `height`; with a wall `path`, `offset + width` must not run past the path's length. Walls may bound only rooms of their own level.
 
-Arithmetic is exact (fractions of metres), so the checks do not depend on rounding.
+Conventions (decided so every house reads the same; change them with a new decision, not silently):
+
+- A wall `path` is its centreline. Offsets count from the path's first point, so reversing a path moves every opening on it; edit
+  the openings with it. A path may not cross, touch or fold onto itself, and an opening may not run across a bend (split the wall).
+- An opening's `offset` is to its near edge (the edge closer to the path's start); `width` is the rough opening in the wall.
+  `sill` and `head` are heights above the level's floor, which is its `elevation`. Openings on one wall may touch but not overlap.
+- Limits: at most 500 points per shape, and no coordinate farther than 100 km from the level's origin.
+
+The geometry checks (areas, crossings, touching) use exact fractions of metres, so they do not depend on rounding; only a path's
+length for a diagonal wall is a float, compared with a 1 mm slack.
 
 ## Units
 
