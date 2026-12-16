@@ -1,0 +1,191 @@
+"""The closed spec schema: typed fields, required fields, bounds, nested items, reference lists, and kinds.toml itself."""
+
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from tools.house import spec  # noqa: E402
+
+KINDS = spec.load_kinds(ROOT / "schemas" / "kinds.toml")
+SEALED = {"address", "latitude", "lat", "zip", "door_code", "true_north", "alarm_code"}
+
+
+class HouseCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.house = self.tmp / "example"
+        shutil.copytree(ROOT / "fixtures" / "example", self.house)
+
+    def problems(self, kinds=KINDS):
+        return spec.validate_house(self.house, kinds, SEALED)
+
+    def edit(self, name, old, new):
+        p = self.house / "spec" / name
+        text = p.read_text()
+        self.assertIn(old, text)
+        p.write_text(text.replace(old, new))
+
+    def has(self, *words):
+        found = [p for p in self.problems() if all(w in p for w in words)]
+        self.assertTrue(found, f"no problem with {words}: {self.problems()}")
+        return found[0]
+
+
+class ClosedSchema(HouseCase):
+    def test_negative_thickness_refused(self):
+        self.edit("structure.yml", "thickness: 140 mm", "thickness: -140 mm")
+        self.has("wall-n-01.thickness", "-140 mm")
+
+    def test_below_min_and_above_max_refused(self):
+        self.edit("structure.yml", "thickness: 140 mm", "thickness: 0 mm")
+        self.has("wall-n-01.thickness", "outside min")
+        self.edit("structure.yml", "elevation: 0 m", "elevation: 5000 m")
+        self.has("lv-1.elevation", "outside max")
+
+    def test_negative_allowed_only_where_min_says_so(self):
+        self.edit("structure.yml", "elevation: 0 m", "elevation: -2.5 m")
+        self.assertEqual(self.problems(), [])
+
+    def test_misspelled_key_names_file_element_and_closest_field(self):
+        self.edit("structure.yml", "    height: 2.4 m", "    heigth: 2.4 m\n    height: 2.4 m")
+        msg = self.has("unknown field 'heigth'")
+        self.assertIn("structure.yml", msg)
+        self.assertIn("wall-n-01", msg)
+        self.assertIn("did you mean 'height'", msg)
+
+    def test_unknown_field_without_close_match_has_no_suggestion(self):
+        self.edit("structure.yml", "    height: 2.4 m", "    qqqqqq: 1\n    height: 2.4 m")
+        self.assertNotIn("did you mean", self.has("unknown field 'qqqqqq'"))
+
+    def test_x_keys_are_free_but_still_scanned_for_sealed_words(self):
+        self.edit("structure.yml", "    height: 2.4 m", "    x-old-id: 7\n    height: 2.4 m")
+        self.assertEqual(self.problems(), [])
+        self.edit("structure.yml", "    x-old-id: 7", "    x-address: 7")
+        self.has("'x-address'", "sealed data only")
+
+    def test_dangling_reference_refused(self):
+        self.edit("structure.yml", "    level: lv-1\n    height: 8 ft", "    level: lv-9\n    height: 8 ft")
+        self.has("rm-kitchen.level", "lv-9")
+
+    def test_nested_bad_quantity_and_unknown_nested_field(self):
+        self.edit("structure.yml", "    height: 2.4 m\n",
+                  "    height: 2.4 m\n    layers:\n      - {material: drywall, thickness: banana}\n"
+                  "      - {material: brick, thickness: 90 mm, colour: red}\n      - {thickness: 12 mm}\n")
+        self.has("wall-n-01.layers[0].thickness", "banana")
+        self.has("wall-n-01.layers[1]", "unknown field 'colour'")
+        self.has("wall-n-01.layers[2]", "missing required field 'material'")
+
+    def test_openings_nested_under_a_wall_are_not_a_field(self):
+        self.edit("structure.yml", "    height: 2.4 m\n",
+                  "    height: 2.4 m\n    openings: [{id: op-x, width: banana, wall: wall-zzz}]\n")
+        self.has("wall-n-01", "unknown field 'openings'")
+
+    def test_missing_required_level_refused(self):
+        self.edit("structure.yml", "    level: lv-1\n    height: 8 ft", "    height: 8 ft")
+        self.has("rm-kitchen", "missing required field 'level'")
+
+    def test_type_checks(self):
+        self.edit("structure.yml", "elevation: 0 m", "elevation: 0 m\n    order: 1.5\n    status: planned\n    name: [a]")
+        self.has("lv-1.order", "whole number")
+        self.has("lv-1.status", "is not one of existing, new, demolish")
+        self.has("lv-1.name", "must be text")
+
+    def test_element_without_id_is_labelled_by_position(self):
+        self.edit("structure.yml", "  - id: wall-n-01\n", "  - kind: x\n")
+        self.has("walls[0]", "unknown field 'kind'")
+
+    def test_problems_name_the_line(self):
+        self.edit("structure.yml", "thickness: 140 mm", "thickness: -140 mm")
+        self.has("structure.yml:", "wall-n-01.thickness")
+
+
+class ReferenceLists(HouseCase):
+    def test_list_reference_valid_and_validated_elementwise(self):
+        self.edit("structure.yml", "    height: 2.4 m\n", "    height: 2.4 m\n    bounds: [rm-kitchen]\n")
+        self.assertEqual(self.problems(), [])
+        self.edit("structure.yml", "bounds: [rm-kitchen]", "bounds: [rm-kitchen, rm-nowhere, lv-1]")
+        self.has("wall-n-01.bounds[1]", "rm-nowhere")
+        self.has("wall-n-01.bounds[2]", "not a rm- id")
+
+    def test_duplicates_and_non_lists_refused(self):
+        self.edit("structure.yml", "    height: 2.4 m\n", "    height: 2.4 m\n    bounds: [rm-kitchen, rm-kitchen]\n")
+        self.has("bounds[1]", "duplicate reference")
+        self.edit("structure.yml", "bounds: [rm-kitchen, rm-kitchen]", "bounds: rm-kitchen")
+        self.has("wall-n-01.bounds", "must be a list")
+
+    def test_single_reference_field_refuses_a_list(self):
+        self.edit("systems.yml", "circuit: cir-07", "circuit: [cir-07]")
+        self.has("dev-fridge.circuit", "must be one id")
+
+
+class KindsFile(unittest.TestCase):
+    def kinds(self, **over):
+        k = {"a": {"prefix": "aa", "fields": {"n": {"type": "text"}}}, "b": {"prefix": "bb", "fields": {}}}
+        k.update(over)
+        return k
+
+    def test_repository_kinds_are_valid(self):
+        self.assertEqual(spec.validate_kinds(KINDS), [])
+
+    def test_shared_prefix_refused(self):
+        self.assertTrue(any("already used" in p for p in spec.validate_kinds(self.kinds(c={"prefix": "aa"}))))
+
+    def test_bad_prefix_refused(self):
+        self.assertTrue(any("prefix" in p for p in spec.validate_kinds(self.kinds(c={"prefix": "A-1"}))))
+
+    def test_ref_to_unknown_prefix_refused(self):
+        bad = self.kinds(c={"prefix": "cc", "fields": {"r": {"ref": "zz"}}})
+        self.assertTrue(any("not a kind prefix" in p for p in spec.validate_kinds(bad)))
+
+    def test_field_shapes(self):
+        cases = {
+            "two shapes": {"type": "text", "dim": "length"},
+            "no shape": {"many": True},
+            "unknown key": {"type": "text", "colour": 1},
+            "bad dim": {"dim": "furlongs"},
+            "bad bound": {"dim": "length", "min": "5 A"},
+            "bad type": {"type": "float"},
+            "empty enum": {"enum": []},
+            "bound on text": {"type": "text", "min": 1},
+            "many not bool": {"type": "text", "many": "yes"},
+        }
+        for why, fs in cases.items():
+            bad = self.kinds(c={"prefix": "cc", "fields": {"f": fs}})
+            self.assertTrue(spec.validate_kinds(bad), why)
+
+    def test_required_must_be_declared_and_nested_schema_is_checked(self):
+        self.assertTrue(spec.validate_kinds(self.kinds(c={"prefix": "cc", "required": ["nope"]})))
+        nested = {"items": {"fields": {"r": {"ref": "zz"}}}}
+        self.assertTrue(spec.validate_kinds(self.kinds(c={"prefix": "cc", "fields": {"f": nested}})))
+
+    def test_field_named_id_or_with_hyphen_refused(self):
+        for name in ("id", "x-y", "Upper"):
+            bad = self.kinds(c={"prefix": "cc", "fields": {name: {"type": "text"}}})
+            self.assertTrue(spec.validate_kinds(bad), name)
+
+    def test_common_field_cannot_be_redefined(self):
+        p = Path(tempfile.mkdtemp()) / "k.toml"
+        self.addCleanup(shutil.rmtree, p.parent)
+        p.write_text('kinds_version = 1\n[common.fields]\nname = {type = "text"}\n'
+                     '[a]\nprefix = "aa"\n[a.fields]\nname = {type = "text"}\n')
+        with self.assertRaises(ValueError):
+            spec.load_kinds(p)
+        p.write_text('[a]\nprefix = "aa"\n')
+        with self.assertRaises(ValueError):
+            spec.load_kinds(p)
+
+    def test_plain_kind_may_not_declare_a_sealed_word_field(self):
+        bad = self.kinds(c={"prefix": "cc", "fields": {"door_code": {"type": "text"}}})
+        self.assertEqual(spec.sealed_word_fields(bad, SEALED), ["kind c.door_code"])
+        bad["c"]["sealed"] = True
+        self.assertEqual(spec.sealed_word_fields(bad, SEALED), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

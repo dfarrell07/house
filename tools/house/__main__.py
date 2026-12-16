@@ -22,8 +22,16 @@ def check(root, only=None, git_root=None):
     so the hook can check the staged content exported to a temporary folder."""
     pol = policy.load(root / "policy.toml")
     problems = policy.violations(policy.tracked(git_root or root), pol["files"], root)
-    kinds = spec.load_kinds(root / "schemas" / "kinds.toml")
     sealed = set(pol.get("spec", {}).get("sealed_fields", []))
+    try:
+        kinds = spec.load_kinds(root / "schemas" / "kinds.toml")
+    except (OSError, ValueError) as e:  # tomllib.TOMLDecodeError is a ValueError
+        return problems + [f"schemas/kinds.toml: {e}"] + foundation.check_all(root)
+    kind_problems = [f"schemas/kinds.toml: {p}" for p in spec.validate_kinds(kinds)]
+    kind_problems += [f"schemas/kinds.toml: {w} is a sealed word, name it otherwise or make the kind sealed"
+                      for w in spec.sealed_word_fields(kinds, sealed)]
+    if kind_problems:
+        return problems + kind_problems + foundation.check_all(root)
     base = root / "houses"
     problems += [f"houses/{p.name}: needs a house.yml (exact name)" for p in sorted(base.iterdir())
                  if p.is_dir() and not (p / "house.yml").is_file()] if base.is_dir() else []

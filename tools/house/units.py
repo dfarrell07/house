@@ -26,6 +26,8 @@ UNITS = {
     "lb": ("mass", Fraction(45359237, 100000000)),
 }
 
+DIMENSIONS = {dim for dim, _ in UNITS.values()}
+
 _QTY = re.compile(r"^(-?[0-9]+(?:\.[0-9]+)?) +([A-Za-z0-9/]+)$")
 
 
