@@ -6,4 +6,5 @@ cd "$top" || exit 1
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/house-hook.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 git checkout-index -a --prefix="$tmp/" || exit 1
+sh .githooks/manifest check || exit 1
 .venv/bin/python -m tools.house check --content-root "$tmp"

@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 from pathlib import Path
 
 BUNDLES = ("human", "agent")
@@ -38,6 +39,29 @@ BREW = {"age": "age", "age-keygen": "age", "age-plugin-yubikey": "age-plugin-yub
 
 class SealError(Exception):
     """Anything that stops a seal operation; the message says what to do."""
+
+
+RESERVED_UNITS = ("unlocked", "private", "originals", "tools", "tests", "docs", "sealed")
+
+
+def valid_units_dir(name):
+    return (isinstance(name, str) and re.fullmatch(r"[a-z][a-z0-9_-]*", name) is not None
+            and name not in RESERVED_UNITS and not name.startswith(".git"))
+
+
+def units_dir(root):
+    """Name of the folder holding the units (houses, ...): policy.toml [repo] units_dir, default "houses"."""
+    try:
+        with open(Path(root) / "policy.toml", "rb") as f:
+            name = tomllib.load(f).get("repo", {}).get("units_dir", "houses")
+    except FileNotFoundError:
+        name = "houses"
+    except tomllib.TOMLDecodeError as e:
+        raise SealError(f"policy.toml is not valid TOML: {e}") from e
+    if not valid_units_dir(name):
+        raise SealError(f"policy.toml [repo] units_dir: {name!r} is not allowed (lowercase letters, digits, dashes, underscores; "
+                        f"not one of {', '.join(RESERVED_UNITS)} or starting with .git)")
+    return name
 
 
 def config_dir():
@@ -622,7 +646,7 @@ def backup(root, dest):
         raise SealError("the backup folder must be outside the repository")
     dest.mkdir(parents=True, exist_ok=True)
     sums = []
-    for src in sorted((root / "houses").glob("*/sealed/*")):
+    for src in sorted((root / units_dir(root)).glob("*/sealed/*")):
         if src.suffix not in BACKUP_SUFFIXES:
             continue
         rel = src.relative_to(root).as_posix()
@@ -646,7 +670,7 @@ def verify_backup(dest):
     if not lines:
         raise SealError("the backup lists no files")
     for ln in lines:
-        m = re.fullmatch(r"([0-9a-f]{64})  (houses/[a-z][a-z0-9-]*/sealed/[A-Za-z0-9._-]+)", ln)
+        m = re.fullmatch(r"([0-9a-f]{64})  ([a-z][a-z0-9-]*/[a-z][a-z0-9-]*/sealed/[A-Za-z0-9._-]+)", ln)
         if not m or not m.group(2).endswith(BACKUP_SUFFIXES):
             raise SealError(f"malformed or unexpected line in SHA256SUMS: {ln[:80]!r}")
         if file_sha(dest / m.group(2)) != m.group(1):

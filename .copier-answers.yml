@@ -1,0 +1,7 @@
+_commit: v0.1.0
+_src_path: https://github.com/dfarrell07/repo-foundation.git
+env_prefix: HOUSE
+package: house
+project_name: house
+units_dir: houses
+with_engine: true

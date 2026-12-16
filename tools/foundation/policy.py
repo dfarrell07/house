@@ -9,8 +9,12 @@ from pathlib import Path
 
 
 def load(path):
-    with open(path, "rb") as f:
-        return tomllib.load(f)
+    try:
+        with open(path, "rb") as f:
+            return tomllib.load(f)
+    except tomllib.TOMLDecodeError as e:
+        from .seal import SealError
+        raise SealError(f"{path} is not valid TOML: {e}") from e
 
 
 def _match(pattern, path):
@@ -62,7 +66,8 @@ def violations(paths, files_policy, root=None):
         if any(_match(d, low) for d in deny):
             out.append(f"{p}: denied by policy")
         elif not any(_match(a, low) for a in allow):
-            out.append(f"{p}: not allowed by policy.toml [files] allow")
+            hint = ' (add "*.sealed-to" to allow; policy.toml is not updated by copier update)' if low.endswith(".sealed-to") else ""
+            out.append(f"{p}: not allowed by policy.toml [files] allow{hint}")
         elif root is not None and _size(Path(root) / p) > cap:
             out.append(f"{p}: larger than {files_policy.get('max_mib', 10)} MiB")
     return out

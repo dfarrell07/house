@@ -19,6 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.foundation import __main__ as cli  # noqa: E402
 from tools.foundation import seal  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[1]
+UNITS = seal.units_dir(ROOT)  # the project's unit folder name (policy.toml [repo] units_dir)
 OWNERS = ["alpha", "beta"]
 REAL_EXCLUDE = seal.exclude_from_backup
 
@@ -33,7 +35,8 @@ class Bundles(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
-        self.house = self.tmp / "houses" / "x"
+        (self.tmp / "policy.toml").write_text(f'[repo]\nunits_dir = "{UNITS}"\n')
+        self.house = self.tmp / UNITS / "x"
         (self.house / "sealed").mkdir(parents=True)
         self.env = mock.patch.dict(os.environ, {"HOUSE_CONFIG": str(self.tmp / "cfg")})
         self.env.start()
@@ -243,7 +246,7 @@ class Bundles(unittest.TestCase):
         dest = self.tmp.parent / ("bk2-" + self.tmp.name)
         self.addCleanup(shutil.rmtree, dest, ignore_errors=True)
         seal.backup(self.tmp, dest)
-        target = next(dest.glob("houses/x/sealed/human.age"))
+        target = next(dest.glob(f"{UNITS}/x/sealed/human.age"))
         target.write_bytes(b"tampered")
         with self.assertRaises(seal.SealError):
             seal.verify_backup(dest)
@@ -298,7 +301,7 @@ class Bundles(unittest.TestCase):
         """A real merge conflict on human.age in a real git repository holding the house."""
         age_file = self.house / "sealed" / "human.age"
         self.git("init", "-q", "-b", "main")
-        self.git("add", "houses/x/sealed")
+        self.git("add", f"{UNITS}/x/sealed")
         self.git("commit", "-q", "-m", "base")
         self.git("checkout", "-q", "-b", "other")
         age_file.write_bytes(age_file.read_bytes() + b"theirs")
@@ -727,7 +730,7 @@ class Bundles(unittest.TestCase):
         self.assertEqual(list((self.house / "sealed").glob("*.tmp")), [])
 
     def test_locked_refuses_an_unknown_house_without_creating_it(self):
-        ghost = self.tmp / "houses" / "nope"
+        ghost = self.tmp / UNITS / "nope"
         with self.assertRaises(seal.SealError):
             seal.lock(ghost, "human")
         self.assertFalse(ghost.exists())
@@ -900,6 +903,29 @@ class Pure(unittest.TestCase):
         self.assertIn("owner", str(caught.exception))
         (root / "policy.toml").write_text('[keys]\nowners = ["alpha", "beta"]\n')
         self.assertEqual(cli.owners(root), ["alpha", "beta"])
+
+    def test_units_dir_defaults_and_rejects_odd_names(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        self.assertEqual(seal.units_dir(root), "houses")
+        (root / "policy.toml").write_text('[repo]\nunits_dir = "plots"\n')
+        self.assertEqual(seal.units_dir(root), "plots")
+        (root / "policy.toml").write_text('[repo]\nunits_dir = "../x"\n')
+        with self.assertRaises(seal.SealError):
+            seal.units_dir(root)
+        for bad in ("unlocked", "private", "originals", "tools", "tests", "docs", "sealed", ".git", ".github", "Plots", "1x"):
+            (root / "policy.toml").write_text(f'[repo]\nunits_dir = "{bad}"\n')
+            with self.assertRaises(seal.SealError, msg=bad):
+                seal.units_dir(root)
+        (root / "policy.toml").write_text('[repo]\nunits_dir = "my_plots-2"\n')
+        self.assertEqual(seal.units_dir(root), "my_plots-2")
+
+    def test_invalid_toml_is_a_seal_error(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root / "policy.toml").write_text("[repo\n")
+        with self.assertRaises(seal.SealError):
+            seal.units_dir(root)
 
     def test_pack_is_deterministic(self):
         self.assertEqual(seal.pack({"b": b"2", "a": b"1"}), seal.pack({"a": b"1", "b": b"2"}))
