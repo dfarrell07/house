@@ -57,6 +57,10 @@ class Screening(Repo):
         self.assertEqual(words.screen_files(self.root, ["policy.toml"], [WORD]), ["policy.toml:5: a private word"])
         self.assertEqual(len(words.screen_history(self.root, [WORD])), 1)
 
+    def test_a_comment_inside_a_public_list_is_screened(self):
+        self.commit("policy.toml", f'[scan]\nwords = [\n  "{WORD}",  # near {WORD}\n]\n')
+        self.assertEqual(words.screen_files(self.root, ["policy.toml"], [WORD]), ["policy.toml:3: a private word"])
+
     def test_a_phrase_is_masked_whole(self):
         self.commit("zyxwood-lane.md", "x\n")
         found = words.screen_files(self.root, ["zyxwood-lane.md"], ["zyxwood", WORD])

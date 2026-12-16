@@ -25,7 +25,7 @@ REVIEWED = (
     "/.githooks/", "/Makefile", "/requirements*", "/.gitattributes", "/.gitignore", "/foundation.mk", "/foundation.manifest",
     "/.foundation-managed", "/.copier-answers.yml", "/AGENTS.md", "/CLAUDE.md", "/SECURITY.md", "/docs/foundation.md",
     "/docs/security.md", "/docs/guard.md", "/docs/keys-runbook.md", "/docs/decisions.md", "/docs/owner-decisions.md",
-    "/docs/trust.md", "/docs/owners-guide.md",
+    "/docs/trust.md", "/docs/owners-guide.md", "/docs/restore-drill.md",
 )
 CODEOWNERS = ".github/CODEOWNERS"
 FICTIONAL = ("example",)  # the only house under fixtures/ that may run with the recommended answers
@@ -36,7 +36,7 @@ EMPTY_LINES = re.compile(r"schema_version: 1|retired: \[\]")
 SEALED_FILE = re.compile(r"(human|agent)\.(age|recipients|sealed-to)")
 SEALED_TO = re.compile(rb"[0-9a-f]{64} [0-9a-f]{64}\n")
 RECIPIENT_LINE = re.compile(r"# [a-z]+ (primary|spare|recovery|agent)|age1[a-z0-9]{20,}")
-AGE_HEADER = re.compile(rb"age-encryption\.org/v1\n(?:-> [\x21-\x7e ]{1,300}\n(?:[A-Za-z0-9+/]{64}\n)*[A-Za-z0-9+/]{0,63}\n){1,20}"
+AGE_HEADER = re.compile(rb"age-encryption\.org/v1\n(?:-> [\x21-\x7e ]{1,2048}\n(?:[A-Za-z0-9+/]{64}\n)*[A-Za-z0-9+/]{0,63}\n){1,20}"
                         rb"--- [A-Za-z0-9+/]{43}\n")
 
 

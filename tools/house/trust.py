@@ -30,7 +30,7 @@ FREE_DIRS = ("docs/", "fixtures/", "houses/", "tests/")
 FREE_FILES = ("readme.md",)
 # documents an owner follows when changing keys or signing: rewriting one is as good as changing what it describes
 GUIDES = ("docs/trust.md", "docs/security.md", "docs/keys-runbook.md", "docs/guard.md", "docs/foundation.md",
-          "docs/owners-guide.md", "docs/decisions.md", "docs/owner-decisions.md")
+          "docs/owners-guide.md", "docs/decisions.md", "docs/owner-decisions.md", "docs/restore-drill.md")
 
 
 class TrustError(Exception):
@@ -198,6 +198,9 @@ def main(argv=None, root=None):
             here = Path(__file__).read_bytes()
             if SELF in listing(root, args.base) and git(root, "show", f"{args.base}:{SELF}") != here:
                 raise TrustError(f"this is not {args.base}'s signing tool: switch to an up-to-date {args.base} first")
+            dirty = git(root, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all").split(b"\0")
+            if any(protected(entry[3:].decode("utf-8", errors="surrogateescape")) for entry in dirty if entry):
+                raise TrustError("this checkout has uncommitted changes to protected files; sign from a clean one")
             if listing(root, "HEAD") != listing(root, args.base):
                 raise TrustError(f"the protected files of this checkout are not those of {args.base}: switch to it first")
             if not re.fullmatch(r"[A-Za-z0-9._/-]+", args.head):
