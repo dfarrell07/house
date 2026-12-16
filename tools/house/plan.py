@@ -131,12 +131,23 @@ def _furnishing(eid, item, found, font):
     style = {"fill": "none" if item["form"] == "rug" else "#e4ded0", "stroke": "#555", "stroke_width": font / 14}
     if item["form"] == "rug":
         style["stroke_dasharray"] = f"{_n(font / 3)} {_n(font / 4)}"
+    if max(w, d) < 2 * font:  # a label wider than the piece only hides it
+        text = None
     out = [group, f"<g{_attrs(transform=f'translate({_n(at[0])} {_n(at[1])}) rotate({_n(furnishings.degrees(item))})')}>",
            _tag("polygon", points=_points(pts), **style)]
     if "outline" not in item and item.get("shape") != "round":
         out += [_tag("line", x1=a, y1=b, x2=c, y2=e, stroke="#777", stroke_width=font / 20)
                 for a, b, c, e in _lines(item["form"], w, d)]
-    return out + ["</g>", text, "</g>"]
+    return out + ["</g>", *([text] if text else []), "</g>"]
+
+
+def _clear_of(x, y, font, boxes):
+    """Where a room's name goes: the centre, else the nearest step up or down that no piece covers, else the centre."""
+    for step in (0, 2, -2, 3, -3, 4, -4):
+        at = y + step * font
+        if not any(left - font < x < right + font and top - font / 2 < at < bottom + font for left, top, right, bottom in boxes):
+            return at
+    return y
 
 
 def _bar_length(extent_mm):
@@ -201,9 +212,12 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     # rugs lie under everything, then from the floor up, so a piece on a desk is drawn over the desk
     for e, d in sorted(pieces, key=lambda p: (p[1].get("form") != "rug", furnishings.base(p[1], plain) or 0.0, p[0])):
         out += _furnishing(e, d, found, font)
+    corners = [furnishings.footprint(d, plain) for _, d in pieces if d.get("form") != "rug"]
+    boxes = [(min(x for x, _ in c) * 1000, min(y for _, y in c) * 1000, max(x for x, _ in c) * 1000, max(y for _, y in c) * 1000)
+             for c in corners if c]
     for e, d, pts in rooms:
         x, y = _centre(pts)
-        out.append(_tag("text", str(d.get("name", e)), x=x, y=y, text_anchor="middle"))
+        out.append(_tag("text", str(d.get("name", e)), x=x, y=_clear_of(x, y, font, boxes), text_anchor="middle"))
     y = bottom + 2 * font
     out.append(f"<g{_attrs(class_='scale-bar', stroke='#222', stroke_width=font / 8)}>")
     out.append(_tag("line", x1=left, y1=y, x2=left + bar, y2=y))
