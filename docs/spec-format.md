@@ -1,7 +1,7 @@
 # Spec format: how to add an element
 
 The spec of a house is plain YAML under `houses/<id>/spec/`, checked against the closed schema in
-[`schemas/kinds.toml`](../schemas/kinds.toml). The fictional `fixtures/example` house shows every shape; use `HOUSE=example` to
+[`schemas/kinds.toml`](../schemas/kinds.toml). The fictional `fixtures/example` house shows most shapes; use `HOUSE=example` to
 try the commands on it (without `HOUSE`, the only real house is used). Design reasons: [foundation.md](foundation.md) section 5.
 
 ## Recipe
@@ -45,7 +45,7 @@ References are ids of the named prefix; they must exist.
 | `devices` | `dev` | room | load (power), circuit |
 | `equipment` | `eq` | room | flow (flow) |
 | `zones` | `zn` | rooms, purpose | purpose: hvac, fire, ha_area or work_area |
-| `cameras` | `cam` | room | sealed kind, see below |
+| `cameras` | `cam` | room | camera_id (text), circuit; sealed kind, see below (`camera_id` only passes because the kind is sealed) |
 
 This table is a snapshot; `schemas/kinds.toml` is the truth. Add a kind or field there first (and its tests), never invent keys in a
 spec file.
@@ -71,4 +71,4 @@ what is needed and let them run `make unlock` and `make seal` (see [owners-guide
 A key starting with `x-` is allowed anywhere for notes the schema does not model (`x-supplier: ...`). It is not typed, but it
 is scanned for sealed words, and it is never a place for a private fact. Any other undeclared key is an error. Declared field
 names that sound private (`code`, `key`, `address`, `pin`, `coordinates`, see `policy.toml [spec] sealed_fields`) are
-refused: name the field for what it is (`code_ref`, `faces`, `mount_height`, `at`).
+refused: name the field for what it is (`lock_ref`, `faces`, `mount_height`, `at`).

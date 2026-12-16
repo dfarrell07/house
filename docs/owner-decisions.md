@@ -27,7 +27,7 @@ the policy or the agent guard. Branch protection requires only passing CI. The s
 
 Options:
 
-- A. Add a CODEOWNERS file covering `policy.toml`, `*.recipients`, `tools/`, `.claude/` and `.github/`, list both owners, and
+- A. Add a CODEOWNERS file covering `*.recipients`, `policy.toml`, `tools/`, `.claude/`, `.github/`, `.githooks/`, `foundation.mk`, `foundation.manifest` and `AGENTS.md`, list both owners, and
   turn on "Require review from Code Owners" so the other owner must approve.
 - B. Keep CI-only protection and rely on trust.
 
@@ -38,22 +38,22 @@ Decision:
 
 ## 3. Recorded consent to a public repository
 
-Context: the second owner's name appears in commit history and the repository is public. Commits cannot be taken back once
-pushed; removing them means recreating the history.
+Context: the repository is public. If the second owner commits or opens pull requests, their name and email go into the
+public history. Commits cannot be taken back once pushed; removing them means recreating the history.
 
 Questions to answer in writing:
 
-- Does she consent to the repository being public, and to her name (or a chosen pseudonym) in commits and pull requests?
+- Does the second owner consent to the repository being public, and to their name (or a chosen pseudonym) in commits and pull requests?
 - What may be public: the plan geometry (decision 1), photos (none by default), names of people (none by default)?
 
-Recommended default: no commits carrying her name until this is filled in; she may use a GitHub noreply address or an alias.
-Her consent is hers to give or withhold at any time; withdrawing it means the owners agree on what to purge.
+Recommended default: no commits carrying the second owner's name until this is filled in; they may use a GitHub noreply address
+or an alias. Consent is theirs to give or withhold at any time; withdrawing it means the owners agree on what to purge.
 
 Decision:
 
 ## 4. GitHub email privacy
 
-Context: a commit carries the author's email forever, and merge commits made on GitHub currently show a personal address.
+Context: a commit carries the author's email forever, and merges made on GitHub use the account's email unless privacy is on.
 
 Options:
 
@@ -72,16 +72,16 @@ Decision:
 
 Context: the agent bundle is readable by one shared agent key. With one key, neither owner can revoke the other's agents without
 re-sealing for both, and what the key opens sits in both owners' agent logs. Separately, `policy.toml` lists both owners as
-needing their own YubiKeys, but it is her choice whether she holds her own from the start.
+needing their own YubiKeys, but it is the second owner's choice whether to hold their own from the start.
 
 Options:
 
-- A. One agent key per owner, both recipients of the agent bundle; either owner can drop the other's key. She holds her own
-  primary and spare YubiKeys from the start.
-- B. One shared agent key; she joins the human bundle later.
+- A. One agent key per owner, both recipients of the agent bundle; either owner can drop the other's key. The second owner holds
+  their own primary and spare YubiKeys from the start.
+- B. One shared agent key; the second owner joins the human bundle later.
 - C. No agent bundle until one owner asks for it.
 
-Recommended default: A. The agent bundle stays empty until both owners agree on each thing put in it. If she does not want a
+Recommended default: A. The agent bundle stays empty until both owners agree on each thing put in it. If the second owner does not want a
 YubiKey yet, take C for the human bundle's second owner and record the date to revisit.
 
 Decision:
