@@ -29,7 +29,8 @@ class Query(unittest.TestCase):
         self.assertIn("systems.yml:3 (circuits)", out)
         self.assertIn("breaker: 20 A", out)
         self.assertIn("referenced by: dev-fridge.circuit", out)
-        self.assertIn("referenced by: nothing", query.show(self.house, KINDS, "dev-fridge"))
+        self.assertIn("referenced by: sys-kitchen-power.members[0]", query.show(self.house, KINDS, "dev-fridge"))
+        self.assertIn("referenced by: nothing", query.show(self.house, KINDS, "sys-kitchen-power"))
 
     def test_refs_cover_lists_and_single_fields(self):
         got = query.refs(self.house, KINDS, "rm-kitchen")
