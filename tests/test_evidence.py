@@ -121,6 +121,36 @@ class Measurements(HouseCase):
         self.has("ms-wall-n-01-thickness.evidence[0]", "not a med- id")
 
 
+class Hostile(HouseCase):
+    """Odd or huge values give reported problems, never a traceback or a hang."""
+
+    def test_hostile_measurement_values_are_reported_not_raised(self):
+        huge = "9" * 5000
+        for old, new in [
+            ("value: 141 mm", f"value: {huge} mm"),
+            ("value: 141 mm", f"value: 0.{'1' * 3000} mm"),
+            ("tol: 2 mm", f"tol: {huge} mm"),
+            ("tol: 2 mm", "tol: -1 mm"),
+            ("of: wall-n-01.thickness", "of: " + "a-b" * 5000),
+            ("of: wall-n-01.thickness", "of: [1, 2]"),
+            ("of: wall-n-01.thickness", "of: {a: 1}"),
+            ("value: 141 mm", "value: [141]"),
+            ("on: 2026-12-01", "on: 99999-12-01"),
+            ("on: 2026-12-01", "on: 2026-02-30"),
+        ]:
+            with self.subTest(new=new[:40]):
+                self.edit("structure.yml", old, new)
+                try:
+                    self.problems()  # must not raise
+                finally:
+                    self.edit("structure.yml", new, old)
+
+    def test_huge_difference_message_does_not_overflow(self):
+        self.edit("structure.yml", "value: 141 mm", f"value: 1{'0' * 300} m")
+        self.edit("structure.yml", "tol: 2 mm", "tol: 1 mm")
+        self.assertIsInstance(self.problems(), list)
+
+
 class FingerprintsAreNotWarnings(HouseCase):
     def test_a_media_hash_gives_no_value_shape_warning_but_a_loose_hex_run_does(self):
         root = self.tmp / "root"

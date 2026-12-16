@@ -83,7 +83,7 @@ class Hardening(unittest.TestCase):
             elements = {"w": ("walls", wall, "f")}
             for i in range(20):
                 elements[f"op{i:02}"] = ("openings", {"wall": "w", "offset": f"{2 * i} m", "width": "1 m", "head": "2 m"}, "f")
-            derived.run(elements, lambda *a: self.fail(a))
+            derived.run(elements, lambda *a: self.fail(a), {})
         finally:
             geometry.polyline_problem = real
         self.assertEqual(len(calls), 1)
@@ -319,7 +319,7 @@ class Boundaries(HouseCase):
         from tools.house import derived
         with mock.patch.object(derived, "_run", side_effect=OverflowError("boom")):
             found = []
-            derived.run({"rm-x": ("rooms", {}, "f.yml")}, lambda f, item, key, msg: found.append(msg))
+            derived.run({"rm-x": ("rooms", {}, "f.yml")}, lambda f, item, key, msg: found.append(msg), {})
         self.assertTrue(found and "stopped" in found[0])
 
 
