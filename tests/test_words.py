@@ -1,0 +1,89 @@
+"""Private-word screening (tools/house/words.py). Every word and name here is made up."""
+
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.house import words
+
+WORD = "Zyxwood Lane"  # a made-up street
+
+
+def git(root, *args):
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+                    "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args], check=True, capture_output=True)
+
+
+class Repo(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        git(self.root, "init", "-q", "-b", "main")
+
+    def commit(self, name, text, message="Test: change"):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", message)
+
+
+class Screening(Repo):
+    def test_content_in_every_spelling_without_repeating_the_word(self):
+        self.commit("a.md", "one\nwe live on zyxwood-lane\nZYXWOOD_LANE\nzyxwoodLane\n")
+        found = words.screen_files(self.root, ["a.md"], [WORD])
+        self.assertEqual(found, [f"a.md:{n}: a private word" for n in (2, 3, 4)])
+        self.assertNotIn("zyxwood", "\n".join(found).lower())
+
+    def test_a_longer_word_does_not_hit(self):
+        self.commit("a.md", "the annual report\n")
+        self.assertEqual(words.screen_files(self.root, ["a.md"], ["Ann"]), [])
+
+    def test_a_file_name_is_reported_masked(self):
+        self.commit("docs/zyxwood-lane.md", "nothing\n")
+        found = words.screen_files(self.root, ["docs/zyxwood-lane.md"], [WORD])
+        self.assertEqual(found, ["docs/***.md: the file name holds a private word"])
+
+    def test_ciphertext_and_the_public_list_are_not_read(self):
+        self.commit("policy.toml", f'words = ["{WORD}"]\n')
+        self.commit("x.age", WORD)
+        self.assertEqual(words.screen_files(self.root, ["policy.toml", "x.age"], [WORD]), [])
+
+    def test_an_empty_list_screens_nothing(self):
+        self.commit("a.md", WORD)
+        self.assertEqual(words.screen_files(self.root, ["a.md"], []), [])
+        self.assertEqual(words.screen_history(self.root, [" "]), [])
+
+    def test_history_finds_a_word_that_was_later_removed(self):
+        self.commit("a.md", f"at {WORD}\n")
+        self.commit("a.md", "clean\n")
+        self.commit("b.md", "clean\n", f"Docs: note about {WORD}")
+        found = words.screen_history(self.root, [WORD])
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("a.md: an added line holds a private word", found[0])
+        self.assertIn("the author or message holds a private word", found[1])
+        self.assertNotIn("zyxwood", "\n".join(found).lower())
+
+    def test_history_covers_other_branches(self):
+        self.commit("a.md", "clean\n")
+        git(self.root, "switch", "-q", "-c", "side")
+        self.commit("s.md", WORD)
+        git(self.root, "switch", "-q", "main")
+        self.assertEqual(len(words.screen_history(self.root, [WORD])), 1)
+
+
+class List(Repo):
+    def test_init_makes_an_empty_private_file_once(self):
+        path, created = words.init(self.root)
+        self.assertTrue(created)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual([x for x in path.read_text().splitlines() if not x.startswith("#")], [])
+        path.write_text("kept\n")
+        self.assertEqual(words.init(self.root), (path, False))
+        self.assertEqual(path.read_text(), "kept\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

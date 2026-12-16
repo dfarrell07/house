@@ -85,6 +85,14 @@ Needs your YubiKey (a PIN and a touch). Keys are set up once with [keys-runbook.
 
 If `make seal` says the file changed since you unlocked, the other owner saved first: see "Two owners edit" in the runbook.
 
+## Your private-word list
+
+Some facts must never appear even by accident: your names, the street, the city, a nickname for the house. On each computer,
+run `make words-init`, then add one word or phrase per line to the file it names. The file stays on that computer and is never
+committed. From then on a commit is refused when a file, a file name or a commit message holds one of the words, and
+`make words-check` searches everything already in the history. It reports where, never the word. GitHub has no copy of the
+list, so it protects only a computer where you filled it in.
+
 ## Reviewing a pull request from the other owner
 
 Most pull requests are plain spec changes. Open the pull request on GitHub, then the "Files changed" tab, and look for:
