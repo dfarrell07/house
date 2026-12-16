@@ -8,7 +8,7 @@ from pathlib import Path
 from tools.foundation import __main__ as foundation
 from tools.foundation import policy, scan
 
-from . import decisions, export, inventory, plan, query, spec, states, words
+from . import decisions, export, gltf, inventory, plan, query, spec, states, words
 
 SHA256_LINE = re.compile(r"^[ \t]*(?:- )?sha256:[ \t]*(\x22?|\x27?)[0-9a-f]{64}\1[ \t]*\r?$", re.MULTILINE | re.ASCII)
 ROOT = Path(__file__).resolve().parents[2]
@@ -107,7 +107,7 @@ def run_query(args, root=ROOT):
             print("\n".join(f"{o}\t{w}" for o, w in query.refs(house, kinds, args.id)))
         elif args.cmd == "list":
             print("\n".join(query.listing(house, kinds, args.kind)))
-        elif args.cmd in ("export", "plan", "state-diff"):
+        elif args.cmd in ("export", "plan", "gltf", "state-diff"):
             sealed = set(policy.load(root / "policy.toml").get("spec", {}).get("sealed_fields", []))
             problems = spec.validate_house(house, kinds, sealed)
             if problems:  # output from a spec that fails its checks would hide the problem: refuse
@@ -121,6 +121,12 @@ def run_query(args, root=ROOT):
                 elif args.cmd == "plan":
                     name = str(spec.load_yaml(view / "house.yml").get("name", house.name))
                     sys.stdout.write(plan.render(view, name, kinds, args.level, state))
+                elif args.cmd == "gltf":
+                    model = gltf.render(view, kinds, state)
+                    # `_` is in no slug, so a house and state cannot share a default name with another pair
+                    path = Path(args.out) if args.out else root / "build" / f"{house.name}{'_' + state if state else ''}.glb"
+                    gltf.write(root, path, model)
+                    print(path)
                 else:
                     sys.stdout.write("".join(f"{line}\n" for line in states.diff(house, kinds, state)))
         else:
@@ -165,12 +171,15 @@ def main(argv=None):
         else:
             q.add_argument("id")
     for name, help_ in (("export", "the plain spec as deterministic JSON on stdout"), ("plan", "one level as an SVG floor plan on stdout"),
+                        ("gltf", "a 3D model (.glb) in build/ or --out"),
                         ("state-diff", "ids a future state adds, changes and removes")):
         o = sub.add_parser(name, help=help_ + " (refuses a spec that fails its checks)")
         o.add_argument("--house")
         o.add_argument("--state", required=name == "state-diff")
         if name == "plan":
             o.add_argument("--level")
+        elif name == "gltf":
+            o.add_argument("--out")
     w = sub.add_parser("words", help="the untracked private-word list: create it, or screen files and history")
     w.add_argument("action", choices=("init", "check"))
     inventory.add_parser(sub)
@@ -192,7 +201,7 @@ def main(argv=None):
         return 0
     if args.cmd == "inv":
         return run_inventory(args)
-    if args.cmd in ("show", "refs", "list", "new", "export", "plan", "state-diff"):
+    if args.cmd in ("show", "refs", "list", "new", "export", "plan", "gltf", "state-diff"):
         return run_query(args)
     problems = check(Path(args.content_root).resolve(), args.house, ROOT) if args.content_root else check(ROOT, args.house)
     scan_root = Path(args.content_root).resolve() if args.content_root else ROOT
