@@ -7,7 +7,7 @@ Owner choices a future agent should not undo without a new request.
   first instance, built by hand, and the template is extracted from it and health.
 - 2026-12-15: Spec geometry is plain tracked text (YAML, units written in the value, stable ids); identifying data and
   security-relevant kinds are sealed with age to YubiKey recipients plus an offline recovery recipient.
-- Pending owner: whether the second owner holds their own YubiKeys from the start; enrolling recipients and the recovery key.
+- Pending owner: five open decisions in [owner-decisions.md](owner-decisions.md) (room layout, who approves trust files, consent to a public repository, email privacy, agent keys and the second owner's YubiKeys); enrolling recipients and the recovery key.
 - 2026-12-15: Open: hash-lock requirements-dev.txt (--require-hashes) and a deny rule for plaintext paths once sealed bundles exist. References are single ids by default; a field may be a list (`many = true`, 2026-12-16).
 - 2026-12-15: Sealed bundles use age with a recipients file per bundle; the human bundle lists a primary for each owner (the two owners each hold their own YubiKeys) plus one offline recovery key; the agent bundle holds agent keys only. Steps: docs/keys-runbook.md.
 - 2026-12-15: Review of the sealed-bundle code: a tracked `<bundle>.sealed-to` holds the hash of the recipients the ciphertext was sealed to, so a key swap is caught and re-wrapped; the unlock stamp binds the ciphertext too. Open follow-up: an agent deny rule for `unlocked/` and the approval store (needs the agent settings of a records machine); `make unlock-human` and `make lock-down` wrappers.
