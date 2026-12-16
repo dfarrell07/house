@@ -2,7 +2,8 @@
 
 import re
 
-SAFE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,40}$", re.ASCII)
+SAFE_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,40}$", re.ASCII)  # a key or kind: lowercase, as the schema writes them
+SAFE_ID = re.compile(r"^[a-z]+(?:-[a-z0-9]+)+$", re.ASCII)  # an element id: prefix-slug, so a plain word never passes
 
 
 def shown_value(v):
@@ -18,7 +19,12 @@ def shown_value(v):
 
 
 def shown_name(v):
-    """An id, kind or key (a structural position) is repeated when it has the shape of a name, so the message can point
-    at it; anything else is described, not printed."""
+    """A key or kind (a structural position) is repeated when it is a lowercase name, so the message can point at
+    it; anything else is described, not printed."""
     return repr(v) if isinstance(v, str) and SAFE_NAME.fullmatch(v) else shown_value(v)
 
+
+
+def shown_id(v):
+    """An element id is repeated only when it has the id shape (lowercase prefix, hyphen, slug), at most 60 characters."""
+    return repr(v) if isinstance(v, str) and len(v) <= 60 and SAFE_ID.fullmatch(v) else shown_value(v)

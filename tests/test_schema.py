@@ -42,7 +42,7 @@ class HouseCase(unittest.TestCase):
 class ClosedSchema(HouseCase):
     def test_negative_thickness_refused(self):
         self.edit("structure.yml", "thickness: 140 mm", "thickness: -140 mm")
-        self.has("wall-n-01.thickness", "-140 mm")
+        self.has("wall-n-01.thickness", "outside min")
 
     def test_below_min_and_above_max_refused(self):
         self.edit("structure.yml", "thickness: 140 mm", "thickness: 0 mm")

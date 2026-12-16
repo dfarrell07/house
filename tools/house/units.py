@@ -7,7 +7,7 @@ Angle is the one exception to SI: its base is the degree, because radians would 
 
 import re
 from fractions import Fraction
-from .redact import shown_name, shown_value
+from .redact import shown_value
 
 # unit -> (dimension, factor to the SI base unit as an exact fraction); temperature also has an offset (_OFFSET)
 UNITS = {
@@ -68,7 +68,7 @@ def parse(text, dimension=None):
         raise UnitError(f"not a quantity: {shown_value(text)}") from None
     value = -value if sign else value
     if unit not in UNITS:
-        raise UnitError(f"unknown unit {shown_name(unit)}")
+        raise UnitError("unknown unit (known: " + ", ".join(sorted(UNITS)) + ")")
     dim = UNITS[unit][0]
     if dimension is not None and dim != dimension:
         raise UnitError(f"the value is a {dim}, expected {dimension}")
