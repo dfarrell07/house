@@ -189,7 +189,7 @@ def _detail(node, referrers):
         return "a product names a maker and model" if eid.startswith("pd-") else None
     if eid.startswith("pd-"):
         return "a product names a maker and model"
-    if _about_furniture(node):
+    if eid and (_about_furniture(node) or eid in referrers):  # a change's `to` or `expect` has no id of its own
         if _says_more(node) or not PLAIN_REFERRER_ID.fullmatch(eid):
             return "a record about a furnishing takes no name, notes or x- key, and a numbered id (ms-1, med-1)"
         return None
@@ -217,7 +217,9 @@ def detail_problems(root, unit, paths, choice):
             docs.append((path, spec.load_yaml(Path(root) / path)))
         except Exception:  # noqa: BLE001,S112 - the validator reports an unreadable file
             continue
-    referrers = {n["id"] for _, doc in docs for n in _mappings(doc) if isinstance(n.get("id"), str) and _about_furniture(n)}
+    referrers = {n["id"] for _, doc in docs for n in _mappings(doc) if isinstance(n.get("id"), str)
+                 and any(isinstance(p, dict) and _about_furniture(p) for p in (n, n.get("to"), n.get("expect")))
+                 and not n["id"].startswith(("fur-", "pd-"))}
     out = []
     for path, doc in docs:
         for node in _mappings(doc):
@@ -228,17 +230,20 @@ def detail_problems(root, unit, paths, choice):
     return out
 
 
-PLAIN_INVENTORY = "fixtures/example/inventory/"
+PLAIN_INVENTORY = "fixtures/example/inventory/inventory.yml"
 
 
 def inventory_problems(root, units, paths):
-    """Inventory is sealed data: no plain copy, whole or partial, outside the fictional house's own folder."""
+    """Inventory is sealed data. The one plain copy is the fictional house's file: a file named as an inventory under a unit
+    or a fixture, and a container or item in any other YAML file, are refused."""
     out = []
+    bundle = re.compile(rf"{re.escape(units.lower())}/[^/]+/sealed/inventory\.(age|recipients|sealed-to)")
     for path in sorted(paths):
         low = path.lower()
-        if not low.startswith((units.lower() + "/", "fixtures/")) or path.startswith(PLAIN_INVENTORY):
+        if path == PLAIN_INVENTORY:
             continue
-        if "inventory" in low.split("/")[1:-1] or low.rsplit("/", 1)[-1].startswith("inventory."):
+        named = "inventory" in low.split("/")[1:-1] or low.rsplit("/", 1)[-1].startswith("inventory.")
+        if named and low.startswith((units.lower() + "/", "fixtures/")) and not bundle.fullmatch(low):
             out.append(f"{path}: inventory is sealed data: only {PLAIN_INVENTORY} (fiction) may be plain")
             continue
         if not low.endswith((".yml", ".yaml")):

@@ -81,6 +81,22 @@ class Checks(HouseCase):
         straight = {**wall, "path": [["0 m", "0 m"], ["1 m", "0 m"]]}
         self.assertFalse(any(furnishings._overlap_area(corners, box) > 1e-9 for box in furnishings._wall_boxes(straight)))
 
+    def test_wall_joins_follow_the_drawn_mitre_bevel_and_closed_corner(self):
+        def covered(path, at):
+            wall = {"path": [[f"{x} m", f"{y} m"] for x, y in path], "thickness": "140 mm"}
+            x, y = at
+            piece = [(x - 0.005, y - 0.005), (x + 0.005, y - 0.005), (x + 0.005, y + 0.005), (x - 0.005, y + 0.005)]
+            return any(furnishings._overlap_area(piece, box) > 1e-9 for box in furnishings._wall_boxes(wall))
+
+        sharp = [(0, 0), (1, 0), (0.5, -0.866)]  # a 120 degree turn: the mitre tip reaches well past the bend
+        self.assertTrue(covered(sharp, (1.09, 0.05)))
+        self.assertFalse(covered(sharp, (1.13, 0.09)))
+        back = [(0, 0), (1, 0), (0, -0.1)]  # nearly doubling back: past the mitre limit, so bevelled
+        self.assertFalse(covered(back, (1.3, 0.05)))
+        square = [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]
+        for corner in ((-0.05, -0.05), (1.05, -0.05), (1.05, 1.05), (-0.05, 1.05)):
+            self.assertTrue(covered(square, corner), corner)
+
     def test_height_of_the_underside_follows_the_piece_below(self):
         elements = {"fur-a": ("furnishings", {"height": "750 mm", "base": "1 mm"}),
                     "fur-b": ("furnishings", {"on": "fur-a", "height": "10 cm"}),
@@ -163,6 +179,13 @@ class Switch(unittest.TestCase):
             self.assertEqual(len(self.check(body, "size")), 1, body)
             self.assertEqual(self.check(body, "full"), [], body)
         self.assertEqual(self.check("measurements:\n  - {id: ms-7, of: fur-desk.width}\nretired:\n  - {id: fur-desk-2}\n", "size"), [])
+
+    def test_a_change_may_repoint_a_numbered_measurement_but_not_hide_a_named_one(self):
+        repoint = ("operations:\n  - {op: set, id: ms-1, expect: {of: fur-desk.width}, to: {of: fur-desk.depth}}\n")
+        self.assertEqual(self.check(repoint, "size"), [])
+        named = ("measurements:\n  - {id: ms-gun-safe, of: rm-a.width}\n"
+                 "operations:\n  - {op: set, id: ms-gun-safe, expect: {of: rm-a.width}, to: {of: fur-desk.width}}\n")
+        self.assertEqual(len(self.check(named, "size")), 1)
 
     def test_the_switch_reaches_a_real_house_through_the_whole_check(self):
         with tempfile.TemporaryDirectory() as tmp:

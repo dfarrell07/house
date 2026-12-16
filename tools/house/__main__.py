@@ -139,7 +139,7 @@ def run_inventory(args, root=ROOT):
     try:
         house = query.find_house(root, args.house)
         lines, code = inventory.run(house, spec.load_kinds(root / "schemas" / "kinds.toml"), args)
-    except (inventory.InventoryError, query.QueryError, OSError, ValueError) as e:
+    except (inventory.InventoryError, query.QueryError, states.StateError, OSError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     print("\n".join(lines))
