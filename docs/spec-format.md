@@ -121,7 +121,8 @@ drawn because the spec holds none. The output depends only on the spec.
 ## 3D model
 
 `make gltf [HOUSE=h] [STATE=id] [OUT=file.glb]` (`python3 -m tools.house gltf`) writes a glTF 2.0 binary, by default
-`build/<house>[-<state>].glb` (git-ignored), only after the spec passes its checks. A `.glb` is one self-contained file and
+`build/<house>[_<state>].glb` (git-ignored), only after the spec passes its checks. `OUT` ends in `.glb`, replaces only an
+existing glTF file, is never written through a symlink, and inside the checkout lies under `build/`. A `.glb` is one self-contained file and
 smaller than a `.gltf` with its buffer in a `data:` URI. Units are metres, Y up, and plan (x, y, height) is (x, height, y).
 
 One node per element, named by its id, so a renderer can swap in a better model: a level (at its `elevation`, all levels in one
@@ -130,7 +131,9 @@ shared frame) holds its rooms (the floor, a face of no thickness), walls (as the
 front toward +Z). A form is a few boxes: a desk or table is a top and legs, shelving is uprights and `shelves` boards (top and
 bottom when left out), an unknown one a box. With `outline` or `shape: round`, only desks, tables and lamps have parts and the
 rest is the shape filled. `hand` is not modelled. Nothing unmeasured is invented: without a height a piece is its footprint,
-without a width and depth, or a known height underneath, an empty node (`extras.unmeasured`). Sealed kinds, the inventory,
+without a width and depth, or a known height underneath, an empty node, as is an opening on a wall without a `path`
+(`extras.unmeasured`). An unmeasured placement is not a real position: with `position` or `base` listed, the node sits at the
+level's origin or floor only for want of one. A desk or table too narrow for legs is its shape filled. Sealed kinds, the inventory,
 names, notes and other free text are never written. The same spec gives the same bytes.
 
 ## Furniture

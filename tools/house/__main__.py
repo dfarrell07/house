@@ -123,9 +123,9 @@ def run_query(args, root=ROOT):
                     sys.stdout.write(plan.render(view, name, kinds, args.level, state))
                 elif args.cmd == "gltf":
                     model = gltf.render(view, kinds, state)
-                    path = Path(args.out) if args.out else root / "build" / f"{house.name}{'-' + state if state else ''}.glb"
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_bytes(model)
+                    # `_` is in no slug, so a house and state cannot share a default name with another pair
+                    path = Path(args.out) if args.out else root / "build" / f"{house.name}{'_' + state if state else ''}.glb"
+                    gltf.write(root, path, model)
                     print(path)
                 else:
                     sys.stdout.write("".join(f"{line}\n" for line in states.diff(house, kinds, state)))
