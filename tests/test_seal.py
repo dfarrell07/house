@@ -580,8 +580,31 @@ class Bundles(unittest.TestCase):
         (self.human() / "other.yml").write_text("hand made")
         with self.assertRaises(seal.SealError) as caught:
             seal.seal(self.house, "human", OWNERS)
-        self.assertIn("changed since you unlocked", str(caught.exception))
+        self.assertIn("working copy no longer matches", str(caught.exception))
+        self.assertIn("FORCE=1", str(caught.exception))
         self.assertEqual(age_file.read_bytes(), before)
+        self.assertTrue(seal.seal(self.house, "human", OWNERS, force=True))
+
+    def test_crash_then_edit_then_reseal_is_refused_until_forced(self):
+        self.crash_after_marker()
+        age_file = self.house / "sealed" / "human.age"
+        before = age_file.read_bytes()
+        (self.human() / "codes.yml").write_text("v3")
+        with self.assertRaises(seal.SealError) as caught:
+            seal.seal(self.house, "human", OWNERS)
+        self.assertIn("working copy no longer matches", str(caught.exception))
+        self.assertIn("Nothing was overwritten", str(caught.exception))
+        self.assertEqual(age_file.read_bytes(), before)
+        self.assertTrue(seal.seal(self.house, "human", OWNERS, force=True))
+        self.assertFalse(self.marker().exists())
+
+    def test_an_old_three_field_marker_is_refused_and_forced_without_a_crash(self):
+        self.crash_after_marker()  # the crash removed the stamp, so only a valid marker would license the re-seal
+        self.marker().write_text("pending:old:new")
+        self.assertFalse(seal.interrupted_seal(self.house, "human"))
+        with self.assertRaises(seal.SealError) as caught:
+            seal.seal(self.house, "human", OWNERS)
+        self.assertIn("FORCE=1", str(caught.exception))
         self.assertTrue(seal.seal(self.house, "human", OWNERS, force=True))
 
     def test_the_gate_does_not_advise_make_seal_when_the_marker_would_not_be_accepted(self):
@@ -614,6 +637,7 @@ class Bundles(unittest.TestCase):
         with mock.patch.object(seal, "age", racing), self.assertRaises(seal.SealError) as caught:
             seal.seal(self.house, "human", OWNERS)
         self.assertIn("changed while sealing", str(caught.exception))
+        self.assertIn("Merge by hand", str(caught.exception))
         self.assertEqual(age_file.read_bytes(), b"age-encryption.org/v1\npulled in meanwhile")
         self.assertFalse(self.marker().exists())
 

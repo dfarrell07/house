@@ -30,6 +30,7 @@ repository, with `HOUSE=first` (or any house id).
 
 `make seal` refuses when the `.age` file changed since you unlocked (the other owner's commit arrived). Copy your edits out,
 `make lock B=human DISCARD=1`, `make unlock B=human`, re-apply them, `make seal`.
+After an interrupted seal, further edits make `make seal` refuse (nothing is overwritten); if they are your own edits, `make seal FORCE=1`.
 
 ## A key is lost or retired
 

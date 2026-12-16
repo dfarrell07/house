@@ -123,9 +123,18 @@ def check_bundle(house, name, owners):
             if interrupted_seal(house, name):
                 problems.append(f"{where}: a previous seal was interrupted (the working copy still holds the content): re-seal: make seal")
             else:
-                problems.append(f"{where}: a seal marker is left over but the ciphertext or the working copy is not the one it "
-                                "recorded, so make seal would refuse: resolve it by hand (keep your edits aside, make lock DISCARD=1, "
-                                "make unlock, re-apply them, then seal)")
+                try:
+                    read_tree(paths(house, name)[2])
+                    readable = True
+                except OSError:
+                    readable = False
+                except SealError:
+                    readable = True
+                why = ("the ciphertext or the working copy is not the one it recorded" if readable
+                       else "the working copy could not be read, so it cannot be compared with it")
+                problems.append(f"{where}: a seal marker is left over but {why}, so make seal would refuse: if the changes "
+                                "in unlocked/ are your own edits, make seal FORCE=1; if a pull brought a new ciphertext, merge by "
+                                "hand (keep your edits aside, make lock DISCARD=1, make unlock, re-apply them, then seal)")
         elif not sidecar_current(house, name):
             problems.append(f"{where}: {age.name} is not the file sealed to the current recipients (re-seal: make seal)")
         elif stanza_count(data) != len(entries):
@@ -494,6 +503,8 @@ def locked(fn):
 @locked
 def seal(house, name, owners, force=False):
     """Seal unlocked/<name>/ to the bundle's recipients. Needs no secret. Returns True when the ciphertext was written.
+    The check that the ciphertext is unchanged is made just before the write, not atomically with it: a small window
+    remains in which a pull can still be overwritten (the lock only stops other seal/unlock/lock runs).
     It is rewritten when the content changed, when the recipients differ from those the ciphertext was sealed to (a key
     added or removed), or when the ciphertext on disk is not the one the working copy came from.
 
@@ -520,6 +531,13 @@ def seal(house, name, owners, force=False):
     came_from = stamp.exists() and stamp.read_text().strip().endswith(":" + before)
     interrupted = not stamp.exists() and interrupted_seal(house, name, files)  # only the marker proves a crash mid-seal
     if age_path.exists() and not force and not came_from and not interrupted:
+        if sealing_marker(house, name).exists():
+            raise SealError(
+                f"{age_path.name}: an earlier seal was interrupted and the working copy no longer matches it (or the ciphertext "
+                "is not the one it recorded). Nothing was overwritten. If the changes in unlocked/ are your own edits, "
+                "make seal FORCE=1 is fine; if a pull brought a new ciphertext, copy your edits out, make lock DISCARD=1, "
+                "unlock again, re-apply them, then seal"
+            )
         raise SealError(
             f"{age_path.name} changed since you unlocked (a pull or a checkout?): sealing now would drop what it "
             "gained. Copy your edits out, make lock DISCARD=1, unlock again, re-apply them, then seal (FORCE=1 overrides)"
@@ -534,7 +552,8 @@ def seal(house, name, owners, force=False):
     atomic_write(marker, f"pending:{before}:{hashlib.sha256(cipher).hexdigest()}:{digest(files)}".encode())
     if file_sha(age_path) != before:  # a pull or another process replaced it while age ran
         marker.unlink(missing_ok=True)
-        raise SealError(f"{age_path.name} changed while sealing; nothing was written. Run make seal again")
+        raise SealError(f"{age_path.name} changed while sealing; nothing was written. Merge by hand: copy your edits out, "
+                        "make lock DISCARD=1, make unlock, re-apply them, then seal")
     stamp.unlink(missing_ok=True)
     atomic_write(age_path, cipher, 0o644)
     atomic_write(side, (sealed_pair(house, name) + "\n").encode(), 0o644)
