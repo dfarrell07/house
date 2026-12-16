@@ -1,0 +1,3 @@
+# Hardware keys that may approve a change to who can read the sealed data (tools/house/trust.py), one per line:
+#   <name> sk-ssh-ed25519@openssh.com <base64 key>
+# Empty until an owner adds theirs: until then every such change is refused and an owner merges it by hand (docs/trust.md).

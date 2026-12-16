@@ -1,0 +1,169 @@
+"""A change to the files that decide who can read the sealed data needs an owner's signature, not only green checks.
+
+The signature is `ssh-keygen -Y sign` with a hardware key listed in `trust/approvers` of the BASE branch (so a change cannot
+approve itself), over the protected files before and after. CI runs the base branch's copy of this file
+(.github/workflows/trust.yml) and only reads the change as git objects. It stops mistakes and an agent acting alone; it does not
+stop someone who can change the repository's settings, and it only blocks a merge once "Trust approval" is a required check.
+
+  python3 -I tools/house/trust.py check  [--base origin/main] [--head HEAD]
+  python3 -I tools/house/trust.py sign   --key ~/.ssh/id_ed25519_sk [--base origin/main]   (owner: needs a touch)
+
+Standard library only, and run alone: it imports nothing from this repository."""
+
+import argparse
+import fnmatch
+import hashlib
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+APPROVERS = "trust/approvers"
+SIGNATURE = "trust/approval.sig"
+NAMESPACE = "house-trust"
+# What decides who can read, what may be plain, what agents are refused, and this guard itself. `*` also crosses "/".
+PROTECTED = (
+    "houses/*.recipients", "policy.toml", APPROVERS, ".github/*", "tools/house/trust.py", "tools/foundation/seal.py",
+    ".claude/*", "foundation.mk",
+)
+
+
+class TrustError(Exception):
+    pass
+
+
+def git(root, *args):
+    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=60, check=False)
+    if done.returncode:
+        raise TrustError(f"git {args[0]} failed: {done.stderr.decode(errors='replace').strip()[:200]}")
+    return done.stdout
+
+
+def protected(path):
+    return path == SIGNATURE or any(fnmatch.fnmatchcase(path.lower(), p.lower()) for p in PROTECTED)
+
+
+def listing(root, rev):
+    """{path: "mode blob"} of the protected files of a commit, the signature included."""
+    out = {}
+    for entry in git(root, "ls-tree", "-r", "-z", "--full-tree", rev).split(b"\0"):
+        if entry:
+            meta, path = entry.split(b"\t", 1)
+            path = path.decode("utf-8", errors="surrogateescape")
+            if protected(path):
+                mode, _, blob = meta.decode().split()
+                out[path] = f"{mode} {blob}"
+    return out
+
+
+def manifest(before, after):
+    """What is signed. The old signature is part of "before", so an approval can never be replayed once another followed it."""
+    def lines(files):
+        return "".join(f"{files[p]} {p!r}\n" for p in sorted(files))
+    digest = hashlib.sha256(lines(before).encode()).hexdigest()
+    head = {p: v for p, v in after.items() if p != SIGNATURE}
+    return f"house trust approval v1\nbefore {digest}\nafter\n{lines(head)}".encode()
+
+
+def changes(root, base, head):
+    """(changed protected paths, base listing, head listing). A change that does not contain the base's protected files is
+    refused: it has to be brought up to date before it can be judged."""
+    fork = git(root, "merge-base", base, head).decode().strip()
+    forked, after = listing(root, fork), listing(root, head)
+    changed = sorted(p for p in set(forked) | set(after) if forked.get(p) != after.get(p))
+    before = listing(root, base)
+    if changed and forked != before:
+        raise TrustError("the base branch changed protected files since this branch started: rebase, then approve again")
+    return changed, before, after
+
+
+def approvers(root, base, allow_software=False):
+    """The allowed_signers lines of the base branch. Only hardware keys (sk-) count, so a file an agent can read cannot sign."""
+    if APPROVERS not in listing(root, base):
+        return []
+    out = []
+    for line in git(root, "show", f"{base}:{APPROVERS}").decode("utf-8", errors="replace").splitlines():
+        parts = line.split()
+        if not parts or parts[0].startswith("#"):
+            continue
+        if len(parts) < 3 or not (parts[1].startswith("sk-") or (allow_software and parts[1].startswith("ssh-"))):
+            raise TrustError(f"{APPROVERS}: each line is `name sk-... key` (a hardware key)")
+        out.append(line)
+    return out
+
+
+def verify(signed, signature, allowed):
+    with tempfile.TemporaryDirectory() as tmp:
+        sig, signers = Path(tmp, "sig"), Path(tmp, "signers")
+        sig.write_bytes(signature)
+        signers.write_text("".join(f"{line}\n" for line in allowed))
+        for name in {line.split()[0] for line in allowed}:
+            done = subprocess.run(["ssh-keygen", "-Y", "verify", "-f", str(signers), "-I", name, "-n", NAMESPACE, "-s", str(sig)],
+                                  input=signed, capture_output=True, timeout=60, check=False)
+            if done.returncode == 0:
+                return name
+    return None
+
+
+def check(root, base, head, allow_software=False):
+    """(ok, message)."""
+    changed, before, after = changes(root, base, head)
+    if not changed:
+        return True, "no protected file changes"
+    named = ", ".join(p for p in changed if p != SIGNATURE) or SIGNATURE
+    allowed = approvers(root, base, allow_software)
+    if not allowed:
+        return False, f"protected files change ({named}) and the base branch lists no approver: an owner merges this by hand"
+    if SIGNATURE not in after:
+        return False, f"protected files change ({named}): an owner must sign (make approve-trust)"
+    name = verify(manifest(before, after), git(root, "show", f"{head}:{SIGNATURE}"), allowed)
+    if name is None:
+        return False, f"protected files change ({named}): {SIGNATURE} is not a current signature of a listed approver"
+    return True, f"approved by {name}: {named}"
+
+
+def sign(root, base, key):
+    changed, before, after = changes(root, base, "HEAD")
+    wanted = [p for p in changed if p != SIGNATURE]
+    if not wanted:
+        raise TrustError("no protected file changes to approve (commit them first)")
+    print(f"You are approving these changes against {base}:")
+    subprocess.run(["git", "-C", str(root), "diff", "--stat", "--patch", f"{base}...HEAD", "--", *wanted], check=False)
+    print("Read them, then touch the key.", flush=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        data = Path(tmp, "manifest")
+        data.write_bytes(manifest(before, after))
+        done = subprocess.run(["ssh-keygen", "-Y", "sign", "-f", str(Path(key).expanduser()), "-n", NAMESPACE, str(data)],
+                              check=False)
+        if done.returncode:
+            raise TrustError("ssh-keygen could not sign")
+        target = Path(root, SIGNATURE)
+        target.parent.mkdir(exist_ok=True)
+        target.write_bytes(Path(tmp, "manifest.sig").read_bytes())
+    print(f"wrote {SIGNATURE}: commit and push it")
+
+
+def main(argv=None, root=None):
+    ap = argparse.ArgumentParser(prog="trust.py")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check")
+    c.add_argument("--base", default="origin/main")
+    c.add_argument("--head", default="HEAD")
+    s = sub.add_parser("sign")
+    s.add_argument("--base", default="origin/main")
+    s.add_argument("--key", required=True)
+    args = ap.parse_args(argv)
+    root = root or Path(__file__).resolve().parents[2]
+    try:
+        if args.cmd == "sign":
+            sign(root, args.base, args.key)
+            return 0
+        ok, message = check(root, args.base, args.head)
+    except (TrustError, OSError, subprocess.SubprocessError) as e:
+        ok, message = False, str(e)
+    print(f"trust: {message}", file=sys.stdout if ok else sys.stderr)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
