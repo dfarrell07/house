@@ -51,7 +51,8 @@ def screened(path, text):
     """`text` of `path` without the public word arrays, line numbers kept."""
     if path != PUBLIC_LISTS:
         return text
-    return WORD_ARRAY.sub(lambda m: m.group(1) + "\n" * m.group(2).count("\n"), text)
+    # only the quoted entries go: a comment inside the array is screened like any other
+    return WORD_ARRAY.sub(lambda m: m.group(1) + re.sub(r"\"[^\"\n]*\"|'[^'\n]*'", "\"\"", m.group(2)), text)
 
 
 def screen_files(content_root, paths, words):
