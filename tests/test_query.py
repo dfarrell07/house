@@ -83,6 +83,33 @@ class Query(unittest.TestCase):
         self.assertEqual(path.name, "circuits.yml")
         self.assertTrue(any("cir-08.breaker" in p for p in self.problems()))
 
+    def scaffold_into(self, text, kind="rooms", eid="rm-den"):
+        f = self.house / "spec" / "structure.yml"
+        f.write_text(text)
+        query.new(self.house, KINDS, kind, eid)
+        doc = spec.load_yaml(f)
+        self.assertIn(eid, [e["id"] for e in doc[kind]])
+        return f.read_text(), doc
+
+    def test_new_copies_the_indent_of_existing_items(self):
+        text, doc = self.scaffold_into("schema_version: 1\nrooms:\n- id: rm-a\n  level: lv-1\nwalls: []\n")
+        self.assertIn("\n- id: rm-den\n  level: TODO\n", text)
+        self.assertEqual(len(doc["rooms"]), 2)
+
+    def test_new_handles_quoted_and_spaced_kind_keys_and_flow_lists(self):
+        for head in ('"rooms":', "'rooms':", "rooms :", "rooms: []", "rooms: [ ]  # none yet"):
+            text, doc = self.scaffold_into(f"schema_version: 1\n{head}\nwalls: []\n")
+            self.assertEqual(text.count("rooms"), 1, head)
+            self.assertEqual(len(doc["rooms"]), 1, head)
+
+    def test_new_refuses_and_leaves_the_file_alone_when_the_result_would_not_load(self):
+        f = self.house / "spec" / "structure.yml"
+        for text in ("schema_version: 1\nrooms: [{id: rm-a}]\n", "schema_version: 1\nrooms: x\n"):
+            f.write_text(text)
+            with self.assertRaises(query.QueryError):
+                query.new(self.house, KINDS, "rooms", "rm-den")
+            self.assertEqual(f.read_text(), text)
+
     def test_new_refuses_bad_ids_duplicates_retired_and_sealed_kinds(self):
         for kind, eid in (("rooms", "wall-x"), ("rooms", "Rm-X"), ("rooms", "rm-kitchen"), ("devices", "dev-oven"),
                           ("cameras", "cam-x"), ("nokind", "no-x")):

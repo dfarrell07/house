@@ -105,6 +105,15 @@ def _placeholder(fs):
     return "[TODO]" if fs.get("many") else "TODO"
 
 
+def _holder(house_dir, kind):
+    """The spec file that has a top-level `kind` key (even an empty one), else None."""
+    for f in sorted(p for p in (Path(house_dir) / "spec").rglob("*") if p.suffix.lower() in (".yml", ".yaml") and p.is_file()):
+        doc = spec._read(f, [])
+        if isinstance(doc, dict) and kind in doc:
+            return f
+    return None
+
+
 def new(house_dir, kinds, kind, eid):
     """Append a stub element of `kind` to the spec file that already holds that kind (else `spec/<kind>.yml`)."""
     if kind not in kinds:
@@ -122,20 +131,34 @@ def new(house_dir, kinds, kind, eid):
     retired = spec._retired(Path(house_dir) / spec.RETIRED, kinds, set(), problems)
     if eid in retired:
         raise QueryError(f"{eid} is retired and cannot be used again")
-    block = [f"  - id: {eid}"] + [f"    {key}: {_placeholder(schema['fields'][key])}" for key in schema.get("required", [])]
-    holders = [e["file"] for e in idx.values() if e["kind"] == kind]
-    path = holders[0] if holders else Path(house_dir) / "spec" / f"{kind}.yml"
+    path = _holder(house_dir, kind) or Path(house_dir) / "spec" / f"{kind}.yml"
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else ["schema_version: 1"]
-    start = next((i for i, t in enumerate(lines) if re.fullmatch(rf"{kind}:\s*(#.*)?", t)), None)
-    if start is None:
-        lines += [f"{kind}:"] + block
-    else:
-        end = start + 1
+    head = re.compile(rf"""(["']?){kind}\1\s*:\s*(\[\s*\])?\s*(#.*)?""")
+    start = next((i for i, t in enumerate(lines) if head.fullmatch(t)), None)
+    end = None if start is None else start + 1
+    indent = "  "
+    if start is not None:
+        lines[start] = f"{kind}:" if head.fullmatch(lines[start]).group(2) else lines[start]
         while end < len(lines) and (not lines[end].strip() or lines[end][0] in " -#"):
             end += 1
         while end > start + 1 and not lines[end - 1].strip():
             end -= 1
+        first = next((re.match(r"(\s*)-\s", t) for t in lines[start + 1:end] if re.match(r"\s*-\s", t)), None)
+        indent = first.group(1) if first else indent
+    block = [f"{indent}- id: {eid}"] + [f"{indent}  {key}: {_placeholder(schema['fields'][key])}"
+                                        for key in schema.get("required", [])]
+    if start is None:
+        lines += [f"{kind}:"] + block
+    else:
         lines[end:end] = block
+    text = "\n".join(lines) + "\n"
+    try:  # re-parse before writing: a scaffold must never leave a file that does not load
+        doc = yaml.load(text, Loader=spec.Loader)  # noqa: S506 - Loader subclasses SafeLoader
+        ok = any(isinstance(e, dict) and e.get("id") == eid for e in doc[kind])
+    except (yaml.YAMLError, TypeError, KeyError, ValueError):
+        ok = False
+    if not ok:
+        raise QueryError(f"cannot add {eid} to {path} safely; add it by hand (file left unchanged)")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    path.write_text(text, encoding="utf-8")
     return path
