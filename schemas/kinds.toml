@@ -80,7 +80,7 @@ value = { type = "text" }
 tol = { type = "text" }
 method = { enum = ["tape", "laser", "caliper", "level", "plan", "label", "estimate"] }
 on = { type = "date" }
-by = { type = "text" }
+by = { enum = ["owner", "family", "contractor", "inspector", "surveyor", "other"] }
 evidence = { ref = "med", many = true }
 
 [circuits]

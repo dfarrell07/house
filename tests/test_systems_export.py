@@ -89,12 +89,13 @@ class Export(HouseCase):
         self.assertEqual(derived["wall-n-01"]["length"]["si"], 4.0)
         self.assertEqual(derived["cir-07"]["load"]["si"], 700.0)
         self.assertEqual(derived["cir-07"]["capacity"]["si"], 2400.0)
-        self.assertAlmostEqual(derived["cir-07"]["utilisation"], 700 / 2400)
+        self.assertAlmostEqual(derived["cir-07"]["utilisation"]["si"], 700 / 2400)
+        self.assertEqual(derived["cir-07"]["utilisation"]["unit"], "1")
 
     def test_utilisation_is_shown_not_enforced(self):
         self.edit("systems.yml", "load: 700 W", "load: 5000 W")
         self.assertEqual(self.problems(), [])
-        self.assertGreater(self.build()["derived"]["cir-07"]["utilisation"], 1)
+        self.assertGreater(self.build()["derived"]["cir-07"]["utilisation"]["si"], 1)
 
     def test_two_runs_are_byte_identical_and_valid_json(self):
         a, b = export.render(self.house, KINDS), export.render(self.house, KINDS)

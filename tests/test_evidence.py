@@ -120,6 +120,12 @@ class Measurements(HouseCase):
         self.edit("structure.yml", "evidence: [med-kitchen-wall]", "evidence: [rm-kitchen]")
         self.has("ms-wall-n-01-thickness.evidence[0]", "not a med- id")
 
+    def test_by_is_a_role_from_the_list_not_a_name(self):
+        self.edit("structure.yml", "by: owner", "by: Alex Example")
+        self.has("ms-wall-n-01-thickness.by", "owner")
+        self.edit("structure.yml", "by: Alex Example", "by: surveyor")
+        self.assertEqual(self.problems(), [])
+
 
 class Hostile(HouseCase):
     """Odd or huge values give reported problems, never a traceback or a hang."""

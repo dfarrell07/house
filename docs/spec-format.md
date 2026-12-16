@@ -91,7 +91,7 @@ re-measured.
   time of day) never go in plain spec: originals stay in the owners' private store or a sealed bundle, and the hash lets anyone with
   the file confirm it is the one meant. There is no `path` field on purpose.
 - A `measurement` says `of: <element id>.<field>` (a single-quantity field, such as `wall-n-01.thickness`), `value`, `tol` (the
-  plus-or-minus, in any unit of the same dimension), `on` (date), optionally `method`, `by` (a role such as `owner`, never a name) and `evidence`
+  plus-or-minus, in any unit of the same dimension), `on` (date), optionally `method`, `by` (a role: owner, family, contractor, inspector, surveyor or other; never a name) and `evidence`
   (media ids). `check` compares the newest reading (all readings of the newest date) with the adopted value: it must lie within `tol`,
   else either the element or a newer measurement needs to change. A field with no adopted value is not compared.
 - `sha256:` lines are exempt from the advisory "long hex run" warning; any other hex run still warns.
@@ -103,9 +103,11 @@ element, so a system can hold circuits, devices, equipment or rooms), `serves` (
 domain; parents never loop). Loads stay on the devices and circuits (`circuit`, `load`); a system does not repeat them.
 
 `make export [HOUSE=h]` (`python3 -m tools.house export`) prints one house as JSON on stdout, only after the spec passes its
-checks. It lists plain elements by kind (sealed kinds never appear), each quantity as `{"text", "si", "unit"}` (SI base units; flow
-in m3/s), and a `derived` map (each value `{"si", "unit"}`, null beyond float range): room area from its outline, wall path length, and per circuit the load of its devices, its capacity
-(breaker x voltage in VA) and the utilisation ratio. Utilisation is shown, never enforced: the owner decides what is too much.
+checks. It lists plain elements by kind (sealed kinds never appear), each quantity as `{"text", "si", "unit"}` (SI base units;
+flow in m3/s), and a `derived` map (each value `{"si", "unit"}`, null beyond float range): room area from its outline, wall path
+length, and per circuit the load of its devices, its capacity (breaker x voltage in VA) and the utilisation (load over capacity,
+a dimensionless `{"si": ratio, "unit": "1"}`; `si` is null when the capacity is 0). Utilisation is shown, never enforced: the
+owner decides what is too much.
 The text is sorted, with fixed indent and no timestamps or paths, so two runs are identical and a diff shows only real changes.
 
 ## Units
