@@ -1,0 +1,20 @@
+schema_version: 1
+intent: A new sink and a dishwasher on their own circuit.
+rationale: The dishwasher must not share the fridge circuit.
+operations:
+  - op: remove
+    id: eq-sink-kitchen
+    expect: {room: rm-kitchen, flow: 8 L/min}
+  - op: add
+    kind: equipment
+    element: {id: eq-sink-kitchen-double, name: Double sink, status: new, room: rm-kitchen, flow: 8 L/min}
+  - op: add
+    kind: circuits
+    element: {id: cir-08, status: new, breaker: 20 A, voltage: 120 V}
+  - op: add
+    kind: devices
+    element: {id: dev-dishwasher, name: Dishwasher, status: new, room: rm-kitchen, circuit: cir-08, load: 1200 W}
+  - op: set
+    id: sys-kitchen-power
+    expect: {members: [dev-fridge]}
+    to: {members: [dev-fridge, dev-dishwasher]}

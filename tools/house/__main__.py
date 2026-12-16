@@ -8,7 +8,7 @@ from pathlib import Path
 from tools.foundation import __main__ as foundation
 from tools.foundation import policy, scan
 
-from . import decisions, export, query, spec, words
+from . import decisions, export, plan, query, spec, states, words
 
 SHA256_LINE = re.compile(r"^[ \t]*(?:- )?sha256:[ \t]*(\x22?|\x27?)[0-9a-f]{64}\1[ \t]*\r?$", re.MULTILINE | re.ASCII)
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,7 +69,8 @@ def check(root, only=None, git_root=None):
     for h in targets:
         if only and h.name != only:
             continue
-        problems += spec.validate_house(h, kinds, sealed)
+        found = spec.validate_house(h, kinds, sealed)
+        problems += found or states.validate_states(h, kinds, sealed)  # states apply to a valid as-built spec only
     problems += decisions.problems(root, git_root or root, pol, policy.tracked(git_root or root))
     return problems + screen(root, git_root or root) + foundation.check_all(root)
 
@@ -101,16 +102,28 @@ def run_query(args, root=ROOT):
             print("\n".join(f"{o}\t{w}" for o, w in query.refs(house, kinds, args.id)))
         elif args.cmd == "list":
             print("\n".join(query.listing(house, kinds, args.kind)))
-        elif args.cmd == "export":
+        elif args.cmd in ("export", "plan", "state-diff"):
             sealed = set(policy.load(root / "policy.toml").get("spec", {}).get("sealed_fields", []))
             problems = spec.validate_house(house, kinds, sealed)
-            if problems:  # an export of a spec that fails its checks would hide the problem: refuse
+            if problems:  # output from a spec that fails its checks would hide the problem: refuse
                 print("\n".join(problems), file=sys.stderr)
                 return 1
-            sys.stdout.write(export.render(house, kinds))
+            state = getattr(args, "state", None)
+            state = None if state == states.AS_BUILT else state
+            with states.derived_house(house, kinds, sealed, state) as view:
+                if args.cmd == "export":
+                    sys.stdout.write(export.render(view, kinds, state))
+                elif args.cmd == "plan":
+                    name = str(spec.load_yaml(view / "house.yml").get("name", house.name))
+                    sys.stdout.write(plan.render(view, name, kinds, args.level, state))
+                else:
+                    sys.stdout.write("".join(f"{line}\n" for line in states.diff(house, kinds, state)))
         else:
             path = query.new(house, kinds, args.kind, args.id)
             print(f"added {args.id} to {path}: fill in every TODO, then run make check")
+    except states.StateError as e:
+        print("\n".join(e.problems), file=sys.stderr)
+        return 1
     except (query.QueryError, OSError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -135,13 +148,18 @@ def main(argv=None):
             q.add_argument("kind", nargs="?")
         else:
             q.add_argument("id")
-    e = sub.add_parser("export", help="the plain spec as deterministic JSON on stdout (refuses a spec that fails its checks)")
-    e.add_argument("--house")
+    for name, help_ in (("export", "the plain spec as deterministic JSON on stdout"), ("plan", "one level as an SVG floor plan on stdout"),
+                        ("state-diff", "ids a future state adds, changes and removes")):
+        o = sub.add_parser(name, help=help_ + " (refuses a spec that fails its checks)")
+        o.add_argument("--house")
+        o.add_argument("--state", required=name == "state-diff")
+        if name == "plan":
+            o.add_argument("--level")
     w = sub.add_parser("words", help="the untracked private-word list: create it, or screen files and history")
     w.add_argument("action", choices=("init", "check"))
-    o = sub.add_parser("codeowners", help="print the CODEOWNERS file for decision 2, option A")
-    o.add_argument("first")
-    o.add_argument("second")
+    c = sub.add_parser("codeowners", help="print the CODEOWNERS file for decision 2, option A")
+    c.add_argument("first")
+    c.add_argument("second")
     args = ap.parse_args(argv)
     if args.cmd == "codeowners":
         try:
@@ -155,7 +173,7 @@ def main(argv=None):
     if args.cmd == "houses":
         print("\n".join(h.name for h in houses(ROOT)))
         return 0
-    if args.cmd in ("show", "refs", "list", "new", "export"):
+    if args.cmd in ("show", "refs", "list", "new", "export", "plan", "state-diff"):
         return run_query(args)
     problems = check(Path(args.content_root).resolve(), args.house, ROOT) if args.content_root else check(ROOT, args.house)
     scan_root = Path(args.content_root).resolve() if args.content_root else ROOT

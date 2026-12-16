@@ -1,0 +1,5 @@
+# A fictional future: the kitchen of the example cottage, renovated. Nothing here changes the as-built spec.
+schema_version: 1
+name: Kitchen renovation
+base: as-built
+changes: [cs-kitchen-layout, cs-kitchen-fittings]
