@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: help install check test houses show refs list new
+.PHONY: help install check test houses show refs list new export
 
 help: ## list the targets
 	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey recovery-key agent-key",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-12s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
@@ -32,6 +32,9 @@ refs: ## what refers to an element: make refs ID=cir-07 [HOUSE=example]
 
 list: ## elements, all or one kind: make list [KIND=rooms] [HOUSE=example]
 	$(PY) -m tools.house list $(if $(HOUSE),--house $(HOUSE)) $(KIND)
+
+export: ## the plain spec as JSON on stdout (refuses a spec that fails check): make export [HOUSE=example]
+	$(PY) -m tools.house export $(if $(HOUSE),--house $(HOUSE))
 
 new: ## stub element that fails check until filled in: make new KIND=rooms ID=rm-den [HOUSE=example]
 	$(PY) -m tools.house new $(if $(HOUSE),--house $(HOUSE)) $(KIND) $(ID)

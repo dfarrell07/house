@@ -84,6 +84,7 @@ def _checks(elements, err, kinds):
         elif kind == "measurements":
             _measurement(eid, item, f, elements, err, kinds, latest)
     _overlaps(elements, err)
+    _systems(elements, err)
     for (target, field), (_, readings) in sorted(latest.items()):
         kind, item, f = elements[target]
         try:
@@ -162,6 +163,27 @@ def _overlaps(elements, err):
                 err(f, item, "offset", f"{eid} overlaps {far_id} on {wall}")
             if far_hi is None or hi > far_hi:
                 far_hi, far_id = hi, eid
+
+
+def _systems(elements, err):
+    """A system's `parent` is a system of the same domain, and parents never loop back."""
+    systems = {e: (item, f) for e, (kind, item, f) in elements.items() if kind == "systems" and isinstance(item, dict)}
+    for sid, (item, f) in sorted(systems.items()):
+        parent = item.get("parent")
+        if isinstance(parent, str) and parent in systems and systems[parent][0].get("domain") != item.get("domain"):
+            err(f, item, "parent", f"{sid} is {item.get('domain')} but its parent {parent} is {systems[parent][0].get('domain')}")
+    done = set()
+    for sid in sorted(systems):
+        walk, at = [], sid
+        while at in systems and at not in done and at not in walk:
+            walk.append(at)
+            at = systems[at][0].get("parent")
+            at = at if isinstance(at, str) else None
+        if at in walk:
+            loop = walk[walk.index(at):]
+            first = min(loop)  # report once, on the smallest id of the loop
+            err(systems[first][1], systems[first][0], "parent", f"{first}.parent loops back through " + " -> ".join(loop + [at]))
+        done.update(walk)
 
 
 def _real_date(text):

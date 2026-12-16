@@ -105,6 +105,17 @@ required = ["room"]
 flow = { dim = "flow", min = "0 L/min" }
 room = { ref = "rm" }
 
+# A system groups what serves one purpose (the electrical service, a plumbing loop): `members` may name any plain element, `parent`
+# nests systems of the same domain without cycles, `serves` names the zones it feeds.
+[systems]
+prefix = "sys"
+required = ["domain"]
+[systems.fields]
+domain = { enum = ["electrical", "plumbing", "hvac", "data"] }
+parent = { ref = "sys" }
+members = { ref = "*", many = true }
+serves = { ref = "zn", many = true }
+
 [zones]
 prefix = "zn"
 required = ["rooms", "purpose"]
