@@ -59,7 +59,10 @@ def parse(text, dimension=None):
         raise UnitError(f"not a quantity: {text!r}")
     sign, number, unit = m.groups()
     try:
-        value = sum(Fraction(part) for part in number.split())
+        parts = number.split()
+        if len(parts) == 2 and int(parts[1].split("/")[0]) >= int(parts[1].split("/")[1]):
+            raise UnitError(f"improper mixed number in {text!r}")
+        value = sum(Fraction(part) for part in parts)
     except (ArithmeticError, ValueError):  # 1/0, or digit strings beyond Python's int limit
         raise UnitError(f"not a quantity: {text!r}") from None
     value = -value if sign else value

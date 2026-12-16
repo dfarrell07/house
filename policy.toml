@@ -20,7 +20,8 @@ max_mib = 5
 sealed_fields = ["address", "street", "parcel", "latitude", "longitude", "lat", "lon", "true_north", "elevation_asl",
                  "lot_outline", "alarm_code", "door_code", "safe", "camera", "account", "zip", "postal", "gps", "coordinates", "lng", "coords", "geo",
                  "location", "gate_code", "garage_code", "wifi_password", "pin", "lockbox", "password", "token", "secret", "ssid",
-                 "key", "code"]  # key and code match as whole _/- parts only (keyboard, barcode pass)
+                 "key", "code",
+                 "zipcode", "pincode", "passcode", "keycode", "latlon", "addr", "alarm", "cctv", "keypad", "valuables"]  # key and code match as whole _/- parts only (keyboard, barcode pass)
 
 [keys]
 # Owners who each need a primary key in the human bundle (docs/foundation.md, keys and recovery).

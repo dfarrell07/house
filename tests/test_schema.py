@@ -10,7 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tools.house import spec, units  # noqa: E402
+from tools.foundation import policy  # noqa: E402
+from tools.house import query, spec, units  # noqa: E402
 
 KINDS = spec.load_kinds(ROOT / "schemas" / "kinds.toml")
 SEALED = {"camera", "address", "latitude", "lat", "zip", "door_code", "true_north", "alarm_code"}
@@ -216,6 +217,35 @@ class Lifecycle(HouseCase):
         self.has("zn-kitchen-reno.rooms[0]", "rm-nowhere")
 
 
+class Minor(HouseCase):
+    def test_min_above_max_refused_in_kinds(self):
+        bad = {"a": {"prefix": "aa", "fields": {"f": {"dim": "length", "min": "5 m", "max": "1 m"}}}}
+        self.assertTrue(any("min is above max" in p for p in spec.validate_kinds(bad)))
+        bad = {"a": {"prefix": "aa", "fields": {"f": {"type": "int", "min": 5, "max": 1}}}}
+        self.assertTrue(any("min is above max" in p for p in spec.validate_kinds(bad)))
+
+    def test_required_list_field_refuses_empty(self):
+        self.edit("structure.yml", "rooms: [rm-kitchen]\n    purpose", "rooms: []\n    purpose")
+        self.has("zn-kitchen-reno.rooms", "must not be empty")
+
+    def test_todo_is_only_the_exact_placeholder(self):
+        self.edit("structure.yml", "name: Kitchen\n", "name: Kitchen\n    notes: TODO later, ask the plumber\n")
+        self.assertEqual(self.problems(), [])
+        self.edit("structure.yml", "notes: TODO later, ask the plumber", "notes: TODO")
+        self.has("rm-kitchen.notes", "placeholder")
+
+    def test_house_option_must_be_a_plain_id(self):
+        for bad in ("../example", "fixtures/example", "/tmp", "a\\b", ".."):
+            with self.assertRaises(query.QueryError, msg=bad):
+                query.find_house(ROOT, bad)
+
+    def test_glued_sealed_words_are_refused(self):
+        words = set(policy.load(ROOT / "policy.toml")["spec"]["sealed_fields"])
+        for key in ("zipcode", "pincode", "passcode", "keycode", "latlon", "addr", "alarm", "cctv", "keypad", "valuables",
+                    "x-zipcode", "home_addr"):
+            self.assertTrue(spec._is_sealed_key(key, words), key)
+
+
 class UnitTable(unittest.TestCase):
     def test_fractions_and_mixed_numbers_of_an_inch(self):
         self.assertEqual(units.to_si("1/2 in", "length"), Fraction(254, 10000) / 2)
@@ -223,7 +253,7 @@ class UnitTable(unittest.TestCase):
         self.assertEqual(units.parse("-1/4 in")[0], Fraction(-1, 4))
 
     def test_malformed_numbers_refused(self):
-        for bad in ("1/0 in", "1/ in", "3 1 in", ".5 m", "2.4m", "1e-3 m", "- 3 m", "1/2/3 in"):
+        for bad in ("3 7/2 in", "3 2/2 in", "1/0 in", "1/ in", "3 1 in", ".5 m", "2.4m", "1e-3 m", "- 3 m", "1/2/3 in"):
             with self.assertRaises(units.UnitError, msg=bad):
                 units.parse(bad)
 

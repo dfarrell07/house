@@ -29,6 +29,8 @@ def find_house(root, name=None):
     """The house directory called `name` (under houses/ or fixtures/); with no name, the only house."""
     root = Path(root)
     if name:
+        if not spec.SLUG.fullmatch(name):
+            raise QueryError(f"--house must be a plain house id, got {name!r}")
         for base in ("houses", "fixtures"):
             if (root / base / name / "house.yml").is_file():
                 return root / base / name

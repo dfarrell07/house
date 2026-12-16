@@ -158,6 +158,14 @@ def _schema_problems(schema, where, prefixes, problems, nested=False):
                 problems.append(f"{w}: items must be a table")
             else:
                 _schema_problems(fs["items"], w, prefixes, problems, nested=True)
+        if shape in ("dim", "type") and "min" in fs and "max" in fs and not any(p.startswith(f"{w}:") for p in problems):
+            try:
+                low, high = ((units.to_si(fs[b], fs["dim"]) for b in ("min", "max")) if shape == "dim"
+                             else (fs["min"], fs["max"]))
+                if low > high:
+                    problems.append(f"{w}: min is above max")
+            except (units.UnitError, TypeError):
+                pass  # already reported
         if ("min" in fs or "max" in fs) and shape not in ("dim", "type"):
             problems.append(f"{w}: min and max apply to dim and int fields only")
         if shape == "type" and fs["type"] == "int":
@@ -250,7 +258,7 @@ def _sealed_keys(node, sealed, where, problems):
 
 
 def _is_todo(v):
-    return isinstance(v, str) and v.strip().startswith("TODO")
+    return isinstance(v, str) and v.strip() == "TODO"
 
 
 class _Check:
@@ -286,6 +294,8 @@ class _Check:
         for key in schema.get("required", []):
             if key not in item:
                 self.err(f, item, f"{label}: missing required field {key!r}")
+            elif fields[key].get("many") and item[key] == []:
+                self.err(f, _At(item.lines.get(key)), f"{label}.{key}: must not be empty")
 
     def field(self, f, item, v, fs, where):
         if not fs.get("many"):
