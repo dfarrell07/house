@@ -111,7 +111,7 @@ def build(house_dir, kinds):
         if e["kind"] in kinds and not kinds[e["kind"]].get("sealed"):
             elements.setdefault(e["kind"], []).append(element(e["data"], kinds[e["kind"]]))
     return {"export_version": SCHEMA_VERSION,
-            "house": {k: house.get(k) for k in ("id", "uuid", "name")},
+            "house": _json_safe({k: house.get(k) for k in ("id", "uuid", "name")}),
             "elements": elements,
             "derived": _derive(idx)}
 
