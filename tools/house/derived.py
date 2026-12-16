@@ -60,6 +60,13 @@ def _wall_path(w):
 def _run(elements, err):
     """`elements`: id -> (kind, item, file). `err(file, item, key, message)` records one problem."""
     _WALL_PATHS.clear()
+    try:
+        _checks(elements, err)
+    finally:
+        _WALL_PATHS.clear()
+
+
+def _checks(elements, err):
     for eid, (kind, item, f) in sorted(elements.items()):
         if not isinstance(item, dict):
             continue
@@ -84,6 +91,8 @@ def _room(eid, item, f, elements, err):
         stated = units.to_si(item["area"], "area") if "area" in item else None
     except units.UnitError:
         pass
+    if stated is not None and stated < Fraction(1, 100):
+        stated = None  # below the schema minimum: that check reports it
     if outline and stated is not None and not geometry.polygon_problem(outline):
         real = geometry.area(outline)
         if abs(real - stated) > max(AREA_TOLERANCE * real, AREA_SLACK_M2):

@@ -70,7 +70,8 @@ here: those are sealed words. Three shapes:
 Conventions (decided so every house reads the same; change them with a new decision, not silently):
 
 - A wall `path` is its centreline. Offsets count from the path's first point, so reversing a path moves every opening on it; edit
-  the openings with it. A path may not cross, touch or fold onto itself, and an opening may not run across a bend (split the wall).
+  the openings with it. A vertex where the path runs straight on is not a bend; a bend within 1 mm of an opening's edge does not
+  count as inside it. A path may not cross, touch or fold onto itself, and an opening may not run across a bend (split the wall).
 - An opening's `offset` is to its near edge (the edge closer to the path's start); `width` is the rough opening in the wall.
   `sill` and `head` are heights above the level's floor, which is its `elevation`. Openings on one wall may touch but not overlap.
 - Limits: at most 500 points per shape, and no coordinate farther than 100 km from the level's origin.
