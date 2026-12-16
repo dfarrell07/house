@@ -1,18 +1,19 @@
-"""A change to the files that decide who can read the sealed data needs an owner's signature, not only green checks.
+"""A change that can affect who reads the sealed data needs an owner's signature, not only green checks.
 
-The signature is `ssh-keygen -Y sign` with a hardware key listed in `trust/approvers` of the BASE branch (so a change cannot
-approve itself), over the protected files before and after. CI runs the base branch's copy of this file
-(.github/workflows/trust.yml) and only reads the change as git objects. It stops mistakes and an agent acting alone; it does not
-stop someone who can change the repository's settings, and it only blocks a merge once "Trust approval" is a required check.
+The signature is `ssh-keygen -Y sign` with a key listed in `trust/approvers` of the BASE branch (so a change cannot approve
+itself), over the protected files before and after. CI runs the default branch's copy of this file (.github/workflows/trust.yml)
+and only reads the change as git objects. The owner signs from a checkout of the default branch, never of the change. It stops
+mistakes and an agent acting alone; docs/trust.md lists what it does not stop.
 
   python3 -I tools/house/trust.py check  [--base origin/main] [--head HEAD]
-  python3 -I tools/house/trust.py sign   --key ~/.ssh/id_ed25519_sk [--base origin/main]   (owner: needs a touch)
+  python3 -I tools/house/trust.py sign   --head origin/<branch> --key ~/.ssh/id_ed25519_sk   (owner: needs a touch)
 
 Standard library only, and run alone: it imports nothing from this repository."""
 
 import argparse
-import fnmatch
 import hashlib
+import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -21,11 +22,12 @@ from pathlib import Path
 APPROVERS = "trust/approvers"
 SIGNATURE = "trust/approval.sig"
 NAMESPACE = "house-trust"
-# What decides who can read, what may be plain, what agents are refused, and this guard itself. `*` also crosses "/".
-PROTECTED = (
-    "houses/*.recipients", "policy.toml", APPROVERS, ".github/*", "tools/house/trust.py", "tools/foundation/seal.py",
-    ".claude/*", "foundation.mk",
-)
+SELF = "tools/house/trust.py"
+HARDWARE = ("sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com")
+# Everything is protected except these: code, hooks, CI, pins, the schema and the policy all run on an owner's computer or decide
+# what is sealed, so a new file is protected until it is listed here. Recipients, symlinks and submodules are never free.
+FREE_DIRS = ("docs/", "fixtures/", "houses/", "tests/")
+FREE_FILES = ("readme.md", "security.md")
 
 
 class TrustError(Exception):
@@ -39,8 +41,11 @@ def git(root, *args):
     return done.stdout
 
 
-def protected(path):
-    return path == SIGNATURE or any(fnmatch.fnmatchcase(path.lower(), p.lower()) for p in PROTECTED)
+def protected(path, mode="100644"):
+    name = path.lower()
+    if mode in ("120000", "160000") or name.endswith(".recipients"):
+        return True
+    return not (name.startswith(FREE_DIRS) or name in FREE_FILES)
 
 
 def listing(root, rev):
@@ -50,8 +55,8 @@ def listing(root, rev):
         if entry:
             meta, path = entry.split(b"\t", 1)
             path = path.decode("utf-8", errors="surrogateescape")
-            if protected(path):
-                mode, _, blob = meta.decode().split()
+            mode, _, blob = meta.decode().split()
+            if protected(path, mode):
                 out[path] = f"{mode} {blob}"
     return out
 
@@ -68,8 +73,10 @@ def manifest(before, after):
 def changes(root, base, head):
     """(changed protected paths, base listing, head listing). A change that does not contain the base's protected files is
     refused: it has to be brought up to date before it can be judged."""
-    fork = git(root, "merge-base", base, head).decode().strip()
-    forked, after = listing(root, fork), listing(root, head)
+    forks = git(root, "merge-base", "--all", base, head).decode().split()
+    if len(forks) != 1:
+        raise TrustError("the branch and the base have more than one merge base: rebase, then approve again")
+    forked, after = listing(root, forks[0]), listing(root, head)
     changed = sorted(p for p in set(forked) | set(after) if forked.get(p) != after.get(p))
     before = listing(root, base)
     if changed and forked != before:
@@ -78,17 +85,21 @@ def changes(root, base, head):
 
 
 def approvers(root, base, allow_software=False):
-    """The allowed_signers lines of the base branch. Only hardware keys (sk-) count, so a file an agent can read cannot sign."""
+    """The allowed_signers lines of the base branch. Only hardware key types count, and the line is read as strictly as
+    ssh-keygen reads it: no options, no patterns, no look-alike spaces."""
     if APPROVERS not in listing(root, base):
         return []
+    kinds = HARDWARE + (("ssh-ed25519",) if allow_software else ())
     out = []
-    for line in git(root, "show", f"{base}:{APPROVERS}").decode("utf-8", errors="replace").splitlines():
-        parts = line.split()
-        if not parts or parts[0].startswith("#"):
+    for raw in git(root, "show", f"{base}:{APPROVERS}").split(b"\n"):
+        if not raw.strip() or raw.startswith(b"#"):
             continue
-        if len(parts) < 3 or not (parts[1].startswith("sk-") or (allow_software and parts[1].startswith("ssh-"))):
-            raise TrustError(f"{APPROVERS}: each line is `name sk-... key` (a hardware key)")
-        out.append(line)
+        line = raw.decode("ascii", errors="replace")
+        parts = line.split(" ")
+        if not (line.isprintable() and line.isascii() and len(parts) >= 3 and re.fullmatch(r"[a-z0-9_-]+", parts[0])
+                and parts[1] in kinds and re.fullmatch(r"[A-Za-z0-9+/]+=*", parts[2])):
+            raise TrustError(f"{APPROVERS}: each line is `name sk-... key` (a hardware key), single spaces, plain ASCII")
+        out.append(" ".join(parts[:3]))
     return out
 
 
@@ -122,13 +133,24 @@ def check(root, base, head, allow_software=False):
     return True, f"approved by {name}: {named}"
 
 
-def sign(root, base, key):
-    changed, before, after = changes(root, base, "HEAD")
+def visible(data):
+    """Plain printable ASCII, so nothing in a diff can move the cursor, recolor or hide a line."""
+    text = data.decode("utf-8", errors="replace")
+    return "".join(c if c in "\n\t" or " " <= c <= "~" else c.encode("unicode_escape").decode() for c in text)
+
+
+def sign(root, base, head, key):
+    """Sign `head` without checking it out, and add the signature as one commit on top of it. Returns that commit."""
+    head = git(root, "rev-parse", "--verify", f"{head}^{{commit}}").decode().strip()
+    changed, before, after = changes(root, base, head)
     wanted = [p for p in changed if p != SIGNATURE]
     if not wanted:
-        raise TrustError("no protected file changes to approve (commit them first)")
-    print(f"You are approving these changes against {base}:")
-    subprocess.run(["git", "-C", str(root), "diff", "--stat", "--patch", f"{base}...HEAD", "--", *wanted], check=False)
+        raise TrustError("no protected file changes to approve")
+    print(f"You are approving these changes of {head[:12]} against {base}:")
+    for path in wanted:
+        print(f"  {visible(path.encode(errors='surrogateescape'))}: {before.get(path, 'new')} -> {after.get(path, 'removed')}")
+    print(visible(git(root, "-c", "core.attributesFile=/dev/null", "diff", "--no-ext-diff", "--no-textconv", "--no-renames",
+                      "--no-color", "--text", base, head, "--", *[f":(literal){p}" for p in wanted])))
     print("Read them, then touch the key.", flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp, "manifest")
@@ -137,10 +159,23 @@ def sign(root, base, key):
                               check=False)
         if done.returncode:
             raise TrustError("ssh-keygen could not sign")
-        target = Path(root, SIGNATURE)
-        target.parent.mkdir(exist_ok=True)
-        target.write_bytes(Path(tmp, "manifest.sig").read_bytes())
-    print(f"wrote {SIGNATURE}: commit and push it")
+        # a private index: the working tree stays as it is, and no hook or file of the signed branch is run
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp, "index"))}
+
+        def plumb(*args, text=None):
+            done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, env=env, input=text, timeout=60,
+                                  check=False)
+            if done.returncode:
+                raise TrustError(f"git {args[0]} failed: {done.stderr.decode(errors='replace').strip()[:200]}")
+            return done.stdout.decode().strip()
+
+        plumb("read-tree", head)
+        blob = plumb("hash-object", "-w", "--no-filters", str(Path(tmp, "manifest.sig")))
+        plumb("update-index", "--add", "--cacheinfo", f"100644,{blob},{SIGNATURE}")
+        name, email = plumb("config", "user.name"), plumb("config", "user.email")
+        message = f"Ci: owner approval of access changes\n\nSigned-off-by: {name} <{email}>\n"
+        return plumb("-c", "commit.gpgsign=false", "commit-tree", plumb("write-tree"), "-p", head, "-F", "-",
+                     text=message.encode())
 
 
 def main(argv=None, root=None):
@@ -151,12 +186,17 @@ def main(argv=None, root=None):
     c.add_argument("--head", default="HEAD")
     s = sub.add_parser("sign")
     s.add_argument("--base", default="origin/main")
+    s.add_argument("--head", required=True)
     s.add_argument("--key", required=True)
     args = ap.parse_args(argv)
     root = root or Path(__file__).resolve().parents[2]
     try:
         if args.cmd == "sign":
-            sign(root, args.base, args.key)
+            here = Path(__file__).read_bytes()
+            if SELF in listing(root, args.base) and git(root, "show", f"{args.base}:{SELF}") != here:
+                raise TrustError(f"this is not {args.base}'s signing tool: switch to an up-to-date {args.base} first")
+            commit = sign(root, args.base, args.head, args.key)
+            print(f"signed. Send it: git push origin {commit}:refs/heads/<the pull request's branch>")
             return 0
         ok, message = check(root, args.base, args.head)
     except (TrustError, OSError, subprocess.SubprocessError) as e:

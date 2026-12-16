@@ -15,7 +15,7 @@ How this works:
 - Decisions 2 and 3 involve a GitHub handle or name that would appear in public files or reviews; those are the only places
   personal details are asked for.
 
-Each answer is also a line in `policy.toml [decisions]`; until it is set, the checks behave like the most careful option.
+Each answer is also a line in `policy.toml [decisions]`; until it is set, the layout, fingerprint and consent checks behave like the most careful option, and the review and email checks are off.
 
 Summary of recommendations: 1 B, 2 A (after 3 is answered), 3 B until answered, 4 A (and decide about the old history), 5 split
 into 5a A and 5b A.
@@ -26,9 +26,8 @@ into 5a A and 5b A.
 rooms and openings agree. But a complete plan also tells a stranger where things are in the house. Which parts of the real house
 go in plain files, and which only in encrypted ones?
 
-**Where things stand.** The schema (`schemas/kinds.toml`) today seals one kind, `cameras`; `policy.toml` already forbids plain
-fields such as address, coordinates, `lot_outline`, alarm and door codes. Alarm panels, safes and locks have no kind of their
-own yet: they would be ordinary `devices`, which are plain.
+**Where things stand.** The schema (`schemas/kinds.toml`) today seals cameras, alarms, safes and locks; `policy.toml` already forbids plain
+fields such as address, coordinates, `lot_outline`, alarm and door codes.
 
 **Options.**
 

@@ -40,6 +40,22 @@ class Layout(Tree):
             self.assertEqual([p.split(":")[0] for p in found], [f"{UNIT}/notes.md", f"{UNIT}/spec/rooms.yml"], chosen)
         self.assertEqual(self.check(layout="B"), [])
 
+    def test_nothing_slips_past_as_identity(self):
+        for name, text in ((f"{UNIT}/house.yml", "id: h\nnotes: four metres by three\n"),
+                           (f"{UNIT}/spec/r.yml", "schema_version: 1\n# rooms: a kitchen\n"),
+                           ("houses/layout.md", "a plan\n"), ("Houses/h/spec/r.yml", "schema_version: 1\n")):
+            with self.subTest(path=name):
+                self.paths.clear()
+                self.write(name, text)
+                self.assertEqual([p.split(":")[0] for p in self.check()], [name])
+
+    def test_another_house_under_fixtures_is_refused(self):
+        self.write("fixtures/mine/house.yml", "id: mine\n")
+        self.assertIn("only the fictional", self.check()[0])
+
+    def test_malformed_input_is_a_problem_not_a_crash(self):
+        self.assertIn("must be a table", decisions.problems(self.root, self.root, {"decisions": "x"}, set())[0])
+
 
 class Media(Tree):
     def media(self, form, where=f"{UNIT}/spec/m.yml"):

@@ -1,6 +1,7 @@
 """The open owner decisions (docs/owner-decisions.md) as switches: policy.toml [decisions], one line each.
 
-`open` means undecided and behaves like the most careful option. The fictional houses under fixtures/ always run with the
+`open` means undecided. For layout, media_hashes and consent the check then applies the most careful option; trust_review and
+email check nothing until an owner sets them. The fictional house under fixtures/ always runs with the
 recommended answers, so what a decision turns on is tested before anyone takes it."""
 
 import subprocess
@@ -25,12 +26,17 @@ REVIEWED = (
     "/docs/security.md", "/docs/guard.md", "/docs/keys-runbook.md", "/docs/decisions.md", "/docs/owner-decisions.md",
 )
 CODEOWNERS = ".github/CODEOWNERS"
+FICTIONAL = ("example",)  # the only house under fixtures/ that may run with the recommended answers
+IDENTITY = {"schema_version", "id", "uuid", "name"}  # all of house.yml that may be plain before the layout is B
 
 
 def load(pol):
     """(switches, problems) from the policy's [decisions] table."""
     chosen, problems = dict.fromkeys(SWITCHES, "open"), []
-    for name, value in pol.get("decisions", {}).items():
+    table = pol.get("decisions", {})
+    if not isinstance(table, dict):
+        return chosen, ["policy.toml [decisions] must be a table"]
+    for name, value in table.items():
         if name not in SWITCHES:
             problems.append(f"policy.toml [decisions]: unknown decision {name!r}")
         elif value not in SWITCHES[name]:
@@ -41,25 +47,39 @@ def load(pol):
 
 
 def _empty_spec(path):
-    """True for a spec file that holds no element."""
+    """True for a spec file that is the version line and nothing else: a comment can carry a fact as well as a value."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    return [line.rstrip() for line in text.splitlines() if line.strip()] in ([], ["schema_version: 1"])
+
+
+def _identity_only(path):
     try:
         doc = spec.load_yaml(path)
-    except Exception:  # noqa: BLE001 - an unreadable file is not an empty one
+    except Exception:  # noqa: BLE001 - an unreadable file proves nothing
         return False
-    return isinstance(doc, dict) and set(doc) <= {"schema_version"}
+    return isinstance(doc, dict) and set(doc) <= IDENTITY and all(isinstance(v, (str, int)) for v in doc.values())
 
 
-def layout_problems(root, unit, paths, layout):
+def layout_problems(root, units, paths, layout):
     """Until the layout is decided as B, a real house holds only its identity: a plain commit can never be taken back."""
     if layout == "B":
         return []
     out = []
-    for path in sorted(p for p in paths if p.startswith(f"{unit}/")):
-        rel = path[len(unit) + 1:]
-        if rel in ("house.yml", "retired.yml") or rel.startswith("sealed/"):
+    for path in sorted(paths):
+        parts = path.split("/")
+        if parts[0].lower() != units.lower():
             continue
-        if rel.startswith("spec/") and rel.endswith((".yml", ".yaml")) and _empty_spec(Path(root) / path):
-            continue
+        rel = "/".join(parts[2:])
+        if parts[0] == units and len(parts) > 2:
+            if rel == "retired.yml" or rel.startswith("sealed/"):
+                continue
+            if rel == "house.yml" and _identity_only(Path(root) / path):
+                continue
+            if rel.startswith("spec/") and rel.endswith((".yml", ".yaml")) and _empty_spec(Path(root) / path):
+                continue
         why = "is undecided" if layout == "open" else "is C (everything sealed)"
         out.append(f"{path}: nothing from a real house goes into plain files while layout {why} "
                    "(policy.toml [decisions]; docs/owner-decisions.md 1)")
@@ -103,7 +123,10 @@ def _owner_lines(text):
 
 def codeowners_problems(root, chosen):
     path = Path(root) / CODEOWNERS
-    lines = _owner_lines(path.read_text()) if path.is_file() else []
+    try:
+        lines = _owner_lines(path.read_text(encoding="utf-8")) if path.is_file() else []
+    except UnicodeDecodeError:
+        return [f"{CODEOWNERS}: not readable as UTF-8"]
     named = {owner for _, *owners in lines for owner in owners}
     out = []
     if chosen["consent"] != "A" and len(named) > 1:
@@ -141,11 +164,12 @@ def problems(root, git_root, pol, paths):
     """Everything the switches add to `make check`. `root` holds the content, `git_root` names the repository."""
     chosen, out = load(pol)
     units = pol.get("repo", {}).get("units_dir", "houses")
+    out += layout_problems(root, units, paths, chosen["layout"])
     for base, choice in ((units, chosen), ("fixtures", RECOMMENDED)):
         folder = Path(root) / base
         for house in sorted(p for p in folder.glob("*") if p.is_dir()) if folder.is_dir() else []:
-            unit = f"{base}/{house.name}"
-            if base == units:
-                out += layout_problems(root, unit, paths, choice["layout"])
-            out += media_problems(root, unit, paths, choice["media_hashes"])
+            if base == "fixtures" and house.name not in FICTIONAL:
+                out.append(f"fixtures/{house.name}: only the fictional {', '.join(FICTIONAL)} belongs under fixtures/")
+                choice = chosen
+            out += media_problems(root, f"{base}/{house.name}", paths, choice["media_hashes"])
     return out + codeowners_problems(root, chosen) + email_problems(git_root, chosen["email"])

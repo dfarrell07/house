@@ -50,6 +50,25 @@ class Screening(Repo):
         self.commit("policy.toml", f'words = ["{WORD}"]\n')
         self.commit("x.age", WORD)
         self.assertEqual(words.screen_files(self.root, ["policy.toml", "x.age"], [WORD]), [])
+        self.assertEqual(words.screen_history(self.root, [WORD]), [])
+
+    def test_the_rest_of_the_policy_is_screened(self):
+        self.commit("policy.toml", f'words = [\n  "{WORD}",\n]\nowners = ["{WORD}"]\n')
+        self.assertEqual(words.screen_files(self.root, ["policy.toml"], [WORD]), ["policy.toml:4: a private word"])
+        self.assertEqual(len(words.screen_history(self.root, [WORD])), 1)
+
+    def test_a_phrase_is_masked_whole(self):
+        self.commit("zyxwood-lane.md", "x\n")
+        found = words.screen_files(self.root, ["zyxwood-lane.md"], ["zyxwood", WORD])
+        self.assertEqual(found, ["***.md: the file name holds a private word"])
+
+    def test_history_covers_tags_and_ref_names(self):
+        self.commit("a.md", "clean\n")
+        git(self.root, "tag", "-a", "v1", "-m", f"at {WORD}")
+        git(self.root, "branch", "zyxwood-lane")
+        found = words.screen_history(self.root, [WORD])
+        self.assertEqual(len(found), 2, found)
+        self.assertNotIn("zyxwood", "\n".join(found).lower())
 
     def test_an_empty_list_screens_nothing(self):
         self.commit("a.md", WORD)

@@ -27,8 +27,8 @@ words-check: ## screen tracked files and all history for the private words
 trust-check: ## do the access-deciding files changed since origin/main carry an owner signature (CI: Trust approval)
 	$(PY) -I tools/house/trust.py check
 
-approve-trust: ## (owner) KEY=~/.ssh/<hardware key>  sign the change to who can read the data (needs a touch)
-	$(PY) -I tools/house/trust.py sign --key "$(KEY)"
+approve-trust: ## (owner) HEAD=origin/<branch> KEY=~/.ssh/<hardware key>  from main: sign a protected change (needs a touch)
+	$(PY) -I tools/house/trust.py sign --head "$(HEAD)" --key "$(KEY)"
 
 codeowners: ## (decision 2, option A) A=@first B=@second  print .github/CODEOWNERS
 	@$(PY) -m tools.house codeowners "$(A)" "$(B)"

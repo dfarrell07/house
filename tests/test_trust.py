@@ -51,9 +51,9 @@ class Repo(unittest.TestCase):
         self.commit(files)
 
     def approve(self, key):
-        trust.sign(self.root, "main", key)
-        git(self.root, "add", "-A")
-        git(self.root, "commit", "-q", "-m", "sign")
+        git(self.root, "config", "user.name", "t")
+        git(self.root, "config", "user.email", "t@example.invalid")
+        git(self.root, "reset", "-q", "--hard", trust.sign(self.root, "main", "HEAD", key))
 
     def merge(self, name):
         git(self.root, "switch", "-q", "main")
@@ -70,12 +70,39 @@ class Guard(Repo):
 
     def test_every_protected_file_needs_a_signature(self):
         for path in (READERS, "policy.toml", ".github/workflows/x.yml", "tools/house/trust.py", "tools/foundation/seal.py",
-                     ".claude/settings.json", "foundation.mk", "trust/approvers"):
+                     ".claude/settings.json", "foundation.mk", "trust/approvers", "Makefile", ".gitattributes",
+                     ".copier-answers.yml", "schemas/kinds.toml", "extra.recipients", "docs/a.recipients", "new-file.py"):
             with self.subTest(path=path):
                 self.branch("b", {path: self.line("other")})
                 ok, message = self.verdict()
                 self.assertFalse(ok, path)
                 self.assertIn(path, message)
+
+    def test_links_and_submodules_are_protected_anywhere(self):
+        self.assertTrue(trust.protected("docs/x", "120000"))
+        self.assertTrue(trust.protected("houses/x/sealed", "160000"))
+        git(self.root, "switch", "-q", "-C", "b", "main")
+        (self.root / "docs").mkdir()
+        (self.root / "docs" / "link").symlink_to("../trust")
+        self.commit({})
+        self.assertFalse(self.verdict()[0])
+
+    def test_signing_leaves_the_checkout_alone(self):
+        self.branch("b", {READERS: "age1b\n"})
+        git(self.root, "config", "user.name", "t")
+        git(self.root, "config", "user.email", "t@example.invalid")
+        git(self.root, "switch", "-q", "main")
+        commit = trust.sign(self.root, "main", "b", self.owner)
+        self.assertEqual((self.root / READERS).read_text(), "age1a\n")
+        self.assertFalse((self.root / trust.SIGNATURE).exists())
+        ok, message = self.verdict(commit)
+        self.assertTrue(ok, message)
+
+    def test_a_look_alike_approver_line_is_refused(self):
+        self.commit({"trust/approvers": self.line("owner").replace(" ", "\u00a0", 1)})
+        self.branch("b", {READERS: "age1b\n"})
+        with self.assertRaises(trust.TrustError):
+            self.verdict()
 
     def test_an_approved_change_passes_and_a_later_edit_voids_it(self):
         self.branch("b", {READERS: "age1a\nage1b\n"})

@@ -17,7 +17,8 @@ HEADER = """\
 # This file is untracked and stays on this computer. Lines starting with # are ignored. Matching ignores case and
 # treats spaces, "-" and "_" alike. After adding words run: make words-check
 """
-SKIP_CONTENT = ("policy.toml",)  # holds the public word lists themselves
+PUBLIC_LISTS = "policy.toml"  # its own `words = [...]` arrays are not findings; the rest of it is screened
+WORD_ARRAY = re.compile(r"(?ms)^[ \t]*words[ \t]*=[ \t]*\[[^\]]*\]")
 SKIP_SUFFIXES = (".age",)  # ciphertext: a short word would match by chance
 
 
@@ -28,7 +29,7 @@ class WordsError(Exception):
 def patterns(words):
     """One pattern per word, matching whole parts as the commit-message scan does (tools/foundation/scan.py)."""
     out = []
-    for word in words:
+    for word in sorted(words, key=len, reverse=True):  # longest first, so masking never leaves half of a phrase
         parts = [re.escape(x) for x in re.split(r"[-_\s.]+", word.strip()) if x]
         if parts:
             out.append(re.compile(scan.WORD_LEFT + r"[-_\s.]*".join(parts) + scan.WORD_RIGHT, re.I))
@@ -46,6 +47,13 @@ def hits(text, pats):
     return [n for n, line in enumerate(text.splitlines(), 1) if any(p.search(line) for p in pats)]
 
 
+def screened(path, text):
+    """`text` of `path` without the public word arrays, line numbers kept."""
+    if path != PUBLIC_LISTS:
+        return text
+    return WORD_ARRAY.sub(lambda m: "\n" * m.group().count("\n"), text)
+
+
 def screen_files(content_root, paths, words):
     """Problems for the tracked `paths`, read under `content_root` (the working tree, or an exported copy of the index)."""
     pats = patterns(words)
@@ -56,7 +64,7 @@ def screen_files(content_root, paths, words):
         shown = mask(path, pats)
         if shown != path:
             out.append(f"{shown}: the file name holds a private word")
-        if path in SKIP_CONTENT or path.lower().endswith(SKIP_SUFFIXES):
+        if path.lower().endswith(SKIP_SUFFIXES):
             continue
         file = Path(content_root) / path
         try:
@@ -68,7 +76,7 @@ def screen_files(content_root, paths, words):
                 continue
         except OSError as e:
             raise WordsError(f"cannot read {shown}: {e.strerror}") from e
-        out += [f"{shown}:{n}: a private word" for n in hits(text, pats)]
+        out += [f"{shown}:{n}: a private word" for n in hits(screened(path, text), pats)]
     return out
 
 
@@ -81,11 +89,16 @@ def _git(root, *args):
 
 
 def screen_history(root, words):
-    """Problems for every commit reachable from any ref: author and committer names, message, paths and added lines."""
+    """Problems for every ref (names, tag messages) and every commit reachable from one: author and committer names, message,
+    paths and added lines. Notes are commits, so they are covered too."""
     pats = patterns(words)
     if not pats:
         return []
     out = []
+    for ref in _git(root, "for-each-ref", "--format=%(refname)").splitlines():
+        tag = _git(root, "for-each-ref", "--format=%(taggername)%0a%(taggeremail)%0a%(contents)", ref)
+        if hits(ref, pats) or (ref.startswith("refs/tags/") and hits(tag, pats)):
+            out.append(f"{mask(ref, pats)}: the ref name or tag holds a private word")
     for sha in _git(root, "rev-list", "--all", "--reverse").split():
         short = sha[:10]
         if hits(_git(root, "log", "-n1", "--format=%an%n%ae%n%cn%n%ce%n%B", sha), pats):
@@ -95,7 +108,13 @@ def screen_history(root, words):
             shown = mask(path, pats)
             if shown != path:
                 out.append(f"{short}: {shown}: the file name holds a private word")
-            if path in SKIP_CONTENT or path.lower().endswith(SKIP_SUFFIXES):
+            if path.lower().endswith(SKIP_SUFFIXES):
+                continue
+            if path == PUBLIC_LISTS:
+                done = subprocess.run(["git", "-C", str(root), "show", f"{sha}:{path}"], capture_output=True, timeout=120,
+                                      check=False)
+                if done.returncode == 0 and hits(screened(path, done.stdout.decode("utf-8", errors="replace")), pats):
+                    out.append(f"{short}: {shown}: a private word")
                 continue
             diff = _git(root, "show", "--format=", "--text", "--no-textconv", "--no-ext-diff", "--no-renames", "-U0", "-m",
                         "--first-parent", sha, "--", f":(literal){path}")
