@@ -102,7 +102,8 @@ def _clockwise(polygon):
 
 def _wall_boxes(wall):
     """Convex pieces covering a wall as the plan draws it, pulled in by the slack: a rectangle per straight stretch and, at
-    each bend, the join on the outside (a mitre up to SVG's default limit of 4, else a bevel). A closed path is joined too."""
+    each bend, the join on the outside (a mitre up to SVG's default limit of 4, else a bevel). Open ends run on by half the
+    thickness, as the drawn square caps do; a closed path is joined at its first point too."""
     try:
         path = [(float(x), float(y)) for x, y in geometry.points(wall["path"], 2, "polyline")]
     except (KeyError, geometry.GeometryError):
@@ -116,8 +117,8 @@ def _wall_boxes(wall):
     closed = len(stretches) > 2 and path[0] == path[-1]
     out = []
     for i, ((a, b, length), (ux, uy)) in enumerate(zip(stretches, ways, strict=True)):
-        start = 0.0 if i or closed else SLACK_M  # an open end is pulled in as well
-        end = 0.0 if i < len(stretches) - 1 or closed else SLACK_M
+        start = 0.0 if i or closed else -half  # the cap of an open end
+        end = 0.0 if i < len(stretches) - 1 or closed else -half
         if length <= start + end:
             continue
         x1, y1, x2, y2 = a[0] + ux * start, a[1] + uy * start, b[0] - ux * end, b[1] - uy * end
