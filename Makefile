@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: help install check test houses show refs list new export words-init words-check trust-check approve-trust codeowners
+.PHONY: help install check test houses show refs list new export plan state-diff words-init words-check trust-check approve-trust codeowners
 
 help: ## list the targets
 	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey recovery-key agent-key approve-trust",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-12s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
@@ -48,8 +48,14 @@ refs: ## what refers to an element: make refs ID=cir-07 [HOUSE=example]
 list: ## elements, all or one kind: make list [KIND=rooms] [HOUSE=example]
 	$(PY) -m tools.house list $(if $(HOUSE),--house $(HOUSE)) $(KIND)
 
-export: ## the plain spec as JSON on stdout (refuses a spec that fails check): make export [HOUSE=example]
-	@$(PY) -m tools.house export $(if $(HOUSE),--house $(HOUSE))
+export: ## the plain spec as JSON on stdout (refuses a spec that fails check): make export [HOUSE=example] [STATE=kitchen-reno]
+	@$(PY) -m tools.house export $(if $(HOUSE),--house $(HOUSE)) $(if $(STATE),--state $(STATE))
+
+plan: ## one level as an SVG floor plan on stdout: make plan [HOUSE=example] [LEVEL=lv-1] [STATE=kitchen-reno]
+	@$(PY) -m tools.house plan $(if $(HOUSE),--house $(HOUSE)) $(if $(LEVEL),--level $(LEVEL)) $(if $(STATE),--state $(STATE))
+
+state-diff: ## ids a future state adds, changes and removes: make state-diff STATE=kitchen-reno [HOUSE=example]
+	@$(PY) -m tools.house state-diff $(if $(HOUSE),--house $(HOUSE)) --state "$(STATE)"
 
 new: ## stub element that fails check until filled in: make new KIND=rooms ID=rm-den [HOUSE=example]
 	$(PY) -m tools.house new $(if $(HOUSE),--house $(HOUSE)) $(KIND) $(ID)

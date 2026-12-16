@@ -102,19 +102,20 @@ def _derive(idx):
     return derived
 
 
-def build(house_dir, kinds):
-    """The export as a plain dict (`render` makes the text)."""
+def build(house_dir, kinds, state=None):
+    """The export as a plain dict (`render` makes the text); `state` names the future state `house_dir` holds."""
     house = spec.load_yaml(house_dir / "house.yml")  # the loader `check` used, so a value reads the same in both
     idx = query.index(house_dir)
     elements = {}
     for _, e in sorted(idx.items()):
         if e["kind"] in kinds and not kinds[e["kind"]].get("sealed"):
             elements.setdefault(e["kind"], []).append(element(e["data"], kinds[e["kind"]]))
-    return {"export_version": SCHEMA_VERSION,
+    return {**({"state": state} if state else {}),  # a future is marked, so it is never read as as-built
+            "export_version": SCHEMA_VERSION,
             "house": _json_safe({k: house.get(k) for k in ("id", "uuid", "name")}),
             "elements": elements,
             "derived": _derive(idx)}
 
 
-def render(house_dir, kinds):
-    return json.dumps(build(house_dir, kinds), indent=2, sort_keys=True, ensure_ascii=True, allow_nan=False) + "\n"
+def render(house_dir, kinds, state=None):
+    return json.dumps(build(house_dir, kinds, state), indent=2, sort_keys=True, ensure_ascii=True, allow_nan=False) + "\n"

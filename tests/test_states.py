@@ -1,0 +1,239 @@
+"""Future states: compare-and-swap change sets, derived specs under the same validator, diff, export and refusals."""
+
+import io
+import json
+import shutil
+import sys
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from test_schema import KINDS, HouseCase  # noqa: E402
+
+from tools.house import __main__ as cli  # noqa: E402
+from tools.house import export, spec, states  # noqa: E402
+
+SEALED = {"address", "camera", "door_code", "code"}
+LAYOUT, FITTINGS = "kitchen-reno/changes/cs-kitchen-layout.yml", "kitchen-reno/changes/cs-kitchen-fittings.yml"
+MARK = "Hunter2Secret 7731"
+HEAD = "schema_version: 1\nintent: i\nrationale: r\noperations:\n"
+
+
+class StateCase(HouseCase):
+    def found(self):
+        self.assertEqual(spec.validate_house(self.house, KINDS, SEALED), [])
+        return states.validate_states(self.house, KINDS, SEALED)
+
+    def refused(self, *words):
+        problems = self.found()
+        self.assertTrue(any(all(w in p for w in words) for p in problems), problems)
+        return problems
+
+    def change(self, name, old, new):
+        p = self.house / "states" / name
+        text = p.read_text()
+        self.assertIn(old, text)
+        p.write_text(text.replace(old, new, 1))
+
+    def make(self, sid, ops, base="as-built"):
+        folder = self.house / "states" / sid
+        (folder / "changes").mkdir(parents=True)
+        (folder / "state.yml").write_text(f"schema_version: 1\nbase: {base}\nchanges: [cs-{sid}]\n")
+        (folder / "changes" / f"cs-{sid}.yml").write_text(HEAD + ops)
+
+
+class States(StateCase):
+    def test_the_fixture_state_is_valid_and_leaves_as_built_alone(self):
+        before = {p: p.read_bytes() for p in self.house.rglob("*.yml")}
+        self.assertEqual(self.found(), [])
+        self.assertEqual(before, {p: p.read_bytes() for p in self.house.rglob("*.yml")})
+
+    def test_diff_lists_added_changed_and_removed_ids(self):
+        self.assertEqual(states.diff(self.house, KINDS, "kitchen-reno"), [
+            "added\tcir-08\tcircuits", "added\tdev-dishwasher\tdevices", "added\teq-sink-kitchen-double\tequipment",
+            "changed\top-i-passage\toffset, width", "changed\top-n-window\tsill, width", "changed\tsys-kitchen-power\tmembers",
+            "removed\teq-sink-kitchen\tequipment"])
+
+    def test_export_of_a_state_is_marked_and_derived(self):
+        with states.derived_house(self.house, KINDS, SEALED, "kitchen-reno") as view:
+            data = json.loads(export.render(view, KINDS, "kitchen-reno"))
+        self.assertEqual(data["state"], "kitchen-reno")
+        self.assertEqual(data["derived"]["cir-08"]["load"]["si"], 1200.0)
+        self.assertNotIn("eq-sink-kitchen", [e["id"] for e in data["elements"]["equipment"]])
+        self.assertNotIn("state", json.loads(export.render(self.house, KINDS)))
+
+    def test_a_state_builds_on_another_state(self):
+        self.make("later", "  - {op: set, id: cir-08, expect: {breaker: 20 A}, to: {breaker: 15 A}}\n", base="kitchen-reno")
+        self.assertEqual(self.found(), [])
+        self.assertEqual(states.apply(self.house, KINDS, "later")[0]["cir-08"][1]["breaker"], "15 A")
+
+    def test_set_fails_on_a_mismatch_as_written(self):
+        for wrong in ("1.3 m", "120 cm"):  # the same length written another way is a mismatch too
+            self.change(LAYOUT, "width: 1.2 m, sill", f"width: {wrong}, sill")
+            self.refused("cs-kitchen-layout.yml", "op-n-window", "'width'")
+            self.change(LAYOUT, f"width: {wrong}, sill", "width: 1.2 m, sill")
+
+    def test_remove_expects_the_whole_element(self):
+        self.change(FITTINGS, "expect: {room: rm-kitchen, flow: 8 L/min}", "expect: {room: rm-kitchen}")
+        self.refused("eq-sink-kitchen", "'flow'")
+
+    def test_set_may_add_and_drop_a_field(self):
+        self.make("notes", "  - {op: set, id: cir-07, expect: {notes: null}, to: {notes: hi}}\n"
+                           "  - {op: set, id: cir-07, expect: {notes: hi}, to: {notes: null}}\n")
+        self.assertNotIn("notes", states.apply(self.house, KINDS, "notes")[0]["cir-07"][1])
+
+    def test_the_derived_spec_passes_the_same_validator(self):
+        self.change(FITTINGS, "load: 1200 W", "load: 1200 A")
+        self.refused("states/kitchen-reno:", "dev-dishwasher.load")
+        self.change(FITTINGS, "load: 1200 A", "load: 1200 W")
+        self.make("gone", "  - {op: remove, id: cir-07, expect: {breaker: 20 A, voltage: 120 V}}\n")
+        problems = self.refused("states/gone:", "dev-fridge.circuit")
+        self.assertFalse([p for p in problems if "house-state." in p], "a temporary path reached a message")
+
+    def test_removed_and_retired_ids_are_not_reused(self):
+        add = "  - {op: add, kind: equipment, element: {id: eq-sink-kitchen, room: rm-kitchen}}\n"
+        self.make("again", add, base="kitchen-reno")
+        self.refused("cs-again.yml", "never reused")
+        self.make("old", "  - {op: add, kind: devices, element: {id: dev-oven, room: rm-kitchen}}\n")
+        self.refused("cs-old.yml", "never reused")
+
+    def test_operation_errors(self):
+        cases = {
+            "unknown-id": ("{op: set, id: cir-99, expect: {notes: null}, to: {notes: x}}", "no element 'cir-99'"),
+            "exists": ("{op: add, kind: circuits, element: {id: cir-07}}", "already exists"),
+            "prefix": ("{op: add, kind: circuits, element: {id: dev-x}}", "needs an id starting cir-"),
+            "kind": ("{op: add, kind: nothing, element: {id: cir-9}}", "unknown kind"),
+            "opname": ("{op: move, id: cir-07}", "add, set or remove"),
+            "key": ("{op: remove, id: cir-07, expect: {}, why: x}", "takes exactly"),
+            "fields": ("{op: set, id: cir-07, expect: {breaker: 20 A}, to: {voltage: 1 V}}", "same fields"),
+            "rename": ("{op: set, id: cir-07, expect: {id: cir-07}, to: {id: cir-9}}", "never `id`"),
+        }
+        for sid, (op, _) in cases.items():
+            self.make(sid, f"  - {op}\n")
+        problems = self.found()
+        for sid, (_, words) in cases.items():
+            self.assertTrue(any(f"cs-{sid}.yml" in p and words in p for p in problems), (sid, problems))
+
+    def test_sealed_words_and_sealed_kinds_are_refused(self):
+        self.make("cam", "  - {op: add, kind: cameras, element: {id: cam-1, room: rm-kitchen}}\n")
+        self.refused("cs-cam.yml", "sealed")
+        self.make("ref", "  - {op: set, id: sys-power, expect: {members: [cir-07]}, to: {members: [cir-07, cam-1]}}\n")
+        self.refused("states/ref:", "sealed kind")
+        self.make("target", "  - {op: remove, id: cam-1, expect: {}}\n")
+        self.refused("cs-target.yml", "sealed kind")
+        self.change(LAYOUT, "schema_version: 1\n", "schema_version: 1\ndoor_code: 1\n")
+        problems = spec.validate_house(self.house, KINDS, SEALED)  # the plain-YAML scan covers state files
+        self.assertTrue(any("cs-kitchen-layout.yml" in p and "sealed data only" in p for p in problems), problems)
+
+    def test_base_cycles_and_unknown_bases(self):
+        self.change("kitchen-reno/state.yml", "base: as-built", "base: other")
+        self.make("other", "  - {op: set, id: cir-07, expect: {notes: null}, to: {notes: x}}\n", base="kitchen-reno")
+        self.refused("base loops back", "other")
+        self.change("kitchen-reno/state.yml", "base: other", "base: kitchen-reno")
+        self.refused("base loops back: kitchen-reno -> kitchen-reno")
+        self.change("kitchen-reno/state.yml", "base: kitchen-reno", "base: nowhere")
+        self.refused("base must be")
+
+    def test_unknown_keys_missing_files_and_unused_files(self):
+        self.change("kitchen-reno/state.yml", "name:", "colour: red\nname:")
+        self.refused("state.yml", "unknown key 'colour'")
+        self.change("kitchen-reno/state.yml", "colour: red\n", "")
+        self.change(LAYOUT, "intent:", "x-intent:")
+        self.refused("unknown key 'x-intent'")
+        self.change(LAYOUT, "x-intent:", "intent:")
+        (self.house / "states" / "kitchen-reno" / "changes" / "cs-stray.yml").write_text(HEAD)
+        self.refused("cs-stray.yml", "not used")
+        (self.house / "states" / "kitchen-reno" / "changes" / "cs-stray.yml").unlink()
+        (self.house / "states" / "kitchen-reno" / "changes" / "cs-kitchen-layout.yml").unlink()
+        self.refused("cs-kitchen-layout.yml", "is missing")
+
+    def test_path_traversal_and_links_are_refused(self):
+        for listed in ("[../../spec/structure]", "[cs-../x]", "[/etc/passwd]"):
+            self.change("kitchen-reno/state.yml", "[cs-kitchen-layout, cs-kitchen-fittings]", listed)
+            self.refused("changes must be a list of change-set ids")
+            self.change("kitchen-reno/state.yml", listed, "[cs-kitchen-layout, cs-kitchen-fittings]")
+        self.change("kitchen-reno/state.yml", "base: as-built", "base: ../..")
+        self.refused("base must be")
+        for sid in ("../spec", "a/b", "", "/etc"):
+            with self.assertRaises(states.StateError, msg=sid):
+                states.apply(self.house, KINDS, sid)
+        self.change("kitchen-reno/state.yml", "base: ../..", "base: as-built")
+        f = self.house / "states" / FITTINGS
+        target = self.tmp / "outside.yml"
+        shutil.move(f, target)
+        f.symlink_to(target)
+        self.refused("symlink")
+
+    def test_messages_never_repeat_a_value(self):
+        cases = (("kitchen-reno/state.yml", "base: as-built", f"base: '{MARK}'"),
+                 ("kitchen-reno/state.yml", "cs-kitchen-fittings]", f"'{MARK}']"),
+                 (LAYOUT, "width: 1.2 m, sill", f"width: '{MARK}', sill"),
+                 (LAYOUT, "id: op-i-passage", f"id: '{MARK}'"),
+                 (LAYOUT, "op: set", f"op: '{MARK}'"),
+                 (FITTINGS, "kind: equipment", f"kind: '{MARK}'"),
+                 (FITTINGS, "id: eq-sink-kitchen-double", f"id: '{MARK}'"),
+                 (FITTINGS, "flow: 8 L/min}", f"flow: '{MARK}'}}"),
+                 (FITTINGS, "load: 1200 W", f"load: '{MARK}'"))
+        for name, old, new in cases:
+            p = self.house / "states" / name
+            text = p.read_text()
+            self.change(name, old, new)
+            problems = self.found()
+            self.assertTrue(problems, new)
+            self.assertEqual([x for x in problems if "Hunter" in x or "7731" in x], [], new)
+            p.write_text(text)
+
+    def test_awkward_scalars_survive_the_derived_spec(self):
+        values = '{x-a: "no", x-b: "2026-01-01", x-c: "0 m", x-d: 0.0000001, x-e: "a: b", x-f: "12", x-g: true, x-h: -0.5}'
+        self.make("odd", f"  - {{op: add, kind: circuits, element: {{id: cir-09, breaker: 1 A, voltage: 1 V, notes: \"1.5\", x-v: {values}}}}}\n")
+        with states.derived_house(self.house, KINDS, SEALED, "odd") as view:
+            written = next(c for c in spec.load_yaml(view / "spec" / "circuits.yml")["circuits"] if c["id"] == "cir-09")
+        self.assertEqual(written["x-v"], {"x-a": "no", "x-b": "2026-01-01", "x-c": "0 m", "x-d": 1e-7, "x-e": "a: b",
+                                          "x-f": "12", "x-g": True, "x-h": -0.5})
+        self.assertEqual(written["notes"], "1.5")
+
+
+class Commands(StateCase):
+    def run_cli(self, cmd, **kw):
+        root = self.tmp / "root"
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.copytree(self.house, root / "fixtures" / "example", symlinks=True)
+        shutil.copytree(ROOT / "schemas", root / "schemas")
+        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
+        args = type("A", (), {"cmd": cmd, "house": "example", "level": None, "state": "kitchen-reno", **kw})()
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.run_query(args, root=root)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_export_plan_and_diff_take_a_state(self):
+        for cmd, word in (("export", '"state": "kitchen-reno"'), ("plan", "future state kitchen-reno"), ("state-diff", "added\tcir-08")):
+            code, out, err = self.run_cli(cmd)
+            self.assertEqual((code, err), (0, ""), cmd)
+            self.assertIn(word, out)
+        self.assertEqual(self.run_cli("export", state="as-built")[1], self.run_cli("export", state=None)[1])
+
+    def test_a_bad_state_prints_no_output(self):
+        self.change(LAYOUT, "width: 1.2 m, sill", "width: 1.3 m, sill")
+        for cmd in ("export", "plan", "state-diff"):
+            code, out, err = self.run_cli(cmd)
+            self.assertEqual((code, out), (1, ""), cmd)
+            self.assertIn("op-n-window", err)
+        self.assertEqual(self.run_cli("export", state="nope")[0], 1)
+        self.assertEqual(self.run_cli("export", state="../x")[0], 1)
+
+    def test_check_validates_every_state(self):
+        self.change(LAYOUT, "width: 1.2 m, sill", "width: 1.3 m, sill")
+        root = self.tmp / "root"
+        shutil.copytree(self.house, root / "fixtures" / "example")
+        shutil.copytree(ROOT / "schemas", root / "schemas")
+        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
+        problems = cli.check(root, git_root=ROOT)
+        self.assertTrue(any("op-n-window" in p for p in problems), problems)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,109 @@
+"""The SVG floor plan: deterministic, plain only, escaped, drawn from walls, openings and room outlines."""
+
+import io
+import shutil
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from test_schema import KINDS, HouseCase  # noqa: E402
+
+from tools.house import __main__ as cli  # noqa: E402
+from tools.house import plan  # noqa: E402
+
+SVG = "{http://www.w3.org/2000/svg}"
+
+
+class Plan(HouseCase):
+    def svg(self, **kw):
+        return plan.render(self.house, "Example cottage", KINDS, **kw)
+
+    def parsed(self, **kw):
+        return ET.fromstring(self.svg(**kw))
+
+    def command(self, **kw):
+        root = self.tmp / "root"
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.copytree(self.house, root / "fixtures" / "example")
+        shutil.copytree(ROOT / "schemas", root / "schemas")
+        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
+        args = type("A", (), {"cmd": "plan", "house": "example", "level": None, "state": None, **kw})()
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.run_query(args, root=root)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_walls_openings_rooms_scale_bar_and_note(self):
+        root = self.parsed()
+        classes = [e.get("class") for e in root.iter() if e.get("class")]
+        self.assertEqual(classes.count("wall"), 10)
+        self.assertEqual(classes.count("room"), 3)
+        self.assertEqual({c for c in classes if c.startswith("opening")}, {"opening door", "opening window", "opening passage"})
+        self.assertIn("scale-bar", classes)
+        texts = [e.text for e in root.iter(f"{SVG}text")]
+        for wanted in ("Kitchen", "Living room", "Bedroom", "2 m", plan.NOTE):
+            self.assertIn(wanted, texts)
+
+    def test_positions_come_from_path_thickness_and_offset(self):
+        root = self.parsed()
+        wall = next(e for e in root.iter(f"{SVG}polyline") if e.get("id") == "wall-n-01")
+        self.assertEqual((wall.get("points"), wall.get("stroke-width")), ("0,0 4000,0", "140"))
+        gap = next(e for e in root.iter(f"{SVG}g") if e.get("id") == "op-n-window")[0]
+        self.assertEqual([gap.get(k) for k in ("x1", "y1", "x2", "y2")], ["1000", "0", "2200", "0"])
+
+    def test_a_reversed_wall_counts_offsets_from_its_first_point(self):
+        gap = next(e for e in self.parsed().iter(f"{SVG}g") if e.get("id") == "op-front-door")[0]
+        self.assertEqual((gap.get("x1"), gap.get("x2")), ("7400", "6500"))  # wall-s-01 runs from x 8.5 m leftwards
+
+    def test_two_runs_are_identical(self):
+        self.assertEqual(self.svg(), self.svg())
+        self.assertTrue(self.svg().endswith("</svg>\n"))
+
+    def test_text_is_escaped_and_control_characters_dropped(self):
+        self.edit("structure.yml", "name: Bedroom", 'name: "<script>&\\"\\x01"')
+        self.assertEqual(self.problems(), [])
+        self.assertNotIn("<script>", self.svg())
+        self.assertIn('<script>&"', [e.text for e in self.parsed().iter(f"{SVG}text")])
+
+    def test_sealed_kinds_are_never_drawn(self):
+        kinds = {**KINDS, "openings": {**KINDS["openings"], "sealed": True}}
+        self.assertNotIn("op-n-window", plan.render(self.house, "x", kinds))
+
+    def test_levels_must_be_named_when_there_are_several(self):
+        self.edit("structure.yml", "rooms:\n", "  - id: lv-2\n    building: bld-main\n    elevation: 3 m\nrooms:\n")
+        with self.assertRaisesRegex(plan.PlanError, "lv-1, lv-2"):
+            self.svg()
+        self.assertIn("wall-n-01", self.svg(level="lv-1"))
+        with self.assertRaisesRegex(plan.PlanError, "level lv-2 has nothing to draw"):
+            self.svg(level="lv-2")
+        with self.assertRaisesRegex(plan.PlanError, "no level"):
+            self.svg(level="lv-9")
+
+    def test_the_command_prints_the_plan(self):
+        code, out, _ = self.command()
+        self.assertEqual(code, 0)
+        self.assertEqual(out, self.svg())
+
+    def test_the_command_refuses_a_spec_that_fails_its_checks(self):
+        self.edit("structure.yml", "offset: 1 m\n    width: 1.2 m", "offset: 9 m\n    width: 1.2 m")
+        code, out, err = self.command()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("op-n-window", err)
+
+    def test_a_level_with_nothing_drawable_is_an_error_message(self):
+        (self.house / "spec" / "structure.yml").write_text(
+            "schema_version: 1\nbuildings:\n  - id: bld-main\n    name: B\nlevels:\n  - id: lv-1\n    building: bld-main\n    elevation: 0 m\n"
+            "rooms:\n  - id: rm-kitchen\n    level: lv-1\nzones:\n  - id: zn-kitchen-reno\n    rooms: [rm-kitchen]\n    purpose: work_area\n")
+        shutil.rmtree(self.house / "states")
+        code, out, err = self.command()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("nothing to draw", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

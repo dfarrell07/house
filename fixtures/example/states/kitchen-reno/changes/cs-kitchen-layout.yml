@@ -1,0 +1,12 @@
+schema_version: 1
+intent: Open the kitchen to the living room and bring in more light.
+rationale: The passage is narrow and the north window is small for the room.
+operations:
+  - op: set
+    id: op-i-passage
+    expect: {offset: 1.2 m, width: 1 m}
+    to: {offset: 0.6 m, width: 1.8 m}
+  - op: set
+    id: op-n-window
+    expect: {width: 1.2 m, sill: 0.9 m}
+    to: {width: 1.8 m, sill: 1.05 m}
