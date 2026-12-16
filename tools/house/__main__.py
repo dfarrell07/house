@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from tools.foundation import __main__ as foundation
-from tools.foundation import policy
+from tools.foundation import policy, scan
 
 from . import spec
 
@@ -35,6 +35,14 @@ def check(root, only=None, git_root=None):
     return problems + foundation.check_all(root)
 
 
+def warnings(root, paths):
+    """Advisory value-shape warnings for the committed plain text under the units and fixtures folders (never a failure)."""
+    pol = policy.load(Path(root) / "policy.toml")
+    prefixes = (pol.get("repo", {}).get("units_dir", "houses") + "/", "fixtures/")
+    found = scan.scan_files(root, [p for p in paths if p.startswith(prefixes)])
+    return [f"WARN {w}" for w in found]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="tools.house")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -47,6 +55,9 @@ def main(argv=None):
         print("\n".join(h.name for h in houses(ROOT)))
         return 0
     problems = check(Path(args.content_root).resolve(), args.house, ROOT) if args.content_root else check(ROOT, args.house)
+    scan_root = Path(args.content_root).resolve() if args.content_root else ROOT
+    for w in warnings(scan_root, policy.tracked(ROOT)):
+        print(w, file=sys.stderr)
     for p in problems:
         print(p, file=sys.stderr)
     print(f"check: {len(problems)} problem(s)")

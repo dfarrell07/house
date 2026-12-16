@@ -153,6 +153,11 @@ secret; opening needs a YubiKey (PIN and touch).
    copies in two places away from the house (a bank box, a
    relative), and test a restore yearly, offline. No single lost key locks anyone out.
    PIN and touch are properties of each key's age slot: `make add-yubikey` sets PIN once and touch always explicitly.
+   Management key: on firmware 5.7 and later the default PIV management key is AES192 (3DES on older firmware).
+   `age-plugin-yubikey` replaces a default management key by itself with a random one stored on the key behind the PIN. A
+   custom management key that is NOT PIN-protected is unsupported by the plugin, so before the first `make add-yubikey` the
+   owner checks the key's state in Yubico's `ykman` tool (`ykman info`, `ykman piv info`) and does not set a custom,
+   unprotected management key. An agent runs none of these commands.
    A recipients file is approved per computer: `make approve` shows only the keys ADDED, CHANGED or REMOVED since the last
    approval on that computer (the first approval shows all), each with a short fingerprint (12 hex characters of the sha256
    of the key line) to compare out loud with the other owner, and asks for `yes`. `unlock` and `seal` refuse until the

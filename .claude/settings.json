@@ -11,6 +11,8 @@
       "Read(~/.config/house/**)",
       "Edit(/houses/*/unlocked/**)",
       "Edit(**/unlocked/**)",
+      "Write(**/unlocked/**)",
+      "Write(~/.config/house/**)",
       "Edit(/private/**)",
       "Edit(/originals/**)",
       "Edit(**/identity*)",
