@@ -105,7 +105,7 @@ def cross(a, b):
     return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
 
 
-class Gltf(HouseCase):
+class Built(HouseCase):
     def blob(self, **kw):
         return gltf.render(self.house, KINDS, **kw)
 
@@ -119,6 +119,8 @@ class Gltf(HouseCase):
         for a, b in zip(got, wanted, strict=True):
             self.assertAlmostEqual(a, b, delta=1e-5, msg=f"{got} != {wanted}")
 
+
+class Gltf(Built):
     def test_structure(self):
         m = self.model()
         doc, data = m.doc, m.data
@@ -332,13 +334,34 @@ class Gltf(HouseCase):
             self.blob()
 
 
+class Small(Built):
+    def test_a_room_too_small_to_model_is_named(self):
+        self.edit("structure.yml", "    area: 12 m2\n    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]",
+                  "    outline: [[0 m, 0 m], [0.0000004 m, 0 m], [0.0000004 m, 0.0000004 m], [0 m, 0.0000004 m]]")
+        with self.assertRaisesRegex(gltf.GltfError, "rm-kitchen"):
+            self.blob()
+
+    def test_legs_that_do_not_fit_give_the_filled_outline(self):
+        self.piece("desk", "    height: 1 m\n    outline: [[-0.5 m, -0.3 m], [0.5 m, -0.3 m], [0.5 m, 0.3 m], [0.46 m, 0.3 m], "
+                           "[0.46 m, -0.26 m], [-0.5 m, -0.26 m]]\n")
+        self.assertAlmostEqual(self.model().volume("fur-test"), 0.04 + 0.04 * 0.56, delta=1e-6)
+
+    def test_an_opening_on_a_wall_without_a_path_has_no_position(self):
+        self.edit("structure.yml", "    path: [[0 m, 0 m], [4 m, 0 m]]\n", "")
+        node = self.model().nodes["op-n-window"]
+        self.assertEqual(node["extras"]["unmeasured"], ["position"])
+        self.assertNotIn("translation", node)
+
+
 class Command(HouseCase):
-    def command(self, **kw):
+    def command(self, before=None, **kw):
         root = self.tmp / "root"
         shutil.rmtree(root, ignore_errors=True)
         shutil.copytree(self.house, root / "fixtures" / "example")
         shutil.copytree(ROOT / "schemas", root / "schemas")
         shutil.copy(ROOT / "policy.toml", root / "policy.toml")
+        if before:
+            before(root)
         args = type("A", (), {"cmd": "gltf", "house": "example", "state": None, "out": None, **kw})()
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
@@ -351,10 +374,73 @@ class Command(HouseCase):
         self.assertEqual((code, out), (0, f"{path}\n"))
         self.assertEqual(path.read_bytes(), gltf.render(self.house, KINDS))
         code, _, _, root = self.command(state="kitchen-reno")
-        self.assertTrue((root / "build" / "example-kitchen-reno.glb").is_file())
+        self.assertTrue((root / "build" / "example_kitchen-reno.glb").is_file())
         target = self.tmp / "deep" / "x.glb"
         self.assertEqual(self.command(out=str(target))[0], 0)
         self.assertEqual(target.read_bytes(), gltf.render(self.house, KINDS))
+
+    def refused(self, out, word, before=None, keep=()):
+        code, printed, err, root = self.command(out=str(out), before=before)
+        self.assertEqual((code, printed), (1, ""), err)
+        self.assertIn(word, err)
+        for path in keep:
+            self.assertEqual((root / path).read_bytes(), (self.house / path.removeprefix("fixtures/example/")).read_bytes())
+        self.assertEqual([p for p in self.tmp.rglob("*.new")], [])
+
+    def test_never_overwrites_what_is_not_a_model(self):
+        root, spec_file = self.tmp / "root", "fixtures/example/house.yml"
+        self.refused(root / spec_file, ".glb", keep=[spec_file])
+        other = self.tmp / "other.glb"
+        other.write_text("notes")
+        self.refused(other, "not a glTF")
+        self.assertEqual(other.read_text(), "notes")
+        (self.tmp / "dir.glb").mkdir()
+        self.refused(self.tmp / "dir.glb", "not a glTF")
+        other.write_bytes(b"glTF old")
+        self.assertEqual(self.command(out=str(other))[0], 0)
+        self.assertEqual(other.read_bytes(), gltf.render(self.house, KINDS))
+
+    def test_inside_the_checkout_only_build_is_written(self):
+        root = self.tmp / "root"
+        for out in ("x.glb", "fixtures/example/x.glb", "build/../fixtures/example/x.glb", "build/../x.glb"):
+            self.refused(root / out, "under build/")
+            self.assertFalse((root / out).exists(), out)
+        self.assertEqual(self.command(out=str(root / "build" / "a" / "x.glb"))[0], 0)
+        self.assertEqual(self.command(out=str(root / "build" / ".." / ".." / "beside.glb"))[0], 0)
+        self.assertTrue((self.tmp / "beside.glb").is_file())
+        (self.tmp / "outside").symlink_to(root / "fixtures")
+        self.refused(self.tmp / "outside" / "x.glb", "under build/")
+        if (self.tmp / "ROOT").exists():  # a case-insensitive filesystem: the same folder by another name
+            self.refused(self.tmp / "ROOT" / "x.glb", "under build/")
+
+    def test_no_symlink_is_written_through(self):
+        spec_file = "fixtures/example/house.yml"
+
+        def linked_file(root):
+            (root / "build").mkdir()
+            (root / "build" / "example.glb").symlink_to(root / spec_file)
+
+        def linked_folder(root):
+            (root / "build").symlink_to(root / "fixtures" / "example")
+
+        def linked_elsewhere(root):
+            (root / "build").symlink_to(self.tmp)
+
+        for before in (linked_file, linked_folder, linked_elsewhere):
+            code, out, err, root = self.command(before=before)
+            self.assertEqual((code, out), (1, ""), before.__name__)
+            self.assertIn("symlink", err)
+            self.assertEqual((root / spec_file).read_bytes(), (self.house / "house.yml").read_bytes())
+            self.assertFalse((root / "fixtures" / "example" / "example.glb").exists())
+            self.assertFalse((self.tmp / "example.glb").exists())
+        (self.tmp / "real.glb").write_bytes(b"glTF")
+        (self.tmp / "link.glb").symlink_to(self.tmp / "real.glb")
+        self.refused(self.tmp / "link.glb", "symlink")
+
+    def test_default_names_cannot_collide(self):
+        self.assertNotIn("_", "".join(spec.SLUG.pattern))
+        _, out, _, root = self.command(state="kitchen-reno")
+        self.assertEqual(out, f"{root / 'build' / 'example_kitchen-reno.glb'}\n")
 
     def test_refuses_a_spec_that_fails_its_checks(self):
         self.edit("structure.yml", "offset: 1 m\n    width: 1.2 m", "offset: 9 m\n    width: 1.2 m")

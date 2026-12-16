@@ -9,7 +9,10 @@ sill. Names, notes and other free text stay out. A size nobody has measured is n
 
 import json
 import math
+import os
 import struct
+import tempfile
+from pathlib import Path
 
 from . import furnishings, geometry, query, units
 
@@ -46,7 +49,7 @@ def _turn(poly):
 
 
 def _triangulate(poly):
-    """Index triples of a simple polygon with a positive shoelace area, each of positive area too (ear clipping)."""
+    """Index triples of a simple polygon with a positive shoelace area, each of positive area too (ear clipping), or None."""
     left, out = list(range(len(poly))), []
     while len(left) > 2:
         for n, b in enumerate(left):
@@ -63,15 +66,15 @@ def _triangulate(poly):
                     del left[n]
                     break
             else:
-                raise GltfError("an outline is too fine to triangulate")
+                return None
     return out
 
 
 class _Mesh:
     """Triangles with one normal per face; points are (x, height, y), so a positive plan polygon faces down as listed."""
 
-    def __init__(self):
-        self.positions, self.normals = [], []
+    def __init__(self, name):
+        self.name, self.positions, self.normals = name, [], []
 
     def triangle(self, a, b, c):
         u, v = [q - p for p, q in zip(a, b, strict=True)], [q - p for p, q in zip(a, c, strict=True)]
@@ -82,7 +85,10 @@ class _Mesh:
             self.normals += [tuple(_r(n / size) for n in normal)] * 3
 
     def cap(self, poly, height, up):
-        for i, j, k in _triangulate(poly):
+        found = _triangulate(poly)
+        if found is None:
+            raise GltfError(f"{self.name}: its outline is too fine to model")
+        for i, j, k in found:
             a, b, c = ((_r(poly[n][0]), _r(height), _r(poly[n][1])) for n in (i, j, k))
             self.triangle(a, c, b) if up else self.triangle(a, b, c)
 
@@ -102,19 +108,21 @@ class _Mesh:
         self.prism([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], low, high)
 
 
-def _legs(mesh, poly, side, high):
-    """A square leg just inside every outward corner of the footprint."""
-    turn = _turn(poly)
-    xs, ys = [x for x, _ in poly], [y for _, y in poly]
+def _legs(poly, side):
+    """A square leg just inside every outward corner of the footprint, or None when one would poke out of it."""
+    turn, out = _turn(poly), []
     for i, v in enumerate(poly):
         a, b = poly[i - 1], poly[(i + 1) % len(poly)]
         if turn * _cross(a, v, b) <= 1e-12:
             continue
         ux, uy = (sum((p[n] - v[n]) / math.dist(p, v) for p in (a, b)) for n in (0, 1))
         size = math.hypot(ux, uy) or 1.0
-        x = min(max(v[0] + ux / size * side, min(xs) + side / 2), max(xs) - side / 2)
-        y = min(max(v[1] + uy / size * side, min(ys) + side / 2), max(ys) - side / 2)
-        mesh.box(x - side / 2, x + side / 2, y - side / 2, y + side / 2, 0, high)
+        x, y = v[0] + ux / size * side, v[1] + uy / size * side
+        x0, x1, y0, y1 = x - side / 2, x + side / 2, y - side / 2, y + side / 2
+        if furnishings._overlap_area(poly, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]) < side * side * (1 - 1e-9):
+            return None
+        out.append((x0, x1, y0, y1))
+    return out
 
 
 def _model(mesh, item, shape, h):
@@ -131,12 +139,15 @@ def _model(mesh, item, shape, h):
 
     round_ = item.get("shape") == "round" and "outline" not in item
     if form in ("desk", "table"):
-        mesh.prism(shape, h - top, h)
+        legs = None if round_ else _legs(shape, leg)
         if round_:
             mesh.prism(scaled(0.5), 0, top)
             mesh.prism(scaled(0.12), top, h - top)
-        else:
-            _legs(mesh, shape, leg, h - top)
+        elif legs is None:  # too narrow for legs: the outline, filled
+            mesh.prism(shape, 0, h - top)
+        for square in legs or []:
+            mesh.box(*square, 0, h - top)
+        mesh.prism(shape, h - top, h)
     elif form == "lamp":
         mesh.prism(scaled(0.6), 0, h * 0.05)
         mesh.prism(scaled(0.1), h * 0.05, h * 0.7)
@@ -156,7 +167,8 @@ def _model(mesh, item, shape, h):
     elif form == "chair":
         seat = h * 0.45
         mesh.box(x0, x1, y0, y1, seat - top, seat)
-        _legs(mesh, shape, leg, seat - top)
+        for square in _legs(shape, leg):  # a chair with parts is a rectangle, where they always fit
+            mesh.box(*square, 0, seat - top)
         mesh.box(x0, x1, y0, y0 + back, seat, h)
     elif form == "seating":
         seat, arm = h * 0.45, min(0.15, w / 8)
@@ -249,7 +261,7 @@ def _furnishing_node(item, elements):
             "extras": {"form": item["form"], **({"unmeasured": missing} if missing else {})}}
     if shape is None or base is None:
         return node, None
-    mesh = _Mesh()
+    mesh = _Mesh(item["id"])
     if high is None:
         poly = [(_r(x), _r(y)) for x, y in shape]
         mesh.cap(poly if _turn(poly) > 0 else poly[::-1], FOOTPRINT_LIFT, up=True)
@@ -274,7 +286,9 @@ class _Document:
 
     def node(self, name, fields, mesh=None, material=None):
         node = {"name": name, **fields}
-        if mesh and mesh.positions:
+        if mesh:
+            if not mesh.positions:
+                raise GltfError(f"{name}: too small to model (under a micrometre)")
             attributes = {"POSITION": self._accessor(mesh.positions), "NORMAL": self._accessor(mesh.normals)}
             self.meshes.append({"name": name, "primitives": [{"attributes": attributes, "material": material, "mode": _TRIANGLES}]})
             node["mesh"] = len(self.meshes) - 1
@@ -295,6 +309,50 @@ class _Document:
                          struct.pack("<I4s", len(text), b"JSON"), text, struct.pack("<I4s", len(data), b"BIN\0"), data))
 
 
+def _inside(root, path):
+    """The folder of `path` that is `root` under whatever name (case, `..`, links), or None."""
+    return next((p for p in (path, *path.parents) if p.exists() and os.path.samefile(p, root)), None)
+
+
+def write(root, target, data):
+    """Put a model at `target`: a .glb that replaces only a model, through no link, and in the checkout `root` only under build/."""
+    if Path(target).suffix != ".glb":
+        raise GltfError(f"{target}: the output must end in .glb")
+    parts = Path(os.getcwd(), target).parts
+    real = Path(parts[0])
+    for number, part in enumerate(parts[1:], 2):
+        if part == "..":
+            real = real.parent  # what is walked so far holds no link
+            continue
+        step = real / part
+        if step.is_symlink():
+            if number == len(parts) or _inside(root, real):
+                raise GltfError(f"{step} is a symlink; refusing to write through it")
+            step = step.resolve()  # a link outside the checkout, such as /var on macOS
+        real = step
+    home = _inside(root, real)
+    if home:
+        below = real.relative_to(home).parts
+        if len(below) < 2 or below[0] != "build":
+            raise GltfError(f"{target}: inside the checkout a model is written only under build/")
+    if real.exists():
+        if real.is_file():
+            with real.open("rb") as f:
+                magic = f.read(4)
+        if not real.is_file() or magic != b"glTF":
+            raise GltfError(f"{target} exists and is not a glTF model; refusing to replace it")
+    real.parent.mkdir(parents=True, exist_ok=True)
+    handle, temp = tempfile.mkstemp(prefix=f".{real.name}.", suffix=".new", dir=real.parent)  # O_CREAT | O_EXCL
+    try:
+        with os.fdopen(handle, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp, real)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+
+
 def _build(house_dir, kinds, state):
     found = {e: v for e, v in query.index(house_dir).items() if v["kind"] in kinds and not kinds[v["kind"]].get("sealed")}
     elements = {e: (v["kind"], v["data"]) for e, v in found.items()}
@@ -309,7 +367,7 @@ def _build(house_dir, kinds, state):
             fields, mesh = {}, None
             if "outline" in room:
                 poly = [(_r(x), _r(y)) for x, y in _xy(room["outline"], 3, "polygon")]
-                mesh = _Mesh()
+                mesh = _Mesh(eid)
                 mesh.cap(poly if _turn(poly) > 0 else poly[::-1], 0.0, up=True)
                 fields = {"translation": [poly[0][0], 0.0, poly[0][1]]}
                 _shift(mesh, *poly[0])
@@ -320,13 +378,14 @@ def _build(house_dir, kinds, state):
             fields, mesh, here = {}, None, [(o, d) for o, d in of["openings"] if d.get("wall") == eid]
             if "path" in wall:
                 first = tuple(map(_r, _xy(wall["path"], 2, "polyline")[0]))
-                mesh = _Mesh()
+                mesh = _Mesh(eid)
                 _wall(mesh, wall, [d for _, d in here])
                 _shift(mesh, *first)
                 fields = {"translation": [first[0], 0.0, first[1]]}
             children.append(out.node(eid, {**fields, "extras": {"kind": "walls"}}, mesh, WALL))
             for oid, opening in here:
-                node = _opening_node(opening, wall) if "path" in wall else {"extras": {"form": opening["form"]}}
+                nowhere = {"extras": {"form": opening["form"], "unmeasured": ["position"]}}
+                node = _opening_node(opening, wall) if "path" in wall else nowhere
                 node["extras"]["kind"] = "openings"
                 children.append(out.node(oid, node))
         rooms = {e for e, d in of["rooms"] if d.get("level") == level}
