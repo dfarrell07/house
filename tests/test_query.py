@@ -55,7 +55,7 @@ class Query(unittest.TestCase):
                 call()
 
     def test_list_by_kind_name_or_prefix(self):
-        rooms = ["rm-bedroom\trooms\tBedroom", "rm-kitchen\trooms\tKitchen", "rm-living\trooms\tLiving room"]
+        rooms = ["rm-bedroom\trooms\tBedroom", "rm-kitchen\trooms\tKitchen", "rm-living\trooms\tLiving room", "rm-office\trooms\tOffice"]
         self.assertEqual(query.listing(self.house, KINDS, "rooms"), rooms)
         self.assertEqual(query.listing(self.house, KINDS, "rm"), rooms)
         self.assertGreater(len(query.listing(self.house, KINDS)), 5)
