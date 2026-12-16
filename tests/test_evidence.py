@@ -145,6 +145,26 @@ class Hostile(HouseCase):
                 finally:
                     self.edit("structure.yml", new, old)
 
+    def test_a_flow_disagreement_is_reported_with_the_written_units(self):
+        self.edit("structure.yml", "of: wall-n-01.thickness", "of: eq-sink-kitchen.flow")
+        self.edit("structure.yml", "value: 141 mm", "value: 20 L/min")
+        self.edit("structure.yml", "tol: 2 mm", "tol: 1 L/min")
+        self.has("eq-sink-kitchen.flow", "20 L/min ± 1 L/min")
+
+    def test_a_bad_date_does_not_hide_an_older_reading(self):
+        self.edit("structure.yml", "value: 141 mm", "value: 150 mm")
+        self.edit("structure.yml", "    evidence: [med-kitchen-wall]\n",
+                  "    evidence: [med-kitchen-wall]\n  - id: ms-z\n    of: wall-n-01.thickness\n    value: 140 mm\n"
+                  "    tol: 1 mm\n    on: 2026-02-30\n    by: owner\n")
+        self.has("ms-z.on")
+        self.has("wall-n-01.thickness", "ms-wall-n-01-thickness")
+
+    def test_a_bad_tolerance_is_reported_on_its_own_line(self):
+        self.edit("structure.yml", "tol: 2 mm", "tol: 2 A")
+        self.assertRegex(self.has("expected length"), r"structure\.yml:\d+")
+        line = next(i for i, t in enumerate((self.house / "spec" / "structure.yml").read_text().splitlines(), 1) if "tol: 2 A" in t)
+        self.has(f"structure.yml:{line}", "expected length")
+
     def test_huge_difference_message_does_not_overflow(self):
         self.edit("structure.yml", "value: 141 mm", f"value: 1{'0' * 300} m")
         self.edit("structure.yml", "tol: 2 mm", "tol: 1 mm")

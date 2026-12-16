@@ -4,6 +4,7 @@ They run after the per-field checks and only on values that already parsed: a fi
 mistake is reported once. Every check reads exact values (`geometry`, `units`); the tolerances are stated here, in one place.
 """
 
+import datetime
 import re
 from fractions import Fraction
 
@@ -89,11 +90,10 @@ def _checks(elements, err, kinds):
             adopted = units.to_si(item[field], kinds[kind]["fields"][field]["dim"]) if field in item else None
         except units.UnitError:
             continue
-        for mid, value, tol in readings:
+        for mid, value, tol, text in readings:
             if adopted is not None and abs(adopted - value) > tol:
-                err(f, item, field, f"{target}.{field} is {item[field]} but the latest measurement {mid} reads "
-                                    f"{_num(value)} {_base(kinds[kind]['fields'][field]['dim'])} ± {_num(tol)}: "
-                                    "update the element or record why they differ in a newer measurement")
+                err(f, item, field, f"{target}.{field} is {str(item[field])[:60]} but the latest measurement {mid} reads "
+                                    f"{text}: update the element or record why they differ in a newer measurement")
 
 
 def _level_of(elements, ref):
@@ -164,8 +164,11 @@ def _overlaps(elements, err):
                 far_hi, far_id = hi, eid
 
 
-def _base(dim):
-    return next(u for u, (d, factor) in units.UNITS.items() if d == dim and factor == 1)
+def _real_date(text):
+    try:
+        return bool(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text, re.ASCII)) and bool(datetime.date.fromisoformat(text))
+    except ValueError:
+        return False
 
 
 def _measurement(mid, item, f, elements, err, kinds, latest):
@@ -189,18 +192,23 @@ def _measurement(mid, item, f, elements, err, kinds, latest):
         return  # missing or not text: the field checks already say so
     try:
         value = units.to_si(item["value"], fs["dim"])
-        tol = units.delta_si(item["tol"], fs["dim"])
     except units.UnitError as e:
         err(f, item, "value", f"{mid}: {e}")
+        return
+    try:
+        tol = units.delta_si(item["tol"], fs["dim"])
+    except units.UnitError as e:
+        err(f, item, "tol", f"{mid}: {e}")
         return
     if tol is not None and tol < 0:
         err(f, item, "tol", f"{mid}.tol must not be negative")
         return
     on = item.get("on")
-    if value is None or tol is None or not isinstance(on, str):
-        return
+    if value is None or tol is None or not isinstance(on, str) or not _real_date(on):
+        return  # a bad date is reported by its own check and must not hide an older reading
     key = (target, field)
+    reading = (mid, value, tol, f"{item['value'][:40]} ± {item['tol'][:40]}")
     if key not in latest or on > latest[key][0]:
-        latest[key] = (on, [(mid, value, tol)])
+        latest[key] = (on, [reading])
     elif on == latest[key][0]:
-        latest[key][1].append((mid, value, tol))
+        latest[key][1].append(reading)
