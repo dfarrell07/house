@@ -2,9 +2,9 @@
 
 Agents never run these. Each step needs a person, a terminal and a YubiKey touch or a passphrase. Both owners hold their own
 YubiKeys (a primary and a spare each); the human bundle is sealed to all of them plus one offline recovery key. Run from the
-repository, with `HOUSE=first` (or any house id).
+repository, with `HOUSE=first` (or any unit id).
 
-## First setup (once per house)
+## First setup (once per unit)
 
 1. Install: `brew install age age-plugin-yubikey`, then `make install`.
 2. Stop every agent session on the computer (`unlock` of the human bundle refuses while `claude`, `codex` or `agy` runs).
@@ -12,7 +12,7 @@ repository, with `HOUSE=first` (or any house id).
    KIND=primary` (PIN policy once, touch always). Compare the printed key's last 8 characters when asked.
 4. Recovery key, on a computer that is offline: `make recovery-key HOUSE=first`. Choose a passphrase, print the block, store the paper in two off-site
    places and the passphrase apart from it. Never store the recovery key in a password manager tier.
-5. Agent key: `make agent-key HOUSE=first OUT=$HOME/agent-house.key`, move it into the agent tier of the vault
+5. Agent key: `make agent-key HOUSE=first OUT=$HOME/agent.key`, move it into the agent tier of the vault
    (the agent tier of the password manager), delete the file.
 6. `make approve HOUSE=first` on each computer, after checking the printed keys with the other owner (call or in
    person; a Git author name is not proof).
@@ -22,22 +22,22 @@ repository, with `HOUSE=first` (or any house id).
 
 ## Everyday
 
-- Read or edit: `make unlock B=human`, edit, `make seal B=human`, `make lock B=human`. Commit the `.age` file.
+- Read or edit: `make unlock HOUSE=<unit id> B=human`, edit, `make seal HOUSE=<unit id> B=human`, `make lock HOUSE=<unit id> B=human`. Commit the `.age` file.
 - Identity file for unlock: `age-plugin-yubikey --identity > ~/.config/house/identity-human.txt` (public handle, not a secret).
 - Back up: `make backup DEST=/Volumes/backup/house`; test a restore yearly, offline, from the paper recovery key.
 
 ## Two owners edit
 
 `make seal` refuses when the `.age` file changed since you unlocked (the other owner's commit arrived). Copy your edits out,
-`make lock B=human DISCARD=1`, `make unlock B=human`, re-apply them, `make seal`.
-After an interrupted seal, further edits make `make seal` refuse (nothing is overwritten); if they are your own edits, `make seal FORCE=1`.
+`make lock HOUSE=<unit id> B=human DISCARD=1`, `make unlock HOUSE=<unit id> B=human`, re-apply them, `make seal HOUSE=<unit id> B=human`.
+After an interrupted seal, further edits make `make seal` refuse (nothing is overwritten); if they are your own edits, `make seal HOUSE=<unit id> B=human FORCE=1`.
 
 ## A key is lost or retired
 
-1. Remove its line from `sealed/human.recipients`, `make approve`, `make unlock B=human`, `make seal B=human` (a changed recipients
-   file re-wraps the data), `make lock B=human`, commit `.age`, `.recipients` and `.sealed-to`. New ciphertext is no longer readable by that key.
+1. Remove its line from `sealed/human.recipients`, `make approve HOUSE=<unit id>`, `make unlock HOUSE=<unit id> B=human`, `make seal HOUSE=<unit id> B=human` (a changed recipients
+   file re-wraps the data), `make lock HOUSE=<unit id> B=human`, commit `.age`, `.recipients` and `.sealed-to`. New ciphertext is no longer readable by that key.
 2. Rotate every secret the key could read: old history still opens with it.
-3. The other owner runs `make approve` after checking the change.
+3. The other owner runs `make approve HOUSE=<unit id>` after checking the change.
 
 ## Plaintext, backups and restore
 
@@ -50,7 +50,7 @@ After an interrupted seal, further edits make `make seal` refuse (nothing is ove
 - An interrupted seal leaves an untracked `sealed/.<name>.sealing` marker. A plain `make seal` repairs it only while the
   `.age` file is still the old or the new one and `unlocked/<name>/` still holds the content that seal was sealing. If you
   deleted or rebuilt `unlocked/` by hand, or a pull replaced the `.age` file, `make seal` refuses and the gate says to
-  resolve it by hand: keep your edits aside, `make lock B=<name> DISCARD=1`, `make unlock B=<name>`, re-apply them, seal.
+  resolve it by hand: keep your edits aside, `make lock HOUSE=<unit id> B=<name> DISCARD=1`, `make unlock HOUSE=<unit id> B=<name>`, re-apply them, seal.
   Session logs keep plaintext an agent reads: keep `cleanupPeriodDays` at 14 or less.
 - The recovery key on an offline computer still needs a copy of this repository there (the `.age` files and this tooling,
   with `age` installed): carry them on a USB stick you format afterwards, or a checkout you made before going offline.
@@ -58,11 +58,11 @@ After an interrupted seal, further edits make `make seal` refuse (nothing is ove
   `human.age` using only the paper recovery key and its passphrase. Check: the paper decrypts with the passphrase, the
   identity opens `human.age`, `make verify-backup DEST=...` passes, the files are the ones you expect. Fix what failed, then
   note the date.
-- One backup place is not a backup: keep the backup in at least two places (one away from the house) and the paper recovery
+- One backup place is not a backup: keep the backup in at least two places (one away from the computers) and the paper recovery
   key in two off-site places.
 
 ## Merge conflict on a `.age` file
 
 `make seal` refuses while `human.age` or `human.sealed-to` is unmerged. Resolve it by hand: copy your edits out of
-`unlocked/human/`, `make lock B=human DISCARD=1`, take one side of the conflict (`git checkout --theirs` or `--ours`, then
-`git add`), `make unlock B=human`, re-apply your edits, `make seal B=human`.
+`unlocked/human/`, `make lock HOUSE=<unit id> B=human DISCARD=1`, take one side of the conflict (`git checkout --theirs` or `--ours`, then
+`git add`), `make unlock HOUSE=<unit id> B=human`, re-apply your edits, `make seal HOUSE=<unit id> B=human`.

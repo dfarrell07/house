@@ -1,9 +1,9 @@
 PY ?= .venv/bin/python
 
-.PHONY: help install check test gate houses seal unlock lock backup approve add-yubikey recovery-key agent-key verify-backup
+.PHONY: help install check test gate drift houses
 
 help: ## list the targets
-	@awk -F':.*## ' '/^[a-z-]+:.*## /{printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk -F':.*## ' '/^[a-z-]+:.*## /{printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 install: ## create .venv from requirements-dev.txt and install the git hooks
 	python3 -m venv .venv
@@ -16,37 +16,14 @@ check: ## policy, spec and sealed-bundle validation (what the pre-commit hook an
 test: ## unit tests
 	$(PY) -m unittest discover -s tests
 
-gate: check test ## everything a commit must pass
+drift: ## shared files still match foundation.manifest
+	sh .githooks/manifest check
+
+gate: drift check test ## everything a commit must pass
 
 houses: ## list the houses
 	$(PY) -m tools.house houses
 
-# Sealed bundles (docs/foundation.md). HOUSE=first B=human|agent. Key steps need a person at a terminal.
-F = $(PY) -m tools.foundation $(if $(HOUSE),--house "$(HOUSE)")
-
-seal: ## HOUSE= B= [FORCE=1]  seal unlocked/<B>/ to its recipients (no secret needed)
-	$(F) seal "$(B)" $(if $(FORCE),--force)
-
-unlock: ## HOUSE= B=  decrypt a bundle (human: only with no agent programs running; needs the key)
-	$(F) unlock "$(B)"
-
-lock: ## HOUSE= B= [DISCARD=1]  remove the plain working copy
-	$(F) lock "$(B)" $(if $(DISCARD),--discard)
-
-backup: ## DEST=  copy the ciphertext and recipients outside the repo, with checksums
-	$(F) backup "$(DEST)"
-
-approve: ## HOUSE=  approve the recipients on this computer after checking them with the other owner
-	$(F) approve
-
-add-yubikey: ## HOUSE= OWNER= KIND=primary|spare  enroll a YubiKey as a human-bundle recipient (person at the key)
-	$(F) add-yubikey "$(OWNER)" "$(KIND)"
-
-recovery-key: ## HOUSE=  make the offline recovery recipient and print its passphrase-protected paper copy
-	$(F) recovery-key
-
-verify-backup: ## DEST=  check a backup folder against its checksums
-	$(F) verify-backup "$(DEST)"
-
-agent-key: ## HOUSE= OUT=  make the agent bundle's key (file mode 600) for the agent tier of the vault
-	$(F) agent-key --out "$(OUT)"
+# Sealed bundles (docs/foundation.md, docs/keys-runbook.md): seal, unlock, lock, backup, approve, add-yubikey, recovery-key,
+# verify-backup and agent-key come from the shared foundation.mk.
+include foundation.mk

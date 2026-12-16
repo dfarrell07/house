@@ -2,12 +2,15 @@
 
 [repo]
 name = "dfarrell07/house"
+# Folder holding the units (one sub-folder per unit, each with sealed/ and unlocked/).
+units_dir = "houses"
 
 # Globs (case-insensitive): a pattern without "/" matches the basename, one with "/" the full path; "*" never crosses "/",
 # "**/" matches zero or more directories. A path passes when it matches allow and not deny.
 [files]
 allow = ["*.md", "*.toml", "*.py", "*.sh", "*.yml", "*.yaml", "*.age", "*.recipients", "*.sealed-to", "Makefile", ".gitignore",
-         ".gitattributes", ".githooks/*", "requirements*.txt", "requirements*.in"]
+         ".gitattributes", ".githooks/*", "requirements*.txt", "requirements*.in",
+         ".claude/settings.json", "foundation.manifest", ".foundation-managed", "foundation.mk"]
 deny = ["**/private/**", "**/originals/**", "**/unlocked/**", "**/build/**", "*.pem", "*.key", "**/identity*", "*.ifc", "*.glb", "*.usd*"]
 max_mib = 5
 

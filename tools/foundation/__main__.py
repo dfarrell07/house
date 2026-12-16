@@ -24,7 +24,7 @@ def owners(root=ROOT):
 def house_dir(root, house):
     if not re.fullmatch(r"[a-z][a-z0-9-]*", house or ""):
         raise seal.SealError("--house ID is required (lowercase letters, digits, dashes)")
-    d = Path(root) / "houses" / house
+    d = Path(root) / seal.units_dir(root) / house
     if not d.is_dir():
         raise seal.SealError(f"no such house: {house}")
     return d
@@ -33,7 +33,7 @@ def house_dir(root, house):
 def check_all(root):
     """Problems in every house's bundles (the gate)."""
     problems, own = [], owners(root)
-    for d in sorted((Path(root) / "houses").glob("*/")):
+    for d in sorted((Path(root) / seal.units_dir(root)).glob("*/")):
         for name in seal.BUNDLES:
             found = seal.check_bundle(d, name, own)
             if name == "human" and not own and (d / "sealed" / "human.age").exists():
