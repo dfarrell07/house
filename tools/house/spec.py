@@ -15,6 +15,7 @@ from pathlib import Path
 import yaml
 
 from . import derived, geometry, units
+from .redact import shown_name, shown_value
 
 ID = re.compile(r"^[a-z]+(?:-[a-z0-9]+)+$", re.ASCII)
 SLUG = re.compile(r"^[a-z][a-z0-9-]*$", re.ASCII)
@@ -57,9 +58,9 @@ def _construct_mapping(loader, node, deep=False):
     for key_node, _ in node.value:
         key = loader.construct_object(key_node, deep=True)
         if not isinstance(key, str):
-            raise yaml.constructor.ConstructorError(None, None, f"keys must be text, got {key!r}", key_node.start_mark)
+            raise yaml.constructor.ConstructorError(None, None, f"keys must be text, got {shown_value(key)}", key_node.start_mark)
         if key in seen:
-            raise yaml.constructor.ConstructorError(None, None, f"duplicate key {key!r}", key_node.start_mark)
+            raise yaml.constructor.ConstructorError(None, None, f"duplicate key {shown_name(key)}", key_node.start_mark)
         seen.add(key)
         lines[key] = key_node.start_mark.line + 1
     result = Map(yaml.SafeLoader.construct_mapping(loader, node, deep))
@@ -250,9 +251,9 @@ def _sealed_keys(node, sealed, where, problems):
     if isinstance(node, dict):
         for k, v in node.items():
             if not KEY.fullmatch(str(k).lower()):
-                problems.append(f"{where}: key {k!r} must be ASCII letters, digits, _ or -")
+                problems.append(f"{where}: key {shown_name(k)} must be ASCII letters, digits, _ or -")
             elif _is_sealed_key(str(k), sealed):
-                problems.append(f"{where}: key {k!r} belongs in sealed data only")
+                problems.append(f"{where}: key {shown_name(k)} belongs in sealed data only")
             _sealed_keys(v, sealed, where, problems)
     elif isinstance(node, list):
         for v in node:
@@ -291,7 +292,7 @@ class _Check:
             else:
                 near = difflib.get_close_matches(str(key), list(fields), n=1)
                 hint = f"; did you mean {near[0]!r}?" if near else ""
-                self.err(f, _At(item.lines.get(key)), f"{label}: unknown field {key!r}{hint}")
+                self.err(f, _At(item.lines.get(key)), f"{label}: unknown field {shown_name(key)}{hint}")
                 self.scan(f, {key: value})
         for key in schema.get("required", []):
             if key not in item:
@@ -303,44 +304,44 @@ class _Check:
         if not fs.get("many"):
             return self.one(f, item, v, fs, where)
         if not isinstance(v, list):
-            return self.err(f, item, f"{where}: must be a list, got {v!r}")
+            return self.err(f, item, f"{where}: must be a list, got {shown_value(v)}")
         for i, x in enumerate(v):
             self.one(f, item, x, fs, f"{where}[{i}]")
             if "ref" in fs and isinstance(x, str) and x in v[:i]:
-                self.err(f, item, f"{where}[{i}]: duplicate reference {x!r}")
+                self.err(f, item, f"{where}[{i}]: duplicate reference {shown_name(x)}")
 
     def one(self, f, item, v, fs, where):
         if _is_todo(v):
-            self.err(f, item, f"{where}: placeholder {v!r} is not filled in")
+            self.err(f, item, f"{where}: placeholder TODO is not filled in")
         elif "ref" in fs:
             self.ref(f, item, v, fs["ref"], where)
         elif "dim" in fs:
             self.quantity(f, item, v, fs, where)
         elif "enum" in fs:
             if v not in fs["enum"]:
-                self.err(f, item, f"{where}: {v!r} is not one of {', '.join(fs['enum'])}")
+                self.err(f, item, f"{where}: {shown_value(v)} is not one of {', '.join(fs['enum'])}")
         elif "items" in fs:
             if not isinstance(v, dict):
-                self.err(f, item, f"{where}: must be a mapping, got {v!r}")
+                self.err(f, item, f"{where}: must be a mapping, got {shown_value(v)}")
             else:
                 self.item(f, v, fs["items"], where)
         elif fs.get("type") == "date":
             if not isinstance(v, str) or not DATE.fullmatch(v) or not _real_date(v):
-                self.err(f, item, f"{where}: must be a calendar date written YYYY-MM-DD, got {v!r}")
+                self.err(f, item, f"{where}: must be a calendar date written YYYY-MM-DD, got {shown_value(v)}")
         elif fs.get("type") == "sha256":
             if not isinstance(v, str) or not SHA256.fullmatch(v):
-                self.err(f, item, f"{where}: must be 64 lowercase hex digits (a SHA-256), got {v!r}")
+                self.err(f, item, f"{where}: must be 64 lowercase hex digits (a SHA-256), got {shown_value(v)}")
         elif fs.get("type") in GEOMETRY:
             self.shape(f, item, v, fs["type"], where)
         elif fs.get("type") == "int":
             if type(v) is not int:
-                self.err(f, item, f"{where}: must be a whole number, got {v!r}")
+                self.err(f, item, f"{where}: must be a whole number, got {shown_value(v)}")
             else:
                 for bound, ok in (("min", lambda: v >= fs["min"]), ("max", lambda: v <= fs["max"])):
                     if bound in fs and not ok():
                         self.err(f, item, f"{where}: {v} is outside {bound} {fs[bound]}")
         elif not isinstance(v, str):
-            self.err(f, item, f"{where}: must be text, got {v!r}")
+            self.err(f, item, f"{where}: must be text, got {shown_value(v)}")
 
     def shape(self, f, item, v, kind, where):
         """A point, an open path or a closed outline in the level's local frame (tools/house/geometry.py)."""
@@ -360,21 +361,21 @@ class _Check:
             self.err(f, item, f"{where}: {e}")
             return
         if "min" not in fs and si < 0:  # in SI, so -5 degC (268 K) passes and -500 degC does not
-            self.err(f, item, f"{where}: {v!r} is negative (declare min to allow it)")
+            self.err(f, item, f"{where}: the value is negative (declare min to allow it)")
         for bound, below in (("min", True), ("max", False)):
             if bound in fs:
                 limit = units.to_si(fs[bound], fs["dim"])
                 if (si < limit) if below else (si > limit):
-                    self.err(f, item, f"{where}: {v!r} is outside {bound} {fs[bound]}")
+                    self.err(f, item, f"{where}: the value is outside {bound} {fs[bound]}")
 
     def ref(self, f, item, v, want, where):
         if not isinstance(v, str):
-            self.err(f, item, f"{where}: must be one id, got {v!r}")
+            self.err(f, item, f"{where}: must be one id, got {shown_value(v)}")
         elif v not in self.elements:
             sealed = v.split("-")[0] in self.sealed_prefixes
-            self.err(f, item, f"{where}: " + ("plain data cannot refer to a sealed kind" if sealed else f"no element {v!r}"))
+            self.err(f, item, f"{where}: " + ("plain data cannot refer to a sealed kind" if sealed else f"no element {shown_name(v)}"))
         elif want != ANY and v.split("-")[0] != want:
-            self.err(f, item, f"{where}: {v!r} is not a {want}- id")
+            self.err(f, item, f"{where}: {shown_name(v)} is not a {want}- id")
 
 
 DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$", re.ASCII)
@@ -413,7 +414,7 @@ def _retired(path, kinds, sealed, problems):
     for entry in entries:
         rid = entry.get("id") if isinstance(entry, dict) else None
         if not isinstance(rid, str) or not ID.fullmatch(rid) or rid.split("-")[0] not in prefixes:
-            problems.append(f"{path}: every entry needs an `id` with a known kind prefix, got {rid!r}")
+            problems.append(f"{path}: every entry needs an `id` with a known kind prefix, got {shown_name(rid)}")
         elif rid in found:
             problems.append(f"{path}: {rid} is listed twice")
         elif set(entry) - {"id", "on", "by"} or any(not isinstance(v, str) for v in entry.values()):
@@ -469,20 +470,22 @@ def validate_house(house_dir, kinds, sealed_fields=()):
             if kind == "schema_version":
                 continue
             if kind not in kinds:
-                problems.append(f"{_loc(f, doc.lines.get(kind))}: unknown kind {kind!r}")
+                problems.append(f"{_loc(f, doc.lines.get(kind))}: unknown kind {shown_name(kind)}")
                 _sealed_keys({kind: items}, sealed, str(f), problems)
                 continue
             if not isinstance(items, list):
                 problems.append(f"{_loc(f, doc.lines.get(kind))}: {kind} must be a list")
                 continue
             if kinds[kind].get("sealed"):
-                problems.append(f"{_loc(f, doc.lines.get(kind))}: kind {kind!r} is sealed: its elements belong in sealed bundles only")
+                problems.append(f"{_loc(f, doc.lines.get(kind))}: kind {shown_name(kind)} is sealed: "
+                                "its elements belong in sealed bundles only")
                 continue
             prefix = kinds[kind]["prefix"]
             for item in items:
                 eid = item.get("id") if isinstance(item, dict) else None
                 if not isinstance(eid, str) or not ID.fullmatch(eid) or eid.split("-")[0] != prefix:
-                    problems.append(f"{_loc(f, getattr(item, 'line', None))}: {kind} element needs an id starting {prefix}-, got {eid!r}")
+                    problems.append(f"{_loc(f, getattr(item, 'line', None))}: {kind} element needs an id starting "
+                                    f"{prefix}-, got {shown_name(eid)}")
                 elif eid in elements:
                     problems.append(f"{_loc(f, item.line)}: duplicate id {eid} (also in {elements[eid][1]})")
                 else:

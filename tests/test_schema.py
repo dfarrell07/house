@@ -79,7 +79,7 @@ class ClosedSchema(HouseCase):
         self.edit("structure.yml", "    height: 2.4 m\n",
                   "    height: 2.4 m\n    layers:\n      - {material: drywall, thickness: banana}\n"
                   "      - {material: brick, thickness: 90 mm, colour: red}\n      - {thickness: 12 mm}\n")
-        self.has("wall-n-01.layers[0].thickness", "banana")
+        self.has("wall-n-01.layers[0].thickness", "not a quantity")
         self.has("wall-n-01.layers[1]", "unknown field 'colour'")
         self.has("wall-n-01.layers[2]", "missing required field 'material'")
 

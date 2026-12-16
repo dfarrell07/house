@@ -9,6 +9,7 @@ import math
 from itertools import combinations
 
 from . import units
+from .redact import shown_value
 
 
 MAX_POINTS = 500  # per shape: a house outline has dozens; the simplicity test is quadratic
@@ -23,7 +24,7 @@ class GeometryError(ValueError):
 def point(value):
     """(x, y) in metres from `["1 m", "2 ft"]`."""
     if not isinstance(value, list) or len(value) != 2:
-        raise GeometryError(f"a point is a list of two lengths, got {value!r}")
+        raise GeometryError(f"a point is a list of two lengths, got {shown_value(value)}")
     if any(isinstance(v, str) and len(v) > MAX_QUANTITY_CHARS for v in value):
         raise GeometryError(f"a coordinate is longer than {MAX_QUANTITY_CHARS} characters (too many digits)")
     try:
@@ -31,13 +32,13 @@ def point(value):
     except units.UnitError as e:
         raise GeometryError(str(e)) from None
     if any(abs(v) > MAX_COORD_M for v in xy):
-        raise GeometryError(f"a coordinate is farther than {MAX_COORD_M // 1000} km from the origin: {value!r}")
+        raise GeometryError(f"a coordinate is farther than {MAX_COORD_M // 1000} km from the origin")
     return xy
 
 
 def points(value, least, what):
     if not isinstance(value, list) or len(value) < least:
-        raise GeometryError(f"a {what} is a list of at least {least} points, got {value!r}")
+        raise GeometryError(f"a {what} is a list of at least {least} points, got {shown_value(value)}")
     if len(value) > MAX_POINTS:
         raise GeometryError(f"a {what} has {len(value)} points; at most {MAX_POINTS} (split it)")
     return [point(p) for p in value]

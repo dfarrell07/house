@@ -7,6 +7,7 @@ Angle is the one exception to SI: its base is the degree, because radians would 
 
 import re
 from fractions import Fraction
+from .redact import shown_name, shown_value
 
 # unit -> (dimension, factor to the SI base unit as an exact fraction); temperature also has an offset (_OFFSET)
 UNITS = {
@@ -53,24 +54,24 @@ class UnitError(ValueError):
 def parse(text, dimension=None):
     """Return (value as Fraction in the written unit, unit, dimension). Raise UnitError on anything else."""
     if not isinstance(text, str):
-        raise UnitError(f"a quantity must be text with a unit, not {type(text).__name__}: {text!r}")
+        raise UnitError(f"a quantity must be text with a unit, not {type(text).__name__}")
     m = _QTY.fullmatch(text.strip())
     if not m:
-        raise UnitError(f"not a quantity: {text!r}")
+        raise UnitError(f"not a quantity: {shown_value(text)}")
     sign, number, unit = m.groups()
     try:
         parts = number.split()
         if len(parts) == 2 and int(parts[1].split("/")[0]) >= int(parts[1].split("/")[1]):
-            raise UnitError(f"improper mixed number in {text!r}")
+            raise UnitError(f"improper mixed number in {shown_value(text)}")
         value = sum(Fraction(part) for part in parts)
     except (ArithmeticError, ValueError):  # 1/0, or digit strings beyond Python's int limit
-        raise UnitError(f"not a quantity: {text!r}") from None
+        raise UnitError(f"not a quantity: {shown_value(text)}") from None
     value = -value if sign else value
     if unit not in UNITS:
-        raise UnitError(f"unknown unit {unit!r} in {text!r}")
+        raise UnitError(f"unknown unit {shown_name(unit)}")
     dim = UNITS[unit][0]
     if dimension is not None and dim != dimension:
-        raise UnitError(f"{text!r} is a {dim}, expected {dimension}")
+        raise UnitError(f"the value is a {dim}, expected {dimension}")
     return value, unit, dim
 
 
