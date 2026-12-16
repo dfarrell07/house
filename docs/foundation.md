@@ -23,7 +23,7 @@ A project repo is five things, always in the same places:
 
 Lessons this is built from (evidence: the health repository and laptop-setup docs):
 
-- **Policy as one data file beats rules scattered in code.** health's `policy.toml` (allow/deny globs, size cap,
+- **Policy as one data file beats rules scattered in code.** health's `policy.toml` (the owner's other project repository, health) (allow/deny globs, size cap,
   web allowlist, schemas) let the guard, the commit hook and CI share one truth. Keep it.
 - **Hooks are the enforcement; the agent contract is the explanation.** health's `docs/security.md` "Limits" says the
   guard "catches accidents, not a determined agent". Design for accidents; do not claim more.
@@ -115,9 +115,9 @@ Tier names are those of [security.md](security.md); the password manager sits ou
 | Tier | Holds | Where | Who/what can read |
 | --- | --- | --- | --- |
 | T0 public | schemas, tools, geometry and systems of the spec, decisions, change sets | tracked, plaintext, in the public GitHub repo | everyone. Only what you would publish: a real house's plan is plain only when its owners accept that ([owner-decisions.md](owner-decisions.md) 1). Outside review panels get code, schemas and the fixture house only, never `houses/<real-id>/` (an AGENTS.md rule; no tool checks it) |
-| T1 sealed for agents | only what an agent needs, agreed by both owners | `sealed/agent.age` | the agent age key, and the owners' YubiKeys |
+| T1 sealed for agents (planned; no working agent path yet) | only what an agent needs, agreed by both owners | `sealed/agent.age` | the agent age key, and the owners' YubiKeys |
 | T2 sealed for people | address, parcel and account numbers, alarm and door codes, contacts, insurance, photos and scans index | `sealed/human.age` | holders of an enrolled YubiKey, and the offline recovery key |
-| manager (no tier) | logins, the manager's own recovery codes, the agent key itself (never the age recovery identity) | password manager (design not final) | humans; agents only through `agent-cred` |
+| manager (no tier) | logins, the manager's own recovery codes, the agent key itself (never the age recovery identity) | password manager (design not final) | humans; agents only through `agent-cred` (the owner's credential helper for agents) |
 
 Why geometry is T0 and not sealed: reviewable text diffs of the spec are the point (change sets, CAD export). Sealed,
 never plain: address, georeference (latitude/longitude, true-north angle, elevation above sea level, the lot outline), and

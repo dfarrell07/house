@@ -1,7 +1,8 @@
 # Owners' guide
 
 For the two people who own this repository. Agents read [AGENTS.md](../AGENTS.md); you do not need it. The design and the
-reasons are in [foundation.md](foundation.md); you do not need that either to get started.
+reasons are in [foundation.md](foundation.md); you do not need that either to get started. Words in bold are explained in the
+glossary at the end.
 
 ## What this is
 
@@ -13,28 +14,42 @@ check its own work; it never opens the locked part.
 ## What is public and what is locked
 
 This repository is public: anyone on the internet can read every plain file and every old version of it, forever. Locking is
-done by encryption, not by hiding the repository.
+done by encryption, not by hiding the repository. The checks catch most slips, and the other owner reads every change, but
+neither is a guarantee, so the habit below matters.
 
 | What | Where | Who can read it |
 | --- | --- | --- |
 | Rooms, levels, walls, sizes, circuits, equipment; the tools; these documents | plain files in the repository | everyone |
-| Things an assistant may be told (kept small, agreed by both of you) | locked file `agent.age` | the assistant's key, and you |
+| A small set of things an assistant may be told (planned; not used yet, see [owner-decisions.md](owner-decisions.md) 5) | locked file `agent.age` | people with a key; assistants cannot unlock it today |
 | Address, coordinates, door and alarm codes, cameras, safes, contacts, anything private | locked file `human.age` | you two, with your own YubiKeys and a recovery key |
 | Passwords and the assistant's key itself | your password manager, not this repository | you |
 
-If in doubt, it is private: do not type it into a plain file, a commit message or a pull request. Tell the assistant "this is
-private" and it will tell you which command locks it away.
+If in doubt, it is private: do not type it into a plain file, a commit message or a pull request. Tell the assistant *that* you
+have something private, not what it is, and it will tell you which command locks it away.
+
+## Starting from a fresh Mac
+
+Do this once. Skip what you already have.
+
+1. Open Terminal (press Command and Space, type Terminal, press Return). Commands below are typed there, one line at a time.
+2. `xcode-select --install` and accept the pop-up. It installs git and make. Wait until it says it is done.
+3. Install Homebrew from <https://brew.sh> (copy the one line shown there into Terminal). Follow the "Next steps" it prints.
+4. `brew install python age age-plugin-yubikey gh`.
+5. Close Terminal and open a new window, so it finds what you just installed. Check with `python3 --version`: it must say 3.11 or
+   higher.
+6. Make a free GitHub account at <https://github.com> if you have none, and tell the other owner your user name. Then
+   `gh auth login` and answer the questions (choose HTTPS and "Login with a web browser").
+7. `gh repo clone dfarrell07/house` and `cd house`. This copies the repository to your computer.
 
 ## First five minutes
 
-You need Python 3.11 or newer, git and (for the locked part) age. On a Mac: `brew install python@3.12 age age-plugin-yubikey`.
+1. `make install` sets everything up. If it stops with a message about Python, redo step 4 and 5 above.
+2. `make help` lists what you can do. Targets marked "(owner)" are yours, not the assistant's.
+3. `make gate` runs every check. It should end with `OK`. Run it before you commit anything.
 
-1. Get the repository and go into its folder.
-2. `make install` sets everything up (it stops with a clear message if Python is too old).
-3. `make help` lists what you can do. Targets marked "(owner)" are yours, not the assistant's.
-4. `make gate` runs every check. It should end with `OK`. Run it before you commit anything.
-
-If a command fails, read its last few lines first: they usually say what to do. Ask the other owner or the assistant if not.
+If a command fails, read its last few lines first: they usually say what to do. It is safe to paste the errors from
+`make install` and `make gate` to the other owner or the assistant. Never paste anything you saw after `make unlock`: that
+output can hold private facts.
 
 ## Daily use with an assistant
 
@@ -46,29 +61,46 @@ It can: edit plain files, run `make gate`, `make list`, `make show`, `make refs`
 It cannot: unlock or change locked files, enroll YubiKeys, create or remove keys, or read your password manager.
 Those commands are blocked for it on purpose.
 
-When something locked is needed (for example "which circuit feeds the alarm?"), the assistant tells you the `make` command and
-what it is for. You run it yourself at your computer, with no assistant running, and you decide what goes where. Do not read a
-private fact out to the assistant: what you type or say in a session is stored in its logs on your computer and with its
-provider. If you did, tell the other owner and see "After a leak" below.
+When something locked is needed (for example "which circuit feeds the alarm?"), the assistant tells you the command and what it
+is for. You run it yourself at your computer, with no assistant running, and you decide what goes where. Do not read a private
+fact out to the assistant: what you type in a session is stored in its logs on your computer and with its provider. If you did,
+tell the other owner and see "After a leak" below.
 
 If the assistant is unsure of a size, it should ask you, not guess.
 
+## Reading or changing the private part
+
+Needs your YubiKey (a PIN and a touch). Keys are set up once with [keys-runbook.md](keys-runbook.md). Then each time:
+
+1. Close every assistant session (Claude, Codex and the like). `make unlock` refuses while one is running; if it says so, close
+   it and try again.
+2. Once per computer: `mkdir -p ~/.config/house` and `age-plugin-yubikey --identity > ~/.config/house/identity-human.txt`
+   (this is a public handle, not a secret).
+3. `make approve HOUSE=first` the first time, and whenever the keys change. It prints a fingerprint for each key: read them out
+   to the other owner and continue only if they match.
+4. `make unlock HOUSE=first B=human`, enter the PIN, touch the key. The private files appear in `houses/first/unlocked/human/`.
+5. Edit them. Then `make seal HOUSE=first B=human` (locks them again into the `.age` file) and `make lock HOUSE=first B=human`
+   (removes the open copy).
+6. Commit the changed `.age` file (and its `.sealed-to` file) and open a pull request. Never commit anything from `unlocked/`.
+
+If `make seal` says the file changed since you unlocked, the other owner saved first: see "Two owners edit" in the runbook.
+
 ## Reviewing a pull request from the other owner
 
-Most pull requests are plain spec changes. Open "Files changed" and look for:
+Most pull requests are plain spec changes. Open the pull request on GitHub, then the "Files changed" tab, and look for:
 
 - Does each change match what was asked? Are the sizes believable (a 2.4 m ceiling, not 24 m)?
 - Is any private fact in a file, a name, a commit message or the description? (Addresses, codes, coordinates, names of people.)
-- Did the green check mark appear ("All Checks Pass")?
+- Is the check "All Checks Pass" green?
 
 These must never change unless both of you have agreed in person or on a call, whoever sent them:
 
-- the lists of keys: any file ending in `.recipients`, and `policy.toml`;
-- the guard and the rules for agents: `tools/`, `.claude/`, `AGENTS.md`, `.githooks/`, `.github/`;
+- the lists of keys and the rules: `*.recipients`, `policy.toml`, `tools/`, `.claude/`, `.github/`, `.githooks/`, `foundation.mk`,
+  `foundation.manifest` and `AGENTS.md`;
 - any locked file (`.age`) you did not both expect.
 
-For those, ask the sender "why?" and compare the key fingerprint out loud (`make approve` prints it) before you approve. A name
-on a commit proves nothing.
+For those, ask the sender "why?" and compare the key fingerprints out loud (`make approve` prints them) before you approve. A
+name on a commit proves nothing.
 
 ## If a key is lost or someone leaves
 
@@ -83,7 +115,7 @@ Once a year, do the [restore drill](restore-drill.md) together: a backup you hav
 
 If a private fact reached a plain file, a commit, a pull request, an issue or a chat with an assistant, treat it as published:
 change the real thing (the code, the lock) first, then follow [security.md](security.md) and tell the other owner. Deleting the
-file does not remove it from the history.
+file does not remove it from the history. It happens; the point is to act quickly and calmly.
 
 ## Where to go next
 
@@ -93,3 +125,15 @@ file does not remove it from the history.
 | Add or change items in the spec | [spec-format.md](spec-format.md) |
 | See what is still undecided | [owner-decisions.md](owner-decisions.md) |
 | Know what the checks and the guard do | [security.md](security.md), [guard.md](guard.md) |
+
+## Glossary
+
+- **Pull request**: a proposed change you read and approve on GitHub before it counts.
+- **Commit**: one saved step of change, with a message; the history is the list of commits.
+- **Files changed**: the tab of a pull request that shows each changed line, old against new.
+- **make** and **target**: `make` runs a named job from the repository; the name after it (`make gate`) is the target.
+- **Gate**: the `make gate` job, which runs all the checks.
+- **Recipients**: the list of keys a locked file is locked to; only those keys can open it.
+- **Fingerprint**: a short code made from a key, read aloud to confirm both of you see the same key.
+- **YubiKey**: the small hardware key that opens the locked files (PIN and touch).
+- **Sealed / locked**: encrypted so only the recipients can read it.
