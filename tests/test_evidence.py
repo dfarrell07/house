@@ -27,7 +27,7 @@ class Media(HouseCase):
             self.edit("structure.yml", f"sha256: {bad}", good)
 
     def test_bad_dates_refused(self):
-        for bad in ("2026-13-01", "2026-02-30", "01/12/2026", "2026-1-1", "yesterday", "'2026-12-01T10:00'"):
+        for bad in ("2026-13-01", "2026-02-30", "01/12/2026", "2026-1-1", "20261201", "yesterday", "'2026-12-01T10:00'"):
             self.edit("structure.yml", "taken: 2026-12-01", f"taken: {bad}")
             self.has("med-kitchen-wall.taken", "YYYY-MM-DD")
             self.edit("structure.yml", f"taken: {bad}", "taken: 2026-12-01")
@@ -65,16 +65,34 @@ class Measurements(HouseCase):
         msg = self.has("wall-n-01.thickness", "latest measurement ms-wall-n-01-thickness")
         self.assertIn("structure.yml", msg)
 
+    def add_reading(self, mid, value, on):
+        self.edit("structure.yml", "measurements:\n",
+                  f"measurements:\n  - {{id: {mid}, of: wall-n-01.thickness, value: {value}, tol: 2 mm, on: {on}}}\n")
+
     def test_only_the_newest_measurement_decides(self):
-        self.edit("structure.yml", "value: 141 mm", "value: 150 mm")
-        self.edit("structure.yml", "measurements:\n", "measurements:\n  - {id: ms-newer, of: wall-n-01.thickness, value: 139 mm, tol: 2 mm, on: 2026-12-05}\n")
-        self.assertEqual(self.problems(), [])
-        self.edit("structure.yml", "value: 139 mm", "value: 100 mm")
-        self.has("wall-n-01.thickness", "ms-newer")
+        # ids sorting before and after the fixture's ms-wall-n-01-thickness (2026-12-01): the date decides, not the order read
+        for mid in ("ms-a-newer", "ms-z-newer"):
+            with self.subTest(mid=mid):
+                self.setUp()
+                self.edit("structure.yml", "value: 141 mm", "value: 150 mm")
+                self.add_reading(mid, "139 mm", "2026-12-05")
+                self.assertEqual(self.problems(), [])
+                self.edit("structure.yml", "value: 139 mm", "value: 100 mm")
+                self.has("wall-n-01.thickness", mid)
+
+    def test_an_older_reading_does_not_decide_whatever_its_id(self):
+        for mid in ("ms-a-older", "ms-z-older"):
+            with self.subTest(mid=mid):
+                self.setUp()
+                self.add_reading(mid, "100 mm", "2026-11-01")
+                self.assertEqual(self.problems(), [])
 
     def test_two_readings_on_the_newest_day_must_both_agree(self):
-        self.edit("structure.yml", "measurements:\n", "measurements:\n  - {id: ms-same-day, of: wall-n-01.thickness, value: 100 mm, tol: 2 mm, on: 2026-12-01}\n")
-        self.has("wall-n-01.thickness", "ms-same-day")
+        for mid in ("ms-a-same-day", "ms-z-same-day"):
+            with self.subTest(mid=mid):
+                self.setUp()
+                self.add_reading(mid, "100 mm", "2026-12-01")
+                self.has("wall-n-01.thickness", mid)
 
     def test_tolerance_may_be_in_other_units_of_the_same_dimension(self):
         self.edit("structure.yml", "tol: 2 mm", "tol: 0.1 in")
