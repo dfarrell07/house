@@ -141,6 +141,18 @@ def _furnishing(eid, item, found, font):
     return out + ["</g>", *([text] if text else []), "</g>"]
 
 
+def _level_in_stack(item, elements):
+    """(height, how many pieces are under it): the drawing order, also when a height below is unknown."""
+    height, hops, seen = 0.0, 0, set()
+    while True:
+        height = max(height, furnishings.base(item, elements) or 0.0)
+        below = item.get("on")
+        if not isinstance(below, str) or below in seen or elements.get(below, ("",))[0] != "furnishings":
+            return height, hops
+        seen.add(below)
+        hops, item = hops + 1, elements[below][1]
+
+
 def _clear_of(x, y, font, boxes):
     """Where a room's name goes: the centre, else the nearest step up or down that no piece covers, else the centre."""
     for step in (0, 2, -2, 3, -3, 4, -4):
@@ -210,7 +222,7 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     pieces = [(e, v["data"]) for e, v in found.items() if v["kind"] == "furnishings" and v["data"].get("room") in in_rooms]
     plain = {e: (v["kind"], v["data"]) for e, v in found.items()}
     # rugs lie under everything, then from the floor up, so a piece on a desk is drawn over the desk
-    for e, d in sorted(pieces, key=lambda p: (p[1].get("form") != "rug", furnishings.base(p[1], plain) or 0.0, p[0])):
+    for e, d in sorted(pieces, key=lambda p: (p[1].get("form") != "rug", _level_in_stack(p[1], plain), p[0])):
         out += _furnishing(e, d, found, font)
     corners = [furnishings.footprint(d, plain) for _, d in pieces if d.get("form") != "rug"]
     boxes = [(min(x for x, _ in c) * 1000, min(y for _, y in c) * 1000, max(x for x, _ in c) * 1000, max(y for _, y in c) * 1000)

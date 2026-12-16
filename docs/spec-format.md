@@ -134,8 +134,9 @@ keeps its load or flow. The check refuses a centre outside the room and a footpr
 pieces may overlap each other.
 
 In a real house the switch `furnishing_detail` (policy.toml, owner decision 6) allows only form, size and position until it is
-`full`: no `name`, `notes`, `finish`, `product`, `x-` key or product record, and ids of the form `fur-<form>` or
-`fur-<form>-<number>`.
+`full`: no `name`, `notes`, `finish`, `product`, `device`, `x-` key or product record, ids of the form `fur-<form>` or
+`fur-<form>-<number>`, and the same for a measurement or media record about a piece (ids `ms-1`, `med-1`). It reads those
+records only: comments, the `intent` and `rationale` of a change set and free text elsewhere are yours to keep plain.
 
 ## Inventory
 
