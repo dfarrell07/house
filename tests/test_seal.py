@@ -402,6 +402,17 @@ class Bundles(unittest.TestCase):
         self.assertTrue(seal.seal(self.house, "human", OWNERS))  # no force
         self.assertTrue(seal.lock(self.house, "human"))
 
+    def test_crash_on_the_marker_write_keeps_the_stamp_and_a_plain_reseal_works(self):
+        self.make("v1")
+        seal.seal(self.house, "human", OWNERS)
+        stamp = seal.paths(self.house, "human")[3]
+        (self.human() / "codes.yml").write_text("v2")
+        with self.fail_on_write(1), self.assertRaises(RuntimeError):  # the marker write is first: the stamp must not be gone yet
+            seal.seal(self.house, "human", OWNERS)
+        self.assertTrue(stamp.exists())
+        self.assertTrue(seal.seal(self.house, "human", OWNERS))  # no force
+        self.assertEqual(seal.check_bundle(self.house, "human", OWNERS), [])
+
     def test_crash_after_the_ciphertext_is_repaired_by_a_plain_reseal(self):
         self.make("v1")
         seal.seal(self.house, "human", OWNERS)
