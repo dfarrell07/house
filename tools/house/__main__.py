@@ -38,7 +38,7 @@ def check(root, only=None, git_root=None):
 def warnings(root, paths):
     """Advisory value-shape warnings for the committed plain text under the units and fixtures folders (never a failure)."""
     pol = policy.load(Path(root) / "policy.toml")
-    prefixes = (pol["repo"].get("units_dir", "houses") + "/", "fixtures/")
+    prefixes = (pol.get("repo", {}).get("units_dir", "houses") + "/", "fixtures/")
     found = scan.scan_files(root, [p for p in paths if p.startswith(prefixes)])
     return [f"WARN {w}" for w in found]
 

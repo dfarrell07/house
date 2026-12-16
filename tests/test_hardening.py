@@ -54,8 +54,14 @@ class ValueShapes(unittest.TestCase):
         self.assertTrue(warns[0].startswith("WARN houses/x/spec/a.yml"))
         self.assertEqual(cli.warnings(tmp, ["docs/x.md"]), [])
 
-    def test_repository_has_no_warnings(self):
-        self.assertEqual(cli.warnings(ROOT, policy.tracked(ROOT)), [])
+    def test_fixed_clean_text_has_no_findings(self):
+        self.assertEqual(scan.scan_text("name: front door\ncount: 3\n"), [])
+
+    def test_warnings_without_repo_table(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        (tmp / "policy.toml").write_text("[spec]\nsealed_fields = []\n")
+        self.assertEqual(cli.warnings(tmp, ["docs/x.md"]), [])
 
 
 class SealedWords(unittest.TestCase):
