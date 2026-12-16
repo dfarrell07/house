@@ -37,3 +37,19 @@ zones:
     name: Kitchen renovation
     rooms: [rm-kitchen]
     purpose: work_area
+media:
+  - id: med-kitchen-wall
+    name: Photo of the kitchen north wall
+    form: photo
+    sha256: 0000000000000000000000000000000000000000000000000000000000000000
+    taken: 2026-12-01
+    of: [wall-n-01, rm-kitchen]
+measurements:
+  - id: ms-wall-n-01-thickness
+    of: wall-n-01.thickness
+    value: 141 mm
+    tol: 2 mm
+    method: caliper
+    on: 2026-12-01
+    by: owner
+    evidence: [med-kitchen-wall]

@@ -1,0 +1,139 @@
+"""Evidence and measurements: media fingerprints, dated and hashed fields, measurements checked against adopted values."""
+
+import copy
+import shutil
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from test_schema import KINDS, HouseCase  # noqa: E402
+
+from tools.house import __main__ as cli  # noqa: E402
+from tools.house import spec, units  # noqa: E402
+
+
+class Media(HouseCase):
+    def test_fixture_is_valid(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_bad_hash_refused(self):
+        good = "sha256: " + "0" * 64
+        for bad in ("abc", "G" * 64, "A" * 64, "0" * 63, "0" * 65, "'" + "0" * 64 + " '"):
+            self.edit("structure.yml", good, f"sha256: {bad}")
+            self.has("med-kitchen-wall.sha256", "64 lowercase hex")
+            self.edit("structure.yml", f"sha256: {bad}", good)
+
+    def test_bad_dates_refused(self):
+        for bad in ("2026-13-01", "2026-02-30", "01/12/2026", "2026-1-1", "yesterday", "'2026-12-01T10:00'"):
+            self.edit("structure.yml", "taken: 2026-12-01", f"taken: {bad}")
+            self.has("med-kitchen-wall.taken", "YYYY-MM-DD")
+            self.edit("structure.yml", f"taken: {bad}", "taken: 2026-12-01")
+
+    def test_of_must_name_existing_plain_elements(self):
+        self.edit("structure.yml", "of: [wall-n-01, rm-kitchen]", "of: [wall-n-01, wall-zzz]")
+        self.has("med-kitchen-wall.of[1]", "no element 'wall-zzz'")
+
+    def test_of_may_not_point_at_a_sealed_kind(self):
+        self.edit("structure.yml", "of: [wall-n-01, rm-kitchen]", "of: [cam-front]")
+        self.has("med-kitchen-wall.of[0]", "sealed")
+
+    def test_unknown_form_and_missing_fields(self):
+        self.edit("structure.yml", "form: photo", "form: video")
+        self.has("med-kitchen-wall.form", "is not one of")
+        self.edit("structure.yml", "    taken: 2026-12-01\n    of:", "    of:")
+        self.has("med-kitchen-wall", "missing required field 'taken'")
+
+    def test_a_path_or_exif_field_is_not_declared(self):
+        self.edit("structure.yml", "    form: photo\n", "    form: photo\n    path: IMG_001.jpg\n")
+        self.has("med-kitchen-wall", "unknown field 'path'")
+
+    def test_any_ref_is_valid_only_where_declared(self):
+        kinds = copy.deepcopy(KINDS)
+        kinds["media"]["fields"]["of"]["ref"] = "zzz"
+        self.assertTrue(any("not a kind prefix" in p for p in spec.validate_kinds(kinds)))
+
+
+class Measurements(HouseCase):
+    def test_adopted_value_within_tolerance_passes(self):
+        self.assertEqual(self.problems(), [])  # 140 mm adopted, 141 mm +- 2 mm measured
+
+    def test_adopted_value_outside_tolerance_refused(self):
+        self.edit("structure.yml", "value: 141 mm", "value: 150 mm")
+        msg = self.has("wall-n-01.thickness", "latest measurement ms-wall-n-01-thickness")
+        self.assertIn("structure.yml", msg)
+
+    def test_only_the_newest_measurement_decides(self):
+        self.edit("structure.yml", "value: 141 mm", "value: 150 mm")
+        self.edit("structure.yml", "measurements:\n", "measurements:\n  - {id: ms-newer, of: wall-n-01.thickness, value: 139 mm, tol: 2 mm, on: 2026-12-05}\n")
+        self.assertEqual(self.problems(), [])
+        self.edit("structure.yml", "value: 139 mm", "value: 100 mm")
+        self.has("wall-n-01.thickness", "ms-newer")
+
+    def test_two_readings_on_the_newest_day_must_both_agree(self):
+        self.edit("structure.yml", "measurements:\n", "measurements:\n  - {id: ms-same-day, of: wall-n-01.thickness, value: 100 mm, tol: 2 mm, on: 2026-12-01}\n")
+        self.has("wall-n-01.thickness", "ms-same-day")
+
+    def test_tolerance_may_be_in_other_units_of_the_same_dimension(self):
+        self.edit("structure.yml", "tol: 2 mm", "tol: 0.1 in")
+        self.assertEqual(self.problems(), [])
+        self.edit("structure.yml", "tol: 0.1 in", "tol: 0.01 in")  # 0.254 mm: 140 is 1 mm off
+        self.has("wall-n-01.thickness", "latest measurement")
+
+    def test_exactly_on_the_tolerance_passes(self):
+        self.edit("structure.yml", "value: 141 mm", "value: 142 mm")
+        self.assertEqual(self.problems(), [])
+
+    def test_negative_tolerance_and_wrong_dimension_refused(self):
+        self.edit("structure.yml", "tol: 2 mm", "tol: -2 mm")
+        self.has("ms-wall-n-01-thickness.tol", "negative")
+        self.edit("structure.yml", "tol: -2 mm", "tol: 2 A")
+        self.has("ms-wall-n-01-thickness", "expected length")
+        self.edit("structure.yml", "value: 141 mm", "value: '141'")
+        self.has("ms-wall-n-01-thickness", "not a quantity")
+        self.edit("structure.yml", "value: '141'", "value: 141")
+        self.has("ms-wall-n-01-thickness.value", "must be text")
+        self.assertEqual(len([p for p in self.problems() if "ms-wall-n-01-thickness" in p and "141" in p]), 1)
+
+    def test_of_must_name_an_element_and_a_single_quantity_field(self):
+        for bad, word in (("wall-zzz.thickness", "no element"), ("wall-n-01.colour", "no single quantity field"),
+                          ("wall-n-01.bounds", "no single quantity field"), ("wall-n-01.name", "no single quantity field"),
+                          ("wall-n-01", "<element id>.<field>"), ("wall-n-01.thickness.x", "<element id>.<field>"),
+                          ("Wall-N-01.thickness", "<element id>.<field>")):
+            self.edit("structure.yml", "of: wall-n-01.thickness", f"of: {bad}")
+            self.has("ms-wall-n-01-thickness.of", word)
+            self.edit("structure.yml", f"of: {bad}", "of: wall-n-01.thickness")
+
+    def test_measurement_of_a_field_the_element_leaves_out_is_fine(self):
+        self.edit("structure.yml", "of: wall-n-01.thickness", "of: rm-kitchen.height")
+        self.edit("structure.yml", "value: 141 mm", "value: 2.4 m")
+        self.edit("structure.yml", "    height: 8 ft\n", "")
+        self.assertEqual(self.problems(), [])
+
+    def test_temperature_tolerance_is_a_difference(self):
+        self.assertEqual(units.delta_si("0.5 degC", "temperature"), units.to_si("0.5 K", "temperature"))
+        self.assertEqual(units.delta_si("9 degF", "temperature"), 5)
+
+    def test_evidence_must_be_media(self):
+        self.edit("structure.yml", "evidence: [med-kitchen-wall]", "evidence: [rm-kitchen]")
+        self.has("ms-wall-n-01-thickness.evidence[0]", "not a med- id")
+
+
+class FingerprintsAreNotWarnings(HouseCase):
+    def test_a_media_hash_gives_no_value_shape_warning_but_a_loose_hex_run_does(self):
+        root = self.tmp / "root"
+        shutil.copytree(self.house, root / "fixtures" / "example")
+        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
+        rel = "fixtures/example/spec/structure.yml"
+        self.assertEqual(cli.warnings(root, [rel]), [])
+        path = root / rel
+        path.write_text(path.read_text() + "# " + "ab" * 20 + "\n")
+        self.assertTrue(any("hex run" in w for w in cli.warnings(root, [rel])))
+        path.write_text(path.read_text().replace("sha256: " + "0" * 64, "x-note: " + "ab" * 20))
+        self.assertTrue(any("hex run" in w for w in cli.warnings(root, [rel])))
+
+
+if __name__ == "__main__":
+    unittest.main()

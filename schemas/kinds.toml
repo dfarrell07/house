@@ -4,8 +4,8 @@
 #
 # A kind has `prefix`, `required` (field names that must be present), `fields` and optionally `sealed`. A field is one table
 # with exactly one shape: `dim = "length"` (a quantity of that dimension, written with its unit; `min`/`max` are quantities,
-# and a negative value needs an explicit `min`), `ref = "lv"` (the id of an element with that prefix), `enum = [...]`,
-# `type = "text"`, `"int"` or a plan shape (`"point2"`, `"polyline2"`, `"polygon2"`: lists of lengths in the level's local frame, docs/spec-format.md), or `items = {fields = {...}, required = [...]}` (a nested mapping with its own closed schema).
+# and a negative value needs an explicit `min`), `ref = "lv"` (the id of an element with that prefix; `"*"` accepts any plain element), `enum = [...]`,
+# `type = "text"`, `"int"`, `"date"` (YYYY-MM-DD), `"sha256"` (64 lowercase hex digits) or a plan shape (`"point2"`, `"polyline2"`, `"polygon2"`: lists of lengths in the level's local frame, docs/spec-format.md), or `items = {fields = {...}, required = [...]}` (a nested mapping with its own closed schema).
 # Any field may add `many = true`: the value is then a list, checked element by element (reference lists refuse duplicates).
 # `sealed = true` on a kind keeps its elements out of plain files (see cameras). A key that is not declared is an error; free-form keys must start with `x-`. `[common.fields]` apply to every kind.
 # Add a kind or field here before using it; `python3 -m tools.house check` validates this file first.
@@ -59,6 +59,29 @@ offset = { dim = "length", min = "0 mm" }
 width = { dim = "length", min = "1 mm" }
 sill = { dim = "length", min = "0 mm" }
 head = { dim = "length", min = "1 mm" }
+
+# Provenance (docs/spec-format.md "Evidence and measurements"): a measurement keeps what was read, how well and when, apart from
+# the adopted value on the element; a media element is a fingerprint of a photo, scan or document, never its path or contents.
+[media]
+prefix = "med"
+required = ["form", "sha256", "taken"]
+[media.fields]
+form = { enum = ["photo", "scan", "manual", "invoice", "permit", "drawing"] }
+sha256 = { type = "sha256" }
+taken = { type = "date" }
+of = { ref = "*", many = true }
+
+[measurements]
+prefix = "ms"
+required = ["of", "value", "tol", "on"]
+[measurements.fields]
+of = { type = "text" }
+value = { type = "text" }
+tol = { type = "text" }
+method = { enum = ["tape", "laser", "caliper", "level", "plan", "label", "estimate"] }
+on = { type = "date" }
+by = { type = "text" }
+evidence = { ref = "med", many = true }
 
 [circuits]
 prefix = "cir"
