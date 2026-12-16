@@ -30,7 +30,8 @@ STANZA = re.compile(rb"^-> (\S+)", re.M)
 MAX_FILE_MIB = 5
 MAX_FILES = 2000
 AGENT_PROCESSES = ("claude", "codex", "agy", "gemini")
-LAUNCHERS = ("node", "nodejs", "npm", "npx", "bun", "bunx", "deno", "python", "python3", "pnpm", "yarn", "env")
+LAUNCHERS = ("node", "nodejs", "npm", "npx", "bun", "bunx", "deno", "python", "pnpm", "yarn", "env", "uv", "uvx", "pipx")
+LAUNCHER_PATTERN = re.compile(r"python[0-9.]*")  # python, python3, python3.12
 IGNORED_FILES = (".DS_Store",)  # plus editor swap and backup files, see ignored()
 BREW = {"age": "age", "age-keygen": "age", "age-plugin-yubikey": "age-plugin-yubikey"}
 
@@ -119,7 +120,12 @@ def check_bundle(house, name, owners):
         if not data.startswith(MAGIC):
             problems.append(f"{where}: {age.name} is not an age file")
         elif not sidecar_current(house, name) and sealing_marker(house, name).exists():
-            problems.append(f"{where}: a previous seal was interrupted (the working copy still holds the content): re-seal: make seal")
+            if interrupted_seal(house, name):
+                problems.append(f"{where}: a previous seal was interrupted (the working copy still holds the content): re-seal: make seal")
+            else:
+                problems.append(f"{where}: a seal marker is left over but the ciphertext or the working copy is not the one it "
+                                "recorded, so make seal would refuse: resolve it by hand (keep your edits aside, make lock DISCARD=1, "
+                                "make unlock, re-apply them, then seal)")
         elif not sidecar_current(house, name):
             problems.append(f"{where}: {age.name} is not the file sealed to the current recipients (re-seal: make seal)")
         elif stanza_count(data) != len(entries):
@@ -191,11 +197,22 @@ def read_tree(directory):
     return files
 
 
+def private_dir(path):
+    """Create a folder and any missing parents, each mode 0o700 (mkdir's `parents=True` gives the parents the default mode)."""
+    path = Path(path)
+    missing = []
+    while not path.exists():
+        missing.append(path)
+        path = path.parent
+    for d in reversed(missing):
+        d.mkdir(mode=0o700, exist_ok=True)
+
+
 def write_tree(directory, files):
     directory = Path(directory)
     if directory.exists():
         shutil.rmtree(directory)
-    directory.parent.mkdir(parents=True, exist_ok=True)
+    private_dir(directory.parent)
     os.chmod(directory.parent, 0o700)
     try:
         directory.mkdir(mode=0o700)
@@ -240,8 +257,9 @@ def _agent_in(argv):
     (claude-code, claude-...) counts, so any such folder in the path blocks unlock: it fails closed. Case is ignored."""
     found = set()
     first = os.path.basename(argv[0]) if argv else ""
-    if first.lower() in LAUNCHERS:  # every non-flag argument: `node --max-old-space-size=4096 .../claude-code/cli.js`
-        toks = argv[:1] + [a for a in argv[1:] if not a.startswith("-")]
+    if first.lower() in LAUNCHERS or LAUNCHER_PATTERN.fullmatch(first.lower()):
+        # every non-flag argument, and the value of `--flag=value`: `node --max-old-space-size=4096 .../claude-code/cli.js`
+        toks = argv[:1] + [a.split("=", 1)[1] if a.startswith("-") else a for a in argv[1:] if not a.startswith("-") or "=" in a]
     else:
         toks = argv[:1]
     for tok in toks:
@@ -332,7 +350,7 @@ def approve(house, name, owners):
     f = _approved_file()
     data = _approved_data()
     data[f"{Path(house).resolve()}/{name}"] = {"sha256": hashlib.sha256(raw).hexdigest(), "keys": [list(e) for e in entries]}
-    f.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    private_dir(f.parent)
     atomic_write(f, json.dumps(data, indent=1, sort_keys=True).encode())
     return data
 
@@ -423,24 +441,29 @@ def refuse_unmerged(house, name):
 def lock_file(house):
     """The flock file lives under the config dir, keyed by the resolved house path, away from the tracked tree."""
     d = config_dir() / "locks"
-    d.mkdir(parents=True, exist_ok=True, mode=0o700)
+    private_dir(d)
     return d / hashlib.sha256(str(Path(house).resolve()).encode()).hexdigest()
 
 
 def sealing_marker(house, name):
-    """Untracked marker: a seal started and has not finished. Holds `pending:<old ciphertext sha>:<new ciphertext sha>`."""
+    """Untracked marker: a seal started and has not finished. Holds `pending:<old ciphertext sha>:<new ciphertext sha>:
+    <digest of the working copy being sealed>`."""
     return paths(house, name)[0].parent / f".{name}.sealing"
 
 
-def interrupted_seal(house, name):
-    """True only when the marker exists and the ciphertext on disk is the old one or the one the seal was writing: a
-    ciphertext that arrived later (a pull) matches neither, so the marker never licenses overwriting it."""
+def interrupted_seal(house, name, files=None):
+    """True only when the marker exists, the ciphertext on disk is the old one or the one the seal was writing, and the
+    working copy is the content that seal was sealing (files: its {path: bytes}, read from unlocked/ when not given). A
+    ciphertext that arrived later (a pull) or a working copy made by hand matches neither, so the marker never licenses
+    overwriting anything: that needs FORCE."""
     marker = sealing_marker(house, name)
     try:
-        kind, old, new = marker.read_text().strip().split(":")
-    except (OSError, ValueError):
+        kind, old, new, plain_digest = marker.read_text().strip().split(":")
+        if files is None:
+            files = read_tree(paths(house, name)[2])
+    except (OSError, ValueError, SealError):
         return False
-    return kind == "pending" and file_sha(paths(house, name)[0]) in (old, new)
+    return kind == "pending" and file_sha(paths(house, name)[0]) in (old, new) and digest(files) == plain_digest
 
 
 def exclude_from_backup(folder):
@@ -474,11 +497,11 @@ def seal(house, name, owners, force=False):
     It is rewritten when the content changed, when the recipients differ from those the ciphertext was sealed to (a key
     added or removed), or when the ciphertext on disk is not the one the working copy came from.
 
-    Write order and crash states: the marker `sealed/.<name>.sealing` (old and new ciphertext sha, untracked) is written, the
+    Write order and crash states: the marker `sealed/.<name>.sealing` (old and new ciphertext sha and the working copy's digest, untracked) is written, the
     stamp is removed, then the ciphertext, the sidecar and the stamp are each replaced atomically, and the marker is
     removed last. A missing stamp alone never licenses overwriting a ciphertext. After a crash the marker is present and
-    a plain re-seal is allowed while the ciphertext on disk is the old or the new one (a ciphertext that arrived by a
-    pull matches neither and is refused without FORCE); the gate reports "a previous seal was interrupted"."""
+    a plain re-seal is allowed while the ciphertext on disk is the old or the new one and the working copy is the content
+    that seal was sealing (a ciphertext that arrived by a pull, or a working copy made by hand, is refused without FORCE); the gate reports "a previous seal was interrupted"."""
     age_path, rec, plain, stamp = paths(house, name)
     refuse_symlinks(house, plain)
     refuse_unmerged(house, name)
@@ -493,8 +516,9 @@ def seal(house, name, owners, force=False):
         raise SealError(f"{rec.name} was not approved on this computer: check its keys with the other owner, then make approve")
     files = read_tree(plain)
     side = sidecar(house, name)
-    came_from = stamp.exists() and stamp.read_text().strip().endswith(":" + file_sha(age_path))
-    interrupted = not stamp.exists() and interrupted_seal(house, name)  # only the marker proves a crash mid-seal
+    before = file_sha(age_path)  # verified here; the write below is refused if the file is no longer this
+    came_from = stamp.exists() and stamp.read_text().strip().endswith(":" + before)
+    interrupted = not stamp.exists() and interrupted_seal(house, name, files)  # only the marker proves a crash mid-seal
     if age_path.exists() and not force and not came_from and not interrupted:
         raise SealError(
             f"{age_path.name} changed since you unlocked (a pull or a checkout?): sealing now would drop what it "
@@ -505,8 +529,12 @@ def seal(house, name, owners, force=False):
         return False
     cipher = age(["-R", str(rec)], pack(files))
     age_path.parent.mkdir(parents=True, exist_ok=True)
+    exclude_from_backup(plain.parent)
     marker = sealing_marker(house, name)
-    atomic_write(marker, f"pending:{file_sha(age_path)}:{hashlib.sha256(cipher).hexdigest()}".encode())
+    atomic_write(marker, f"pending:{before}:{hashlib.sha256(cipher).hexdigest()}:{digest(files)}".encode())
+    if file_sha(age_path) != before:  # a pull or another process replaced it while age ran
+        marker.unlink(missing_ok=True)
+        raise SealError(f"{age_path.name} changed while sealing; nothing was written. Run make seal again")
     stamp.unlink(missing_ok=True)
     atomic_write(age_path, cipher, 0o644)
     atomic_write(side, (sealed_pair(house, name) + "\n").encode(), 0o644)
@@ -538,8 +566,10 @@ def unlock(house, name, identity, owners):
         raise SealError(f"no identity file at {identity}")
     cipher = age_path.read_bytes()  # read once: what is decrypted is what the stamp binds
     files = unpack(age(["-d", "-i", str(identity)], cipher, interactive=True))
+    private_dir(plain.parent)
+    os.chmod(plain.parent, 0o700)
+    exclude_from_backup(plain.parent)  # before any plaintext is written
     write_tree(plain, files)
-    exclude_from_backup(plain.parent)
     write_stamp(stamp, files, age_path, hashlib.sha256(cipher).hexdigest())
     sealing_marker(house, name).unlink(missing_ok=True)
     return sorted(files)

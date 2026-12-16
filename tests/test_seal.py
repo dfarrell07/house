@@ -294,9 +294,8 @@ class Bundles(unittest.TestCase):
         return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
                                "-C", str(self.tmp), *args], capture_output=True, text=True, check=check)
 
-    def test_seal_refuses_while_the_ciphertext_is_unmerged_in_git(self):
-        self.make()
-        seal.seal(self.house, "human", OWNERS)
+    def conflict(self):
+        """A real merge conflict on human.age in a real git repository holding the house."""
         age_file = self.house / "sealed" / "human.age"
         self.git("init", "-q", "-b", "main")
         self.git("add", "houses/x/sealed")
@@ -308,6 +307,46 @@ class Bundles(unittest.TestCase):
         age_file.write_bytes(age_file.read_bytes() + b"mine")
         self.git("commit", "-q", "-a", "-m", "mine")
         self.assertNotEqual(self.git("merge", "other", check=False).returncode, 0)
+
+    def test_unlock_refuses_while_the_ciphertext_is_unmerged_in_git(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        seal.lock(self.house, "human")
+        self.conflict()
+        with self.assertRaises(seal.SealError) as caught:
+            seal.unlock(self.house, "human", self.keys["alpha"][0], OWNERS)
+        self.assertIn("unmerged", str(caught.exception))
+        self.assertFalse(self.human().exists())
+
+    def test_lock_refuses_under_a_conflict_but_discard_gets_out(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        self.conflict()
+        with self.assertRaises(seal.SealError) as caught:
+            seal.lock(self.house, "human")
+        self.assertIn("unmerged", str(caught.exception))
+        self.assertTrue(self.human().exists())
+        self.assertTrue(seal.lock(self.house, "human", discard=True))
+        self.assertFalse(self.human().exists())
+
+    def test_a_git_that_exits_non_zero_refuses_instead_of_failing_open(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        seal.lock(self.house, "human")
+        self.git("init", "-q", "-b", "main")
+        failed = subprocess.CompletedProcess([], 128, "", "fatal")
+        with mock.patch.object(seal.subprocess, "run", return_value=failed):
+            with self.assertRaises(seal.SealError) as caught:
+                seal.unlock(self.house, "human", self.keys["alpha"][0], OWNERS)
+            self.assertIn("git could not check", str(caught.exception))
+            self.human().mkdir(parents=True)
+            with self.assertRaises(seal.SealError):
+                seal.seal(self.house, "human", OWNERS)
+
+    def test_seal_refuses_while_the_ciphertext_is_unmerged_in_git(self):
+        self.make()
+        seal.seal(self.house, "human", OWNERS)
+        self.conflict()
         (self.human() / "codes.yml").write_text("edited during the conflict")
         for force in (False, True):
             with self.assertRaises(seal.SealError) as caught:
@@ -514,6 +553,127 @@ class Bundles(unittest.TestCase):
             seal.seal(self.house, "human", OWNERS)
         self.assertEqual(age_file.read_bytes(), theirs)
 
+    def marker(self):
+        return self.house / "sealed" / ".human.sealing"
+
+    def crash_after_marker(self, text="v2"):
+        """Seal v1, edit to `text`, then crash right after the marker is written (before the ciphertext)."""
+        self.make("v1")
+        seal.seal(self.house, "human", OWNERS)
+        (self.human() / "codes.yml").write_text(text)
+        with self.fail_on_write(2), self.assertRaises(RuntimeError):
+            seal.seal(self.house, "human", OWNERS)
+
+    def test_crash_before_the_ciphertext_leaves_the_marker_and_a_plain_reseal_repairs_it(self):
+        self.crash_after_marker()
+        self.assertTrue(self.marker().exists())  # written before the ciphertext
+        self.assertEqual(seal.check_bundle(self.house, "human", OWNERS), [])  # the old ciphertext still matches its sidecar
+        self.assertTrue(seal.seal(self.house, "human", OWNERS))  # the ciphertext on disk is the old one: no force
+        self.assertFalse(self.marker().exists())
+
+    def test_a_stale_marker_and_a_hand_made_working_copy_do_not_overwrite_the_ciphertext(self):
+        self.crash_after_marker()
+        age_file = self.house / "sealed" / "human.age"
+        before = age_file.read_bytes()
+        shutil.rmtree(self.house / "unlocked")  # removed by hand, not by make lock
+        self.human().mkdir(parents=True)
+        (self.human() / "other.yml").write_text("hand made")
+        with self.assertRaises(seal.SealError) as caught:
+            seal.seal(self.house, "human", OWNERS)
+        self.assertIn("changed since you unlocked", str(caught.exception))
+        self.assertEqual(age_file.read_bytes(), before)
+        self.assertTrue(seal.seal(self.house, "human", OWNERS, force=True))
+
+    def test_the_gate_does_not_advise_make_seal_when_the_marker_would_not_be_accepted(self):
+        self.make("v1")
+        seal.seal(self.house, "human", OWNERS)
+        (self.human() / "codes.yml").write_text("v2")
+        with self.fail_on_write(3), self.assertRaises(RuntimeError):  # marker and ciphertext written, sidecar not
+            seal.seal(self.house, "human", OWNERS)
+        problems = seal.check_bundle(self.house, "human", OWNERS)
+        self.assertTrue(any("re-seal: make seal" in p for p in problems), problems)
+        shutil.rmtree(self.house / "unlocked")
+        self.human().mkdir(parents=True)
+        (self.human() / "other.yml").write_text("hand made")
+        problems = seal.check_bundle(self.house, "human", OWNERS)
+        self.assertTrue(problems)
+        self.assertFalse(any("re-seal: make seal" in p for p in problems), problems)
+        self.assertTrue(any("by hand" in p for p in problems), problems)
+
+    def test_a_ciphertext_replaced_while_age_runs_is_not_overwritten(self):
+        self.make("v1")
+        seal.seal(self.house, "human", OWNERS)
+        (self.human() / "codes.yml").write_text("v2")
+        age_file = self.house / "sealed" / "human.age"
+        real = seal.age
+
+        def racing(*a, **k):
+            out = real(*a, **k)
+            age_file.write_bytes(b"age-encryption.org/v1\npulled in meanwhile")
+            return out
+        with mock.patch.object(seal, "age", racing), self.assertRaises(seal.SealError) as caught:
+            seal.seal(self.house, "human", OWNERS)
+        self.assertIn("changed while sealing", str(caught.exception))
+        self.assertEqual(age_file.read_bytes(), b"age-encryption.org/v1\npulled in meanwhile")
+        self.assertFalse(self.marker().exists())
+
+    def test_a_no_op_seal_removes_the_marker(self):
+        self.make("v1")
+        seal.seal(self.house, "human", OWNERS)
+        self.marker().write_text("pending:a:b:c")
+        self.assertFalse(seal.seal(self.house, "human", OWNERS))
+        self.assertFalse(self.marker().exists())
+
+    def test_lock_removes_the_marker(self):
+        self.make("v1")
+        seal.seal(self.house, "human", OWNERS)
+        self.marker().write_text("pending:a:b:c")
+        seal.lock(self.house, "human")
+        self.assertFalse(self.marker().exists())
+
+    def test_unlock_removes_the_marker(self):
+        self.make("v1")
+        seal.seal(self.house, "human", OWNERS)
+        seal.lock(self.house, "human")
+        self.marker().write_text("pending:a:b:c")
+        seal.unlock(self.house, "human", self.keys["alpha"][0], OWNERS)
+        self.assertFalse(self.marker().exists())
+
+    def test_seal_and_unlock_exclude_the_folder_from_backup_before_writing_plaintext(self):
+        seen = []
+
+        def check(folder):
+            seen.append((Path(folder).is_dir(), self.human().exists()))
+        self.make()
+        seal.exclude_from_backup.side_effect = check
+        seal.seal(self.house, "human", OWNERS)
+        self.assertEqual(seen, [(True, True)])
+        seal.lock(self.house, "human")
+        seen.clear()
+        seal.unlock(self.house, "human", self.keys["alpha"][0], OWNERS)
+        self.assertEqual(seen, [(True, False)])  # the folder exists, the plaintext does not yet
+
+    def test_approve_reads_the_recipients_file_once(self):
+        rec = self.house / "sealed" / "human.recipients"
+        real, reads = Path.read_bytes, []
+
+        def counting(path):
+            if path == rec:
+                reads.append(path)
+            return real(path)
+        with mock.patch.object(Path, "read_bytes", counting):
+            seal.approve(self.house, "human", OWNERS)
+        self.assertEqual(len(reads), 1)
+
+    def test_config_and_lock_folders_are_private_when_created(self):
+        cfg = self.tmp / "fresh" / "deeper" / "cfg"
+        old_umask = os.umask(0o022)
+        self.addCleanup(os.umask, old_umask)
+        with mock.patch.dict(os.environ, {"HOUSE_CONFIG": str(cfg)}):
+            seal.lock_file(self.house)
+        for d in (cfg.parent, cfg, cfg / "locks"):
+            self.assertEqual(d.stat().st_mode & 0o777, 0o700, d)
+
     def test_add_recipient_writes_neither_file_when_staging_fails(self):
         before = (self.house / "sealed" / "human.recipients").read_text()
         calls = []
@@ -541,6 +701,7 @@ class Bundles(unittest.TestCase):
         self.make()
         seal.seal(self.house, "human", OWNERS)
         seal.lock(self.house, "human")
+        seal.exclude_from_backup.reset_mock()
         seal.unlock(self.house, "human", self.keys["alpha"][0], OWNERS)
         seal.exclude_from_backup.assert_called_once_with(self.house / "unlocked")
 
@@ -565,6 +726,9 @@ class Bundles(unittest.TestCase):
     def test_agent_detection_scans_every_argument_after_a_launcher_ignoring_case(self):
         for argv in (["node", "--max-old-space-size=4096", "--no-warnings", "/x/claude-code/cli.js"], ["npm", "exec", "-y", "codex"],
                      ["/usr/bin/Node", "/x/CLAUDE/cli.js"]):
+            self.assertTrue(seal._agent_in(argv), argv)
+        for argv in (["python3.12", "-m", "claude"], ["uvx", "codex"], ["pipx", "run", "agy"], ["uv", "run", "gemini"],
+                     ["node", "--require=claude", "server.js"], ["python3", "--file=/x/codex/run.py"]):
             self.assertTrue(seal._agent_in(argv), argv)
         self.assertFalse(seal._agent_in(["node", "server.js"]))
         self.assertFalse(seal._agent_in(["vim", "claude.txt"]))
