@@ -12,3 +12,14 @@ equipment:
   - id: eq-sink-kitchen
     room: rm-kitchen
     flow: 8 L/min
+systems:
+  - id: sys-power
+    name: Electrical service
+    domain: electrical
+    members: [cir-07]
+  - id: sys-kitchen-power
+    name: Kitchen power
+    domain: electrical
+    parent: sys-power
+    members: [dev-fridge]
+    serves: [zn-kitchen-reno]

@@ -96,6 +96,18 @@ re-measured.
   else either the element or a newer measurement needs to change. A field with no adopted value is not compared.
 - `sha256:` lines are exempt from the advisory "long hex run" warning; any other hex run still warns.
 
+## Systems and export
+
+A `systems` element (`sys-`) groups what serves one purpose: `domain` (electrical, plumbing, hvac, data), `members` (any plain
+element, so a system can hold circuits, devices, equipment or rooms), `serves` (zones) and `parent` (another system of the same
+domain; parents never loop). Loads stay on the devices and circuits (`circuit`, `load`); a system does not repeat them.
+
+`make export [HOUSE=h]` (`python3 -m tools.house export`) prints one house as JSON on stdout, only after the spec passes its
+checks. It lists plain elements by kind (sealed kinds never appear), each quantity as `{"text", "si", "unit"}` (SI base units; flow
+in m3/s), and a `derived` map: room area from its outline, wall path length, and per circuit the load of its devices, its capacity
+(breaker x voltage in VA) and the utilisation ratio. Utilisation is shown, never enforced: the owner decides what is too much.
+The text is sorted, with fixed indent and no timestamps or paths, so two runs are identical and a diff shows only real changes.
+
 ## Units
 
 Every dimensional value is text `<number> <unit>` of the field's dimension: `height: 8 ft`, `breaker: 20 A`. The value stays as
