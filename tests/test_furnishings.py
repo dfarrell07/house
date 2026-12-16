@@ -96,6 +96,12 @@ class Drawing(HouseCase):
         self.assertEqual(shelving[0].get("transform"), "translate(-2720 1900) rotate(270)")
         self.assertEqual(shelving[0][0].get("points"), "-600,-200 600,-200 600,200 -600,200")
 
+    def test_labels_do_not_hide_small_pieces_or_sit_on_furniture(self):
+        lamp = next(g for g in self.groups() if g.get("id") == "fur-lamp")
+        self.assertEqual([c.tag for c in lamp], [f"{SVG}g"])
+        office = next(t for t in self.parsed().iter(f"{SVG}text") if t.text == "Office")
+        self.assertGreater(float(office.get("y")), 1500)  # below the chair, not on it
+
     def test_an_unmeasured_piece_is_a_marker(self):
         self.edit("structure.yml", "    width: 0.6 m\n    depth: 0.6 m\n", "")
         chair = next(g for g in self.groups() if g.get("id") == "fur-chair")
