@@ -91,8 +91,8 @@ re-measured.
   time of day) never go in plain spec: originals stay in the owners' private store or a sealed bundle, and the hash lets anyone with
   the file confirm it is the one meant. There is no `path` field on purpose.
 - A `measurement` says `of: <element id>.<field>` (a single-quantity field, such as `wall-n-01.thickness`), `value`, `tol` (the
-  plus-or-minus, in any unit of the same dimension), `on` (date), optionally `method`, `by` (a role: owner, family, contractor, inspector, surveyor or other; never a name) and `evidence`
-  (media ids). `check` compares the newest reading (all readings of the newest date) with the adopted value: it must lie within `tol`,
+  plus-or-minus, in any unit of the same dimension), `on` (date), optionally `method`, `by` (a role: owner, family, contractor,
+  inspector, surveyor or other; never a name) and `evidence` (media ids). `check` compares the newest reading (all readings of the newest date) with the adopted value: it must lie within `tol`,
   else either the element or a newer measurement needs to change. A field with no adopted value is not compared.
 - `sha256:` lines are exempt from the advisory "long hex run" warning; any other hex run still warns.
 

@@ -122,7 +122,7 @@ class Measurements(HouseCase):
 
     def test_by_is_a_role_from_the_list_not_a_name(self):
         self.edit("structure.yml", "by: owner", "by: Alex Example")
-        self.has("ms-wall-n-01-thickness.by", "owner")
+        self.assertNotIn("Alex", self.has("ms-wall-n-01-thickness.by", "owner"))
         self.edit("structure.yml", "by: Alex Example", "by: surveyor")
         self.assertEqual(self.problems(), [])
 
