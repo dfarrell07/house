@@ -1,12 +1,14 @@
 """Quantities written as `<number> <unit>` ("0.91 m", "36 in", "20 A"), each unit tied to one dimension.
 
-The value stays as written in the files; `to_si` derives SI for checks and exports.
+The value stays as written in the files; `to_si` derives SI for checks and exports. The number is a decimal (`0.91`), a
+fraction (`1/2`) or a mixed number (`3 1/2`), as US trades write inches. The number and the unit are separated by a space.
+Angle is the one exception to SI: its base is the degree, because radians would need pi and values stay exact fractions.
 """
 
 import re
 from fractions import Fraction
 
-# unit -> (dimension, factor to the SI base unit as an exact fraction)
+# unit -> (dimension, factor to the SI base unit as an exact fraction); temperature also has an offset (_OFFSET)
 UNITS = {
     "mm": ("length", Fraction(1, 1000)),
     "cm": ("length", Fraction(1, 100)),
@@ -21,12 +23,27 @@ UNITS = {
     "kW": ("power", Fraction(1000)),
     "L/min": ("flow", Fraction(1, 60000)),
     "gpm": ("flow", Fraction(3785411784, 1000000000000) / 60),
-    "deg": ("angle", Fraction(1)),
+    "VA": ("apparent_power", Fraction(1)),
+    "kVA": ("apparent_power", Fraction(1000)),
+    "Pa": ("pressure", Fraction(1)),
+    "kPa": ("pressure", Fraction(1000)),
+    "bar": ("pressure", Fraction(100000)),
+    "psi": ("pressure", Fraction(44482216152605, 10**13) / Fraction(254, 10000) ** 2),
+    "L": ("volume", Fraction(1, 1000)),
+    "m3": ("volume", Fraction(1)),
+    "gal": ("volume", Fraction(3785411784, 10**12)),
+    "K": ("temperature", Fraction(1)),
+    "degC": ("temperature", Fraction(1)),
+    "degF": ("temperature", Fraction(5, 9)),
+    "deg": ("angle", Fraction(1)),  # base unit of angle is the degree, not the radian (see the module docstring)
     "kg": ("mass", Fraction(1)),
     "lb": ("mass", Fraction(45359237, 100000000)),
 }
 
-_QTY = re.compile(r"^(-?[0-9]+(?:\.[0-9]+)?) +([A-Za-z0-9/]+)$")
+_OFFSET = {"degC": Fraction(27315, 100), "degF": Fraction(45967, 100)}  # added to the written value before the factor
+DIMENSIONS = {dim for dim, _ in UNITS.values()}
+
+_QTY = re.compile(r"^(-?)([0-9]+ [0-9]+/[0-9]+|[0-9]+/[0-9]+|[0-9]+(?:\.[0-9]+)?) +([A-Za-z][A-Za-z0-9/]*)$")
 
 
 class UnitError(ValueError):
@@ -40,7 +57,15 @@ def parse(text, dimension=None):
     m = _QTY.fullmatch(text.strip())
     if not m:
         raise UnitError(f"not a quantity: {text!r}")
-    value, unit = Fraction(m.group(1)), m.group(2)
+    sign, number, unit = m.groups()
+    try:
+        parts = number.split()
+        if len(parts) == 2 and int(parts[1].split("/")[0]) >= int(parts[1].split("/")[1]):
+            raise UnitError(f"improper mixed number in {text!r}")
+        value = sum(Fraction(part) for part in parts)
+    except (ArithmeticError, ValueError):  # 1/0, or digit strings beyond Python's int limit
+        raise UnitError(f"not a quantity: {text!r}") from None
+    value = -value if sign else value
     if unit not in UNITS:
         raise UnitError(f"unknown unit {unit!r} in {text!r}")
     dim = UNITS[unit][0]
@@ -51,4 +76,4 @@ def parse(text, dimension=None):
 
 def to_si(text, dimension=None):
     value, unit, _ = parse(text, dimension)
-    return value * UNITS[unit][1]
+    return (value + _OFFSET.get(unit, 0)) * UNITS[unit][1]

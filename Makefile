@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: help install check test gate drift houses
+.PHONY: help install check test gate drift houses show refs list new
 
 help: ## list the targets
 	@awk -F':.*## ' '/^[a-z-]+:.*## /{printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -23,6 +23,18 @@ gate: drift check test ## everything a commit must pass
 
 houses: ## list the houses
 	$(PY) -m tools.house houses
+
+show: ## one element and what refers to it: make show ID=rm-kitchen [HOUSE=example]
+	$(PY) -m tools.house show $(if $(HOUSE),--house $(HOUSE)) $(ID)
+
+refs: ## what refers to an element: make refs ID=cir-07 [HOUSE=example]
+	$(PY) -m tools.house refs $(if $(HOUSE),--house $(HOUSE)) $(ID)
+
+list: ## elements, all or one kind: make list [KIND=rooms] [HOUSE=example]
+	$(PY) -m tools.house list $(if $(HOUSE),--house $(HOUSE)) $(KIND)
+
+new: ## stub element that fails check until filled in: make new KIND=rooms ID=rm-den [HOUSE=example]
+	$(PY) -m tools.house new $(if $(HOUSE),--house $(HOUSE)) $(KIND) $(ID)
 
 # Sealed bundles (docs/foundation.md, docs/keys-runbook.md): seal, unlock, lock, backup, approve, add-yubikey, recovery-key,
 # verify-backup and agent-key come from the shared foundation.mk.

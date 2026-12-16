@@ -8,7 +8,7 @@ devices:
     circuit: cir-07
     room: rm-kitchen
     load: 700 W
-fixtures:
-  - id: fx-sink-kitchen
+equipment:
+  - id: eq-sink-kitchen
     room: rm-kitchen
     flow: 8 L/min

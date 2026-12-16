@@ -6,6 +6,7 @@ declares as a reference must name an existing id of the right kind; keys that be
 depth, in any plain file. A problem is always reported, never a traceback.
 """
 
+import difflib
 import re
 import tomllib
 from pathlib import Path
@@ -33,8 +34,25 @@ Loader.add_implicit_resolver("tag:yaml.org,2002:int", re.compile(r"^-?(?:0|[1-9]
 Loader.add_implicit_resolver("tag:yaml.org,2002:float", re.compile(r"^-?(?:0|[1-9][0-9]*)\.[0-9]+$"), list("-0123456789"))
 
 
+class Map(dict):
+    """A mapping that remembers its source line and the line of each key (for error messages)."""
+
+    line = None
+    lines = {}
+
+
+def _loc(path, line):
+    return f"{path}:{line}" if line else f"{path}"
+
+
+class _At:
+    def __init__(self, line):
+        self.line = line
+
+
 def _construct_mapping(loader, node, deep=False):
     seen = set()
+    lines = {}
     for key_node, _ in node.value:
         key = loader.construct_object(key_node, deep=True)
         if not isinstance(key, str):
@@ -42,7 +60,10 @@ def _construct_mapping(loader, node, deep=False):
         if key in seen:
             raise yaml.constructor.ConstructorError(None, None, f"duplicate key {key!r}", key_node.start_mark)
         seen.add(key)
-    return yaml.SafeLoader.construct_mapping(loader, node, deep)
+        lines[key] = key_node.start_mark.line + 1
+    result = Map(yaml.SafeLoader.construct_mapping(loader, node, deep))
+    result.line, result.lines = node.start_mark.line + 1, lines
+    return result
 
 
 def _compose_node(self, parent, index):
@@ -63,9 +84,138 @@ def load_yaml(path):
         return yaml.load(f, Loader=Loader)  # noqa: S506 - Loader subclasses SafeLoader
 
 
+KIND_NAME = re.compile(r"^[a-z][a-z_]*$", re.ASCII)
+PREFIX = re.compile(r"^[a-z]+$", re.ASCII)
+FIELD_NAME = re.compile(r"^[a-z][a-z0-9_]*$", re.ASCII)  # no hyphen: `x-...` keys stay a separate, free-form space
+TYPES = {"text", "int"}
+FIELD_KEYS = {"type", "dim", "ref", "min", "max", "enum", "items", "many"}
+KIND_KEYS = {"prefix", "required", "fields", "sealed"}
+
+
 def load_kinds(path):
+    """Read kinds.toml: each table is a kind; `[common.fields]` are added to every kind (a kind may not redefine one)."""
     with open(path, "rb") as f:
-        return tomllib.load(f)
+        raw = tomllib.load(f)
+    if raw.pop("kinds_version", None) != 1:
+        raise ValueError(f"{path}: kinds_version must be 1")
+    common_table = raw.pop("common", {})
+    if set(common_table) - {"fields"}:
+        raise ValueError(f"{path}: [common] takes only `fields`, not {', '.join(sorted(set(common_table) - {'fields'}))}")
+    common = common_table.get("fields", {})
+    for name, kind in raw.items():
+        if isinstance(kind, dict):
+            clash = sorted(set(common) & set(kind.get("fields", {})))
+            if clash:
+                raise ValueError(f"{path}: kind {name!r} redefines common field(s) {', '.join(clash)}")
+            kind["fields"] = {**common, **kind.get("fields", {})}
+    return raw
+
+
+def _schema_problems(schema, where, prefixes, problems, nested=False):
+    """Check one `fields`/`required` pair (a kind or a nested item schema)."""
+    if nested and set(schema) - {"fields", "required"}:
+        problems.append(f"{where}: items takes only fields and required, not {', '.join(sorted(set(schema) - {'fields', 'required'}))}")
+    fields = schema.get("fields", {})
+    if not isinstance(fields, dict):
+        problems.append(f"{where}: fields must be a table")
+        return
+    req = schema.get("required", [])
+    if not isinstance(req, list) or any(r not in fields for r in req):
+        problems.append(f"{where}: required must list declared fields")
+    for name, fs in fields.items():
+        w = f"{where}.{name}"
+        if not FIELD_NAME.fullmatch(name) or name == "id":
+            problems.append(f"{w}: field names are lowercase words (letters, digits, _), and `id` is implicit")
+            continue
+        if not isinstance(fs, dict) or set(fs) - FIELD_KEYS:
+            problems.append(f"{w}: a field is a table with only {', '.join(sorted(FIELD_KEYS))}")
+            continue
+        if "many" in fs and not isinstance(fs["many"], bool):
+            problems.append(f"{w}: many must be true or false")
+        shapes = [k for k in ("dim", "ref", "enum", "items", "type") if k in fs]
+        if len(shapes) != 1:
+            problems.append(f"{w}: needs exactly one of type, dim, ref, enum, items")
+            continue
+        shape = shapes[0]
+        if shape == "type" and fs["type"] not in TYPES:
+            problems.append(f"{w}: type must be one of {', '.join(sorted(TYPES))}")
+        elif shape == "dim":
+            if fs["dim"] not in units.DIMENSIONS:
+                problems.append(f"{w}: unknown dimension {fs['dim']!r}")
+            for bound in ("min", "max"):
+                if bound in fs:
+                    try:
+                        units.parse(fs[bound], fs["dim"])
+                    except units.UnitError as e:
+                        problems.append(f"{w}: {bound}: {e}")
+        elif shape == "ref" and fs["ref"] not in prefixes:
+            problems.append(f"{w}: ref {fs['ref']!r} is not a kind prefix")
+        elif shape == "enum" and (not isinstance(fs["enum"], list) or not fs["enum"]
+                                  or not all(isinstance(v, str) for v in fs["enum"])):
+            problems.append(f"{w}: enum must be a non-empty list of text")
+        elif shape == "items":
+            if not isinstance(fs["items"], dict):
+                problems.append(f"{w}: items must be a table")
+            else:
+                _schema_problems(fs["items"], w, prefixes, problems, nested=True)
+        if shape in ("dim", "type") and "min" in fs and "max" in fs and not any(p.startswith(f"{w}:") for p in problems):
+            try:
+                low, high = ((units.to_si(fs[b], fs["dim"]) for b in ("min", "max")) if shape == "dim"
+                             else (fs["min"], fs["max"]))
+                if low > high:
+                    problems.append(f"{w}: min is above max")
+            except (units.UnitError, TypeError):
+                pass  # already reported
+        if ("min" in fs or "max" in fs) and shape not in ("dim", "type"):
+            problems.append(f"{w}: min and max apply to dim and int fields only")
+        if shape == "type" and fs["type"] == "int":
+            for bound in ("min", "max"):
+                if bound in fs and type(fs[bound]) is not int:
+                    problems.append(f"{w}: {bound} must be an integer")
+        elif shape == "type" and ("min" in fs or "max" in fs):
+            problems.append(f"{w}: min and max apply to dim and int fields only")
+
+
+def validate_kinds(kinds):
+    """Problems in the kinds table itself: unique lowercase prefixes, refs naming real prefixes, typed fields."""
+    problems = []
+    seen = {}
+    for name, kind in kinds.items():
+        if not isinstance(kind, dict) or not KIND_NAME.fullmatch(name):
+            problems.append(f"kind {name!r}: must be a table with a lowercase name")
+            continue
+        if set(kind) - KIND_KEYS:
+            problems.append(f"kind {name}: unknown key(s) {', '.join(sorted(set(kind) - KIND_KEYS))}")
+        prefix = kind.get("prefix")
+        if not isinstance(prefix, str) or not PREFIX.fullmatch(prefix):
+            problems.append(f"kind {name}: prefix must be lowercase letters")
+        elif prefix in seen:
+            problems.append(f"kind {name}: prefix {prefix!r} already used by {seen[prefix]}")
+        else:
+            seen[prefix] = name
+        if "sealed" in kind and not isinstance(kind["sealed"], bool):
+            problems.append(f"kind {name}: sealed must be true or false")
+    for name, kind in kinds.items():
+        if isinstance(kind, dict):
+            _schema_problems(kind, f"kind {name}", seen, problems)
+    return sorted(problems)
+
+
+def sealed_word_fields(kinds, sealed):
+    """Declared field names of plain kinds that are made of a sealed word (they belong in a sealed kind)."""
+    found = []
+
+    def walk(schema, where):
+        for name, fs in schema.get("fields", {}).items():
+            if _is_sealed_key(name, sealed):
+                found.append(f"{where}.{name}")
+            if isinstance(fs, dict) and isinstance(fs.get("items"), dict):
+                walk(fs["items"], f"{where}.{name}")
+
+    for name, kind in kinds.items():
+        if isinstance(kind, dict) and not kind.get("sealed"):
+            walk(kind, f"kind {name}")
+    return found
 
 
 def _read(path, problems):
@@ -107,6 +257,138 @@ def _sealed_keys(node, sealed, where, problems):
             _sealed_keys(v, sealed, where, problems)
 
 
+def _is_todo(v):
+    return isinstance(v, str) and v.strip() == "TODO"
+
+
+class _Check:
+    """One pass over the parsed files of a house: every key must be declared, every value of the declared shape."""
+
+    def __init__(self, kinds, sealed, elements, problems):
+        self.kinds, self.sealed, self.elements, self.problems = kinds, sealed, elements, problems
+        self.sealed_prefixes = {k["prefix"] for k in kinds.values() if k.get("sealed")}
+
+    def err(self, f, node, msg):
+        self.problems.append(f"{_loc(f, getattr(node, 'line', None))}: {msg}")
+
+    def scan(self, f, node):
+        _sealed_keys(node, self.sealed, str(f), self.problems)
+
+    def item(self, f, item, schema, label, top=False):
+        fields = schema.get("fields", {})
+        for key, value in item.items():
+            if top and key == "id":
+                continue
+            if key in fields:
+                n = len(self.problems)
+                self.field(f, _At(item.lines.get(key)), value, fields[key], f"{label}.{key}")
+                if len(self.problems) > n and isinstance(value, (dict, list)):
+                    self.scan(f, value)
+            elif isinstance(key, str) and key.startswith("x-"):
+                self.scan(f, {key: value})
+            else:
+                near = difflib.get_close_matches(str(key), list(fields), n=1)
+                hint = f"; did you mean {near[0]!r}?" if near else ""
+                self.err(f, _At(item.lines.get(key)), f"{label}: unknown field {key!r}{hint}")
+                self.scan(f, {key: value})
+        for key in schema.get("required", []):
+            if key not in item:
+                self.err(f, item, f"{label}: missing required field {key!r}")
+            elif fields[key].get("many") and item[key] == []:
+                self.err(f, _At(item.lines.get(key)), f"{label}.{key}: must not be empty")
+
+    def field(self, f, item, v, fs, where):
+        if not fs.get("many"):
+            return self.one(f, item, v, fs, where)
+        if not isinstance(v, list):
+            return self.err(f, item, f"{where}: must be a list, got {v!r}")
+        for i, x in enumerate(v):
+            self.one(f, item, x, fs, f"{where}[{i}]")
+            if "ref" in fs and isinstance(x, str) and x in v[:i]:
+                self.err(f, item, f"{where}[{i}]: duplicate reference {x!r}")
+
+    def one(self, f, item, v, fs, where):
+        if _is_todo(v):
+            self.err(f, item, f"{where}: placeholder {v!r} is not filled in")
+        elif "ref" in fs:
+            self.ref(f, item, v, fs["ref"], where)
+        elif "dim" in fs:
+            self.quantity(f, item, v, fs, where)
+        elif "enum" in fs:
+            if v not in fs["enum"]:
+                self.err(f, item, f"{where}: {v!r} is not one of {', '.join(fs['enum'])}")
+        elif "items" in fs:
+            if not isinstance(v, dict):
+                self.err(f, item, f"{where}: must be a mapping, got {v!r}")
+            else:
+                self.item(f, v, fs["items"], where)
+        elif fs.get("type") == "int":
+            if type(v) is not int:
+                self.err(f, item, f"{where}: must be a whole number, got {v!r}")
+            else:
+                for bound, ok in (("min", lambda: v >= fs["min"]), ("max", lambda: v <= fs["max"])):
+                    if bound in fs and not ok():
+                        self.err(f, item, f"{where}: {v} is outside {bound} {fs[bound]}")
+        elif not isinstance(v, str):
+            self.err(f, item, f"{where}: must be text, got {v!r}")
+
+    def quantity(self, f, item, v, fs, where):
+        try:
+            si = units.to_si(v, fs["dim"])
+        except units.UnitError as e:
+            self.err(f, item, f"{where}: {e}")
+            return
+        if "min" not in fs and si < 0:  # in SI, so -5 degC (268 K) passes and -500 degC does not
+            self.err(f, item, f"{where}: {v!r} is negative (declare min to allow it)")
+        for bound, below in (("min", True), ("max", False)):
+            if bound in fs:
+                limit = units.to_si(fs[bound], fs["dim"])
+                if (si < limit) if below else (si > limit):
+                    self.err(f, item, f"{where}: {v!r} is outside {bound} {fs[bound]}")
+
+    def ref(self, f, item, v, want, where):
+        if not isinstance(v, str):
+            self.err(f, item, f"{where}: must be one id, got {v!r}")
+        elif v not in self.elements:
+            sealed = v.split("-")[0] in self.sealed_prefixes
+            self.err(f, item, f"{where}: " + ("plain data cannot refer to a sealed kind" if sealed else f"no element {v!r}"))
+        elif v.split("-")[0] != want:
+            self.err(f, item, f"{where}: {v!r} is not a {want}- id")
+
+
+RETIRED = "retired.yml"
+
+
+def _retired(path, kinds, sealed, problems):
+    """Ids that were removed and may never come back (`retired.yml`); a missing file means none. Returns the id set."""
+    if not path.is_file():
+        return set()
+    doc = _read(path, problems)
+    if doc is None:
+        return set()
+    _sealed_keys(doc, sealed, str(path), problems)
+    if not isinstance(doc, dict) or not _is_one(doc.get("schema_version")) or set(doc) - {"schema_version", "retired"}:
+        problems.append(f"{path}: needs schema_version: 1 and a `retired` list only")
+        return set()
+    prefixes = {k["prefix"] for k in kinds.values()}
+    found = set()
+    entries = doc.get("retired", [])
+    if not isinstance(entries, list):
+        problems.append(f"{path}: retired must be a list")
+        return found
+    for entry in entries:
+        rid = entry.get("id") if isinstance(entry, dict) else None
+        if not isinstance(rid, str) or not ID.fullmatch(rid) or rid.split("-")[0] not in prefixes:
+            problems.append(f"{path}: every entry needs an `id` with a known kind prefix, got {rid!r}")
+        elif rid in found:
+            problems.append(f"{path}: {rid} is listed twice")
+        elif set(entry) - {"id", "on", "by"} or any(not isinstance(v, str) for v in entry.values()):
+            problems.append(f"{path}: {rid}: only text `on` (date) and `by` besides `id`")
+        else:
+            found.add(rid)
+    return found
+
+
 def validate_house(house_dir, kinds, sealed_fields=()):
     """Return a sorted list of problems for one house directory (empty when it is valid)."""
     house_dir = Path(house_dir)
@@ -134,7 +416,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
     for other in sorted(house_dir.rglob("*")):  # any other plain YAML in the house is scanned for sealed keys too
         rel = other.relative_to(house_dir).parts
         if (other.suffix.lower() in (".yml", ".yaml") and other.is_file() and rel[0] not in ("spec", "unlocked", "sealed")
-                and other != meta_path):
+                and other not in (meta_path, house_dir / RETIRED)):
             extra = _read(other, problems)
             _sealed_keys(extra, sealed, str(other), problems)
     files = sorted(f for f in (house_dir / "spec").rglob("*") if f.suffix.lower() in (".yml", ".yaml") and f.is_file())
@@ -147,49 +429,43 @@ def validate_house(house_dir, kinds, sealed_fields=()):
         if not isinstance(doc, dict) or not _is_one(doc.get("schema_version")):
             problems.append(f"{f}: needs schema_version: 1")
             continue
-        _sealed_keys(doc, sealed, str(f), problems)
         docs.append((f, doc))
         for kind, items in doc.items():
             if kind == "schema_version":
                 continue
             if kind not in kinds:
-                problems.append(f"{f}: unknown kind {kind!r}")
+                problems.append(f"{_loc(f, doc.lines.get(kind))}: unknown kind {kind!r}")
+                _sealed_keys({kind: items}, sealed, str(f), problems)
                 continue
             if not isinstance(items, list):
-                problems.append(f"{f}: {kind} must be a list")
+                problems.append(f"{_loc(f, doc.lines.get(kind))}: {kind} must be a list")
+                continue
+            if kinds[kind].get("sealed"):
+                problems.append(f"{_loc(f, doc.lines.get(kind))}: kind {kind!r} is sealed: its elements belong in sealed bundles only")
                 continue
             prefix = kinds[kind]["prefix"]
             for item in items:
                 eid = item.get("id") if isinstance(item, dict) else None
                 if not isinstance(eid, str) or not ID.fullmatch(eid) or eid.split("-")[0] != prefix:
-                    problems.append(f"{f}: {kind} element needs an id starting {prefix}-, got {eid!r}")
+                    problems.append(f"{_loc(f, getattr(item, 'line', None))}: {kind} element needs an id starting {prefix}-, got {eid!r}")
                 elif eid in elements:
-                    problems.append(f"{f}: duplicate id {eid} (also in {elements[eid][1]})")
+                    problems.append(f"{_loc(f, item.line)}: duplicate id {eid} (also in {elements[eid][1]})")
                 else:
                     elements[eid] = (kind, f)
 
+    retired = _retired(house_dir / RETIRED, kinds, sealed, problems)
+    for eid in sorted(retired):
+        if eid in elements:
+            problems.append(f"{elements[eid][1]}: id {eid} is retired in {RETIRED} and cannot be used again")
+    check = _Check(kinds, sealed, elements, problems)
     for f, doc in docs:
         for kind, items in doc.items():
-            if kind == "schema_version" or kind not in kinds or not isinstance(items, list):
+            if kind == "schema_version" or kind not in kinds or not isinstance(items, list) or kinds[kind].get("sealed"):
                 continue
-            spec = kinds[kind]
-            for item in items:
+            for i, item in enumerate(items):
                 if not isinstance(item, dict):
-                    problems.append(f"{f}: {kind} element is not a mapping")
+                    problems.append(f"{_loc(f, getattr(items, 'line', None))}: {kind} element {i} is not a mapping")
                     continue
-                eid = item.get("id")
-                for key, value in item.items():
-                    if key in spec.get("fields", {}):
-                        try:
-                            units.parse(value, spec["fields"][key])
-                        except units.UnitError as e:
-                            problems.append(f"{f}: {eid}.{key}: {e}")
-                    if key in spec.get("refs", {}):
-                        want = spec["refs"][key]
-                        if not isinstance(value, str):
-                            problems.append(f"{f}: {eid}.{key}: must be one id, got {value!r}")
-                        elif value not in elements:
-                            problems.append(f"{f}: {eid}.{key}: no element {value!r}")
-                        elif value.split("-")[0] != want:
-                            problems.append(f"{f}: {eid}.{key}: {value!r} is not a {want}- id")
+                label = item["id"] if isinstance(item.get("id"), str) else f"{kind}[{i}]"
+                check.item(f, item, kinds[kind], label, top=True)
     return sorted(problems)

@@ -100,11 +100,11 @@ house/
   .githooks/  .github/workflows/
   tools/check/                  # vendored engine (identical across repos; its installed hash manifest is the drift check)
   tools/house/                  # project code: validators, exporters
-  schemas/                      # JSON Schema for every spec file kind (versioned)
+  schemas/                      # kinds.toml: the closed schema of every element kind (versioned by kinds_version)
   docs/                         # foundation.md, decisions.md, spec-format.md, security.md, upkeep.md
   houses/
     first/                 # one directory per house; ids are slugs, never addresses
-      house.yml                 # id, name, schema_version, units policy, states index
+      house.yml                 # id, uuid, name, schema_version (units and states: later)
       spec/                     # as-built spec: plain, tracked (section 5)
         site.yml  structure/  rooms/  systems/electrical.yml  systems/water.yml  contents/
       states/                   # future states and change sets (section 5)
@@ -135,7 +135,8 @@ security-relevant kinds (alarm, cameras, safe, valuables, access points and thei
 (`first` is a working label; the schema check warns on it and the rename is cheap before any data exists).
 Exporters add georeference only to sealed exports. The scan for sealed-only fields reuses health's identifier list idea. The
 tracked-file policy (health's `[files] allow/deny`) rejects address-like and code-like fields from T0 by schema
-(fields marked `sealed: true` in the schema may not appear in plain files).
+(a kind marked `sealed = true` in `schemas/kinds.toml` may not appear in plain files; a plain element cannot refer to one,
+a sealed element may refer to plain ones, checked when unlocked).
 
 **Mechanism: age, no custom crypto.** Same as health: `age` with `age-plugin-yubikey`, one
 recipient line per key in a tracked per-bundle `sealed/<bundle>.recipients` file, so keys are added or dropped independently.
@@ -197,7 +198,7 @@ secret; opening needs a YubiKey (PIN and touch).
 
 ## 5. Specification model (future CAD, Unreal, versioned futures)
 
-Chosen: **text YAML files, SI units written explicitly, stable ids, validated by JSON Schema**.
+Chosen: **text YAML files, SI units written explicitly, stable ids, validated against a closed schema in `schemas/kinds.toml`**.
 
 - **Format.** One concept per file, YAML (comments allowed, diffs per line, no custom parser). Rejected: IFC/STEP as
   the authored form (open ISO 16739 but poor for diffs and hand edits; it is an *export* target), FreeCAD/Revit/SketchUp
@@ -208,7 +209,27 @@ Chosen: **text YAML files, SI units written explicitly, stable ids, validated by
   tests. Rejected: bare numbers with a file-level unit (lost on copy). Open alternative, decided before the first
   schema: unit-suffixed keys (`width_mm: 914`); chosen against because mixed units per field are legitimate.
   Files are YAML 1.2 loaded with `safe_load`, with the schema forbidding bare `no`/`on`/sexagesimal-looking scalars.
-- **Stable ids.** `<kind>-<slug>` (`rm-kitchen`, `wall-n-01`, `cir-07`, `fx-sink-kitchen`), unique per house, never
+- **Closed schema.** `schemas/kinds.toml` is the schema (our own small checker, `tools/house/spec.py`; no JSON Schema).
+  Each kind has a prefix, `required` fields and typed `fields`: a quantity of one dimension with `min`/`max` (a negative
+  value needs an explicit `min`), a reference to a kind prefix, an enum, text, a whole number, or a nested item with its
+  own closed schema. Any field may be a list (`many = true`); reference lists are checked element by element and refuse
+  duplicates. An undeclared key is an error that names the file, line, element and the closest declared field; free-form
+  keys start with `x-` and are still scanned for sealed words. Every kind also has `name` (display text, free to change
+  while the id stays), `status` (`existing`, `new`, `demolish`: the phase of the element) and `notes`. `kinds.toml` itself is
+  validated first (unique lowercase prefixes, references to real prefixes, typed fields, no field named with a sealed
+  word in a plain kind) and carries `kinds_version`; a change that alters what valid files look like bumps
+  `schema_version`. Kinds above the level: `buildings` (every level names one), `zones` (rooms grouped for hvac, fire,
+  Home Assistant or work areas). `fixtures` is now `equipment` (prefix `eq`), so the name no longer clashes with the
+  `fixtures/` test folder.
+- **Sealed kinds and the word list.** A kind with `sealed = true` (cameras) lives only in sealed bundles; a plain file
+  holding one is an error naming the kind. The sealed-word list of `policy.toml` is a backstop on keys the schema does not
+  declare (and on `x-` keys, `house.yml` and other plain YAML); declared fields of plain kinds are checked once, in
+  `kinds.toml`, against the same words.
+- **Retired ids.** `houses/<id>/retired.yml` lists ids that were removed (`id`, optional `on` and `by`); a live element
+  with a retired id is an error, and `new` refuses one.
+- **Reading and scaffolding.** `python3 -m tools.house show ID` (the element and what refers to it), `refs ID`, `list [KIND]`
+  and `new KIND ID` (a stub whose required fields hold `TODO`, which fails `check` until filled in); `make show|refs|list|new`.
+- **Stable ids.** `<kind>-<slug>` (`rm-kitchen`, `wall-n-01`, `cir-07`, `eq-sink-kitchen`), unique per house, never
   reused or changed. Cross-references use ids only. IFC GlobalIds are derived (UUIDv5 of the house's fixed `uuid` in `house.yml` +
   element id, so renaming the slug changes nothing), so
   re-exports and re-imports keep identity. Rejected: UUIDs everywhere (unreadable diffs).

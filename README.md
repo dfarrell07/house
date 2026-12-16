@@ -8,8 +8,8 @@ houses/<id>/house.yml        one directory per house (first is the first)
 houses/<id>/spec/            plain, tracked, unit-explicit spec files
 houses/<id>/sealed/          age-encrypted bundles (not created yet)
 fixtures/example/            fictional house for tests and review panels
-schemas/kinds.toml           element kinds, prefixes, quantity and reference fields
-tools/house/                 validator; policy.toml says what may be tracked
+schemas/kinds.toml           closed schema: element kinds, prefixes, typed fields
+tools/house/                 validator, show/refs/list/new commands; policy.toml says what may be tracked
 ```
 
 Start: `make install`, then `make gate`.

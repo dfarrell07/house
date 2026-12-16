@@ -1,0 +1,149 @@
+"""The agent commands: show, refs, list and new (a stub that fails validation until it is filled in)."""
+
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from tools.house import query, spec  # noqa: E402
+
+KINDS = spec.load_kinds(ROOT / "schemas" / "kinds.toml")
+
+
+class Query(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.house = self.tmp / "example"
+        shutil.copytree(ROOT / "fixtures" / "example", self.house)
+
+    def problems(self):
+        return spec.validate_house(self.house, KINDS)
+
+    def test_show_prints_the_element_and_what_points_at_it(self):
+        out = query.show(self.house, KINDS, "cir-07")
+        self.assertIn("systems.yml:3 (circuits)", out)
+        self.assertIn("breaker: 20 A", out)
+        self.assertIn("referenced by: dev-fridge.circuit", out)
+        self.assertIn("referenced by: nothing", query.show(self.house, KINDS, "dev-fridge"))
+
+    def test_refs_cover_lists_and_single_fields(self):
+        got = query.refs(self.house, KINDS, "rm-kitchen")
+        self.assertEqual(got, [("dev-fridge", "room"), ("eq-sink-kitchen", "room"), ("wall-n-01", "bounds[0]"),
+                               ("zn-kitchen-reno", "rooms[0]")])
+
+    def test_refs_reach_nested_items(self):
+        kinds = {**KINDS, "walls": {**KINDS["walls"], "fields": {
+            **KINDS["walls"]["fields"], "finish": {"items": {"fields": {"room": {"ref": "rm"}}}}}}}
+        p = self.house / "spec" / "structure.yml"
+        p.write_text(p.read_text().replace("    height: 2.4 m", "    height: 2.4 m\n    finish: {room: rm-kitchen}"))
+        self.assertIn(("wall-n-01", "finish.room"), query.refs(self.house, kinds, "rm-kitchen"))
+
+    def test_unknown_element_and_kind_are_reported(self):
+        for call in (lambda: query.show(self.house, KINDS, "rm-none"), lambda: query.refs(self.house, KINDS, "rm-none"),
+                     lambda: query.listing(self.house, KINDS, "nokind")):
+            with self.assertRaises(query.QueryError):
+                call()
+
+    def test_list_by_kind_name_or_prefix(self):
+        self.assertEqual(query.listing(self.house, KINDS, "rooms"), ["rm-kitchen\trooms\tKitchen"])
+        self.assertEqual(query.listing(self.house, KINDS, "rm"), ["rm-kitchen\trooms\tKitchen"])
+        self.assertGreater(len(query.listing(self.house, KINDS)), 5)
+
+    def test_find_house_by_name_or_only_one(self):
+        self.assertEqual(query.find_house(ROOT, "example"), ROOT / "fixtures" / "example")
+        with self.assertRaises(query.QueryError):
+            query.find_house(ROOT, "nope")
+        self.assertEqual(query.find_house(ROOT).name, "first")
+
+    def test_new_stub_fails_validation_until_filled_in(self):
+        path = query.new(self.house, KINDS, "rooms", "rm-den")
+        self.assertEqual(path.name, "structure.yml")
+        problems = self.problems()
+        self.assertTrue(any("rm-den.level" in p and "TODO" in p for p in problems), problems)
+        text = path.read_text()
+        path.write_text(text.replace("level: TODO", "level: lv-1"))
+        self.assertEqual(self.problems(), [])
+        self.assertEqual(text.count("\nrooms:\n"), 1)
+        self.assertLess(text.index("rm-den"), text.index("walls:"))
+
+    def test_new_list_and_nested_required_fields_get_list_placeholders(self):
+        query.new(self.house, KINDS, "zones", "zn-attic")
+        problems = self.problems()
+        self.assertTrue(any("zn-attic.rooms[0]" in p and "TODO" in p for p in problems), problems)
+        self.assertTrue(any("zn-attic.purpose" in p for p in problems), problems)
+
+    def test_new_kind_without_a_file_creates_one(self):
+        (self.house / "spec" / "systems.yml").write_text("schema_version: 1\n")
+        path = query.new(self.house, KINDS, "circuits", "cir-08")
+        self.assertEqual(path.name, "circuits.yml")
+        self.assertTrue(any("cir-08.breaker" in p for p in self.problems()))
+
+    def scaffold_into(self, text, kind="rooms", eid="rm-den"):
+        f = self.house / "spec" / "structure.yml"
+        f.write_text(text)
+        query.new(self.house, KINDS, kind, eid)
+        doc = spec.load_yaml(f)
+        self.assertIn(eid, [e["id"] for e in doc[kind]])
+        return f.read_text(), doc
+
+    def test_new_copies_the_indent_of_existing_items(self):
+        text, doc = self.scaffold_into("schema_version: 1\nrooms:\n- id: rm-a\n  level: lv-1\nwalls: []\n")
+        self.assertIn("\n- id: rm-den\n  level: TODO\n", text)
+        self.assertEqual(len(doc["rooms"]), 2)
+
+    def test_new_handles_quoted_and_spaced_kind_keys_and_flow_lists(self):
+        for head in ('"rooms":', "'rooms':", "rooms :", "rooms: []", "rooms: [ ]  # none yet"):
+            text, doc = self.scaffold_into(f"schema_version: 1\n{head}\nwalls: []\n")
+            self.assertEqual(text.count("rooms"), 1, head)
+            self.assertEqual(len(doc["rooms"]), 1, head)
+
+    def test_new_refuses_and_leaves_the_file_alone_when_the_result_would_not_load(self):
+        f = self.house / "spec" / "structure.yml"
+        for text in ("schema_version: 1\nrooms: [{id: rm-a}]\n", "schema_version: 1\nrooms: x\n"):
+            f.write_text(text)
+            with self.assertRaises(query.QueryError):
+                query.new(self.house, KINDS, "rooms", "rm-den")
+            self.assertEqual(f.read_text(), text)
+
+    def test_new_refuses_to_write_through_symlinks(self):
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        target = outside / "structure.yml"
+        target.write_text("schema_version: 1\nrooms: []\n")
+        f = self.house / "spec" / "structure.yml"
+        f.unlink()
+        f.symlink_to(target)
+        with self.assertRaisesRegex(query.QueryError, "symlink"):
+            query.new(self.house, KINDS, "rooms", "rm-den")
+        self.assertEqual(target.read_text(), "schema_version: 1\nrooms: []\n")
+        f.unlink()
+        shutil.rmtree(self.house / "spec")
+        (self.house / "spec").symlink_to(outside)
+        with self.assertRaisesRegex(query.QueryError, "symlink"):
+            query.new(self.house, KINDS, "rooms", "rm-den")
+        self.assertEqual(target.read_text(), "schema_version: 1\nrooms: []\n")
+
+    def test_new_keeps_crlf_line_endings(self):
+        f = self.house / "spec" / "structure.yml"
+        f.write_bytes(f.read_bytes().replace(b"\n", b"\r\n"))
+        query.new(self.house, KINDS, "rooms", "rm-den")
+        data = f.read_bytes()
+        self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
+        self.assertIn(b"rm-den", data)
+
+    def test_new_refuses_bad_ids_duplicates_retired_and_sealed_kinds(self):
+        for kind, eid in (("rooms", "wall-x"), ("rooms", "Rm-X"), ("rooms", "rm-kitchen"), ("devices", "dev-oven"),
+                          ("cameras", "cam-x"), ("nokind", "no-x")):
+            before = (self.house / "spec" / "structure.yml").read_text()
+            with self.assertRaises(query.QueryError, msg=eid):
+                query.new(self.house, KINDS, kind, eid)
+            self.assertEqual((self.house / "spec" / "structure.yml").read_text(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()

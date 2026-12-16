@@ -7,7 +7,7 @@ from pathlib import Path
 from tools.foundation import __main__ as foundation
 from tools.foundation import policy, scan
 
-from . import spec
+from . import query, spec
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -22,8 +22,16 @@ def check(root, only=None, git_root=None):
     so the hook can check the staged content exported to a temporary folder."""
     pol = policy.load(root / "policy.toml")
     problems = policy.violations(policy.tracked(git_root or root), pol["files"], root)
-    kinds = spec.load_kinds(root / "schemas" / "kinds.toml")
     sealed = set(pol.get("spec", {}).get("sealed_fields", []))
+    try:
+        kinds = spec.load_kinds(root / "schemas" / "kinds.toml")
+    except (OSError, ValueError) as e:  # tomllib.TOMLDecodeError is a ValueError
+        return problems + [f"schemas/kinds.toml: {e}"] + foundation.check_all(root)
+    kind_problems = [f"schemas/kinds.toml: {p}" for p in spec.validate_kinds(kinds)]
+    kind_problems += [f"schemas/kinds.toml: {w} is a sealed word, name it otherwise or make the kind sealed"
+                      for w in spec.sealed_word_fields(kinds, sealed)]
+    if kind_problems:
+        return problems + kind_problems + foundation.check_all(root)
     base = root / "houses"
     problems += [f"houses/{p.name}: needs a house.yml (exact name)" for p in sorted(base.iterdir())
                  if p.is_dir() and not (p / "house.yml").is_file()] if base.is_dir() else []
@@ -43,6 +51,25 @@ def warnings(root, paths):
     return [f"WARN {w}" for w in found]
 
 
+def run_query(args, root=ROOT):
+    try:
+        house = query.find_house(root, args.house)
+        kinds = spec.load_kinds(root / "schemas" / "kinds.toml")
+        if args.cmd == "show":
+            print(query.show(house, kinds, args.id))
+        elif args.cmd == "refs":
+            print("\n".join(f"{o}\t{w}" for o, w in query.refs(house, kinds, args.id)))
+        elif args.cmd == "list":
+            print("\n".join(query.listing(house, kinds, args.kind)))
+        else:
+            path = query.new(house, kinds, args.kind, args.id)
+            print(f"added {args.id} to {path}: fill in every TODO, then run make check")
+    except (query.QueryError, OSError, ValueError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="tools.house")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -50,10 +77,23 @@ def main(argv=None):
     c.add_argument("--house")
     c.add_argument("--content-root", help="check this exported copy of the index (the pre-commit hook)")
     sub.add_parser("houses", help="list the houses")
+    for name, help_ in (("show", "one element and what refers to it"), ("refs", "what refers to an element"),
+                        ("list", "elements, all or of one kind"), ("new", "append a stub element that fails check until filled in")):
+        q = sub.add_parser(name, help=help_)
+        q.add_argument("--house")
+        if name == "new":
+            q.add_argument("kind")
+            q.add_argument("id")
+        elif name == "list":
+            q.add_argument("kind", nargs="?")
+        else:
+            q.add_argument("id")
     args = ap.parse_args(argv)
     if args.cmd == "houses":
         print("\n".join(h.name for h in houses(ROOT)))
         return 0
+    if args.cmd in ("show", "refs", "list", "new"):
+        return run_query(args)
     problems = check(Path(args.content_root).resolve(), args.house, ROOT) if args.content_root else check(ROOT, args.house)
     scan_root = Path(args.content_root).resolve() if args.content_root else ROOT
     for w in warnings(scan_root, policy.tracked(ROOT)):

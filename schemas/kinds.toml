@@ -1,31 +1,88 @@
-# Element kinds of a house spec (schema_version 1). A top-level key in a spec file is a kind; every element carries an `id`
-# starting with the kind's prefix. `fields`: quantity fields and their one dimension. `refs`: reference fields and the id
-# prefix they must point to. Add a kind here before using it; ids are stable and never reused (docs/foundation.md section 5).
+# Element kinds of a house spec (kinds_version 1, spec schema_version 1): the closed schema every spec file is checked
+# against. A top-level key in a spec file is a kind; every element carries an `id` starting with the kind's prefix. Ids are
+# stable and never reused (docs/foundation.md section 5).
+#
+# A kind has `prefix`, `required` (field names that must be present), `fields` and optionally `sealed`. A field is one table
+# with exactly one shape: `dim = "length"` (a quantity of that dimension, written with its unit; `min`/`max` are quantities,
+# and a negative value needs an explicit `min`), `ref = "lv"` (the id of an element with that prefix), `enum = [...]`,
+# `type = "text"` or `"int"`, or `items = {fields = {...}, required = [...]}` (a nested mapping with its own closed schema).
+# Any field may add `many = true`: the value is then a list, checked element by element (reference lists refuse duplicates).
+# `sealed = true` on a kind keeps its elements out of plain files (see cameras). A key that is not declared is an error; free-form keys must start with `x-`. `[common.fields]` apply to every kind.
+# Add a kind or field here before using it; `python3 -m tools.house check` validates this file first.
+
+kinds_version = 1
+
+[common.fields]
+name = { type = "text" }
+status = { enum = ["existing", "new", "demolish"] }
+notes = { type = "text" }
+
+[buildings]
+prefix = "bld"
+required = ["name"]
 
 [levels]
 prefix = "lv"
-fields = { elevation = "length" }
+required = ["building", "elevation"]
+[levels.fields]
+building = { ref = "bld" }
+elevation = { dim = "length", min = "-100 m", max = "1000 m" }
+order = { type = "int" }
 
 [rooms]
 prefix = "rm"
-fields = { height = "length", area = "area" }
-refs = { level = "lv" }
+required = ["level"]
+[rooms.fields]
+level = { ref = "lv" }
+height = { dim = "length", min = "1 mm" }
+area = { dim = "area", min = "0.01 m2" }
 
 [walls]
 prefix = "wall"
-fields = { thickness = "length", height = "length" }
-refs = { level = "lv" }
+required = ["level", "thickness", "height"]
+[walls.fields]
+level = { ref = "lv" }
+bounds = { ref = "rm", many = true }
+thickness = { dim = "length", min = "1 mm" }
+height = { dim = "length", min = "1 mm" }
+layers = { many = true, items = { required = ["material", "thickness"], fields = { material = { type = "text" }, thickness = { dim = "length", min = "0.1 mm" } } } }
 
 [circuits]
 prefix = "cir"
-fields = { breaker = "current", voltage = "voltage" }
+required = ["breaker", "voltage"]
+[circuits.fields]
+breaker = { dim = "current", min = "1 A" }
+voltage = { dim = "voltage", min = "1 V" }
 
 [devices]
 prefix = "dev"
-fields = { load = "power" }
-refs = { circuit = "cir", room = "rm" }
+required = ["room"]
+[devices.fields]
+load = { dim = "power", min = "0 W" }
+circuit = { ref = "cir" }
+room = { ref = "rm" }
 
-[fixtures]
-prefix = "fx"
-fields = { flow = "flow" }
-refs = { room = "rm" }
+[equipment]
+prefix = "eq"
+required = ["room"]
+[equipment.fields]
+flow = { dim = "flow", min = "0 L/min" }
+room = { ref = "rm" }
+
+[zones]
+prefix = "zn"
+required = ["rooms", "purpose"]
+[zones.fields]
+rooms = { ref = "rm", many = true }
+purpose = { enum = ["hvac", "fire", "ha_area", "work_area"] }
+
+# Security kinds: `sealed = true` means elements of this kind live only in sealed bundles. A plain spec file that holds one
+# is an error naming the kind, and a plain element cannot refer to one (a sealed element may refer to plain ones).
+[cameras]
+prefix = "cam"
+sealed = true
+required = ["room"]
+[cameras.fields]
+camera_id = { type = "text" }
+room = { ref = "rm" }
+circuit = { ref = "cir" }
