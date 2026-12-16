@@ -167,7 +167,10 @@ def _model(mesh, item, shape, h):
     elif form == "chair":
         seat = h * 0.45
         mesh.box(x0, x1, y0, y1, seat - top, seat)
-        for square in _legs(shape, leg):  # a chair with parts is a rectangle, where they always fit
+        legs = _legs(shape, leg)
+        if legs is None:  # rounding at absurd sizes: the outline, filled
+            mesh.prism(shape, 0, seat - top)
+        for square in legs or []:
             mesh.box(*square, 0, seat - top)
         mesh.box(x0, x1, y0, y0 + back, seat, h)
     elif form == "seating":
