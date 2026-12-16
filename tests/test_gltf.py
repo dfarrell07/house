@@ -9,6 +9,7 @@ import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -345,6 +346,11 @@ class Small(Built):
         self.piece("desk", "    height: 1 m\n    outline: [[-0.5 m, -0.3 m], [0.5 m, -0.3 m], [0.5 m, 0.3 m], [0.46 m, 0.3 m], "
                            "[0.46 m, -0.26 m], [-0.5 m, -0.26 m]]\n")
         self.assertAlmostEqual(self.model().volume("fur-test"), 0.04 + 0.04 * 0.56, delta=1e-6)
+
+    def test_a_chair_too_large_for_the_leg_arithmetic_is_still_drawn(self):
+        self.piece("chair", "    width: 0.5 m\n    depth: 0.5 m\n    height: 1 m\n")
+        with mock.patch.object(gltf, "_legs", return_value=None):  # as rounding does for a billion-metre chair
+            self.assertIn("fur-test", self.model().nodes)
 
     def test_an_opening_on_a_wall_without_a_path_has_no_position(self):
         self.edit("structure.yml", "    path: [[0 m, 0 m], [4 m, 0 m]]\n", "")
