@@ -206,6 +206,20 @@ class Guards(InventoryCase):
         with self.assertRaisesRegex(inventory.InventoryError, "only ever sealed"):
             inventory.folder(real)
 
+    def test_a_linked_or_renamed_folder_does_not_pass_as_fiction(self):
+        real = self.tmp / "houses" / "first"
+        (real / "unlocked" / "inventory").mkdir(parents=True)
+        other = self.tmp / "other" / "fixtures"
+        other.parent.mkdir()
+        other.symlink_to(real)
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
+            for house in (other / "unlocked", self.tmp / "fixtures" / "unlocked"):
+                (real / "unlocked" / "unlocked" / "inventory").mkdir(parents=True, exist_ok=True)
+                house.mkdir(parents=True, exist_ok=True)
+                (house / "unlocked" / "inventory").mkdir(parents=True, exist_ok=True)
+                with self.assertRaisesRegex(inventory.InventoryError, "agent session"):
+                    inventory.load(house)
+
     def test_a_real_house_is_closed_to_agent_sessions(self):
         real = self.tmp / "houses" / "first"
         (real / "unlocked" / "inventory").mkdir(parents=True)
