@@ -34,7 +34,7 @@ list: ## elements, all or one kind: make list [KIND=rooms] [HOUSE=example]
 	$(PY) -m tools.house list $(if $(HOUSE),--house $(HOUSE)) $(KIND)
 
 export: ## the plain spec as JSON on stdout (refuses a spec that fails check): make export [HOUSE=example]
-	$(PY) -m tools.house export $(if $(HOUSE),--house $(HOUSE))
+	@$(PY) -m tools.house export $(if $(HOUSE),--house $(HOUSE))
 
 new: ## stub element that fails check until filled in: make new KIND=rooms ID=rm-den [HOUSE=example]
 	$(PY) -m tools.house new $(if $(HOUSE),--house $(HOUSE)) $(KIND) $(ID)

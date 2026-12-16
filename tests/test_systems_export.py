@@ -31,6 +31,20 @@ class Systems(HouseCase):
         self.assertEqual(len(found), 1)
         self.assertIn("sys-kitchen-power -> sys-power -> sys-kitchen-power", found[0].replace("sys-kitchen-power.parent", ""))
 
+    def test_the_loop_path_starts_at_the_reported_system(self):
+        self.edit("systems.yml", "    members: [cir-07]\n", "    parent: sys-kitchen-power\n    members: [cir-07]\n")
+        found = [p for p in self.problems() if "loops back" in p][0]
+        self.assertIn("sys-kitchen-power.parent loops back through sys-kitchen-power -> sys-power -> sys-kitchen-power", found)
+
+    def test_a_bad_domain_is_reported_once(self):
+        self.edit("systems.yml", "    domain: electrical\n    parent:", "    domain: gas\n    parent:")
+        self.has("sys-kitchen-power.domain")
+        self.assertFalse([p for p in self.problems() if "its parent" in p])
+
+    def test_domains_mirror_the_schema(self):
+        from tools.house import derived
+        self.assertEqual(derived.DOMAINS, set(KINDS["systems"]["fields"]["domain"]["enum"]))
+
     def test_a_system_may_not_be_its_own_parent(self):
         self.edit("systems.yml", "    members: [cir-07]\n", "    parent: sys-power\n    members: [cir-07]\n")
         self.has("sys-power.parent", "loops back")
@@ -97,6 +111,38 @@ class Export(HouseCase):
     def test_hostile_values_do_not_break_the_export(self):
         self.edit("systems.yml", "load: 700 W", f"load: 1{'0' * 400} W")
         self.assertIsInstance(json.loads(export.render(self.house, KINDS)), dict)
+
+    def test_house_name_reads_as_check_reads_it(self):
+        path = self.house / "house.yml"
+        text = path.read_text()
+        for written, wanted in (("2026-01-01", "2026-01-01"), ("no", "no")):
+            lines = [f"name: {written}" if x.startswith("name:") else x for x in text.splitlines()]
+            path.write_text("\n".join(lines) + "\n")
+            self.assertEqual(json.loads(export.render(self.house, KINDS))["house"]["name"], wanted)
+
+    def test_sealed_kinds_are_skipped_by_build_itself(self):
+        kinds = {**KINDS, "systems": {**KINDS["systems"], "sealed": True}}
+        self.assertNotIn("systems", export.build(self.house, kinds)["elements"])
+
+    def test_out_of_range_float_in_a_free_form_field_exports_as_null(self):
+        self.edit("systems.yml", "    domain: electrical\n    members: [cir-07]", f"    domain: electrical\n    x-big: 1{'0' * 400}.0\n    members: [cir-07]")
+        self.assertEqual(self.problems(), [])
+        systems = json.loads(export.render(self.house, KINDS))["elements"]["systems"]
+        self.assertIsNone(next(s for s in systems if s["id"] == "sys-power")["x-big"])
+
+    def test_quantities_inside_nested_items_are_expanded(self):
+        wall = next(w for w in self.build()["elements"]["walls"] if w["id"] == "wall-n-01")
+        wall_text = (self.house / "spec" / "structure.yml").read_text()
+        self.assertNotIn("layers", wall_text)
+        self.edit("structure.yml", "  - id: wall-n-01\n", "  - id: wall-n-01\n    layers: [{material: drywall, thickness: 12.5 mm}]\n")
+        wall = next(w for w in self.build()["elements"]["walls"] if w["id"] == "wall-n-01")
+        self.assertEqual(wall["layers"], [{"material": "drywall", "thickness": {"text": "12.5 mm", "si": 0.0125, "unit": "m"}}])
+
+    def test_derived_entries_are_plain_si_numbers(self):
+        for entry in self.build()["derived"].values():
+            for v in entry.values():
+                if isinstance(v, dict):
+                    self.assertEqual(set(v), {"si", "unit"})
 
     def test_the_command_refuses_a_spec_that_fails_its_checks(self):
         self.edit("systems.yml", "breaker: 20 A", "breaker: 20 V")
