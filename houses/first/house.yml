@@ -1,5 +1,3 @@
-# The first house. "first" is a working label, not an address (docs/foundation.md section 4): rename before data exists
-# if it should not name a place. Everything that identifies the place lives in sealed bundles, never here.
 schema_version: 1
 id: first
 uuid: 1323716a-c8ff-4088-972e-7225d0a60683

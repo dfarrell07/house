@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.house import trust
+from tools.house import decisions, trust
 
 READERS = "houses/x/sealed/human.recipients"
 
@@ -77,6 +77,13 @@ class Guard(Repo):
                 ok, message = self.verdict()
                 self.assertFalse(ok, path)
                 self.assertIn(path, message)
+
+    def test_the_reviewed_list_is_protected(self):
+        for pattern in decisions.REVIEWED:
+            if pattern == "*.sealed-to":  # changes at every reseal, by either owner
+                continue
+            name = pattern.lstrip("/").replace("*", "x")
+            self.assertTrue(trust.protected(name + "x" if name.endswith(("/", "requirements")) else name), pattern)
 
     def test_links_and_submodules_are_protected_anywhere(self):
         self.assertTrue(trust.protected("docs/x", "120000"))

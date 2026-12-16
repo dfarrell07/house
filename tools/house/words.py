@@ -17,8 +17,8 @@ HEADER = """\
 # This file is untracked and stays on this computer. Lines starting with # are ignored. Matching ignores case and
 # treats spaces, "-" and "_" alike. After adding words run: make words-check
 """
-PUBLIC_LISTS = "policy.toml"  # its own `words = [...]` arrays are not findings; the rest of it is screened
-WORD_ARRAY = re.compile(r"(?ms)^[ \t]*words[ \t]*=[ \t]*\[[^\]]*\]")
+PUBLIC_LISTS = "policy.toml"  # its two public word lists are not findings; the rest of it is screened
+WORD_ARRAY = re.compile(r"(?m)^(\[(?:scan|identifiers)\][ \t]*\n(?:(?:#.*)?\n)*words[ \t]*=[ \t]*)(\[[^\]]*\])")
 SKIP_SUFFIXES = (".age",)  # ciphertext: a short word would match by chance
 
 
@@ -51,7 +51,7 @@ def screened(path, text):
     """`text` of `path` without the public word arrays, line numbers kept."""
     if path != PUBLIC_LISTS:
         return text
-    return WORD_ARRAY.sub(lambda m: "\n" * m.group().count("\n"), text)
+    return WORD_ARRAY.sub(lambda m: m.group(1) + "\n" * m.group(2).count("\n"), text)
 
 
 def screen_files(content_root, paths, words):

@@ -31,7 +31,8 @@ class Layout(Tree):
     def test_undecided_and_c_allow_only_the_identity(self):
         self.write(f"{UNIT}/house.yml", "id: h\n")
         self.write(f"{UNIT}/spec/empty.yml", "schema_version: 1\n")
-        self.write(f"{UNIT}/sealed/human.age", "x")
+        self.write(f"{UNIT}/sealed/human.sealed-to", f"{'0' * 64} {'1' * 64}\n")
+        self.write(f"{UNIT}/retired.yml", "schema_version: 1\nretired: []\n")
         self.assertEqual(self.check(), [])
         self.write(f"{UNIT}/spec/rooms.yml", "schema_version: 1\nrooms:\n  - {id: rm-a, level: lv-1}\n")
         self.write(f"{UNIT}/notes.md", "a note\n")
@@ -48,6 +49,25 @@ class Layout(Tree):
                 self.paths.clear()
                 self.write(name, text)
                 self.assertEqual([p.split(":")[0] for p in self.check()], [name])
+
+    def test_comments_and_plain_text_in_sealed_are_refused(self):
+        header = "age-encryption.org/v1\n-> X25519 abc\n" + "A" * 43 + "\n--- " + "B" * 43 + "\n"
+        for name, text in ((f"{UNIT}/house.yml", "id: h\n# the code is 4711\n"),
+                           (f"{UNIT}/retired.yml", "schema_version: 1\n# a note\n"),
+                           (f"{UNIT}/sealed/notes.age", "age-encryption.org/v1\nin the closet\n"),
+                           (f"{UNIT}/sealed/human.age", "age-encryption.org/v1\nin the closet\n"),
+                           (f"{UNIT}/sealed/human.age", header + "the combination is twelve thirty four fifty six"),
+                           (f"{UNIT}/sealed/human.sealed-to", "a note\n"),
+                           (f"{UNIT}/sealed/human.recipients", "# the safe is in the closet\n")):
+            with self.subTest(path=name, text=text):
+                self.paths.clear()
+                self.write(name, text)
+                self.assertEqual([p.split(":")[0] for p in self.check()], [name])
+        self.paths.clear()
+        path = self.root / UNIT / "sealed" / "human.age"
+        path.write_bytes(header.encode() + bytes(range(256)))
+        self.paths.add(f"{UNIT}/sealed/human.age")
+        self.assertEqual(self.check(layout="B"), [])
 
     def test_another_house_under_fixtures_is_refused(self):
         self.write("fixtures/mine/house.yml", "id: mine\n")

@@ -33,6 +33,8 @@
       "Bash(make lock:*)",
       "Bash(make approve:*)",
       "Bash(make approve-trust:*)",
+      "Bash(python3 -I tools/house/trust.py sign:*)",
+      "Bash(ssh-keygen -Y sign:*)",
       "Bash(make add-yubikey:*)",
       "Bash(make recovery-key:*)",
       "Bash(make agent-key:*)",

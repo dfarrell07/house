@@ -27,7 +27,10 @@ HARDWARE = ("sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com")
 # Everything is protected except these: code, hooks, CI, pins, the schema and the policy all run on an owner's computer or decide
 # what is sealed, so a new file is protected until it is listed here. Recipients, symlinks and submodules are never free.
 FREE_DIRS = ("docs/", "fixtures/", "houses/", "tests/")
-FREE_FILES = ("readme.md", "security.md")
+FREE_FILES = ("readme.md",)
+# documents an owner follows when changing keys or signing: rewriting one is as good as changing what it describes
+GUIDES = ("docs/trust.md", "docs/security.md", "docs/keys-runbook.md", "docs/guard.md", "docs/foundation.md",
+          "docs/owners-guide.md", "docs/decisions.md", "docs/owner-decisions.md")
 
 
 class TrustError(Exception):
@@ -43,7 +46,7 @@ def git(root, *args):
 
 def protected(path, mode="100644"):
     name = path.lower()
-    if mode in ("120000", "160000") or name.endswith(".recipients"):
+    if mode in ("120000", "160000") or name.endswith(".recipients") or name in GUIDES:
         return True
     return not (name.startswith(FREE_DIRS) or name in FREE_FILES)
 
@@ -195,6 +198,10 @@ def main(argv=None, root=None):
             here = Path(__file__).read_bytes()
             if SELF in listing(root, args.base) and git(root, "show", f"{args.base}:{SELF}") != here:
                 raise TrustError(f"this is not {args.base}'s signing tool: switch to an up-to-date {args.base} first")
+            if listing(root, "HEAD") != listing(root, args.base):
+                raise TrustError(f"the protected files of this checkout are not those of {args.base}: switch to it first")
+            if not re.fullmatch(r"[A-Za-z0-9._/-]+", args.head):
+                raise TrustError("that branch name has unusual characters; sign its commit id instead")
             commit = sign(root, args.base, args.head, args.key)
             print(f"signed. Send it: git push origin {commit}:refs/heads/<the pull request's branch>")
             return 0
