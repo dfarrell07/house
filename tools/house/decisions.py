@@ -20,7 +20,10 @@ SWITCHES = {
 }
 # furnishing_detail is "full" here so the fictional house exercises what the switch unlocks; a real house starts at size.
 RECOMMENDED = {"layout": "B", "media_hashes": "a", "trust_review": "A", "consent": "B", "email": "noreply", "furnishing_detail": "full"}
-DETAIL_KEYS = ("name", "notes", "finish", "product")  # besides any x- key: what says what a room holds or what it is for
+DETAIL_KEYS = ("name", "notes", "finish", "product", "device")  # besides any x- key: what says what a piece is
+FORMS = "desk|table|chair|seating|bed|shelving|cabinet|wardrobe|lamp|appliance|rug|other"  # mirrors kinds.toml (a test checks it)
+PLAIN_FUR_ID = re.compile(rf"fur-({FORMS})(-[0-9]{{1,3}})?", re.ASCII)
+PLAIN_REFERRER_ID = re.compile(r"(ms|med)-[0-9]{1,6}", re.ASCII)
 PLAIN_UNDER_A = ("manual", "invoice")  # media forms whose fingerprint may be plain under media_hashes = "a"
 # Decision 2's list: what CODEOWNERS must cover.
 REVIEWED = (
@@ -169,39 +172,56 @@ def _says_more(keys):
     return any(isinstance(k, str) and (k in DETAIL_KEYS or k.startswith("x-")) for k in keys)
 
 
-def _detail(node):
+def _about_furniture(node):
+    """A measurement or media record that points at a piece: its own words and id would describe the piece."""
+    of = node.get("of")
+    return any(isinstance(t, str) and t.startswith(("fur-", "pd-")) for t in (of if isinstance(of, list) else [of]))
+
+
+def _detail(node, referrers):
     """Why one mapping of a plain file says more about furniture than form, size and place; None when it does not."""
     eid = node.get("id")
-    if not isinstance(eid, str):
-        return None
-    if eid.startswith("pd-"):
-        return "a product names a maker and model"
-    if not eid.startswith("fur-"):
-        return None
+    eid = eid if isinstance(eid, str) else ""
     if "op" in node:  # a change-set `set` or `remove`
         changed = [k for part in (node.get("to"), node.get("expect")) if isinstance(part, dict) for k in part]
-        return "a change names detail of a furnishing" if _says_more(changed) else None
+        if (eid.startswith("fur-") or eid in referrers) and _says_more(changed):
+            return "a change names detail of a furnishing"
+        return "a product names a maker and model" if eid.startswith("pd-") else None
+    if eid.startswith("pd-"):
+        return "a product names a maker and model"
+    if _about_furniture(node):
+        if _says_more(node) or not PLAIN_REFERRER_ID.fullmatch(eid):
+            return "a record about a furnishing takes no name, notes or x- key, and a numbered id (ms-1, med-1)"
+        return None
+    if not eid.startswith("fur-"):
+        return None
     if _says_more(node):
-        return "a furnishing has a name, notes, finish, product or x- key"
+        return "a furnishing has a name, notes, finish, product, device or x- key"
     form = node.get("form")
-    if isinstance(form, str) and not re.fullmatch(rf"fur-{re.escape(form)}(-[0-9]{{1,3}})?", eid):
+    plain = PLAIN_FUR_ID.fullmatch(eid)  # also for an entry of retired.yml, which has no form
+    if not plain or (isinstance(form, str) and plain.group(1) != form):
         return "a furnishing id is fur-<form> or fur-<form>-<number>"
     return None
 
 
 def detail_problems(root, unit, paths, choice):
+    """What the switch reads: furniture records and whatever points at them. It does not read comments, the prose of a
+    change set or other records' free text: the private-word screen and the owners are the guard there."""
     if choice == "full":
         return []
-    out = []
+    docs = []
     for path in sorted(p for p in paths if p.startswith(f"{unit}/") and p.lower().endswith((".yml", ".yaml"))):
         if path[len(unit) + 1:].startswith(("sealed/", "unlocked/")):
             continue
         try:
-            doc = spec.load_yaml(Path(root) / path)
+            docs.append((path, spec.load_yaml(Path(root) / path)))
         except Exception:  # noqa: BLE001,S112 - the validator reports an unreadable file
             continue
+    referrers = {n["id"] for _, doc in docs for n in _mappings(doc) if isinstance(n.get("id"), str) and _about_furniture(n)}
+    out = []
+    for path, doc in docs:
         for node in _mappings(doc):
-            why = _detail(node)
+            why = _detail(node, referrers)
             if why:
                 out.append(f"{path}:{getattr(node, 'line', '?')}: {why}; plain files hold only form, size and place "
                            f"(policy.toml [decisions] furnishing_detail = {choice}; docs/owner-decisions.md 6)")

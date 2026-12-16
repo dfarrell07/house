@@ -95,22 +95,30 @@ def _overlap_area(shape, box):
 
 
 def _wall_boxes(wall):
-    """One rectangle per straight stretch of a wall: its centreline widened to the faces, then pulled in by the slack."""
+    """One rectangle per straight stretch of a wall: its centreline widened to the faces, run on into the outside of a bend
+    (the mitre), then pulled in by the slack."""
     try:
         path = [(float(x), float(y)) for x, y in geometry.points(wall["path"], 2, "polyline")]
     except (KeyError, geometry.GeometryError):
         return []
     thickness = _metres(wall, "thickness")
-    if thickness is None:
+    if thickness is None or thickness <= 2 * SLACK_M:
         return []
+    half = thickness / 2
+    stretches = [(a, b, math.hypot(b[0] - a[0], b[1] - a[1])) for a, b in zip(path, path[1:], strict=False) if a != b]
+    units_ = [((b[0] - a[0]) / n, (b[1] - a[1]) / n) for a, b, n in stretches]
+    # how far each stretch runs on past a joint: half the thickness times tan(turn / 2), at most half the thickness
+    mitre = [half * min(1.0, abs(math.tan(math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) / 2)))
+             for u, v in zip(units_, units_[1:], strict=False)]
     out = []
-    for (x1, y1), (x2, y2) in zip(path, path[1:], strict=False):
-        length = math.hypot(x2 - x1, y2 - y1)
-        if length > 2 * SLACK_M and thickness > 2 * SLACK_M:
-            ux, uy = (x2 - x1) / length, (y2 - y1) / length
-            x1, y1, x2, y2 = x1 + ux * SLACK_M, y1 + uy * SLACK_M, x2 - ux * SLACK_M, y2 - uy * SLACK_M
-            dx, dy = -uy * (thickness / 2 - SLACK_M), ux * (thickness / 2 - SLACK_M)
-            out.append([(x1 + dx, y1 + dy), (x2 + dx, y2 + dy), (x2 - dx, y2 - dy), (x1 - dx, y1 - dy)])
+    for i, ((a, b, length), (ux, uy)) in enumerate(zip(stretches, units_, strict=True)):
+        back = mitre[i - 1] if i else -SLACK_M
+        on = mitre[i] if i < len(mitre) else -SLACK_M
+        if length + back + on <= 0:
+            continue
+        x1, y1, x2, y2 = a[0] - ux * back, a[1] - uy * back, b[0] + ux * on, b[1] + uy * on
+        dx, dy = -uy * (half - SLACK_M), ux * (half - SLACK_M)
+        out.append([(x1 + dx, y1 + dy), (x2 + dx, y2 + dy), (x2 - dx, y2 - dy), (x1 - dx, y1 - dy)])
     return out
 
 
@@ -199,5 +207,15 @@ def _check_stack(eid, item, f, elements, err):
         seen.add(below)
         below = elements[below][1].get("on")
     direct = elements.get(item.get("on")) if isinstance(item.get("on"), str) else None
-    if direct and direct[0] == "furnishings" and direct[1].get("room") != item.get("room"):
+    if not direct or direct[0] != "furnishings":
+        return
+    if direct[1].get("room") != item.get("room"):
         err(f, item, "on", f"{eid}.on: {shown_id(item['on'])} is in another room")
+        return
+    under = footprint(direct[1], elements)
+    try:
+        centre = tuple(float(v) for v in geometry.point(item["at"]))
+    except (KeyError, geometry.GeometryError):
+        return
+    if under and not _inside(centre, under):
+        err(f, item, "at", f"{eid}.at is not over {shown_id(item['on'])}, which it stands on")
