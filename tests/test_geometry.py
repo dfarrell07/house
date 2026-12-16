@@ -224,7 +224,7 @@ class Openings(HouseCase):
     def test_wall_may_only_bound_rooms_of_its_own_level(self):
         self.edit("structure.yml", "levels:\n", "levels:\n  - {id: lv-2, building: bld-main, elevation: 3 m}\n")
         self.edit("structure.yml", "    level: lv-1\n    status: existing", "    level: lv-2\n    status: existing")
-        self.has("wall-n-01.bounds", "rm-kitchen is on level lv-1")
+        self.has("wall-n-01.bounds", "'rm-kitchen' is on level 'lv-1'")
 
 
 class Boundaries(HouseCase):

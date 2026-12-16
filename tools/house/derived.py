@@ -9,7 +9,7 @@ import re
 from fractions import Fraction
 
 from . import geometry, units
-from .redact import shown_name, shown_value
+from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
 AREA_SLACK_M2 = Fraction(5, 100)  # ... or 0.05 m2, whichever is larger (rounded tape-measure figures)
@@ -49,7 +49,7 @@ def run(elements, err, kinds):
         _run(elements, err, kinds)
     except (ArithmeticError, ValueError) as e:
         entry = next(iter(sorted(elements.items())))[1]
-        err(entry[2], entry[1], None, f"cross-element checks stopped: {type(e).__name__}: {str(e)[:100]}")
+        err(entry[2], entry[1], None, f"cross-element checks stopped: {type(e).__name__}")
 
 
 _WALL_PATHS = {}  # id(wall item) -> (points, run length) or None; one wall is checked once, however many openings sit on it
@@ -124,7 +124,7 @@ def _wall(eid, item, f, elements, err):
     for r in item.get("bounds", []) if isinstance(item.get("bounds"), list) else []:
         other = _level_of(elements, r)
         if other is not None and item.get("level") is not None and other != item["level"]:
-            err(f, item, "bounds", f"{eid}.bounds: {r} is on level {other}, the wall is on {item['level']}")
+            err(f, item, "bounds", f"{eid}.bounds: {shown_id(r)} is on level {shown_id(other)}, the wall is on {shown_id(item['level'])}")
 
 
 def _opening(eid, item, f, elements, err):
@@ -211,7 +211,7 @@ def _measurement(mid, item, f, elements, err, kinds, latest):
         return
     target, field = m.groups()
     if target not in elements:
-        err(f, item, "of", f"{mid}.of: no element {shown_name(target)}")
+        err(f, item, "of", f"{mid}.of: no element {shown_id(target)}")
         return
     kind = elements[target][0]
     fs = kinds.get(kind, {}).get("fields", {}).get(field)

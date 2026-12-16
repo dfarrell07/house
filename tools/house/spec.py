@@ -15,7 +15,7 @@ from pathlib import Path
 import yaml
 
 from . import derived, geometry, units
-from .redact import shown_name, shown_value
+from .redact import shown_id, shown_name, shown_value
 
 ID = re.compile(r"^[a-z]+(?:-[a-z0-9]+)+$", re.ASCII)
 SLUG = re.compile(r"^[a-z][a-z0-9-]*$", re.ASCII)
@@ -73,7 +73,7 @@ def _compose_node(self, parent, index):
         raise yaml.composer.ComposerError(None, None, "aliases are not allowed", self.peek_event().start_mark)
     event = self.peek_event()
     if getattr(event, "tag", None):  # !!set, !!omap, !!int x ...: types the scan does not walk
-        raise yaml.composer.ComposerError(None, None, f"explicit tag {event.tag} is not allowed", event.start_mark)
+        raise yaml.composer.ComposerError(None, None, f"explicit tag {shown_name(event.tag)} is not allowed", event.start_mark)
     return yaml.SafeLoader.compose_node(self, parent, index)
 
 
@@ -253,7 +253,7 @@ def _sealed_keys(node, sealed, where, problems):
             if not KEY.fullmatch(str(k).lower()):
                 problems.append(f"{where}: key {shown_name(k)} must be ASCII letters, digits, _ or -")
             elif _is_sealed_key(str(k), sealed):
-                problems.append(f"{where}: key {shown_name(k)} belongs in sealed data only")
+                problems.append(f"{where}: key {shown_name(str(k).lower())} belongs in sealed data only")
             _sealed_keys(v, sealed, where, problems)
     elif isinstance(node, list):
         for v in node:
@@ -308,7 +308,7 @@ class _Check:
         for i, x in enumerate(v):
             self.one(f, item, x, fs, f"{where}[{i}]")
             if "ref" in fs and isinstance(x, str) and x in v[:i]:
-                self.err(f, item, f"{where}[{i}]: duplicate reference {shown_name(x)}")
+                self.err(f, item, f"{where}[{i}]: duplicate reference {shown_id(x)}")
 
     def one(self, f, item, v, fs, where):
         if _is_todo(v):
@@ -339,7 +339,7 @@ class _Check:
             else:
                 for bound, ok in (("min", lambda: v >= fs["min"]), ("max", lambda: v <= fs["max"])):
                     if bound in fs and not ok():
-                        self.err(f, item, f"{where}: {v} is outside {bound} {fs[bound]}")
+                        self.err(f, item, f"{where}: the value is outside {bound} {fs[bound]}")
         elif not isinstance(v, str):
             self.err(f, item, f"{where}: must be text, got {shown_value(v)}")
 
@@ -373,9 +373,9 @@ class _Check:
             self.err(f, item, f"{where}: must be one id, got {shown_value(v)}")
         elif v not in self.elements:
             sealed = v.split("-")[0] in self.sealed_prefixes
-            self.err(f, item, f"{where}: " + ("plain data cannot refer to a sealed kind" if sealed else f"no element {shown_name(v)}"))
+            self.err(f, item, f"{where}: " + ("plain data cannot refer to a sealed kind" if sealed else f"no element {shown_id(v)}"))
         elif want != ANY and v.split("-")[0] != want:
-            self.err(f, item, f"{where}: {shown_name(v)} is not a {want}- id")
+            self.err(f, item, f"{where}: {shown_id(v)} is not a {want}- id")
 
 
 DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$", re.ASCII)
@@ -414,7 +414,7 @@ def _retired(path, kinds, sealed, problems):
     for entry in entries:
         rid = entry.get("id") if isinstance(entry, dict) else None
         if not isinstance(rid, str) or not ID.fullmatch(rid) or rid.split("-")[0] not in prefixes:
-            problems.append(f"{path}: every entry needs an `id` with a known kind prefix, got {shown_name(rid)}")
+            problems.append(f"{path}: every entry needs an `id` with a known kind prefix, got {shown_id(rid)}")
         elif rid in found:
             problems.append(f"{path}: {rid} is listed twice")
         elif set(entry) - {"id", "on", "by"} or any(not isinstance(v, str) for v in entry.values()):
@@ -485,7 +485,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
                 eid = item.get("id") if isinstance(item, dict) else None
                 if not isinstance(eid, str) or not ID.fullmatch(eid) or eid.split("-")[0] != prefix:
                     problems.append(f"{_loc(f, getattr(item, 'line', None))}: {kind} element needs an id starting "
-                                    f"{prefix}-, got {shown_name(eid)}")
+                                    f"{prefix}-, got {shown_id(eid)}")
                 elif eid in elements:
                     problems.append(f"{_loc(f, item.line)}: duplicate id {eid} (also in {elements[eid][1]})")
                 else:

@@ -90,7 +90,7 @@ class Spec(unittest.TestCase):
 
     def test_sealed_key_at_any_depth_case_insensitive_and_in_house_yml(self):
         self.edit("structure.yml", "    elevation: 0 m\n", "    elevation: 0 m\n    notes:\n      Address: x\n")
-        self.assertTrue(any("'Address'" in p for p in self.run_check()))
+        self.assertTrue(any("'address' belongs in sealed" in p for p in self.run_check()))
         (self.house / "house.yml").write_text((self.house / "house.yml").read_text() + "latitude: 1\n")
         self.assertTrue(any("'latitude'" in p for p in self.run_check()))
 

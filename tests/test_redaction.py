@@ -49,6 +49,38 @@ class Redaction(HouseCase):
     def test_measurement_of(self):
         self.planted("of: wall-n-01.thickness", f"of: '{MARK}'")
 
+    def test_wall_level_in_the_cross_element_check(self):
+        self.planted("  - id: wall-n-01\n    level: lv-1", f"  - id: wall-n-01\n    level: '{MARK}'")
+
+
+NAMEISH = "Hunter2Secret"  # a mixed-case word has the look of a name or a password: it is described, never printed
+
+
+class NameShapedValues(HouseCase):
+    def planted(self, old, new):
+        self.edit("structure.yml", old, new)
+        problems = self.problems()
+        self.assertTrue(problems, f"nothing objected to {new!r}")
+        self.assertEqual([p for p in problems if "Hunter2" in p or "hunter2" in p.lower()], [], "a planted word was repeated")
+
+    def test_ref(self):
+        self.planted("of: [wall-n-01, rm-kitchen]", f"of: [{NAMEISH}, rm-kitchen]")
+
+    def test_duplicate_ref(self):
+        self.planted("of: [wall-n-01, rm-kitchen]", f"of: [{NAMEISH}, {NAMEISH}]")
+
+    def test_key(self):
+        self.planted("    form: photo\n", f"    form: photo\n    {NAMEISH}: x\n")
+
+    def test_unit(self):
+        self.planted("thickness: 140 mm", f"thickness: 140 {NAMEISH}")
+
+    def test_measurement_target(self):
+        self.planted("of: wall-n-01.thickness", f"of: wall-n-01.{NAMEISH}")
+
+    def test_a_plain_word_is_not_an_id(self):
+        self.planted("of: [wall-n-01, rm-kitchen]", "of: [hunter, rm-kitchen]")
+
 
 if __name__ == "__main__":
     unittest.main()
