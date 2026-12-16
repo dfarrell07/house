@@ -15,7 +15,7 @@ lives only in sealed bundles and the password manager. Design: [docs/foundation.
 3. **Reviewers and side agents** (panels, delegate runs, subagents) get code, tests, schemas and `fixtures/example` only,
    never `houses/<id>/` real data or `unlocked/`.
 4. **You never touch keys or unlock.** The guard and deny rules block `make seal|unlock|lock|approve|add-yubikey|recovery-key|
-   agent-key` and `tools.foundation`; do not try to get around them. Write such steps for the owner. You may read ciphertext
+   agent-key|remove-key|remove-owner|foundation-update` and `tools.foundation`; do not try to get around them. Write such steps for the owner. You may read ciphertext
    (`*.age`) and edit plain files; you cannot read `unlocked/` or edit `sealed/`.
 5. **Spec edits:** recipe in [docs/spec-format.md](docs/spec-format.md) (`make list|show|refs|new`). Units are
    `<number> <unit>`; ids are `<prefix>-<slug>`, never renamed or reused (retire in `retired.yml`). Add a kind to
