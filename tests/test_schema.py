@@ -113,6 +113,32 @@ class ClosedSchema(HouseCase):
         self.has(f"structure.yml:{line}: wall-n-01", "unknown field 'heigth'")
 
 
+class NegativeRule(HouseCase):
+    """Dim fields without `min` refuse values below zero in SI, so -5 degC passes and -500 degC does not."""
+
+    def kinds(self):
+        k = dict(KINDS)
+        k["rooms"] = {**KINDS["rooms"], "fields": {**KINDS["rooms"]["fields"], "gap": {"dim": "length"},
+                                                    "temp": {"dim": "temperature"}}}
+        return k
+
+    def room(self, **fields):
+        shutil.copy(ROOT / "fixtures" / "example" / "spec" / "structure.yml", self.house / "spec" / "structure.yml")
+        extra = "".join(f"\n    {k}: {v}" for k, v in fields.items())
+        self.edit("structure.yml", "    name: Kitchen\n", f"    name: Kitchen{extra}\n")
+        return spec.validate_house(self.house, self.kinds(), SEALED)
+
+    def test_negative_length_without_min_refused(self):
+        self.assertTrue(any("rm-kitchen.gap" in p and "negative" in p for p in self.room(gap="-1 m")))
+
+    def test_zero_and_positive_pass(self):
+        self.assertEqual(self.room(gap="0 m", temp="21 degC"), [])
+
+    def test_below_freezing_is_not_negative_but_below_absolute_zero_is(self):
+        self.assertEqual(self.room(temp="-5 degC"), [])
+        self.assertTrue(any("rm-kitchen.temp" in p and "negative" in p for p in self.room(temp="-500 degC")))
+
+
 class ReferenceLists(HouseCase):
     def test_list_reference_valid_and_validated_elementwise(self):
         self.assertEqual(self.problems(), [])

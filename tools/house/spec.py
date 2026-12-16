@@ -324,12 +324,11 @@ class _Check:
 
     def quantity(self, f, item, v, fs, where):
         try:
-            value, _, _ = units.parse(v, fs["dim"])
             si = units.to_si(v, fs["dim"])
         except units.UnitError as e:
             self.err(f, item, f"{where}: {e}")
             return
-        if "min" not in fs and value < 0:
+        if "min" not in fs and si < 0:  # in SI, so -5 degC (268 K) passes and -500 degC does not
             self.err(f, item, f"{where}: {v!r} is negative (declare min to allow it)")
         for bound, below in (("min", True), ("max", False)):
             if bound in fs:
