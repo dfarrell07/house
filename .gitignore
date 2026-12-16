@@ -6,3 +6,5 @@ __pycache__/
 .claude/settings.local.json
 .DS_Store
 **/unlocked/
+**/sealed/.*.sealing
+**/sealed/*.tmp

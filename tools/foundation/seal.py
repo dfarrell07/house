@@ -6,13 +6,18 @@ only one an agent session may unlock. The plain working copy lives in `unlocked/
 policy.toml). No custom crypto: this wraps the `age` CLI and age-plugin-yubikey, and unpacks only plain, once-named,
 size-capped files from a decrypted tar."""
 
+import contextlib
+import fcntl
+import functools
 import hashlib
 import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 from pathlib import Path
@@ -25,6 +30,10 @@ STANZA = re.compile(rb"^-> (\S+)", re.M)
 MAX_FILE_MIB = 5
 MAX_FILES = 2000
 AGENT_PROCESSES = ("claude", "codex", "agy", "gemini")
+LAUNCHERS = ("node", "nodejs", "npm", "npx", "bun", "bunx", "deno", "python", "pnpm", "yarn", "env", "uv", "uvx", "pipx")
+LAUNCHER_PATTERN = re.compile(r"python[0-9.]*")  # python, python3, python3.12
+IGNORED_FILES = (".DS_Store",)  # plus editor swap and backup files, see ignored()
+BREW = {"age": "age", "age-keygen": "age", "age-plugin-yubikey": "age-plugin-yubikey"}
 
 
 class SealError(Exception):
@@ -110,6 +119,22 @@ def check_bundle(house, name, owners):
         data = age.read_bytes()
         if not data.startswith(MAGIC):
             problems.append(f"{where}: {age.name} is not an age file")
+        elif not sidecar_current(house, name) and sealing_marker(house, name).exists():
+            if interrupted_seal(house, name):
+                problems.append(f"{where}: a previous seal was interrupted (the working copy still holds the content): re-seal: make seal")
+            else:
+                try:
+                    read_tree(paths(house, name)[2])
+                    readable = True
+                except OSError:
+                    readable = False
+                except SealError:
+                    readable = True
+                why = ("the ciphertext or the working copy is not the one it recorded" if readable
+                       else "the working copy could not be read, so it cannot be compared with it")
+                problems.append(f"{where}: a seal marker is left over but {why}, so make seal would refuse: if the changes "
+                                "in unlocked/ are your own edits, make seal FORCE=1; if a pull brought a new ciphertext, merge by "
+                                "hand (keep your edits aside, make lock DISCARD=1, make unlock, re-apply them, then seal)")
         elif not sidecar_current(house, name):
             problems.append(f"{where}: {age.name} is not the file sealed to the current recipients (re-seal: make seal)")
         elif stanza_count(data) != len(entries):
@@ -162,13 +187,18 @@ def digest(files):
     return h.hexdigest()
 
 
+def ignored(name):
+    return name in IGNORED_FILES or name.endswith((".swp", "~"))
+
+
 def read_tree(directory):
-    """The plain files of a working copy ({path: bytes}), under the limits unpack enforces. .DS_Store is skipped."""
+    """The plain files of a working copy ({path: bytes}), under the limits unpack enforces. .DS_Store, editor swap files
+    (`.swp`) and backup files (`~`) are skipped."""
     files = {}
     for p in sorted(Path(directory).rglob("*")):
         if p.is_symlink():
             raise SealError(f"{p} is a symbolic link; the bundle holds plain files only")
-        if p.is_file() and p.name != ".DS_Store":
+        if p.is_file() and not ignored(p.name):
             rel = p.relative_to(directory).as_posix()
             if not safe_name(rel) or p.stat().st_size > MAX_FILE_MIB * 2**20 or len(files) >= MAX_FILES:
                 raise SealError(f"{rel}: not allowed in a bundle (name, over {MAX_FILE_MIB} MiB, or more than {MAX_FILES} files)")
@@ -176,11 +206,22 @@ def read_tree(directory):
     return files
 
 
+def private_dir(path):
+    """Create a folder and any missing parents, each mode 0o700 (mkdir's `parents=True` gives the parents the default mode)."""
+    path = Path(path)
+    missing = []
+    while not path.exists():
+        missing.append(path)
+        path = path.parent
+    for d in reversed(missing):
+        d.mkdir(mode=0o700, exist_ok=True)
+
+
 def write_tree(directory, files):
     directory = Path(directory)
     if directory.exists():
         shutil.rmtree(directory)
-    directory.parent.mkdir(parents=True, exist_ok=True)
+    private_dir(directory.parent)
     os.chmod(directory.parent, 0o700)
     try:
         directory.mkdir(mode=0o700)
@@ -199,13 +240,19 @@ def write_tree(directory, files):
 
 # --- age -----------------------------------------------------------------------------------------------------------
 
+def run_tool(cmd, **kwargs):
+    """subprocess.run for age tools: a missing program is a plain message, not a traceback."""
+    try:
+        return subprocess.run(cmd, **kwargs)
+    except FileNotFoundError as e:
+        raise SealError(f"{cmd[0]} is not installed (brew install {BREW.get(cmd[0], cmd[0])})") from e
+
+
 def age(args, data=None, interactive=False):
     """Run age. interactive: its messages (a YubiKey asking for a PIN or a touch) reach the terminal."""
     try:
-        done = subprocess.run(["age", *args], input=data, stdout=subprocess.PIPE,
-                              stderr=None if interactive else subprocess.PIPE, timeout=120)
-    except FileNotFoundError as e:
-        raise SealError("age is not installed (brew install age)") from e
+        done = run_tool(["age", *args], input=data, stdout=subprocess.PIPE,
+                        stderr=None if interactive else subprocess.PIPE, timeout=120)
     except subprocess.TimeoutExpired as e:
         raise SealError("age timed out (a YubiKey waiting for a touch or a PIN?)") from e
     if done.returncode:
@@ -213,10 +260,42 @@ def age(args, data=None, interactive=False):
     return done.stdout
 
 
+def _agent_in(argv):
+    """The agent program an argv names: argv[0] by path component, and every non-flag argument too when argv[0] is a launcher
+    (`node .../claude-code/cli.js`, `npm exec codex`). A path component equal to an agent name or starting with `<agent>-`
+    (claude-code, claude-...) counts, so any such folder in the path blocks unlock: it fails closed. Case is ignored."""
+    found = set()
+    first = os.path.basename(argv[0]) if argv else ""
+    if first.lower() in LAUNCHERS or LAUNCHER_PATTERN.fullmatch(first.lower()):
+        # every non-flag argument, and the value of `--flag=value`: `node --max-old-space-size=4096 .../claude-code/cli.js`
+        toks = argv[:1] + [a.split("=", 1)[1] if a.startswith("-") else a for a in argv[1:] if not a.startswith("-") or "=" in a]
+    else:
+        toks = argv[:1]
+    for tok in toks:
+        for part in tok.lower().split("/"):  # case-insensitive: `Claude`, `CLAUDE` are agents too
+            for agent in AGENT_PROCESSES:
+                if part == agent or part.startswith(agent + "-"):
+                    found.add(agent)
+    return found
+
+
 def agents_running():
-    """Names of agent programs running now (accident prevention for unlock, not isolation)."""
-    out = subprocess.run(["ps", "-axo", "comm="], capture_output=True, text=True).stdout.splitlines()
-    return sorted({os.path.basename(c.strip()) for c in out} & set(AGENT_PROCESSES))
+    """Names of agent programs running now (accident prevention for unlock, not isolation). Fails closed: when the process
+    list cannot be read, it raises."""
+    try:
+        done = subprocess.run(["ps", "-axo", "command="], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise SealError(f"cannot list processes (ps failed: {e}); refusing, since agent programs cannot be ruled out") from e
+    if done.returncode:
+        raise SealError("cannot list processes (ps failed); refusing, since agent programs cannot be ruled out")
+    found = set()
+    for line in done.stdout.splitlines():
+        try:
+            argv = shlex.split(line)
+        except ValueError:
+            argv = line.split()
+        found |= _agent_in(argv)
+    return sorted(found)
 
 
 # --- approval (per computer) ----------------------------------------------------------------------------------------
@@ -240,19 +319,48 @@ def sidecar_current(house, name):
     return side.exists() and side.read_text().strip() == sealed_pair(house, name)
 
 
+def fingerprint(key):
+    """Short fingerprint to compare out loud: the first 12 hex characters of the sha256 of the key line."""
+    return hashlib.sha256(key.encode()).hexdigest()[:12]
+
+
+def _entry(house, name):
+    return _approved_data().get(f"{Path(house).resolve()}/{name}")
+
+
+def recipient_changes(house, name):
+    """Lines to show before approving: ADDED, CHANGED (same key, other owner or kind) and REMOVED keys against the last
+    approved copy of this recipients file on this computer. A first approval shows every key as ADDED."""
+    _, rec, _, _ = paths(house, name)
+    now = {k: (o, kind) for o, kind, k in parse_recipients(rec.read_text())}
+    entry = _entry(house, name)
+    before = {k: (o, kind) for o, kind, k in entry.get("keys", [])} if isinstance(entry, dict) else {}
+    out = []
+    for k, (o, kind) in now.items():
+        if k not in before:
+            out.append(f"ADDED   {o} {kind} {k}  fingerprint {fingerprint(k)}")
+        elif before[k] != (o, kind):
+            out.append(f"CHANGED {o} {kind} {k}  fingerprint {fingerprint(k)} (was {' '.join(before[k])})")
+    for k, (o, kind) in before.items():
+        if k not in now:
+            out.append(f"REMOVED {o} {kind} {k}  fingerprint {fingerprint(k)}")
+    return out
+
+
 def approve(house, name, owners):
-    """Record this computer's approval of the recipients now in the file. The caller shows the keys first."""
+    """Record this computer's approval of the recipients now in the file (its hash and its key lines, so the next approval
+    shows only what changed). The caller shows the changes first."""
     age_path, rec, _, _ = paths(house, name)
-    problems = check_recipients(name, parse_recipients(rec.read_text()), owners)
+    raw = rec.read_bytes()  # read once: the hash recorded is of the exact bytes the keys were parsed from
+    entries = parse_recipients(raw.decode(errors="replace"))
+    problems = check_recipients(name, entries, owners)
     if problems:
         raise SealError("; ".join(problems))
     f = _approved_file()
     data = _approved_data()
-    data[f"{Path(house).resolve()}/{name}"] = recipients_hash(rec)
-    f.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    tmp = f.with_name(f.name + ".tmp")
-    tmp.write_text(json.dumps(data, indent=1, sort_keys=True))
-    os.replace(tmp, f)
+    data[f"{Path(house).resolve()}/{name}"] = {"sha256": hashlib.sha256(raw).hexdigest(), "keys": [list(e) for e in entries]}
+    private_dir(f.parent)
+    atomic_write(f, json.dumps(data, indent=1, sort_keys=True).encode())
     return data
 
 
@@ -266,8 +374,10 @@ def _approved_data():
 
 def approved(house, name):
     _, rec, _, _ = paths(house, name)
-    data = _approved_data()
-    return data.get(f"{Path(house).resolve()}/{name}") == recipients_hash(rec)
+    entry = _entry(house, name)
+    if isinstance(entry, dict):
+        entry = entry.get("sha256")
+    return entry == recipients_hash(rec)
 
 
 # --- operations ----------------------------------------------------------------------------------------------------
@@ -276,10 +386,32 @@ def file_sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest() if Path(path).exists() else ""
 
 
+def atomic_write(path, data, mode=0o600):
+    """Write a file so a crash leaves the old one or the new one, never half: a temporary file in the same folder, fsync,
+    rename over the target, fsync of the folder."""
+    path = Path(path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+    dfd = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(dfd)
+    finally:
+        os.close(dfd)
+
+
 def write_stamp(stamp, files, age_path, cipher_sha=None):
     """The stamp says which plain content and which ciphertext the working copy was last in step with."""
-    stamp.write_text(f"{digest(files)}:{cipher_sha or file_sha(age_path)}")
-    os.chmod(stamp, 0o600)
+    atomic_write(stamp, f"{digest(files)}:{cipher_sha or file_sha(age_path)}".encode())
 
 
 def in_step(stamp, files, age_path):
@@ -291,12 +423,99 @@ def refuse_symlinks(house, plain):
         raise SealError("unlocked/ must be a real folder, not a link")
 
 
+def in_git_checkout(house):
+    return any((p / ".git").exists() for p in (Path(house).resolve(), *Path(house).resolve().parents))
+
+
+def refuse_unmerged(house, name):
+    """A ciphertext or sidecar with an unresolved merge conflict is never sealed or unlocked over. Skipped outside a git
+    checkout; inside one, a git that is missing, times out or fails refuses too (the check cannot be done)."""
+    if not in_git_checkout(house):
+        return
+    for path in (paths(house, name)[0], sidecar(house, name)):
+        try:
+            done = subprocess.run(["git", "-C", str(Path(house).resolve()), "ls-files", "--unmerged", "--", str(path.resolve())],
+                                  capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise SealError(f"cannot run git to check {path.name} for a merge conflict ({e}); refusing") from e
+        if done.returncode:
+            raise SealError(f"git could not check {path.name} for a merge conflict; refusing")
+        if done.stdout.strip():
+            raise SealError(
+                f"{path.name} is unmerged in git (a merge conflict): resolve it by hand, not by sealing. Copy your edits out, "
+                "make lock DISCARD=1, take one side of the conflict, git add it, make unlock, re-apply your edits, then seal"
+            )
+
+
+def lock_file(house):
+    """The flock file lives under the config dir, keyed by the resolved house path, away from the tracked tree."""
+    d = config_dir() / "locks"
+    private_dir(d)
+    return d / hashlib.sha256(str(Path(house).resolve()).encode()).hexdigest()
+
+
+def sealing_marker(house, name):
+    """Untracked marker: a seal started and has not finished. Holds `pending:<old ciphertext sha>:<new ciphertext sha>:
+    <digest of the working copy being sealed>`."""
+    return paths(house, name)[0].parent / f".{name}.sealing"
+
+
+def interrupted_seal(house, name, files=None):
+    """True only when the marker exists, the ciphertext on disk is the old one or the one the seal was writing, and the
+    working copy is the content that seal was sealing (files: its {path: bytes}, read from unlocked/ when not given). A
+    ciphertext that arrived later (a pull) or a working copy made by hand matches neither, so the marker never licenses
+    overwriting anything: that needs FORCE."""
+    marker = sealing_marker(house, name)
+    try:
+        kind, old, new, plain_digest = marker.read_text().strip().split(":")
+        if files is None:
+            files = read_tree(paths(house, name)[2])
+    except (OSError, ValueError, SealError):
+        return False
+    return kind == "pending" and file_sha(paths(house, name)[0]) in (old, new) and digest(files) == plain_digest
+
+
+def exclude_from_backup(folder):
+    """Keep the plaintext folder out of Time Machine on macOS (best effort: failures are ignored)."""
+    if sys.platform == "darwin" and shutil.which("tmutil"):
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(["tmutil", "addexclusion", str(folder)], capture_output=True, timeout=30)
+
+
+def locked(fn):
+    """Run seal, unlock or lock one at a time per house: a second one fails at once instead of interleaving."""
+    @functools.wraps(fn)
+    def run(house, *args, **kwargs):
+        if not Path(house).is_dir():
+            raise SealError(f"no such house folder: {house}")
+        fd = os.open(lock_file(house), os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as e:
+                raise SealError("another seal/unlock/lock is running (wait for it to finish)") from e
+            return fn(house, *args, **kwargs)
+        finally:
+            os.close(fd)
+    return run
+
+
+@locked
 def seal(house, name, owners, force=False):
     """Seal unlocked/<name>/ to the bundle's recipients. Needs no secret. Returns True when the ciphertext was written.
+    The check that the ciphertext is unchanged is made just before the write, not atomically with it: a small window
+    remains in which a pull can still be overwritten (the lock only stops other seal/unlock/lock runs).
     It is rewritten when the content changed, when the recipients differ from those the ciphertext was sealed to (a key
-    added or removed), or when the ciphertext on disk is not the one the working copy came from."""
+    added or removed), or when the ciphertext on disk is not the one the working copy came from.
+
+    Write order and crash states: the marker `sealed/.<name>.sealing` (old and new ciphertext sha and the working copy's digest, untracked) is written, the
+    stamp is removed, then the ciphertext, the sidecar and the stamp are each replaced atomically, and the marker is
+    removed last. A missing stamp alone never licenses overwriting a ciphertext. After a crash the marker is present and
+    a plain re-seal is allowed while the ciphertext on disk is the old or the new one and the working copy is the content
+    that seal was sealing (a ciphertext that arrived by a pull, or a working copy made by hand, is refused without FORCE); the gate reports "a previous seal was interrupted"."""
     age_path, rec, plain, stamp = paths(house, name)
     refuse_symlinks(house, plain)
+    refuse_unmerged(house, name)
     if not plain.is_dir():
         raise SealError(f"nothing to seal: {plain} does not exist (unlock first, or create the folder)")
     if not rec.exists():
@@ -308,32 +527,56 @@ def seal(house, name, owners, force=False):
         raise SealError(f"{rec.name} was not approved on this computer: check its keys with the other owner, then make approve")
     files = read_tree(plain)
     side = sidecar(house, name)
-    if age_path.exists() and not force and not (stamp.exists() and stamp.read_text().strip().endswith(":" + file_sha(age_path))):
+    before = file_sha(age_path)  # verified here; the write below is refused if the file is no longer this
+    came_from = stamp.exists() and stamp.read_text().strip().endswith(":" + before)
+    interrupted = not stamp.exists() and interrupted_seal(house, name, files)  # only the marker proves a crash mid-seal
+    if age_path.exists() and not force and not came_from and not interrupted:
+        if sealing_marker(house, name).exists():
+            raise SealError(
+                f"{age_path.name}: an earlier seal was interrupted and the working copy no longer matches it (or the ciphertext "
+                "is not the one it recorded). Nothing was overwritten. If the changes in unlocked/ are your own edits, "
+                "make seal FORCE=1 is fine; if a pull brought a new ciphertext, copy your edits out, make lock DISCARD=1, "
+                "unlock again, re-apply them, then seal"
+            )
         raise SealError(
             f"{age_path.name} changed since you unlocked (a pull or a checkout?): sealing now would drop what it "
             "gained. Copy your edits out, make lock DISCARD=1, unlock again, re-apply them, then seal (FORCE=1 overrides)"
         )
     if age_path.exists() and sidecar_current(house, name) and in_step(stamp, files, age_path):
+        sealing_marker(house, name).unlink(missing_ok=True)
         return False
     cipher = age(["-R", str(rec)], pack(files))
     age_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = age_path.with_name(age_path.name + ".tmp")
-    tmp.write_bytes(cipher)
-    os.replace(tmp, age_path)
-    side.write_text(sealed_pair(house, name) + "\n")
+    exclude_from_backup(plain.parent)
+    marker = sealing_marker(house, name)
+    atomic_write(marker, f"pending:{before}:{hashlib.sha256(cipher).hexdigest()}:{digest(files)}".encode())
+    if file_sha(age_path) != before:  # a pull or another process replaced it while age ran
+        marker.unlink(missing_ok=True)
+        raise SealError(f"{age_path.name} changed while sealing; nothing was written. Merge by hand: copy your edits out, "
+                        "make lock DISCARD=1, make unlock, re-apply them, then seal")
+    stamp.unlink(missing_ok=True)
+    atomic_write(age_path, cipher, 0o644)
+    atomic_write(side, (sealed_pair(house, name) + "\n").encode(), 0o644)
     write_stamp(stamp, files, age_path)
+    marker.unlink(missing_ok=True)
     return True
 
 
+@locked
 def unlock(house, name, identity, owners):
     """Decrypt the bundle into unlocked/<name>/ with an identity file (a plain age identity, or one printed by
     `age-plugin-yubikey --identity`). The human bundle is refused while an agent program runs."""
     age_path, rec, plain, stamp = paths(house, name)
     refuse_symlinks(house, plain)
+    refuse_unmerged(house, name)
     if not age_path.exists():
         raise SealError(f"{age_path.name} does not exist")
-    if name == "human" and agents_running():
-        raise SealError(f"human data stays locked while agent programs run ({', '.join(agents_running())}); stop them first")
+    if name == "human":
+        if os.environ.get("CLAUDECODE"):
+            raise SealError("human data stays locked under an agent session (CLAUDECODE is set); unlock from a plain terminal")
+        running = agents_running()
+        if running:
+            raise SealError(f"human data stays locked while agent programs run ({', '.join(running)}); stop them first")
     if not approved(house, name):
         raise SealError(f"{rec.name} changed or was never approved on this computer: verify its keys, then make approve")
     if plain.exists():
@@ -342,11 +585,16 @@ def unlock(house, name, identity, owners):
         raise SealError(f"no identity file at {identity}")
     cipher = age_path.read_bytes()  # read once: what is decrypted is what the stamp binds
     files = unpack(age(["-d", "-i", str(identity)], cipher, interactive=True))
+    private_dir(plain.parent)
+    os.chmod(plain.parent, 0o700)
+    exclude_from_backup(plain.parent)  # before any plaintext is written
     write_tree(plain, files)
     write_stamp(stamp, files, age_path, hashlib.sha256(cipher).hexdigest())
+    sealing_marker(house, name).unlink(missing_ok=True)
     return sorted(files)
 
 
+@locked
 def lock(house, name, discard=False):
     """Remove the plain working copy. Refuses when it differs from what was sealed, or when the ciphertext on disk is no
     longer the one it came from (a checkout or a pull replaced it), unless discard."""
@@ -354,10 +602,13 @@ def lock(house, name, discard=False):
     refuse_symlinks(house, plain)
     if not plain.exists():
         return False
+    if not discard:
+        refuse_unmerged(house, name)  # DISCARD=1 is the way out of a conflict, so only the plain lock refuses
     if not discard and not in_step(stamp, read_tree(plain), age_path):
         raise SealError(f"{plain.name} has changes that are not sealed (make seal), or discard them: make lock DISCARD=1")
     shutil.rmtree(plain)
     stamp.unlink(missing_ok=True)
+    sealing_marker(house, name).unlink(missing_ok=True)
     return True
 
 
@@ -405,10 +656,12 @@ def verify_backup(dest):
 
 def new_yubikey(name, serial=None):
     """Run age-plugin-yubikey --generate (PIN once, touch always) and return the new public recipient. Interactive."""
+    if serial is not None and not re.fullmatch(r"[0-9]+", serial):
+        raise SealError("--serial is the digits printed on the YubiKey")
     cmd = ["age-plugin-yubikey", "--generate", "--pin-policy", "once", "--touch-policy", "always", "--name", name]
     if serial:
         cmd += ["--serial", serial]
-    done = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+    done = run_tool(cmd, stdout=subprocess.PIPE, text=True)
     if done.returncode:
         raise SealError("age-plugin-yubikey failed (key plugged in? slot free?)")
     found = RECIPIENT.findall(done.stdout)
@@ -423,10 +676,35 @@ def add_recipient(house, names, owner, kind, key):
         raise SealError("owner is lowercase letters; kind is " + "|".join(KINDS))
     if not RECIPIENT.fullmatch(key):
         raise SealError("not an age public key")
-    for name in names:
-        _, rec, _, _ = paths(house, name)
-        rec.parent.mkdir(parents=True, exist_ok=True)
-        text = rec.read_text() if rec.exists() else ""
-        if key in text.split():
-            raise SealError(f"{key[:14]}... is already a recipient of {name}")
-        rec.write_text(text + ("" if text.endswith("\n") or not text else "\n") + f"# {owner} {kind}\n{key}\n")
+    staged = []
+    try:
+        for name in names:  # stage every file first: a failure on a later one leaves the earlier ones untouched
+            _, rec, _, _ = paths(house, name)
+            rec.parent.mkdir(parents=True, exist_ok=True)
+            text = rec.read_text() if rec.exists() else ""
+            if key in text.split():
+                raise SealError(f"{key[:14]}... is already a recipient of {name}")
+            new = text + ("" if text.endswith("\n") or not text else "\n") + f"# {owner} {kind}\n{key}\n"
+            staged.append((_stage(rec, new.encode()), rec))
+        while staged:
+            tmp, rec = staged.pop(0)
+            os.replace(tmp, rec)
+    finally:
+        for tmp, _ in staged:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+
+
+def _stage(path, data):
+    """Write data to a temporary file next to path and return its name; the caller renames it into place."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+    return tmp

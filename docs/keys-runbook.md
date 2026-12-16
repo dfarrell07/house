@@ -30,6 +30,7 @@ repository, with `HOUSE=first` (or any house id).
 
 `make seal` refuses when the `.age` file changed since you unlocked (the other owner's commit arrived). Copy your edits out,
 `make lock B=human DISCARD=1`, `make unlock B=human`, re-apply them, `make seal`.
+After an interrupted seal, further edits make `make seal` refuse (nothing is overwritten); if they are your own edits, `make seal FORCE=1`.
 
 ## A key is lost or retired
 
@@ -37,3 +38,31 @@ repository, with `HOUSE=first` (or any house id).
    file re-wraps the data), `make lock B=human`, commit `.age`, `.recipients` and `.sealed-to`. New ciphertext is no longer readable by that key.
 2. Rotate every secret the key could read: old history still opens with it.
 3. The other owner runs `make approve` after checking the change.
+
+## Plaintext, backups and restore
+
+- `houses/*/unlocked/` is plaintext inside the checkout (git-ignored, not encrypted). `make unlock` and `make seal` run
+  `tmutil addexclusion` on that folder on macOS when `tmutil` exists (failures are ignored); also keep it out of cloud
+  sync, and lock when done. Unlock of the human bundle refuses while a process path or launcher argument (also the value of
+  a `--flag=value`) has any part named `claude`, `codex`, `agy` or `gemini` or starting with `claude-` (and so on), case
+  ignored: it fails closed. Launchers include node, npm, npx, bun, deno, python and python3.x, pnpm, yarn, env, uv, uvx and
+  pipx.
+- An interrupted seal leaves an untracked `sealed/.<name>.sealing` marker. A plain `make seal` repairs it only while the
+  `.age` file is still the old or the new one and `unlocked/<name>/` still holds the content that seal was sealing. If you
+  deleted or rebuilt `unlocked/` by hand, or a pull replaced the `.age` file, `make seal` refuses and the gate says to
+  resolve it by hand: keep your edits aside, `make lock B=<name> DISCARD=1`, `make unlock B=<name>`, re-apply them, seal.
+  Session logs keep plaintext an agent reads: keep `cleanupPeriodDays` at 14 or less.
+- The recovery key on an offline computer still needs a copy of this repository there (the `.age` files and this tooling,
+  with `age` installed): carry them on a USB stick you format afterwards, or a checkout you made before going offline.
+- Restore drill, yearly: restore a backup (`make backup` output) to an empty folder on an offline computer and open
+  `human.age` using only the paper recovery key and its passphrase. Check: the paper decrypts with the passphrase, the
+  identity opens `human.age`, `make verify-backup DEST=...` passes, the files are the ones you expect. Fix what failed, then
+  note the date.
+- One backup place is not a backup: keep the backup in at least two places (one away from the house) and the paper recovery
+  key in two off-site places.
+
+## Merge conflict on a `.age` file
+
+`make seal` refuses while `human.age` or `human.sealed-to` is unmerged. Resolve it by hand: copy your edits out of
+`unlocked/human/`, `make lock B=human DISCARD=1`, take one side of the conflict (`git checkout --theirs` or `--ours`, then
+`git add`), `make unlock B=human`, re-apply your edits, `make seal B=human`.
