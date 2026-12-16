@@ -14,4 +14,8 @@ schemas/kinds.toml           closed schema: element kinds, prefixes, typed field
 tools/house/                 validator, show/refs/list/new commands; policy.toml says what may be tracked
 ```
 
-Start: `make install`, then `make gate`.
+Quickstart (Python 3.11 or newer, git, and `brew install age age-plugin-yubikey` for the sealed part):
+
+1. `make install` creates the environment and the git hooks.
+2. `make help` lists the targets; those marked "(owner)" are for the owners, not agents.
+3. `make gate` runs every check; run it before each commit.
