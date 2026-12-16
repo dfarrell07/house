@@ -8,7 +8,7 @@ from pathlib import Path
 from tools.foundation import __main__ as foundation
 from tools.foundation import policy, scan
 
-from . import export, query, spec, words
+from . import decisions, export, query, spec, words
 
 SHA256_LINE = re.compile(r"^[ \t]*(?:- )?sha256:[ \t]*(\x22?|\x27?)[0-9a-f]{64}\1[ \t]*\r?$", re.MULTILINE | re.ASCII)
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,6 +70,7 @@ def check(root, only=None, git_root=None):
         if only and h.name != only:
             continue
         problems += spec.validate_house(h, kinds, sealed)
+    problems += decisions.problems(root, git_root or root, pol, policy.tracked(git_root or root))
     return problems + screen(root, git_root or root) + foundation.check_all(root)
 
 
@@ -138,7 +139,17 @@ def main(argv=None):
     e.add_argument("--house")
     w = sub.add_parser("words", help="the untracked private-word list: create it, or screen files and history")
     w.add_argument("action", choices=("init", "check"))
+    o = sub.add_parser("codeowners", help="print the CODEOWNERS file for decision 2, option A")
+    o.add_argument("first")
+    o.add_argument("second")
     args = ap.parse_args(argv)
+    if args.cmd == "codeowners":
+        try:
+            sys.stdout.write(decisions.codeowners(args.first, args.second))
+        except ValueError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        return 0
     if args.cmd == "words":
         return run_words(args.action)
     if args.cmd == "houses":

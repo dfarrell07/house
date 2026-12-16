@@ -39,8 +39,8 @@ zones:
     purpose: work_area
 media:
   - id: med-kitchen-wall
-    name: Photo of the kitchen north wall
-    form: photo
+    name: Invoice for the kitchen wall boards
+    form: invoice
     sha256: 0000000000000000000000000000000000000000000000000000000000000000
     taken: 2026-12-01
     of: [wall-n-01, rm-kitchen]

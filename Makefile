@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: help install check test houses show refs list new export words-init words-check trust-check approve-trust
+.PHONY: help install check test houses show refs list new export words-init words-check trust-check approve-trust codeowners
 
 help: ## list the targets
 	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey recovery-key agent-key approve-trust",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-12s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
@@ -29,6 +29,9 @@ trust-check: ## do the access-deciding files changed since origin/main carry an 
 
 approve-trust: ## (owner) KEY=~/.ssh/<hardware key>  sign the change to who can read the data (needs a touch)
 	$(PY) -I tools/house/trust.py sign --key "$(KEY)"
+
+codeowners: ## (decision 2, option A) A=@first B=@second  print .github/CODEOWNERS
+	@$(PY) -m tools.house codeowners "$(A)" "$(B)"
 
 test: ## unit tests
 	$(PY) -m unittest discover -s tests

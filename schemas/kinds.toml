@@ -133,3 +133,27 @@ required = ["room"]
 camera_id = { type = "text" }
 room = { ref = "rm" }
 circuit = { ref = "cir" }
+
+[alarms]
+prefix = "alm"
+sealed = true
+required = ["room"]
+[alarms.fields]
+room = { ref = "rm" }
+circuit = { ref = "cir" }
+
+[safes]
+prefix = "sf"
+sealed = true
+required = ["room"]
+[safes.fields]
+room = { ref = "rm" }
+circuit = { ref = "cir" }
+
+[locks]
+prefix = "lck"
+sealed = true
+required = ["room"]
+[locks.fields]
+room = { ref = "rm" }
+circuit = { ref = "cir" }
