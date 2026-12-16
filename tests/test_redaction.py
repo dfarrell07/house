@@ -61,7 +61,7 @@ class NameShapedValues(HouseCase):
         self.edit("structure.yml", old, new)
         problems = self.problems()
         self.assertTrue(problems, f"nothing objected to {new!r}")
-        self.assertEqual([p for p in problems if "hunter" in p.lower() or "horse" in p.lower()], [], "a planted word was repeated")
+        self.assertEqual([p for p in problems if any(w in p.lower() for w in ("hunter", "horse", "hidden"))], [], "a planted word was repeated")
 
     def test_ref(self):
         self.planted("of: [wall-n-01, rm-kitchen]", f"of: [{NAMEISH}, rm-kitchen]")
@@ -83,6 +83,9 @@ class NameShapedValues(HouseCase):
 
     def test_ref_with_an_unknown_prefix_and_a_slug(self):
         self.planted("of: [wall-n-01, rm-kitchen]", "of: [zz-hunter2secret, rm-kitchen]")
+
+    def test_a_sealed_id_is_not_repeated(self):
+        self.planted("of: [wall-n-01, rm-kitchen]", "of: [cam-front-door-hidden, cam-front-door-hidden]")
 
     def test_element_id_with_the_wrong_prefix(self):
         self.planted("  - id: wall-n-01\n", "  - id: zz-correct-horse\n")

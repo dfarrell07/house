@@ -428,7 +428,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
     """Return a sorted list of problems for one house directory (empty when it is valid)."""
     house_dir = Path(house_dir)
     sealed = {s.lower() for s in sealed_fields}
-    known_prefixes(k["prefix"] for k in kinds.values())
+    known_prefixes(k["prefix"] for k in kinds.values() if not k.get("sealed"))  # a sealed id is never repeated in plain output
     problems = []
     meta_path = house_dir / "house.yml"
     meta = _read(meta_path, problems)
