@@ -8,7 +8,7 @@ from pathlib import Path
 from tools.foundation import __main__ as foundation
 from tools.foundation import policy, scan
 
-from . import export, query, spec
+from . import export, query, spec, words
 
 SHA256_LINE = re.compile(r"^[ \t]*(?:- )?sha256:[ \t]*(\x22?|\x27?)[0-9a-f]{64}\1[ \t]*\r?$", re.MULTILINE | re.ASCII)
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +17,34 @@ ROOT = Path(__file__).resolve().parents[2]
 def houses(root):
     base = Path(root) / "houses"
     return sorted(p for p in base.iterdir() if (p / "house.yml").is_file()) if base.is_dir() else []
+
+
+def screen(root, git_root):
+    """The private words in the content and names of tracked files (tools/house/words.py)."""
+    try:
+        return words.screen_files(root, policy.tracked(git_root), foundation.scan_words(git_root))
+    except words.WordsError as e:
+        return [str(e)]
+
+
+def run_words(action, root=ROOT):
+    try:
+        if action == "init":
+            path, created = words.init(root)
+            print(f"{'created' if created else 'kept'} {path}: add one private word per line, then run make words-check")
+            return 0
+        listed = foundation.scan_words(root)
+        if not listed:
+            print("words-check: the list is empty, so nothing is screened (make words-init, then add words)", file=sys.stderr)
+            return 1
+        problems = sorted(set(screen(root, root) + words.screen_history(root, listed)))
+    except (words.WordsError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    for p in problems:
+        print(p, file=sys.stderr)
+    print(f"words-check: {len(listed)} word(s), {len(problems)} problem(s)")
+    return 1 if problems else 0
 
 
 def check(root, only=None, git_root=None):
@@ -42,7 +70,7 @@ def check(root, only=None, git_root=None):
         if only and h.name != only:
             continue
         problems += spec.validate_house(h, kinds, sealed)
-    return problems + foundation.check_all(root)
+    return problems + screen(root, git_root or root) + foundation.check_all(root)
 
 
 def warnings(root, paths):
@@ -108,7 +136,11 @@ def main(argv=None):
             q.add_argument("id")
     e = sub.add_parser("export", help="the plain spec as deterministic JSON on stdout (refuses a spec that fails its checks)")
     e.add_argument("--house")
+    w = sub.add_parser("words", help="the untracked private-word list: create it, or screen files and history")
+    w.add_argument("action", choices=("init", "check"))
     args = ap.parse_args(argv)
+    if args.cmd == "words":
+        return run_words(args.action)
     if args.cmd == "houses":
         print("\n".join(h.name for h in houses(ROOT)))
         return 0

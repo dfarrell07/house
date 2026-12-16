@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: help install check test houses show refs list new export
+.PHONY: help install check test houses show refs list new export words-init words-check
 
 help: ## list the targets
 	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey recovery-key agent-key",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-12s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
@@ -17,6 +17,12 @@ install: ## create .venv from the pinned requirements and install the git hooks 
 
 check: ## policy, spec and sealed-bundle validation (what the pre-commit hook and CI run)
 	$(PY) -I -P tools/foundation/launch.py tools.house check
+
+words-init: ## create the empty, untracked private-word list of this clone
+	$(PY) -m tools.house words init
+
+words-check: ## screen tracked files and all history for the private words
+	$(PY) -m tools.house words check
 
 test: ## unit tests
 	$(PY) -m unittest discover -s tests

@@ -1,0 +1,130 @@
+"""Screening for private words: the owners' names, street, city, devices.
+
+The words live only in the untracked `.git/info/scan-words` of each clone (plus the public lists of policy.toml, normally empty).
+The shared hooks already check commit messages and web requests against them; this module checks what those miss: the content and
+names of tracked files (`make check`, so also the pre-commit hook) and the whole history (`make words-check`). CI has no local list,
+so this protects the computer that commits, not the repository. A finding never repeats the word, in the text or in a path."""
+
+import os
+import re
+import subprocess
+from pathlib import Path
+
+from tools.foundation import scan
+
+HEADER = """\
+# Private words to keep out of this public repository, one per line: names, street, city, house nickname, device names.
+# This file is untracked and stays on this computer. Lines starting with # are ignored. Matching ignores case and
+# treats spaces, "-" and "_" alike. After adding words run: make words-check
+"""
+SKIP_CONTENT = ("policy.toml",)  # holds the public word lists themselves
+SKIP_SUFFIXES = (".age",)  # ciphertext: a short word would match by chance
+
+
+class WordsError(Exception):
+    """The list or the repository could not be read; callers treat it as a refusal."""
+
+
+def patterns(words):
+    """One pattern per word, matching whole parts as the commit-message scan does (tools/foundation/scan.py)."""
+    out = []
+    for word in words:
+        parts = [re.escape(x) for x in re.split(r"[-_\s.]+", word.strip()) if x]
+        if parts:
+            out.append(re.compile(scan.WORD_LEFT + r"[-_\s.]*".join(parts) + scan.WORD_RIGHT, re.I))
+    return out
+
+
+def mask(text, pats):
+    for pattern in pats:
+        text = pattern.sub("***", text)
+    return text
+
+
+def hits(text, pats):
+    """Line numbers of `text` that hold a word."""
+    return [n for n, line in enumerate(text.splitlines(), 1) if any(p.search(line) for p in pats)]
+
+
+def screen_files(content_root, paths, words):
+    """Problems for the tracked `paths`, read under `content_root` (the working tree, or an exported copy of the index)."""
+    pats = patterns(words)
+    if not pats:
+        return []
+    out = []
+    for path in sorted(paths):
+        shown = mask(path, pats)
+        if shown != path:
+            out.append(f"{shown}: the file name holds a private word")
+        if path in SKIP_CONTENT or path.lower().endswith(SKIP_SUFFIXES):
+            continue
+        file = Path(content_root) / path
+        try:
+            if file.is_symlink():
+                text = os.readlink(file)
+            elif file.is_file():
+                text = file.read_bytes().decode("utf-8", errors="replace")
+            else:
+                continue
+        except OSError as e:
+            raise WordsError(f"cannot read {shown}: {e.strerror}") from e
+        out += [f"{shown}:{n}: a private word" for n in hits(text, pats)]
+    return out
+
+
+def _git(root, *args):
+    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=120, check=False)
+    if done.returncode:
+        raise WordsError(f"git {args[0]} failed: {done.stderr.strip()[:200]}")
+    return done.stdout
+
+
+def screen_history(root, words):
+    """Problems for every commit reachable from any ref: author and committer names, message, paths and added lines."""
+    pats = patterns(words)
+    if not pats:
+        return []
+    out = []
+    for sha in _git(root, "rev-list", "--all", "--reverse").split():
+        short = sha[:10]
+        if hits(_git(root, "log", "-n1", "--format=%an%n%ae%n%cn%n%ce%n%B", sha), pats):
+            out.append(f"{short}: the author or message holds a private word")
+        names = _git(root, "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "-m", "--first-parent", sha)
+        for path in sorted({p for p in names.split("\0") if p}):
+            shown = mask(path, pats)
+            if shown != path:
+                out.append(f"{short}: {shown}: the file name holds a private word")
+            if path in SKIP_CONTENT or path.lower().endswith(SKIP_SUFFIXES):
+                continue
+            diff = _git(root, "show", "--format=", "--text", "--no-textconv", "--no-ext-diff", "--no-renames", "-U0", "-m",
+                        "--first-parent", sha, "--", f":(literal){path}")
+            added, in_hunk = [], False
+            for line in diff.splitlines():
+                if line.startswith("@@"):
+                    in_hunk = True
+                elif line.startswith("diff --git "):
+                    in_hunk = False
+                elif in_hunk and line.startswith("+"):
+                    added.append(line[1:])
+            if hits("\n".join(added), pats):
+                out.append(f"{short}: {shown}: an added line holds a private word")
+    return out
+
+
+def list_path(root):
+    common = Path(_git(root, "rev-parse", "--git-common-dir").strip())
+    return (common if common.is_absolute() else Path(root) / common) / "info" / "scan-words"
+
+
+def init(root):
+    """Create the empty list (mode 600) unless it exists. Returns (path, created)."""
+    path = list_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return path, False
+    with os.fdopen(fd, "w") as f:
+        f.write(HEADER)
+    return path, True
