@@ -1,0 +1,185 @@
+"""Inventory (tools/house/inventory.py): containment, the commands and the guards against a plain copy."""
+
+import argparse
+import datetime
+import io
+import shutil
+import sys
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from test_schema import KINDS, HouseCase  # noqa: E402
+
+from tools.house import __main__ as cli  # noqa: E402
+from tools.house import decisions, inventory, spec  # noqa: E402
+
+
+class InventoryCase(HouseCase):
+    def setUp(self):
+        super().setUp()
+        # the copy made by HouseCase must sit under a folder called fixtures, as the plain inventory is allowed only there
+        home = self.tmp / "fixtures" / "example"
+        home.parent.mkdir(exist_ok=True)
+        shutil.move(str(self.house), str(home))
+        self.house = home
+        parser = argparse.ArgumentParser()
+        inventory.add_parser(parser.add_subparsers())
+        self.parser = parser
+
+    def inv(self, *argv):
+        lines, code = inventory.run(self.house, KINDS, self.parser.parse_args(["inv", *argv]))
+        return "\n".join(lines), code
+
+    def out(self, *argv):
+        return self.inv(*argv)[0]
+
+    def refused(self, *argv):
+        before = (self.house / "inventory" / "inventory.yml").read_text()
+        with self.assertRaises(inventory.InventoryError) as caught:
+            self.inv(*argv)
+        self.assertEqual((self.house / "inventory" / "inventory.yml").read_text(), before)
+        return str(caught.exception)
+
+    def added(self, *argv):
+        return self.out("add", *argv).split()[1]
+
+
+class Reading(InventoryCase):
+    def test_the_fictional_inventory_is_valid(self):
+        text, code = self.inv("check")
+        self.assertEqual(code, 0, text)
+        self.assertIn("unplaced: it-w4n7", text)
+
+    def test_the_tree_nests_from_the_room_down(self):
+        lines = self.out("ls").splitlines()
+        self.assertEqual([(len(line) - len(line.lstrip())) // 2 for line in lines], [0, 1, 2, 3, 4, 4, 3])
+        self.assertTrue(lines[0].startswith("rm-office"))
+        self.assertNotIn("fur-desk", "\n".join(lines))  # nothing is stored there
+
+    def test_ls_one_holder_lists_its_contents_and_tree_goes_down(self):
+        self.assertNotIn("it-h3m9", self.out("ls", "box-s2h4"))
+        self.assertIn("box-k7q3", self.out("ls", "box-s2h4"))
+        self.assertIn("it-h3m9", self.out("ls", "box-s2h4", "--tree"))
+
+    def test_find_needs_every_word_and_says_where(self):
+        found = self.out("find", "usb", "100")
+        self.assertIn("it-u5c2", found)
+        self.assertNotIn("it-h3m9", found)
+        self.assertIn("in Electronics cabling < Middle shelf < Storage shelves < Office", found)
+        self.assertEqual(self.out("find", "nonesuch"), "nothing found")
+
+    def test_a_loan_and_an_unplaced_thing_are_shown(self):
+        self.assertIn("[lent to a neighbour since 2026-12-01]", self.out("where", "it-d8p6"))
+        self.assertIn("nowhere (unplaced)", self.out("where", "it-w4n7"))
+
+
+class Changing(InventoryCase):
+    def test_add_places_a_thing_under_a_new_short_id(self):
+        eid = self.added("item", "Patch cable", "--in", "box-k7q3", "--count", "4", "--length", "3 m", "--tag", "network",
+                         "--prop", "category=6a")
+        self.assertRegex(eid, r"^it-[a-z2-9]{4}$")
+        self.assertRegex(eid[3:], r"[0-9]")
+        self.assertIn("Patch cable x4 (3 m, category=6a)", self.out("ls", "box-k7q3"))
+
+    def test_move_count_lend_and_return(self):
+        self.out("mv", "it-w4n7", "--to", "box-k7q3")
+        self.assertIn("in Electronics cabling", self.out("where", "it-w4n7"))
+        self.out("mv", "it-w4n7", "--unplaced")
+        self.assertIn("unplaced", self.out("where", "it-w4n7"))
+        self.assertEqual(self.out("count", "it-h3m9", "-1"), "it-h3m9: 2")
+        self.assertEqual(self.out("count", "it-h3m9", "+5"), "it-h3m9: 7")
+        self.assertEqual(self.out("count", "it-h3m9", "0"), "it-h3m9: 0")
+        self.out("lend", "it-h3m9", "--to", "a friend")
+        self.assertIn(f"[lent to a friend since {datetime.date.today()}]", self.out("where", "it-h3m9"))
+        self.out("return", "it-h3m9")
+        self.assertNotIn("lent", self.out("where", "it-h3m9"))
+
+    def test_removing_a_box_keeps_what_was_in_it_and_retires_the_id(self):
+        self.assertIn("2 thing(s) in it are now unplaced", self.out("rm", "box-k7q3"))
+        self.assertIn("it-h3m9", self.out("ls", "--unplaced"))
+        self.assertEqual(inventory.load(self.house)["retired"], ["box-k7q3"])
+        self.assertEqual(self.inv("check")[1], 0)
+
+    def test_removed_furniture_leaves_things_unplaced_not_lost(self):
+        self.edit("structure.yml", "  - id: fur-shelving\n", "  - id: fur-shelving-2\n")
+        self.assertEqual(self.inv("check")[1], 0)
+        self.assertIn("it-h3m9", self.out("ls", "--unplaced"))
+
+    def test_refused_changes_leave_the_file_alone(self):
+        self.assertIn("loops back", self.refused("mv", "box-s2h4", "--to", "box-k7q3"))
+        self.assertIn("is fixed", self.refused("add", "box", "Drawer", "--fixed", "--in", "box-k7q3"))
+        self.assertIn("not a room", self.refused("mv", "it-w4n7", "--to", "it-h3m9"))
+        self.assertIn("not a room", self.refused("mv", "it-w4n7", "--to", "rm-none"))
+        self.assertIn("would leave -1", self.refused("count", "it-u5c2", "-3"))
+        self.assertIn("no container or item", self.refused("rm", "it-none"))
+        self.assertIn("outside min", self.refused("add", "item", "x", "--count", "-1"))
+        self.assertIn("name=value", self.refused("add", "item", "x", "--prop", "power"))
+        self.assertIn("length: not a quantity", self.refused("add", "item", "x", "--length", "2"))
+
+    def test_the_saved_file_reads_back_the_same(self):
+        before = inventory.load(self.house)
+        inventory.save(self.house, before)
+        self.assertEqual(inventory.load(self.house), before)
+
+    def test_a_hand_edit_that_breaks_the_schema_is_reported(self):
+        path = self.house / "inventory" / "inventory.yml"
+        path.write_text(path.read_text().replace("count: 3", "count: three").replace("fixed: true", "fixed: maybe"))
+        text, code = self.inv("check")
+        self.assertEqual(code, 1)
+        self.assertIn("it-h3m9.count", text)
+        self.assertIn("box-s2h4.fixed", text)
+
+    def test_control_characters_never_reach_the_terminal(self):
+        eid = self.added("item", "bad\x1b[2Jname")
+        self.assertNotIn("\x1b", self.out("where", eid))
+
+
+class Guards(InventoryCase):
+    def test_a_real_house_has_no_plain_inventory(self):
+        real = self.tmp / "houses" / "first"
+        real.mkdir(parents=True)
+        with self.assertRaisesRegex(inventory.InventoryError, "only ever sealed"):
+            inventory.folder(real)
+
+    def test_plain_copies_outside_the_fictional_folder_are_refused(self):
+        def check(path, text="schema_version: 1\n"):
+            target = self.tmp / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
+            return decisions.inventory_problems(self.tmp, "houses", [path])
+
+        self.assertEqual(check("fixtures/example/inventory/inventory.yml", "items:\n  - {id: it-a2bc}\n"), [])
+        for path in ("houses/first/inventory/a.yml", "houses/first/inventory.yml", "houses/first/inventory/list.md",
+                     "fixtures/other/inventory/inventory.yml"):
+            self.assertEqual(len(check(path)), 1, path)
+        for path in ("houses/first/notes.yml", "fixtures/example/spec/extra.yml"):
+            self.assertEqual(len(check(path, "stuff:\n  - {id: box-a2bc}\n")), 1, path)
+
+    def test_plain_spec_cannot_hold_or_name_a_container(self):
+        self.edit("structure.yml", "zones:\n", "items:\n  - {id: it-a2bc, name: x}\nzones:\n")
+        self.has("is sealed")
+
+    def test_the_command_reports_errors_without_a_traceback(self):
+        root = self.tmp / "root"
+        shutil.copytree(self.house, root / "fixtures" / "example")
+        shutil.copytree(ROOT / "schemas", root / "schemas")
+        args = self.parser.parse_args(["inv", "where", "it-none"])
+        args.house = "example"
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.run_inventory(args, root=root)
+        self.assertEqual((code, out.getvalue()), (1, ""))
+        self.assertIn("no container or item", err.getvalue())
+
+    def test_inventory_kinds_stay_sealed(self):
+        for kind in inventory.KINDS:
+            self.assertTrue(KINDS[kind]["sealed"], kind)
+        self.assertEqual(spec.validate_kinds(KINDS), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

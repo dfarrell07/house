@@ -1,0 +1,36 @@
+# Written by `make inv`: comments are not kept.
+schema_version: 1
+containers:
+- id: box-s2h4
+  name: Middle shelf
+  in: fur-shelving
+  fixed: true
+- id: box-k7q3
+  name: Electronics cabling
+  in: box-s2h4
+items:
+- id: it-h3m9
+  name: HDMI cable
+  in: box-k7q3
+  count: 3
+  length: 2 m
+  ends: HDMI / HDMI
+  tags:
+  - video
+- id: it-u5c2
+  name: USB-C cable
+  in: box-k7q3
+  count: 2
+  length: 1 m
+  ends: USB-C / USB-C
+  props:
+  - name: power
+    value: 100 W
+- id: it-d8p6
+  name: Label printer
+  in: box-s2h4
+  out:
+    to: a neighbour
+    since: '2026-12-01'
+- id: it-w4n7
+  name: Spare fuses
