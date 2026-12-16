@@ -104,7 +104,7 @@ domain; parents never loop). Loads stay on the devices and circuits (`circuit`, 
 
 `make export [HOUSE=h]` (`python3 -m tools.house export`) prints one house as JSON on stdout, only after the spec passes its
 checks. It lists plain elements by kind (sealed kinds never appear), each quantity as `{"text", "si", "unit"}` (SI base units; flow
-in m3/s), and a `derived` map: room area from its outline, wall path length, and per circuit the load of its devices, its capacity
+in m3/s), and a `derived` map ({"si", "unit"} numbers; a value beyond float range is null): room area from its outline, wall path length, and per circuit the load of its devices, its capacity
 (breaker x voltage in VA) and the utilisation ratio. Utilisation is shown, never enforced: the owner decides what is too much.
 The text is sorted, with fixed indent and no timestamps or paths, so two runs are identical and a diff shows only real changes.
 

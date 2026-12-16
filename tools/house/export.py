@@ -8,11 +8,10 @@ indent, no timestamps), so two runs on the same spec are byte-identical and a di
 """
 
 import json
+import math
 from fractions import Fraction
 
-import yaml
-
-from . import geometry, query, units
+from . import geometry, query, spec, units
 
 SCHEMA_VERSION = 1
 _SI_UNIT = {"length": "m", "area": "m2", "current": "A", "voltage": "V", "power": "W", "flow": "m3/s", "apparent_power": "VA",
@@ -48,12 +47,28 @@ def element(data, schema):
         if fs is None or key == "id":
             out[key] = query.plain(v)
         elif "items" in fs and isinstance(v, (dict, list)):
-            out[key] = query.plain(v)
+            rows = v if isinstance(v, list) else [v]
+            out[key] = [element(r, fs["items"]) if isinstance(r, dict) else r for r in rows]
+            if isinstance(v, dict):
+                out[key] = out[key][0]
         elif fs.get("many") and isinstance(v, list):
             out[key] = [_value(x, fs) for x in v]
         else:
             out[key] = _value(v, fs)
-    return query.plain(out)
+    return _json_safe(out)
+
+
+def _json_safe(node):
+    """Plain dicts and lists; a float beyond range (valid in a free-form x- field) becomes null, a date its text."""
+    if isinstance(node, dict):
+        return {str(k): _json_safe(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_json_safe(v) for v in node]
+    if isinstance(node, float) and not math.isfinite(node):
+        return None
+    if isinstance(node, (str, int, float, bool)) or node is None:
+        return node
+    return str(node)
 
 
 def _derive(idx):
@@ -66,11 +81,11 @@ def _derive(idx):
                 pts = geometry.points(data["outline"], 3, "polygon")
                 if not geometry.polygon_problem(pts):
                     area = _number(geometry.area(pts))
-                    derived[eid] = {"area": {"text": f"{area:.6g} m2", "si": area, "unit": "m2"}}
+                    derived[eid] = {"area": {"si": area, "unit": "m2"}}
             elif e["kind"] == "walls" and "path" in data:
                 pts = geometry.points(data["path"], 2, "polyline")
                 if not geometry.polyline_problem(pts):
-                    derived[eid] = {"length": {"text": f"{geometry.length(pts):.6g} m", "si": geometry.length(pts), "unit": "m"}}
+                    derived[eid] = {"length": {"si": _number(geometry.length(pts)), "unit": "m"}}
         except (geometry.GeometryError, units.UnitError, ArithmeticError):
             continue
     for cid, c in sorted(idx.items()):
@@ -89,11 +104,11 @@ def _derive(idx):
 
 def build(house_dir, kinds):
     """The export as a plain dict (`render` makes the text)."""
-    house = yaml.safe_load((house_dir / "house.yml").read_text(encoding="utf-8"))
+    house = spec.load_yaml(house_dir / "house.yml")  # the loader `check` used, so a value reads the same in both
     idx = query.index(house_dir)
     elements = {}
     for _, e in sorted(idx.items()):
-        if e["kind"] in kinds:
+        if e["kind"] in kinds and not kinds[e["kind"]].get("sealed"):
             elements.setdefault(e["kind"], []).append(element(e["data"], kinds[e["kind"]]))
     return {"export_version": SCHEMA_VERSION,
             "house": {k: house.get(k) for k in ("id", "uuid", "name")},

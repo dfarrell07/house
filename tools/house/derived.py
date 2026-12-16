@@ -12,6 +12,7 @@ from . import geometry, units
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
 AREA_SLACK_M2 = Fraction(5, 100)  # ... or 0.05 m2, whichever is larger (rounded tape-measure figures)
+DOMAINS = {"electrical", "plumbing", "hvac", "data"}  # mirrors the `domain` enum of kinds.toml (a test checks it)
 FIT_SLACK_M = Fraction(1, 1000)  # an opening may overhang a wall's path by 1 mm of rounding
 
 OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
@@ -170,19 +171,25 @@ def _systems(elements, err):
     systems = {e: (item, f) for e, (kind, item, f) in elements.items() if kind == "systems" and isinstance(item, dict)}
     for sid, (item, f) in sorted(systems.items()):
         parent = item.get("parent")
-        if isinstance(parent, str) and parent in systems and systems[parent][0].get("domain") != item.get("domain"):
+        domains = (item.get("domain"), systems[parent][0].get("domain")) if isinstance(parent, str) and parent in systems else None
+        known = domains and all(isinstance(d, str) and d in DOMAINS for d in domains)  # a bad domain is the schema's to report
+        if known and domains[0] != domains[1]:
             err(f, item, "parent", f"{sid} is {item.get('domain')} but its parent {parent} is {systems[parent][0].get('domain')}")
     done = set()
     for sid in sorted(systems):
-        walk, at = [], sid
-        while at in systems and at not in done and at not in walk:
+        walk, seen, at = [], set(), sid
+        while at in systems and at not in done and at not in seen:
             walk.append(at)
+            seen.add(at)
             at = systems[at][0].get("parent")
             at = at if isinstance(at, str) else None
         if at in walk:
             loop = walk[walk.index(at):]
             first = min(loop)  # report once, on the smallest id of the loop
-            err(systems[first][1], systems[first][0], "parent", f"{first}.parent loops back through " + " -> ".join(loop + [at]))
+            i = loop.index(first)
+            loop = loop[i:] + loop[:i]  # start the path at the id it is reported on
+            shown = loop if len(loop) <= 8 else loop[:8] + ["..."]
+            err(systems[first][1], systems[first][0], "parent", f"{first}.parent loops back through " + " -> ".join(shown + [first]))
         done.update(walk)
 
 
