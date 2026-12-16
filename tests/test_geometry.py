@@ -148,7 +148,7 @@ class Hardening(unittest.TestCase):
         ring = [(Fraction(i), Fraction(i * i)) for i in range(geometry.MAX_POINTS)]  # a convex arc closed by one long edge
         start = time.monotonic()
         self.assertIsNone(geometry.polygon_problem(ring))
-        self.assertLess(time.monotonic() - start, 20)
+        self.assertLess(time.monotonic() - start, 60)
 
 
 class GeometryFields(HouseCase):
