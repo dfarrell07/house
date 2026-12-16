@@ -2,8 +2,9 @@
 
 <!-- markdownlint-disable MD013 -->
 
-Status: draft 1, 2026-12-15. This page starts in laptop-setup because the `house` repository did not exist yet; it moves to
-`dfarrell07/house` (`docs/foundation.md`) once that repository does, and this file then becomes a pointer.
+Status: 2026-12-16. This is the design of the house repository (sections 3 to 6) and the reasons for the shared pattern. The
+template mechanics (copier, vendored engine, drift check) are documented in the template repository, `dfarrell07/repo-foundation`;
+how owners use the repository day to day is in [owners-guide.md](owners-guide.md).
 
 Goal: one design for "project repos" (health first, house second, others later) on GitHub, written to be public (privacy comes from
 encryption, never from the repository setting), agent-first and shared by the two owners, so they stop drifting into different designs. Not a goal: a framework.
@@ -17,12 +18,12 @@ A project repo is five things, always in the same places:
 | Agent contract | `AGENTS.md` (`CLAUDE.md` is one line: `@AGENTS.md`) | Short rules; every rule traces to an incident or a decision |
 | Decisions | `docs/decisions.md` | Knowledge lives in git, never in agent memory. Handoffs are per session (`agent-handoff`), never tracked; what must outlive a session goes in decisions or the plan |
 | Policy | `policy.toml` | One file says what may be tracked, what is sealed, which hosts agents may reach |
-| Engine | `tools/check/` (Python, vendored; the few third-party packages, PyYAML in safe mode with a 1.2-style bool resolver and a duplicate-key check; schema checks are our own small code, not jsonschema, whose current releases need compiled wheels) | Hooks, seal, guard, lint; the same code in every repo |
-| Data | plain tracked files, sealed `*.age` bundles, ignored working copies | T0 to T2 tiers, section 4 |
+| Engine | `tools/foundation/` (Python, vendored; the few third-party packages, PyYAML in safe mode with a 1.2-style bool resolver and a duplicate-key check; schema checks are our own small code, not jsonschema, whose current releases need compiled wheels) | Hooks, seal, guard, lint; the same code in every repo |
+| Data | plain tracked files, sealed `*.age` bundles, ignored working copies | tiers in section 4 |
 
 Lessons this is built from (evidence: the health repository and laptop-setup docs):
 
-- **Policy as one data file beats rules scattered in code.** health's `policy.toml` (allow/deny globs, size cap,
+- **Policy as one data file beats rules scattered in code.** health's `policy.toml` (the owner's other project repository, health) (allow/deny globs, size cap,
   web allowlist, schemas) let the guard, the commit hook and CI share one truth. Keep it.
 - **Hooks are the enforcement; the agent contract is the explanation.** health's `docs/security.md` "Limits" says the
   guard "catches accidents, not a determined agent". Design for accidents; do not claim more.
@@ -38,7 +39,7 @@ Lessons this is built from (evidence: the health repository and laptop-setup doc
 - **Crash-safety.** health decision 2026-11-14: zero-byte loose git objects after a crash broke every run; set
   `core.fsync=committed`. Part of `make install`.
 - **Assume the repository is public.** Visibility is not a control: everything tracked in plain text is world-readable, and
-  anything private is in a sealed bundle (T1) or the password manager (T2). A repository that holds plain private data is an
+  anything private is in a sealed bundle (T1, T2) or the password manager. A repository that holds plain private data is an
   incident whatever its setting (fresh repo, purge, rotate: health `docs/security.md` "Incident" is reusable text).
 - **Handoff files rot.** health `docs/handoff.md` and laptop-setup `docs/handoff-*.md` carry dated snapshots; the
   foundation does not track them (see the table).
@@ -66,30 +67,15 @@ Lessons this is built from (evidence: the health repository and laptop-setup doc
   protected `main`, and optional signature verification. Git author names prove nothing and are not used.
 - **Three age wrappers already exist** (health `seal.py`, laptop-setup `scripts/vault-*.sh`, and one more). The engine's seal module replaces all three over time.
 
-## 2. Foundation shape: template plus vendored engine (a mix)
+## 2. Foundation shape: template plus vendored engine
 
-Options considered:
-
-| Option | Verdict | Why |
-| --- | --- | --- |
-| Shared library installed from Git | rejected | Hooks run at commit time; a pip fetch there is a supply-chain and offline failure. A security-relevant guard that changes under you is worse than one you pin |
-| Plain GitHub template repo | rejected alone | Copies never update; this is exactly how health and laptop-setup drifted |
-| Generator with update (copier) | chosen for scaffolding | `copier copy` creates a repo; `copier update` replays the template diff with a three-way merge, recorded in `.copier-answers.yml` (template URL + commit) |
-| Submodule or subtree of the engine | rejected | Hostile to worktrees and to agents; hidden state |
-| Monorepo of all projects | rejected | Different recipients, different sensitivity (health vs house); one leak scope |
-
-So: `dfarrell07/repo-foundation` is a **copier template** whose payload includes the **engine vendored into each repo**
-(`tools/check/`, `.githooks/`, workflows, Makefile core, doc skeletons). Each project owns `policy.toml`,
-`AGENTS.md` project rules, and its own `tools/<project>/`. Drift is visible: `make foundation-status` compares the
-vendored engine's hash with the template commit; `copier update` brings changes as a reviewable diff. The template is our own
-(`_tasks` run code: never `--trust` another); updates need a clean tree, tagged template
-versions and `--conflict inline`, then the gate; `foundation-status` compares a manifest of file hashes. The engine has
-its own tests, and the template CI instantiates a throwaway project and runs its gate.
-
-Build order: (1) this design; (2) `house` created by hand with the intended layout; (3) extract the generic parts of
-health's `tools/check` (policy, git, seal, hooks, lint, newrepo) into the template, using health's tests as the
-specification; (4) re-point house and then health at the template with `copier update` PRs. Step 3 happens only after
-house shows which parts are really generic.
+The shared parts are a copier template, `dfarrell07/repo-foundation`, whose payload includes the engine vendored into each
+repository (`tools/foundation/`, `.githooks/`, workflow, `foundation.mk`, and the shared docs listed in `foundation.manifest`).
+Each project owns `policy.toml`, the project rules in `AGENTS.md`, and its own `tools/<project>/`. `make drift` checks the
+shared files against `foundation.manifest`; they change only through the template (`copier update`), never by editing them here.
+The options considered (shared library, plain template, submodule, monorepo) and the update procedure are in the template's
+README. Reasons in one line: hooks must not fetch code at commit time, and copies that never update are how health and
+laptop-setup drifted.
 
 ## 3. Repository layout (house)
 
@@ -98,16 +84,17 @@ house/
   AGENTS.md  CLAUDE.md  README.md  policy.toml  Makefile
   .copier-answers.yml           # template commit
   .githooks/  .github/workflows/
-  tools/check/                  # vendored engine (identical across repos; its installed hash manifest is the drift check)
+  .claude/settings.json  foundation.mk  foundation.manifest
+  tools/foundation/             # vendored engine (identical across repos; foundation.manifest is the drift check)
   tools/house/                  # project code: validators, exporters
   schemas/                      # kinds.toml: the closed schema of every element kind (versioned by kinds_version)
-  docs/                         # foundation.md, decisions.md, spec-format.md, security.md, upkeep.md
+  docs/                         # owners-guide.md, spec-format.md, foundation.md, decisions.md, security.md, keys-runbook.md, ...
   houses/
     first/                 # one directory per house; ids are slugs, never addresses
-      house.yml                 # id, uuid, name, schema_version (units and states: later)
-      spec/                     # as-built spec: plain, tracked (section 5)
-        site.yml  structure/  rooms/  systems/electrical.yml  systems/water.yml  contents/
-      states/                   # future states and change sets (section 5)
+      house.yml                 # id, uuid, name, schema_version
+      retired.yml               # ids that may never be reused
+      spec/                     # as-built spec: plain, tracked, any *.yml (section 5, docs/spec-format.md)
+      states/                   # future states and change sets (section 5; not built yet)
       sealed/human.age          # identifying and sensitive data (YubiKeys + recovery only)
       sealed/human.recipients   # public age keys for that bundle
       sealed/agent.age          # only what agents need (YubiKeys + the agent key)
@@ -123,18 +110,21 @@ house present.
 
 ## 4. Data tiers and encryption
 
+Tier names are those of [security.md](security.md); the password manager sits outside the repository and has no tier number.
+
 | Tier | Holds | Where | Who/what can read |
 | --- | --- | --- | --- |
-| T0 plain | schemas, tools, geometry and systems of the spec, decisions, change sets | tracked, plaintext, in the (public) GitHub repo | everyone. Only what you would publish: a real house's plan is T0 only when its owners accept that. Outside review panels get code, schemas and the fixture house only, never `houses/<real-id>/` (a delegate prompt rule plus a path check) |
-| T1 sealed | address, parcel and account numbers, alarm and door codes, contacts, insurance, photos and scans index | `sealed/*.age`, age-encrypted | holders of an enrolled YubiKey; the agent bundle also the agent key |
-| T2 manager | logins, the manager's own recovery codes, the agent key itself (never the age recovery identity) | password-manager tiers (design not final) | humans; agents only through `agent-cred` |
+| T0 public | schemas, tools, geometry and systems of the spec, decisions, change sets | tracked, plaintext, in the public GitHub repo | everyone. Only what you would publish: a real house's plan is plain only when its owners accept that ([owner-decisions.md](owner-decisions.md) 1). Outside review panels get code, schemas and the fixture house only, never `houses/<real-id>/` (an AGENTS.md rule; no tool checks it) |
+| T1 sealed for agents (planned; no working agent path yet) | only what an agent needs, agreed by both owners | `sealed/agent.age` | the agent age key, and the owners' YubiKeys |
+| T2 sealed for people | address, parcel and account numbers, alarm and door codes, contacts, insurance, photos and scans index | `sealed/human.age` | holders of an enrolled YubiKey, and the offline recovery key |
+| manager (no tier) | logins, the manager's own recovery codes, the agent key itself (never the age recovery identity) | password manager (design not final) | humans; agents only through `agent-cred` (the owner's credential helper for agents) |
 
 Why geometry is T0 and not sealed: reviewable text diffs of the spec are the point (change sets, CAD export). Sealed,
 never plain: address, georeference (latitude/longitude, true-north angle, elevation above sea level, the lot outline), and
 security-relevant kinds (alarm, cameras, safe, valuables, access points and their codes). Slugs must not be place names
-(`first` is a working label; the schema check warns on it and the rename is cheap before any data exists).
-Exporters add georeference only to sealed exports. The scan for sealed-only fields reuses health's identifier list idea. The
-tracked-file policy (health's `[files] allow/deny`) rejects address-like and code-like fields from T0 by schema
+(`first` is a working label, and no tool checks it; the rename is cheap before any data exists).
+Exporters add georeference only to sealed exports. The scan for sealed-only fields (`policy.toml [spec] sealed_fields`) reads keys only; a value-shape scan warns on
+secret-looking values and never fails. The tracked-file policy (health's `[files] allow/deny`) rejects address-like and code-like fields from T0 by schema
 (a kind marked `sealed = true` in `schemas/kinds.toml` may not appear in plain files; a plain element cannot refer to one,
 a sealed element may refer to plain ones, checked when unlocked).
 
@@ -176,7 +166,7 @@ secret; opening needs a YubiKey (PIN and touch).
 **Agent access, least privilege and revocable.**
 
 - Default: agents see T0 only, in every checkout and on hosted sessions.
-- Agents that need sealed data run on a records machine where a human unlocked **only `agent.age`** into the ignored
+- Agents that need sealed data would run on a records machine where a human unlocked **only `agent.age`** into the ignored
   `houses/<id>/unlocked/agent/`. `human.age` is unlocked only while no agent session runs: `make unlock B=human` refuses when
   `CLAUDECODE` is set, when an agent program (`claude`, `codex`, `agy`, `gemini`, also started through node or npm) shows in
   the process list, or when the process list cannot be read. Agents run as the same user, so this is accident prevention, not
@@ -184,15 +174,16 @@ secret; opening needs a YubiKey (PIN and touch).
 - The flow, for either bundle: `make approve` (keys changed), `make unlock`, edit, `make seal`, `make lock`. Both owners edit
   the same bundle: `seal` refuses when the `.age` file changed since your unlock, or is unmerged in git, and the runbook says
   what to do by hand. `seal`, `unlock` and `lock` take one lock per house, so two runs cannot interleave.
-- Not done yet: an agent deny rule for `approved.json`, the identity files and `houses/*/unlocked/` (needs the agent settings of
-  a records machine), and `HOUSE_CONFIG` and `HOUSE_IDENTITY` can move the approval store and identity files elsewhere, so a
-  deny rule must follow where they point. Until then the guard is the process check above, not a deny rule.
+- Deny rules for `approved.json`, the identity files and `houses/*/unlocked/` are in `.claude/settings.json` (see
+  [guard.md](guard.md)); `HOUSE_CONFIG` and `HOUSE_IDENTITY` can move those files elsewhere, so a rule must follow where they
+  point. Consequence: an agent cannot read an unlocked agent bundle in this repository, so the agent tier has no working path
+  yet; agents never unlock.
 - **Agent bundle** (may be empty): only data an agent needs lives in `sealed/agent.age`, readable by an **agent age key**
   that sits in the agent tier (a separate manager project for agents). The key reaches disk,
   environment and session logs when used. Revoke: drop the recipient, re-seal, and rotate every secret `agent.age`
   held (old versions in history stay open to the old key). The agent never holds the YubiKeys' access, and never
   sees `human.age`.
-- No agent enrolls hardware or reads the T2 personal tier; hooks make an accident unlikely, and the agent tier is the
+- No agent enrolls hardware or reads the personal password-manager tier; hooks make an accident unlikely, and the agent tier is the
   only manager access an agent has.
 - Bundles are single-writer (one records computer, like health's `make save`); no merge of `*.age` is defined.
 
@@ -275,14 +266,12 @@ Chosen: **text YAML files, SI units written explicitly, stable ids, validated ag
 
 ## 7. Plan
 
-1. This page, reviewed and merged in laptop-setup. 2. Create `dfarrell07/house` (written to be public) with sections 3, 4 and 6 (no
-   sealed data yet), the schemas for the spec kinds and a fixture house; move this page. 3. Foundation template
-   extracted from health's engine (section 2). 4. Health PRs, each small and gated by health's own `make lint` and `make
-   test`: policy and docs conventions first (no code), then engine pieces as `copier update`. Health has its own
-   active sessions: coordinate with them before touching it.
+Done: the design, the house repository with its fixture house and schema, the template and the sealed-bundle engine. Next: health
+adopts the template with `copier update` PRs, each gated by health's own checks (coordinate with its sessions first); then the
+geometry, measurement and evidence items in [decisions.md](decisions.md).
 
 ## 8. Open items for the owner
 
-- Does the second owner hold their own YubiKey(s) from the start? (Their choice.)
-- Enrollment of the recovery recipient: the owner's offline step, to be written once the target exists.
-- The agent tier design is not final; section 4 T2 follows it, nothing here depends on its details.
+All in [owner-decisions.md](owner-decisions.md): the room layout tier, trust-file approval, consent to a public repository,
+email privacy, agent keys and the second owner's YubiKeys. The recovery recipient is the owner's offline step
+([keys-runbook.md](keys-runbook.md)). The agent tier design is not final; section 4 follows it and nothing here depends on its details.
