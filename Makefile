@@ -8,7 +8,7 @@ help: ## list the targets
 install: ## create .venv from requirements-dev.txt and install the git hooks (needs Python 3.11 or newer)
 	@python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || { echo "make install: Python 3.11 or newer is needed; python3 is $$(python3 --version 2>&1). Install a newer one (macOS: brew install python), open a new Terminal window, then run make install again."; exit 1; }
 	python3 -m venv .venv
-	.venv/bin/pip install --quiet --disable-pip-version-check --require-hashes -r requirements-dev.txt
+	.venv/bin/pip install --quiet --disable-pip-version-check --require-hashes -r requirements-dev.txt -r requirements-lint.txt
 	git config core.hooksPath .githooks
 
 check: ## policy, spec and sealed-bundle validation (what the pre-commit hook and CI run)
