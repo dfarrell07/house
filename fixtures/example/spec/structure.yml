@@ -15,6 +15,16 @@ rooms:
     height: 8 ft
     area: 12 m2
     outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]
+  - id: rm-living
+    level: lv-1
+    name: Living room
+    height: 8 ft
+    outline: [[4 m, 0 m], [8.5 m, 0 m], [8.5 m, 5 m], [4 m, 5 m]]
+  - id: rm-bedroom
+    level: lv-1
+    name: Bedroom
+    height: 8 ft
+    outline: [[0 m, 3 m], [4 m, 3 m], [4 m, 5 m], [0 m, 5 m]]
 walls:
   - id: wall-n-01
     level: lv-1
@@ -23,6 +33,60 @@ walls:
     thickness: 140 mm
     height: 2.4 m
     path: [[0 m, 0 m], [4 m, 0 m]]
+  - id: wall-n-02
+    level: lv-1
+    bounds: [rm-living]
+    thickness: 140 mm
+    height: 2.4 m
+    path: [[4 m, 0 m], [8.5 m, 0 m]]
+  - id: wall-e-01
+    level: lv-1
+    bounds: [rm-living]
+    thickness: 140 mm
+    height: 2.4 m
+    path: [[8.5 m, 0 m], [8.5 m, 5 m]]
+  - id: wall-s-01
+    level: lv-1
+    bounds: [rm-living]
+    thickness: 140 mm
+    height: 2.4 m
+    path: [[8.5 m, 5 m], [4 m, 5 m]]
+  - id: wall-s-02
+    level: lv-1
+    bounds: [rm-bedroom]
+    thickness: 140 mm
+    height: 2.4 m
+    path: [[4 m, 5 m], [0 m, 5 m]]
+  - id: wall-w-01
+    level: lv-1
+    bounds: [rm-bedroom]
+    thickness: 140 mm
+    height: 2.4 m
+    path: [[0 m, 5 m], [0 m, 3 m]]
+  - id: wall-w-02
+    level: lv-1
+    bounds: [rm-kitchen]
+    thickness: 140 mm
+    height: 2.4 m
+    path: [[0 m, 3 m], [0 m, 0 m]]
+  - id: wall-i-01
+    level: lv-1
+    bounds: [rm-kitchen, rm-living]
+    thickness: 100 mm
+    height: 2.4 m
+    path: [[4 m, 0 m], [4 m, 3 m]]
+  - id: wall-i-02
+    level: lv-1
+    bounds: [rm-bedroom, rm-living]
+    thickness: 100 mm
+    height: 2.4 m
+    path: [[4 m, 3 m], [4 m, 5 m]]
+  - id: wall-i-03
+    level: lv-1
+    bounds: [rm-kitchen, rm-bedroom]
+    thickness: 100 mm
+    height: 2.4 m
+    path: [[0 m, 3 m], [4 m, 3 m]]
 openings:
   - id: op-n-window
     wall: wall-n-01
@@ -31,6 +95,38 @@ openings:
     offset: 1 m
     width: 1.2 m
     sill: 0.9 m
+    head: 2.1 m
+  - id: op-front-door
+    wall: wall-s-01
+    form: door
+    offset: 1.1 m
+    width: 0.9 m
+    head: 2.1 m
+  - id: op-e-window
+    wall: wall-e-01
+    form: window
+    offset: 1.5 m
+    width: 1.6 m
+    sill: 0.9 m
+    head: 2.1 m
+  - id: op-s-window
+    wall: wall-s-02
+    form: window
+    offset: 1.5 m
+    width: 1.2 m
+    sill: 0.9 m
+    head: 2.1 m
+  - id: op-i-passage
+    wall: wall-i-01
+    form: passage
+    offset: 1.2 m
+    width: 1 m
+    head: 2.1 m
+  - id: op-i-door
+    wall: wall-i-02
+    form: door
+    offset: 0.5 m
+    width: 0.8 m
     head: 2.1 m
 zones:
   - id: zn-kitchen-reno
