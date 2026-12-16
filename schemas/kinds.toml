@@ -17,10 +17,15 @@ name = { type = "text" }
 status = { enum = ["existing", "new", "demolish"] }
 notes = { type = "text" }
 
+[buildings]
+prefix = "bld"
+required = ["name"]
+
 [levels]
 prefix = "lv"
-required = ["elevation"]
+required = ["building", "elevation"]
 [levels.fields]
+building = { ref = "bld" }
 elevation = { dim = "length", min = "-100 m", max = "1000 m" }
 order = { type = "int" }
 
@@ -57,12 +62,19 @@ load = { dim = "power", min = "0 W" }
 circuit = { ref = "cir" }
 room = { ref = "rm" }
 
-[fixtures]
-prefix = "fx"
+[equipment]
+prefix = "eq"
 required = ["room"]
-[fixtures.fields]
+[equipment.fields]
 flow = { dim = "flow", min = "0 L/min" }
 room = { ref = "rm" }
+
+[zones]
+prefix = "zn"
+required = ["rooms", "purpose"]
+[zones.fields]
+rooms = { ref = "rm", many = true }
+purpose = { enum = ["hvac", "fire", "ha_area", "work_area"] }
 
 # Security kinds: `sealed = true` means elements of this kind live only in sealed bundles. A plain spec file that holds one
 # is an error naming the kind, and a plain element cannot refer to one (a sealed element may refer to plain ones).

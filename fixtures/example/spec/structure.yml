@@ -1,14 +1,28 @@
 schema_version: 1
+buildings:
+  - id: bld-main
+    name: Main building
 levels:
   - id: lv-1
+    name: Ground floor
+    building: bld-main
+    order: 1
     elevation: 0 m
 rooms:
   - id: rm-kitchen
     level: lv-1
+    name: Kitchen
     height: 8 ft
     area: 12 m2
 walls:
   - id: wall-n-01
     level: lv-1
+    status: existing
+    bounds: [rm-kitchen]
     thickness: 140 mm
     height: 2.4 m
+zones:
+  - id: zn-kitchen-reno
+    name: Kitchen renovation
+    rooms: [rm-kitchen]
+    purpose: work_area

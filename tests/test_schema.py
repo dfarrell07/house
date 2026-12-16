@@ -71,7 +71,7 @@ class ClosedSchema(HouseCase):
         self.has("'x-address'", "sealed data only")
 
     def test_dangling_reference_refused(self):
-        self.edit("structure.yml", "    level: lv-1\n    height: 8 ft", "    level: lv-9\n    height: 8 ft")
+        self.edit("structure.yml", "    level: lv-1\n    name: Kitchen", "    level: lv-9\n    name: Kitchen")
         self.has("rm-kitchen.level", "lv-9")
 
     def test_nested_bad_quantity_and_unknown_nested_field(self):
@@ -88,14 +88,15 @@ class ClosedSchema(HouseCase):
         self.has("wall-n-01", "unknown field 'openings'")
 
     def test_missing_required_level_refused(self):
-        self.edit("structure.yml", "    level: lv-1\n    height: 8 ft", "    height: 8 ft")
+        self.edit("structure.yml", "    level: lv-1\n    name: Kitchen", "    name: Kitchen")
         self.has("rm-kitchen", "missing required field 'level'")
 
     def test_type_checks(self):
-        self.edit("structure.yml", "elevation: 0 m", "elevation: 0 m\n    order: 1.5\n    status: planned\n    name: [a]")
+        self.edit("structure.yml", "order: 1", "order: 1.5")
+        self.edit("structure.yml", "elevation: 0 m", "elevation: 0 m\n    status: planned\n    notes: [a]")
         self.has("lv-1.order", "whole number")
         self.has("lv-1.status", "is not one of existing, new, demolish")
-        self.has("lv-1.name", "must be text")
+        self.has("lv-1.notes", "must be text")
 
     def test_element_without_id_is_labelled_by_position(self):
         self.edit("structure.yml", "  - id: wall-n-01\n", "  - kind: x\n")
@@ -108,14 +109,13 @@ class ClosedSchema(HouseCase):
 
 class ReferenceLists(HouseCase):
     def test_list_reference_valid_and_validated_elementwise(self):
-        self.edit("structure.yml", "    height: 2.4 m\n", "    height: 2.4 m\n    bounds: [rm-kitchen]\n")
         self.assertEqual(self.problems(), [])
         self.edit("structure.yml", "bounds: [rm-kitchen]", "bounds: [rm-kitchen, rm-nowhere, lv-1]")
         self.has("wall-n-01.bounds[1]", "rm-nowhere")
         self.has("wall-n-01.bounds[2]", "not a rm- id")
 
     def test_duplicates_and_non_lists_refused(self):
-        self.edit("structure.yml", "    height: 2.4 m\n", "    height: 2.4 m\n    bounds: [rm-kitchen, rm-kitchen]\n")
+        self.edit("structure.yml", "bounds: [rm-kitchen]", "bounds: [rm-kitchen, rm-kitchen]")
         self.has("bounds[1]", "duplicate reference")
         self.edit("structure.yml", "bounds: [rm-kitchen, rm-kitchen]", "bounds: rm-kitchen")
         self.has("wall-n-01.bounds", "must be a list")
@@ -146,6 +146,42 @@ class SealedKinds(HouseCase):
         self.edit("structure.yml", "    height: 8 ft", "    height: 8 ft\n    camera_id: 3")
         self.has("'camera_id'", "sealed data only")
         self.has("unknown field 'camera_id'")
+
+
+class Lifecycle(HouseCase):
+    def test_retired_id_cannot_be_reused(self):
+        self.edit("systems.yml", "  - id: dev-fridge", "  - id: dev-oven\n    room: rm-kitchen\n  - id: dev-fridge")
+        self.has("dev-oven", "retired")
+
+    def test_retired_file_shape_is_checked(self):
+        r = self.house / "retired.yml"
+        for text in ("schema_version: 1\nretired: x\n", "schema_version: 1\nretired:\n  - {id: nope-x}\n",
+                     "schema_version: 1\nretired:\n  - {id: dev-a}\n  - {id: dev-a}\n",
+                     "schema_version: 1\nretired:\n  - {id: dev-a, why: x}\n", "retired: []\n"):
+            r.write_text(text)
+            self.assertTrue(any("retired.yml" in p for p in self.problems()), text)
+        r.write_text("schema_version: 1\nretired: []\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_retired_file_is_scanned_for_sealed_keys(self):
+        (self.house / "retired.yml").write_text("schema_version: 1\nretired:\n  - {id: dev-a, address: x}\n")
+        self.has("retired.yml", "address")
+
+    def test_house_without_retired_file_is_fine(self):
+        (self.house / "retired.yml").unlink()
+        self.assertEqual(self.problems(), [])
+
+    def test_status_enum_and_display_name_apart_from_id(self):
+        self.edit("structure.yml", "name: Kitchen\n", "name: Cook room\n    status: new\n")
+        self.assertEqual(self.problems(), [])
+        self.edit("structure.yml", "status: new", "status: maybe")
+        self.has("rm-kitchen.status")
+
+    def test_levels_need_a_building_and_zones_need_rooms(self):
+        self.edit("structure.yml", "    building: bld-main\n", "")
+        self.has("lv-1", "missing required field 'building'")
+        self.edit("structure.yml", "rooms: [rm-kitchen]\n    purpose", "rooms: [rm-nowhere]\n    purpose")
+        self.has("zn-kitchen-reno.rooms[0]", "rm-nowhere")
 
 
 class UnitTable(unittest.TestCase):

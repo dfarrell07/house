@@ -323,6 +323,39 @@ class _Check:
             self.err(f, item, f"{where}: {v!r} is not a {want}- id")
 
 
+RETIRED = "retired.yml"
+
+
+def _retired(path, kinds, sealed, problems):
+    """Ids that were removed and may never come back (`retired.yml`); a missing file means none. Returns the id set."""
+    if not path.is_file():
+        return set()
+    doc = _read(path, problems)
+    if doc is None:
+        return set()
+    _sealed_keys(doc, sealed, str(path), problems)
+    if not isinstance(doc, dict) or not _is_one(doc.get("schema_version")) or set(doc) - {"schema_version", "retired"}:
+        problems.append(f"{path}: needs schema_version: 1 and a `retired` list only")
+        return set()
+    prefixes = {k["prefix"] for k in kinds.values()}
+    found = set()
+    entries = doc.get("retired", [])
+    if not isinstance(entries, list):
+        problems.append(f"{path}: retired must be a list")
+        return found
+    for entry in entries:
+        rid = entry.get("id") if isinstance(entry, dict) else None
+        if not isinstance(rid, str) or not ID.fullmatch(rid) or rid.split("-")[0] not in prefixes:
+            problems.append(f"{path}: every entry needs an `id` with a known kind prefix, got {rid!r}")
+        elif rid in found:
+            problems.append(f"{path}: {rid} is listed twice")
+        elif set(entry) - {"id", "on", "by"} or any(not isinstance(v, str) for v in entry.values()):
+            problems.append(f"{path}: {rid}: only text `on` (date) and `by` besides `id`")
+        else:
+            found.add(rid)
+    return found
+
+
 def validate_house(house_dir, kinds, sealed_fields=()):
     """Return a sorted list of problems for one house directory (empty when it is valid)."""
     house_dir = Path(house_dir)
@@ -350,7 +383,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
     for other in sorted(house_dir.rglob("*")):  # any other plain YAML in the house is scanned for sealed keys too
         rel = other.relative_to(house_dir).parts
         if (other.suffix.lower() in (".yml", ".yaml") and other.is_file() and rel[0] not in ("spec", "unlocked", "sealed")
-                and other != meta_path):
+                and other not in (meta_path, house_dir / RETIRED)):
             extra = _read(other, problems)
             _sealed_keys(extra, sealed, str(other), problems)
     files = sorted(f for f in (house_dir / "spec").rglob("*") if f.suffix.lower() in (".yml", ".yaml") and f.is_file())
@@ -387,6 +420,10 @@ def validate_house(house_dir, kinds, sealed_fields=()):
                 else:
                     elements[eid] = (kind, f)
 
+    retired = _retired(house_dir / RETIRED, kinds, sealed, problems)
+    for eid in sorted(retired):
+        if eid in elements:
+            problems.append(f"{elements[eid][1]}: id {eid} is retired in {RETIRED} and cannot be used again")
     check = _Check(kinds, sealed, elements, problems)
     for f, doc in docs:
         for kind, items in doc.items():

@@ -1,0 +1,6 @@
+# Ids that were removed and may never be used again (a new object gets a new id; docs/foundation.md section 5).
+schema_version: 1
+retired:
+  - id: dev-oven
+    on: 2027-03-01
+    by: cs-kitchen
