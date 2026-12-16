@@ -122,7 +122,7 @@ drawn because the spec holds none. The output depends only on the spec.
 
 `make gltf [HOUSE=h] [STATE=id] [OUT=file.glb]` (`python3 -m tools.house gltf`) writes a glTF 2.0 binary, by default
 `build/<house>[_<state>].glb` (git-ignored), only after the spec passes its checks. `OUT` ends in `.glb`, replaces only an
-existing glTF file, is never written through a symlink, and inside the checkout lies under `build/`. A `.glb` is one self-contained file and
+existing glTF file, is never written through a symlinked file or any link inside the checkout, and inside the checkout lies under `build/`. A `.glb` is one self-contained file and
 smaller than a `.gltf` with its buffer in a `data:` URI. Units are metres, Y up, and plan (x, y, height) is (x, height, y).
 
 One node per element, named by its id, so a renderer can swap in a better model: a level (at its `elevation`, all levels in one
