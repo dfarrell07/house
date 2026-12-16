@@ -11,6 +11,10 @@ from itertools import combinations
 from . import units
 
 
+MAX_POINTS = 500  # per shape: a house outline has dozens; the simplicity test is quadratic
+MAX_COORD_M = 100_000  # |x| and |y| in metres: a level's local frame is a building, not a country (also keeps floats finite)
+
+
 class GeometryError(ValueError):
     pass
 
@@ -20,14 +24,19 @@ def point(value):
     if not isinstance(value, list) or len(value) != 2:
         raise GeometryError(f"a point is a list of two lengths, got {value!r}")
     try:
-        return tuple(units.to_si(v, "length") for v in value)
+        xy = tuple(units.to_si(v, "length") for v in value)
     except units.UnitError as e:
         raise GeometryError(str(e)) from None
+    if any(abs(v) > MAX_COORD_M for v in xy):
+        raise GeometryError(f"a coordinate is farther than {MAX_COORD_M // 1000} km from the origin: {value!r}")
+    return xy
 
 
 def points(value, least, what):
     if not isinstance(value, list) or len(value) < least:
         raise GeometryError(f"a {what} is a list of at least {least} points, got {value!r}")
+    if len(value) > MAX_POINTS:
+        raise GeometryError(f"a {what} has {len(value)} points; at most {MAX_POINTS} (split it)")
     return [point(p) for p in value]
 
 
@@ -59,29 +68,49 @@ def segments_meet(a, b, c, d):
             or (d3 == 0 and _on_segment(a, b, c)) or (d4 == 0 and _on_segment(a, b, d)))
 
 
-def polygon_problem(pts):
-    """Why a closed outline is not a simple polygon, else None. The closing edge is implied: do not repeat the first point."""
-    if len(set(pts)) != len(pts):
-        return "repeats a point (the outline closes by itself: do not repeat the first point)"
-    edges = list(zip(pts, pts[1:] + pts[:1], strict=True))
+def _boxes_meet(a, b, c, d):
+    return (min(a[0], b[0]) <= max(c[0], d[0]) and min(c[0], d[0]) <= max(a[0], b[0])
+            and min(a[1], b[1]) <= max(c[1], d[1]) and min(c[1], d[1]) <= max(a[1], b[1]))
+
+
+def _edges_problem(edges, closed):
+    """`crosses or touches itself` / `folds back on itself` for a list of edges (a closed outline or an open path)."""
+    n = len(edges)
     for (i, (a, b)), (j, (c, d)) in combinations(enumerate(edges), 2):
-        adjacent = j == i + 1 or (i == 0 and j == len(edges) - 1)
-        if adjacent:
+        if j == i + 1 or (closed and i == 0 and j == n - 1):
             # neighbours share one end point; they overlap only if collinear and folded back on each other
             shared = b if j == i + 1 else a
             far_i, far_j = (a if shared == b else b), (d if shared == c else c)
             if _cross(shared, far_i, far_j) == 0 and (_on_segment(shared, far_i, far_j) or _on_segment(shared, far_j, far_i)):
                 return "folds back on itself"
-        elif segments_meet(a, b, c, d):
+        elif _boxes_meet(a, b, c, d) and segments_meet(a, b, c, d):
             return "crosses or touches itself"
-    if area(pts) == 0:
-        return "has no area (all points on one line)"
     return None
+
+
+def polygon_problem(pts):
+    """Why a closed outline is not a simple polygon, else None. The closing edge is implied: do not repeat the first point."""
+    first = {}
+    for i, p in enumerate(pts):
+        if p in first:
+            return f"repeats a point (points {first[p] + 1} and {i + 1}; the outline closes by itself: do not repeat the first point)"
+        first[p] = i
+    return _edges_problem(list(zip(pts, pts[1:] + pts[:1], strict=True)), closed=True)  # all-collinear folds back on itself
 
 
 def polyline_problem(pts):
-    """Why an open path is not usable (a repeated neighbour has no direction), else None."""
+    """Why an open path is not usable (equal neighbours have no direction; a path may not cross, touch or fold onto itself)."""
     for a, b in zip(pts, pts[1:], strict=False):
         if a == b:
             return "has two equal points in a row"
-    return None
+    return _edges_problem(list(zip(pts, pts[1:], strict=False)), closed=False)
+
+
+def corner_between(pts, lo, hi, slack=0.001):
+    """True when the stretch lo..hi (metres along the path) runs across a bend, i.e. a vertex lies strictly inside it."""
+    at = 0.0
+    for (x1, y1), (x2, y2) in zip(pts, pts[1:], strict=False):
+        at += math.hypot(float(x2 - x1), float(y2 - y1))
+        if float(lo) + slack < at < float(hi) - slack:
+            return True
+    return False
