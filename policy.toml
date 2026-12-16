@@ -36,6 +36,16 @@ words = []
 # Hosts the agent may fetch; "websearch" allows the WebSearch tool. Empty: no web access. A person edits this list.
 allow = []
 
+[decisions]
+# The open owner decisions as switches (docs/owner-decisions.md). "open" behaves like the most careful answer. Changing a
+# line here needs an owner signature (docs/trust.md). The fictional fixture always runs with the recommended answers.
+layout = "open"        # 1: B (rooms plain, security devices sealed) or C (all sealed)
+media_hashes = "open"  # 1b: a (permits, photos, scans, drawings sealed), b (all sealed) or c (all plain)
+trust_review = "open"  # 2: A (CODEOWNERS names both owners: make codeowners) or B
+consent = "open"       # 3: A (the second owner consents to being named) or B
+email = "open"         # 4: noreply (refuse commits under another address) or any
+# 5a needs no switch (run make agent-key once per owner); 5b is the [keys] owners line below.
+
 [keys]
 # Owners who each need a primary key in the human bundle (docs/foundation.md, keys and recovery).
 owners = ["alpha", "beta"]

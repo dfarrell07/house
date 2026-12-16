@@ -35,7 +35,7 @@ class Redaction(HouseCase):
         self.planted("thickness: 140 mm", f"thickness: '140 {MARK}'")
 
     def test_enum(self):
-        self.planted("form: photo", f"form: '{MARK}'")
+        self.planted("form: invoice", f"form: '{MARK}'")
 
     def test_ref(self):
         self.planted("of: [wall-n-01, rm-kitchen]", f"of: ['{MARK}', rm-kitchen]")
@@ -44,7 +44,7 @@ class Redaction(HouseCase):
         self.planted("of: [wall-n-01, rm-kitchen]", f"of: {{a: '{MARK}'}}")
 
     def test_unknown_field_key(self):
-        self.planted("    form: photo\n", f"    form: photo\n    '{MARK}': x\n")
+        self.planted("    form: invoice\n", f"    form: invoice\n    '{MARK}': x\n")
 
     def test_measurement_of(self):
         self.planted("of: wall-n-01.thickness", f"of: '{MARK}'")
@@ -70,7 +70,7 @@ class NameShapedValues(HouseCase):
         self.planted("of: [wall-n-01, rm-kitchen]", f"of: [{NAMEISH}, {NAMEISH}]")
 
     def test_key(self):
-        self.planted("    form: photo\n", f"    form: photo\n    {NAMEISH}: x\n")
+        self.planted("    form: invoice\n", f"    form: invoice\n    {NAMEISH}: x\n")
 
     def test_unit(self):
         self.planted("thickness: 140 mm", f"thickness: 140 {NAMEISH}")

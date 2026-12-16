@@ -41,13 +41,13 @@ class Media(HouseCase):
         self.has("med-kitchen-wall.of[0]", "sealed")
 
     def test_unknown_form_and_missing_fields(self):
-        self.edit("structure.yml", "form: photo", "form: video")
+        self.edit("structure.yml", "form: invoice", "form: video")
         self.has("med-kitchen-wall.form", "is not one of")
         self.edit("structure.yml", "    taken: 2026-12-01\n    of:", "    of:")
         self.has("med-kitchen-wall", "missing required field 'taken'")
 
     def test_a_path_or_exif_field_is_not_declared(self):
-        self.edit("structure.yml", "    form: photo\n", "    form: photo\n    path: IMG_001.jpg\n")
+        self.edit("structure.yml", "    form: invoice\n", "    form: invoice\n    path: IMG_001.jpg\n")
         self.has("med-kitchen-wall", "unknown field 'path'")
 
     def test_any_ref_is_valid_only_where_declared(self):

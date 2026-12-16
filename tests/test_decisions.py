@@ -1,0 +1,108 @@
+"""The owner-decision switches (tools/house/decisions.py), tried on fictional houses with made-up handles."""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.house import decisions, spec
+
+REPO = Path(__file__).resolve().parents[1]
+UNIT = "houses/h"
+
+
+class Tree(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.paths = set()
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        self.paths.add(name)
+
+    def check(self, **chosen):
+        return decisions.problems(self.root, self.root, {"decisions": chosen}, self.paths)
+
+
+class Layout(Tree):
+    def test_undecided_and_c_allow_only_the_identity(self):
+        self.write(f"{UNIT}/house.yml", "id: h\n")
+        self.write(f"{UNIT}/spec/empty.yml", "schema_version: 1\n")
+        self.write(f"{UNIT}/sealed/human.age", "x")
+        self.assertEqual(self.check(), [])
+        self.write(f"{UNIT}/spec/rooms.yml", "schema_version: 1\nrooms:\n  - {id: rm-a, level: lv-1}\n")
+        self.write(f"{UNIT}/notes.md", "a note\n")
+        for chosen in ({}, {"layout": "C"}):
+            found = self.check(**chosen)
+            self.assertEqual([p.split(":")[0] for p in found], [f"{UNIT}/notes.md", f"{UNIT}/spec/rooms.yml"], chosen)
+        self.assertEqual(self.check(layout="B"), [])
+
+
+class Media(Tree):
+    def media(self, form, where=f"{UNIT}/spec/m.yml"):
+        self.write(where, f"schema_version: 1\nmedia:\n  - {{id: med-a, form: {form}, sha256: '{'0' * 64}', taken: 2026-01-01}}\n")
+
+    def test_each_choice(self):
+        expected = {("open", "invoice"): 1, ("b", "invoice"): 1, ("a", "invoice"): 0, ("a", "manual"): 0, ("a", "photo"): 1,
+                    ("a", "permit"): 1, ("c", "permit"): 0}
+        for (choice, form), count in expected.items():
+            with self.subTest(choice=choice, form=form):
+                self.media(form)
+                self.assertEqual(len(self.check(layout="B", media_hashes=choice)), count)
+
+    def test_a_fingerprint_inside_a_change_set_counts(self):
+        self.write(f"{UNIT}/states/s/changes/c.yml",
+                   f"ops:\n  - add: media\n    element: {{id: med-b, form: photo, sha256: '{'0' * 64}'}}\n")
+        self.assertEqual(len(self.check(layout="B", media_hashes="a")), 1)
+
+    def test_fixtures_run_with_the_recommended_answer(self):
+        self.media("photo", "fixtures/f/spec/m.yml")
+        self.assertEqual(len(self.check(media_hashes="c")), 1)
+
+
+class Owners(Tree):
+    def test_review_needs_both_owners_and_consent_guards_the_second(self):
+        self.assertEqual(len(self.check(trust_review="A")), 1)
+        self.write(decisions.CODEOWNERS, decisions.codeowners("@alpha-example", "@beta-example"))
+        self.assertEqual(self.check(trust_review="A", consent="A"), [])
+        found = self.check(trust_review="A", consent="B")
+        self.assertEqual(len(found), 1)
+        self.assertIn("consent", found[0])
+
+    def test_one_owner_is_not_review(self):
+        self.write(decisions.CODEOWNERS, "".join(f"{p} @alpha-example\n" for p in decisions.REVIEWED))
+        self.assertEqual(len(self.check(trust_review="A")), 1)
+
+    def test_bad_handles(self):
+        for pair in (("alpha", "@b"), ("@a", "@A"), ("@a b", "@c")):
+            with self.assertRaises(ValueError):
+                decisions.codeowners(*pair)
+
+
+class Switches(Tree):
+    def test_unknown_names_and_values_are_problems(self):
+        self.assertEqual(len(self.check(layout="A", colour="red")), 2)
+
+    def test_the_repository_leaves_every_decision_open_or_valid(self):
+        chosen, found = decisions.load(spec_policy())
+        self.assertEqual(found, [])
+        self.assertEqual(set(chosen), set(decisions.SWITCHES))
+
+
+def spec_policy():
+    import tomllib
+    return tomllib.loads((REPO / "policy.toml").read_text())
+
+
+class SealedKinds(unittest.TestCase):
+    def test_security_devices_are_sealed_kinds(self):
+        kinds = spec.load_kinds(REPO / "schemas" / "kinds.toml")
+        for kind in ("cameras", "alarms", "safes", "locks"):
+            self.assertTrue(kinds[kind].get("sealed"), kind)
+
+
+if __name__ == "__main__":
+    unittest.main()

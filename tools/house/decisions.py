@@ -1,0 +1,151 @@
+"""The open owner decisions (docs/owner-decisions.md) as switches: policy.toml [decisions], one line each.
+
+`open` means undecided and behaves like the most careful option. The fictional houses under fixtures/ always run with the
+recommended answers, so what a decision turns on is tested before anyone takes it."""
+
+import subprocess
+from pathlib import Path
+
+from . import spec
+
+SWITCHES = {
+    "layout": ("open", "B", "C"),          # 1: what of a real house may be plain (A needs a looser policy: not a switch)
+    "media_hashes": ("open", "a", "b", "c"),  # 1b: which file fingerprints must be sealed
+    "trust_review": ("open", "A", "B"),     # 2: A requires a CODEOWNERS file with both owners
+    "consent": ("open", "A", "B"),          # 3: only A lets a second account be named
+    "email": ("open", "noreply", "any"),    # 4: noreply refuses commits under another address
+}
+RECOMMENDED = {"layout": "B", "media_hashes": "a", "trust_review": "A", "consent": "B", "email": "noreply"}
+PLAIN_UNDER_A = ("manual", "invoice")  # media forms whose fingerprint may be plain under media_hashes = "a"
+# Decision 2's list: what CODEOWNERS must cover.
+REVIEWED = (
+    "*.recipients", "*.sealed-to", "/policy.toml", "/schemas/kinds.toml", "/tools/", "/trust/", "/.claude/", "/.github/",
+    "/.githooks/", "/Makefile", "/requirements*", "/.gitattributes", "/.gitignore", "/foundation.mk", "/foundation.manifest",
+    "/.foundation-managed", "/.copier-answers.yml", "/AGENTS.md", "/CLAUDE.md", "/SECURITY.md", "/docs/foundation.md",
+    "/docs/security.md", "/docs/guard.md", "/docs/keys-runbook.md", "/docs/decisions.md", "/docs/owner-decisions.md",
+)
+CODEOWNERS = ".github/CODEOWNERS"
+
+
+def load(pol):
+    """(switches, problems) from the policy's [decisions] table."""
+    chosen, problems = dict.fromkeys(SWITCHES, "open"), []
+    for name, value in pol.get("decisions", {}).items():
+        if name not in SWITCHES:
+            problems.append(f"policy.toml [decisions]: unknown decision {name!r}")
+        elif value not in SWITCHES[name]:
+            problems.append(f"policy.toml [decisions] {name}: one of {', '.join(SWITCHES[name])}")
+        else:
+            chosen[name] = value
+    return chosen, problems
+
+
+def _empty_spec(path):
+    """True for a spec file that holds no element."""
+    try:
+        doc = spec.load_yaml(path)
+    except Exception:  # noqa: BLE001 - an unreadable file is not an empty one
+        return False
+    return isinstance(doc, dict) and set(doc) <= {"schema_version"}
+
+
+def layout_problems(root, unit, paths, layout):
+    """Until the layout is decided as B, a real house holds only its identity: a plain commit can never be taken back."""
+    if layout == "B":
+        return []
+    out = []
+    for path in sorted(p for p in paths if p.startswith(f"{unit}/")):
+        rel = path[len(unit) + 1:]
+        if rel in ("house.yml", "retired.yml") or rel.startswith("sealed/"):
+            continue
+        if rel.startswith("spec/") and rel.endswith((".yml", ".yaml")) and _empty_spec(Path(root) / path):
+            continue
+        why = "is undecided" if layout == "open" else "is C (everything sealed)"
+        out.append(f"{path}: nothing from a real house goes into plain files while layout {why} "
+                   "(policy.toml [decisions]; docs/owner-decisions.md 1)")
+    return out
+
+
+def _fingerprints(node):
+    """Every mapping at any depth that holds a `sha256`, so elements added by a change set are covered too."""
+    if isinstance(node, dict):
+        if "sha256" in node:
+            yield node
+        for value in node.values():
+            yield from _fingerprints(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _fingerprints(value)
+
+
+def media_problems(root, unit, paths, choice):
+    if choice == "c":
+        return []
+    allowed = PLAIN_UNDER_A if choice == "a" else ()  # open counts as b
+    out = []
+    for path in sorted(p for p in paths if p.startswith(f"{unit}/") and p.lower().endswith((".yml", ".yaml"))):
+        if path[len(unit) + 1:].startswith(("sealed/", "unlocked/")):
+            continue
+        try:
+            doc = spec.load_yaml(Path(root) / path)
+        except Exception:  # noqa: BLE001,S112 - the validator reports an unreadable file
+            continue
+        for item in _fingerprints(doc):
+            if item.get("form") not in allowed:
+                out.append(f"{path}:{getattr(item, 'line', '?')}: this file fingerprint belongs in sealed data "
+                           f"(policy.toml [decisions] media_hashes = {choice}; docs/owner-decisions.md 1b)")
+    return out
+
+
+def _owner_lines(text):
+    return [line.split() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+
+
+def codeowners_problems(root, chosen):
+    path = Path(root) / CODEOWNERS
+    lines = _owner_lines(path.read_text()) if path.is_file() else []
+    named = {owner for _, *owners in lines for owner in owners}
+    out = []
+    if chosen["consent"] != "A" and len(named) > 1:
+        out.append(f"{CODEOWNERS}: names a second account, but consent is not recorded (policy.toml [decisions] consent)")
+    if chosen["trust_review"] == "A":
+        covered = {pattern for pattern, *owners in lines if len(set(owners)) >= 2}
+        missing = [p for p in REVIEWED if p not in covered]
+        if missing:
+            out.append(f"{CODEOWNERS}: trust_review = A needs both owners on: {' '.join(missing)} (make codeowners)")
+    return out
+
+
+def codeowners(first, second):
+    for handle in (first, second):
+        if not handle.startswith("@") or len(handle) < 2 or any(c.isspace() for c in handle):
+            raise ValueError("an owner is a GitHub handle such as @name")
+    if first.lower() == second.lower():
+        raise ValueError("name two different owners")
+    return "# Both owners review what decides access (docs/owner-decisions.md 2).\n" + "".join(
+        f"{p} {first} {second}\n" for p in REVIEWED)
+
+
+def email_problems(git_root, choice):
+    """CI has no user.email, so this speaks only on a computer that commits."""
+    if choice != "noreply":
+        return []
+    done = subprocess.run(["git", "-C", str(git_root), "config", "user.email"], capture_output=True, text=True, check=False)
+    email = done.stdout.strip().lower()
+    if email and not email.endswith("@users.noreply.github.com"):
+        return ["git user.email is not a GitHub noreply address (policy.toml [decisions] email; docs/owner-decisions.md 4)"]
+    return []
+
+
+def problems(root, git_root, pol, paths):
+    """Everything the switches add to `make check`. `root` holds the content, `git_root` names the repository."""
+    chosen, out = load(pol)
+    units = pol.get("repo", {}).get("units_dir", "houses")
+    for base, choice in ((units, chosen), ("fixtures", RECOMMENDED)):
+        folder = Path(root) / base
+        for house in sorted(p for p in folder.glob("*") if p.is_dir()) if folder.is_dir() else []:
+            unit = f"{base}/{house.name}"
+            if base == units:
+                out += layout_problems(root, unit, paths, choice["layout"])
+            out += media_problems(root, unit, paths, choice["media_hashes"])
+    return out + codeowners_problems(root, chosen) + email_problems(git_root, chosen["email"])
