@@ -263,6 +263,16 @@ class KindsFile(unittest.TestCase):
         nested = {"items": {"fields": {"r": {"ref": "zz"}}}}
         self.assertTrue(spec.validate_kinds(self.kinds(c={"prefix": "cc", "fields": {"f": nested}})))
 
+    def test_nested_items_and_common_refuse_stray_keys(self):
+        nested = {"items": {"requird": ["r"], "fields": {"r": {"type": "text"}}}}
+        problems = spec.validate_kinds(self.kinds(c={"prefix": "cc", "fields": {"f": nested}}))
+        self.assertTrue(any("c.f" in p and "requird" in p for p in problems), problems)
+        p = Path(tempfile.mkdtemp()) / "k.toml"
+        self.addCleanup(shutil.rmtree, p.parent)
+        p.write_text('kinds_version = 1\n[common]\nfeilds = {}\n[a]\nprefix = "aa"\n')
+        with self.assertRaisesRegex(ValueError, "feilds"):
+            spec.load_kinds(p)
+
     def test_field_named_id_or_with_hyphen_refused(self):
         for name in ("id", "x-y", "Upper"):
             bad = self.kinds(c={"prefix": "cc", "fields": {name: {"type": "text"}}})

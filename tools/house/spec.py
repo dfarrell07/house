@@ -98,7 +98,10 @@ def load_kinds(path):
         raw = tomllib.load(f)
     if raw.pop("kinds_version", None) != 1:
         raise ValueError(f"{path}: kinds_version must be 1")
-    common = raw.pop("common", {}).get("fields", {})
+    common_table = raw.pop("common", {})
+    if set(common_table) - {"fields"}:
+        raise ValueError(f"{path}: [common] takes only `fields`, not {', '.join(sorted(set(common_table) - {'fields'}))}")
+    common = common_table.get("fields", {})
     for name, kind in raw.items():
         if isinstance(kind, dict):
             clash = sorted(set(common) & set(kind.get("fields", {})))
@@ -108,8 +111,10 @@ def load_kinds(path):
     return raw
 
 
-def _schema_problems(schema, where, prefixes, problems):
+def _schema_problems(schema, where, prefixes, problems, nested=False):
     """Check one `fields`/`required` pair (a kind or a nested item schema)."""
+    if nested and set(schema) - {"fields", "required"}:
+        problems.append(f"{where}: items takes only fields and required, not {', '.join(sorted(set(schema) - {'fields', 'required'}))}")
     fields = schema.get("fields", {})
     if not isinstance(fields, dict):
         problems.append(f"{where}: fields must be a table")
@@ -152,7 +157,7 @@ def _schema_problems(schema, where, prefixes, problems):
             if not isinstance(fs["items"], dict):
                 problems.append(f"{w}: items must be a table")
             else:
-                _schema_problems(fs["items"], w, prefixes, problems)
+                _schema_problems(fs["items"], w, prefixes, problems, nested=True)
         if ("min" in fs or "max" in fs) and shape not in ("dim", "type"):
             problems.append(f"{w}: min and max apply to dim and int fields only")
         if shape == "type" and fs["type"] == "int":
