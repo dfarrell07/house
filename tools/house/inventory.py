@@ -34,7 +34,8 @@ class InventoryError(Exception):
 def folder(house):
     """Where the inventory of a house lives. A real house has one only inside an unlocked bundle."""
     house = Path(house)
-    if house.parent.name == "fixtures":
+    fiction = house.name == "example" and house.parent.name == "fixtures"
+    if fiction and not (house.is_symlink() or house.parent.is_symlink()):  # anything else is treated as a real house
         where = house / "inventory"
     else:
         where = house / "unlocked" / "inventory"

@@ -214,8 +214,11 @@ def render(house_dir, house_name, kinds, level=None, state=None):
            _tag("text", title, x=left, y=top - 2 * font, font_size=font * 1.3)]
     out += [_tag("polygon", id=e, class_="room", points=_points(pts), fill="#f3f1ea", stroke="#bbb", stroke_width=font / 20)
             for e, _, pts in rooms]
-    out += [_tag("polyline", id=e, class_="wall", points=_points(_mm(d["path"], 2, "polyline")), fill="none", stroke="#222",
-                 stroke_width=_length_mm(d["thickness"]), stroke_linecap="square") for e, d in walls.items()]
+    for e, d in walls.items():
+        pts = _mm(d["path"], 2, "polyline")
+        closed = len(pts) > 3 and pts[0] == pts[-1]  # drawn as closed, so its first corner is joined like the others
+        out.append(_tag("polygon" if closed else "polyline", id=e, class_="wall", points=_points(pts[:-1] if closed else pts),
+                        fill="none", stroke="#222", stroke_width=_length_mm(d["thickness"]), stroke_linecap="square"))
     for e, d in openings:
         out += _opening(e, d, walls[d["wall"]])
     in_rooms = {e for e, _, _ in rooms} | {e for e, k, _ in here if k == "rooms"}
