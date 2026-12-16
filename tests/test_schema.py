@@ -4,12 +4,13 @@ import shutil
 import sys
 import tempfile
 import unittest
+from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tools.house import spec  # noqa: E402
+from tools.house import spec, units  # noqa: E402
 
 KINDS = spec.load_kinds(ROOT / "schemas" / "kinds.toml")
 SEALED = {"camera", "address", "latitude", "lat", "zip", "door_code", "true_north", "alarm_code"}
@@ -145,6 +146,34 @@ class SealedKinds(HouseCase):
         self.edit("structure.yml", "    height: 8 ft", "    height: 8 ft\n    camera_id: 3")
         self.has("'camera_id'", "sealed data only")
         self.has("unknown field 'camera_id'")
+
+
+class UnitTable(unittest.TestCase):
+    def test_fractions_and_mixed_numbers_of_an_inch(self):
+        self.assertEqual(units.to_si("1/2 in", "length"), Fraction(254, 10000) / 2)
+        self.assertEqual(units.to_si("3 1/2 in", "length"), Fraction(254, 10000) * Fraction(7, 2))
+        self.assertEqual(units.parse("-1/4 in")[0], Fraction(-1, 4))
+
+    def test_malformed_numbers_refused(self):
+        for bad in ("1/0 in", "1/ in", "3 1 in", ".5 m", "2.4m", "1e-3 m", "- 3 m", "1/2/3 in"):
+            with self.assertRaises(units.UnitError, msg=bad):
+                units.parse(bad)
+
+    def test_apparent_power_volume_pressure(self):
+        self.assertEqual(units.to_si("2 kVA", "apparent_power"), 2000)
+        self.assertEqual(units.to_si("1 gal", "volume"), Fraction(3785411784, 10**12))
+        self.assertEqual(units.to_si("100 kPa", "pressure"), 100000)
+        self.assertAlmostEqual(float(units.to_si("14.5 psi", "pressure")), 99974.0, delta=1)
+
+    def test_temperature_scales_are_affine(self):
+        self.assertEqual(units.to_si("0 degC", "temperature"), Fraction(27315, 100))
+        self.assertEqual(units.to_si("32 degF", "temperature"), Fraction(27315, 100))
+        self.assertEqual(units.to_si("212 degF", "temperature"), Fraction(37315, 100))
+        self.assertEqual(units.to_si("300 K", "temperature"), 300)
+
+    def test_angle_is_documented_as_degrees(self):
+        self.assertEqual(units.to_si("90 deg", "angle"), 90)
+        self.assertIn("degree", units.__doc__)
 
 
 class KindsFile(unittest.TestCase):
