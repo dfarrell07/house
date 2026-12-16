@@ -1,0 +1,136 @@
+"""Plan geometry: point, polyline and polygon fields, openings placed on walls, and the cross-element checks."""
+
+import copy
+import sys
+import unittest
+from fractions import Fraction
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from test_schema import KINDS, HouseCase  # noqa: E402
+
+from tools.house import geometry, spec  # noqa: E402
+
+SQUARE = "[[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]"
+
+
+def pts(*xy):
+    return [(Fraction(x), Fraction(y)) for x, y in xy]
+
+
+class Primitives(unittest.TestCase):
+    def test_point_in_mixed_units_is_exact_metres(self):
+        self.assertEqual(geometry.point(["100 cm", "2 ft"]), (Fraction(1), Fraction(6096, 10000)))
+
+    def test_bad_points(self):
+        for bad in ("1 m", ["1 m"], ["1 m", "2 m", "3 m"], ["1 m", "2 A"], ["1", "2 m"], ["1 m", 2], None, {}):
+            with self.assertRaises(geometry.GeometryError, msg=repr(bad)):
+                geometry.point(bad)
+
+    def test_area_is_exact_and_orientation_free(self):
+        square = pts((0, 0), (4, 0), (4, 3), (0, 3))
+        self.assertEqual(geometry.area(square), 12)
+        self.assertEqual(geometry.area(square[::-1]), 12)
+        self.assertEqual(geometry.area(pts((0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4))), 12)  # an L
+
+    def test_simple_polygons_pass(self):
+        self.assertIsNone(geometry.polygon_problem(pts((0, 0), (4, 0), (4, 3), (0, 3))))
+        self.assertIsNone(geometry.polygon_problem(pts((0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4))))
+        self.assertIsNone(geometry.polygon_problem(pts((0, 0), (2, 0), (4, 0), (4, 3), (0, 3))))  # a straight-through vertex
+
+    def test_bowtie_touching_repeat_collinear_and_foldback_refused(self):
+        self.assertIn("crosses", geometry.polygon_problem(pts((0, 0), (4, 3), (4, 0), (0, 3))))
+        self.assertIn("crosses", geometry.polygon_problem(pts((0, 0), (4, 0), (4, 4), (2, 0), (0, 4))))  # vertex on an edge
+        self.assertIn("repeats", geometry.polygon_problem(pts((0, 0), (4, 0), (4, 3), (0, 0))))
+        self.assertIsNotNone(geometry.polygon_problem(pts((0, 0), (2, 0), (4, 0))))  # all on one line
+        self.assertIn("folds back", geometry.polygon_problem(pts((0, 0), (4, 0), (2, 0), (2, 3))))
+
+    def test_polyline_with_equal_neighbours_refused(self):
+        self.assertIsNone(geometry.polyline_problem(pts((0, 0), (1, 0), (1, 1))))
+        self.assertIn("equal", geometry.polyline_problem(pts((0, 0), (1, 0), (1, 0))))
+
+    def test_length_follows_every_segment(self):
+        self.assertAlmostEqual(geometry.length(pts((0, 0), (3, 0), (3, 4))), 7.0)
+        self.assertAlmostEqual(geometry.length(pts((0, 0), (3, 4))), 5.0)
+
+
+class GeometryFields(HouseCase):
+    def test_fixture_geometry_is_valid(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_outline_must_be_a_simple_polygon(self):
+        self.edit("structure.yml", SQUARE, "[[0 m, 0 m], [4 m, 3 m], [4 m, 0 m], [0 m, 3 m]]")
+        self.has("rm-kitchen.outline", "crosses")
+
+    def test_outline_shapes_and_units_refused(self):
+        self.edit("structure.yml", SQUARE, "[[0 m, 0 m], [4 m, 0 m]]")
+        self.has("rm-kitchen.outline", "at least 3 points")
+        self.edit("structure.yml", "[[0 m, 0 m], [4 m, 0 m]]", "[[0 m, 0 m], [4 m, 0 m], [4 A, 3 m]]")
+        self.has("rm-kitchen.outline", "expected length")
+        self.edit("structure.yml", "[[0 m, 0 m], [4 m, 0 m], [4 A, 3 m]]", "square")
+        self.has("rm-kitchen.outline", "at least 3 points")
+
+    def test_stated_area_must_match_the_outline(self):
+        self.edit("structure.yml", "area: 12 m2", "area: 20 m2")
+        self.has("rm-kitchen.area", "outline encloses 12 m2")
+        self.edit("structure.yml", "area: 20 m2", "area: 12.05 m2")  # rounded tape figures pass
+        self.assertEqual(self.problems(), [])
+        self.edit("structure.yml", "area: 12.05 m2", "area: 12.4 m2")
+        self.has("rm-kitchen.area", "outline encloses")
+
+    def test_outline_without_area_is_fine(self):
+        self.edit("structure.yml", "    area: 12 m2\n", "")
+        self.assertEqual(self.problems(), [])
+
+    def test_wall_path_needs_two_distinct_points(self):
+        self.edit("structure.yml", "path: [[0 m, 0 m], [4 m, 0 m]]", "path: [[0 m, 0 m], [0 m, 0 m]]")
+        self.has("wall-n-01.path", "two equal points")
+        self.edit("structure.yml", "path: [[0 m, 0 m], [0 m, 0 m]]", "path: [[0 m, 0 m]]")
+        self.has("wall-n-01.path", "at least 2 points")
+
+    def test_min_on_a_geometry_field_is_refused_in_the_schema(self):
+        kinds = copy.deepcopy(KINDS)
+        kinds["rooms"]["fields"]["outline"]["min"] = "1 m"
+        self.assertTrue(any("outline" in p and "min and max" in p for p in spec.validate_kinds(kinds)))
+
+
+class Openings(HouseCase):
+    def test_window_must_fit_inside_the_wall_run(self):
+        self.edit("structure.yml", "offset: 1 m", "offset: 3 m")
+        self.has("op-n-window", "runs past the end of wall-n-01", "4.000 m")
+        self.edit("structure.yml", "offset: 3 m", "offset: 2.8 m")  # ends exactly at the wall's end
+        self.assertEqual(self.problems(), [])
+
+    def test_head_must_be_above_sill_and_below_wall_top(self):
+        self.edit("structure.yml", "head: 2.1 m", "head: 0.9 m")
+        self.has("op-n-window.head", "above sill")
+        self.edit("structure.yml", "head: 0.9 m", "head: 2.5 m")
+        self.has("op-n-window.head", "above the height of wall-n-01")
+
+    def test_negative_and_missing_fields_refused(self):
+        self.edit("structure.yml", "sill: 0.9 m", "sill: -1 m")
+        self.has("op-n-window.sill", "outside min")
+        self.edit("structure.yml", "    width: 1.2 m\n", "")
+        self.has("op-n-window", "missing required field 'width'")
+
+    def test_unknown_form_and_wall_refused(self):
+        self.edit("structure.yml", "form: window", "form: skylight")
+        self.has("op-n-window.form", "is not one of door, window, passage")
+        self.edit("structure.yml", "wall: wall-n-01", "wall: wall-zzz")
+        self.has("op-n-window.wall", "no element 'wall-zzz'")
+
+    def test_opening_on_a_wall_without_a_path_is_not_length_checked(self):
+        self.edit("structure.yml", "    path: [[0 m, 0 m], [4 m, 0 m]]\n", "")
+        self.edit("structure.yml", "offset: 1 m", "offset: 30 m")
+        self.assertEqual(self.problems(), [])
+
+    def test_wall_may_only_bound_rooms_of_its_own_level(self):
+        self.edit("structure.yml", "levels:\n", "levels:\n  - {id: lv-2, building: bld-main, elevation: 3 m}\n")
+        self.edit("structure.yml", "    level: lv-1\n    status: existing", "    level: lv-2\n    status: existing")
+        self.has("wall-n-01.bounds", "rm-kitchen is on level lv-1")
+
+
+if __name__ == "__main__":
+    unittest.main()

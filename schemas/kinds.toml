@@ -5,7 +5,7 @@
 # A kind has `prefix`, `required` (field names that must be present), `fields` and optionally `sealed`. A field is one table
 # with exactly one shape: `dim = "length"` (a quantity of that dimension, written with its unit; `min`/`max` are quantities,
 # and a negative value needs an explicit `min`), `ref = "lv"` (the id of an element with that prefix), `enum = [...]`,
-# `type = "text"` or `"int"`, or `items = {fields = {...}, required = [...]}` (a nested mapping with its own closed schema).
+# `type = "text"`, `"int"` or a plan shape (`"point2"`, `"polyline2"`, `"polygon2"`: lists of lengths in the level's local frame, docs/spec-format.md), or `items = {fields = {...}, required = [...]}` (a nested mapping with its own closed schema).
 # Any field may add `many = true`: the value is then a list, checked element by element (reference lists refuse duplicates).
 # `sealed = true` on a kind keeps its elements out of plain files (see cameras). A key that is not declared is an error; free-form keys must start with `x-`. `[common.fields]` apply to every kind.
 # Add a kind or field here before using it; `python3 -m tools.house check` validates this file first.
@@ -36,6 +36,7 @@ required = ["level"]
 level = { ref = "lv" }
 height = { dim = "length", min = "1 mm" }
 area = { dim = "area", min = "0.01 m2" }
+outline = { type = "polygon2" }
 
 [walls]
 prefix = "wall"
@@ -45,7 +46,19 @@ level = { ref = "lv" }
 bounds = { ref = "rm", many = true }
 thickness = { dim = "length", min = "1 mm" }
 height = { dim = "length", min = "1 mm" }
+path = { type = "polyline2" }
 layers = { many = true, items = { required = ["material", "thickness"], fields = { material = { type = "text" }, thickness = { dim = "length", min = "0.1 mm" } } } }
+
+[openings]
+prefix = "op"
+required = ["wall", "form", "offset", "width", "head"]
+[openings.fields]
+wall = { ref = "wall" }
+form = { enum = ["door", "window", "passage"] }
+offset = { dim = "length", min = "0 mm" }
+width = { dim = "length", min = "1 mm" }
+sill = { dim = "length", min = "0 mm" }
+head = { dim = "length", min = "1 mm" }
 
 [circuits]
 prefix = "cir"

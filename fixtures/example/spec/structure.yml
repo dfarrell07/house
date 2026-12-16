@@ -14,6 +14,7 @@ rooms:
     name: Kitchen
     height: 8 ft
     area: 12 m2
+    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]
 walls:
   - id: wall-n-01
     level: lv-1
@@ -21,6 +22,16 @@ walls:
     bounds: [rm-kitchen]
     thickness: 140 mm
     height: 2.4 m
+    path: [[0 m, 0 m], [4 m, 0 m]]
+openings:
+  - id: op-n-window
+    wall: wall-n-01
+    name: Kitchen window
+    form: window
+    offset: 1 m
+    width: 1.2 m
+    sill: 0.9 m
+    head: 2.1 m
 zones:
   - id: zn-kitchen-reno
     name: Kitchen renovation
