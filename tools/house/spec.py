@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from . import units
+from . import derived, geometry, units
 
 ID = re.compile(r"^[a-z]+(?:-[a-z0-9]+)+$", re.ASCII)
 SLUG = re.compile(r"^[a-z][a-z0-9-]*$", re.ASCII)
@@ -87,7 +87,7 @@ def load_yaml(path):
 KIND_NAME = re.compile(r"^[a-z][a-z_]*$", re.ASCII)
 PREFIX = re.compile(r"^[a-z]+$", re.ASCII)
 FIELD_NAME = re.compile(r"^[a-z][a-z0-9_]*$", re.ASCII)  # no hyphen: `x-...` keys stay a separate, free-form space
-TYPES = {"text", "int"}
+TYPES = {"text", "int", "point2", "polyline2", "polygon2"}
 FIELD_KEYS = {"type", "dim", "ref", "min", "max", "enum", "items", "many"}
 KIND_KEYS = {"prefix", "required", "fields", "sealed"}
 
@@ -322,6 +322,8 @@ class _Check:
                 self.err(f, item, f"{where}: must be a mapping, got {v!r}")
             else:
                 self.item(f, v, fs["items"], where)
+        elif fs.get("type") in GEOMETRY:
+            self.shape(f, item, v, fs["type"], where)
         elif fs.get("type") == "int":
             if type(v) is not int:
                 self.err(f, item, f"{where}: must be a whole number, got {v!r}")
@@ -331,6 +333,17 @@ class _Check:
                         self.err(f, item, f"{where}: {v} is outside {bound} {fs[bound]}")
         elif not isinstance(v, str):
             self.err(f, item, f"{where}: must be text, got {v!r}")
+
+    def shape(self, f, item, v, kind, where):
+        """A point, an open path or a closed outline in the level's local frame (tools/house/geometry.py)."""
+        try:
+            pts = [geometry.point(v)] if kind == "point2" else geometry.points(v, 2 if kind == "polyline2" else 3, kind[:-1])
+        except geometry.GeometryError as e:
+            return self.err(f, item, f"{where}: {e}")
+        why = {"point2": lambda: None, "polyline2": lambda: geometry.polyline_problem(pts),
+               "polygon2": lambda: geometry.polygon_problem(pts)}[kind]()
+        if why:
+            self.err(f, item, f"{where}: the {kind[:-1]} {why}")
 
     def quantity(self, f, item, v, fs, where):
         try:
@@ -356,6 +369,7 @@ class _Check:
             self.err(f, item, f"{where}: {v!r} is not a {want}- id")
 
 
+GEOMETRY = {"point2", "polyline2", "polygon2"}
 RETIRED = "retired.yml"
 
 
@@ -412,6 +426,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
         problems.append(f"{meta_path}: schema_version must be 1")
 
     elements = {}  # id -> (kind, file)
+    data = {}  # id -> (kind, item, file)
     docs = []
     for other in sorted(house_dir.rglob("*")):  # any other plain YAML in the house is scanned for sealed keys too
         rel = other.relative_to(house_dir).parts
@@ -452,6 +467,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
                     problems.append(f"{_loc(f, item.line)}: duplicate id {eid} (also in {elements[eid][1]})")
                 else:
                     elements[eid] = (kind, f)
+                    data[eid] = (kind, item, f)
 
     retired = _retired(house_dir / RETIRED, kinds, sealed, problems)
     for eid in sorted(retired):
@@ -468,4 +484,5 @@ def validate_house(house_dir, kinds, sealed_fields=()):
                     continue
                 label = item["id"] if isinstance(item.get("id"), str) else f"{kind}[{i}]"
                 check.item(f, item, kinds[kind], label, top=True)
+    derived.run(data, lambda f, item, key, msg: problems.append(f"{_loc(f, item.lines.get(key) or item.line)}: {msg}"))
     return sorted(problems)

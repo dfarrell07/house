@@ -39,8 +39,9 @@ References are ids of the named prefix; they must exist.
 | --- | --- | --- | --- |
 | `buildings` | `bld` | name | |
 | `levels` | `lv` | building, elevation | order (whole number) |
-| `rooms` | `rm` | level | height (length), area (area) |
-| `walls` | `wall` | level, thickness, height | bounds (rooms, many), layers (many: material, thickness) |
+| `rooms` | `rm` | level | height (length), area (area), outline (polygon) |
+| `walls` | `wall` | level, thickness, height | bounds (rooms, many), path (polyline), layers (many: material, thickness) |
+| `openings` | `op` | wall, form, offset, width, head | sill; form: door, window or passage |
 | `circuits` | `cir` | breaker, voltage | |
 | `devices` | `dev` | room | load (power), circuit |
 | `equipment` | `eq` | room | flow (flow) |
@@ -49,6 +50,24 @@ References are ids of the named prefix; they must exist.
 
 This table is a snapshot; `schemas/kinds.toml` is the truth. Add a kind or field there first (and its tests), never invent keys in a
 spec file.
+
+## Plan geometry
+
+Plan shapes are lists of points; a point is `[x, y]`, two lengths with units: `outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]`.
+All points on a level share that level's local frame: the origin and axes are your choice (pick a corner of the building, x to
+the right on the plan) and say which in the level's `notes`. Never write a latitude, an address or a direction of true north
+here: those are sealed words. Three shapes:
+
+- `point2`: one point. `polyline2` (a wall `path`): two or more points, no two equal in a row.
+- `polygon2` (a room `outline`): three or more points, listed once each (the outline closes itself), in either direction, not
+  crossing or touching itself, not all on one line.
+- A room's `area` is optional. When both are written, `area` must match the outline within 1 % or 0.05 m2, whichever is larger;
+  drop `area` to derive it.
+- An opening sits on a wall by `offset` (distance along the wall's `path` from its first point) and `width`; `sill` is the height
+  of its bottom (0 for a door, left out means 0) and `head` the height of its top. `head` must be above `sill` and not above the
+  wall's `height`; with a wall `path`, `offset + width` must not run past the path's length. Walls may bound only rooms of their own level.
+
+Arithmetic is exact (fractions of metres), so the checks do not depend on rounding.
 
 ## Units
 
