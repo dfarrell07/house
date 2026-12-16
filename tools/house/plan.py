@@ -9,7 +9,7 @@ import math
 import re
 from xml.sax.saxutils import escape, quoteattr
 
-from . import geometry, query, units
+from . import furnishings, geometry, query, units
 
 # characters XML 1.0 cannot hold at all, escaped or not
 _NOT_XML = re.compile("[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]")
@@ -95,6 +95,50 @@ def _opening(eid, item, wall):
     return out + ["</g>"]
 
 
+def _lines(form, w, d):
+    """A few strokes that tell the forms apart, in the piece's own frame (front toward +y), as (x1, y1, x2, y2)."""
+    x, y = w / 2, d / 2
+    if form == "bed":
+        return [(-x, -y + d * 0.22, x, -y + d * 0.22)]
+    if form in ("chair", "seating"):
+        return [(-x, -y + d * 0.2, x, -y + d * 0.2)]
+    if form in ("cabinet", "wardrobe"):
+        return [(-x, -y, x, y), (-x, y, x, -y)]
+    if form == "shelving":
+        parts = max(int(w // 600) + 1, 2)
+        return [(-x + w * i / parts, -y, -x + w * i / parts, y) for i in range(1, parts)]
+    if form == "appliance":
+        return [(-x * 0.7, y * 0.7, x * 0.7, y * 0.7)]
+    return []
+
+
+def _furnishing(eid, item, found, font):
+    elements = {e: (v["kind"], v["data"]) for e, v in found.items()}
+    try:
+        at = _mm([item["at"]], 1, "point")[0]
+    except (KeyError, geometry.GeometryError):
+        return []
+    label = str(item.get("name", item["form"]))
+    shape = furnishings.local_shape(item, elements)
+    text = _tag("text", label, x=at[0], y=at[1] + font / 4, text_anchor="middle", font_size=font * 0.6, fill="#444")
+    group = f"<g{_attrs(id=eid, class_='furnishing ' + item['form'])}>"
+    if shape is None:  # a size nobody has measured is not invented: a marker only
+        r = font / 3
+        mark = [(at[0], at[1] - r), (at[0] + r, at[1]), (at[0], at[1] + r), (at[0] - r, at[1])]
+        return [group, _tag("polygon", points=_points(mark), fill="#777"), text, "</g>"]
+    pts = [(x * 1000, y * 1000) for x, y in shape]
+    w, d = max(x for x, _ in pts) - min(x for x, _ in pts), max(y for _, y in pts) - min(y for _, y in pts)
+    style = {"fill": "none" if item["form"] == "rug" else "#e4ded0", "stroke": "#555", "stroke_width": font / 14}
+    if item["form"] == "rug":
+        style["stroke_dasharray"] = f"{_n(font / 3)} {_n(font / 4)}"
+    out = [group, f"<g{_attrs(transform=f'translate({_n(at[0])} {_n(at[1])}) rotate({_n(furnishings.degrees(item))})')}>",
+           _tag("polygon", points=_points(pts), **style)]
+    if "outline" not in item and item.get("shape") != "round":
+        out += [_tag("line", x1=a, y1=b, x2=c, y2=e, stroke="#777", stroke_width=font / 20)
+                for a, b, c, e in _lines(item["form"], w, d)]
+    return out + ["</g>", text, "</g>"]
+
+
 def _bar_length(extent_mm):
     """The longest 1, 2 or 5 times a power of ten (mm) that is at most a third of the plan."""
     best = 100
@@ -151,6 +195,12 @@ def render(house_dir, house_name, kinds, level=None, state=None):
                  stroke_width=_length_mm(d["thickness"]), stroke_linecap="square") for e, d in walls.items()]
     for e, d in openings:
         out += _opening(e, d, walls[d["wall"]])
+    in_rooms = {e for e, _, _ in rooms} | {e for e, k, _ in here if k == "rooms"}
+    pieces = [(e, v["data"]) for e, v in found.items() if v["kind"] == "furnishings" and v["data"].get("room") in in_rooms]
+    plain = {e: (v["kind"], v["data"]) for e, v in found.items()}
+    # rugs lie under everything, then from the floor up, so a piece on a desk is drawn over the desk
+    for e, d in sorted(pieces, key=lambda p: (p[1].get("form") != "rug", furnishings.base(p[1], plain) or 0.0, p[0])):
+        out += _furnishing(e, d, found, font)
     for e, d, pts in rooms:
         x, y = _centre(pts)
         out.append(_tag("text", str(d.get("name", e)), x=x, y=y, text_anchor="middle"))

@@ -41,12 +41,12 @@ class Plan(HouseCase):
     def test_walls_openings_rooms_scale_bar_and_note(self):
         root = self.parsed()
         classes = [e.get("class") for e in root.iter() if e.get("class")]
-        self.assertEqual(classes.count("wall"), 10)
-        self.assertEqual(classes.count("room"), 3)
+        self.assertEqual(classes.count("wall"), 13)
+        self.assertEqual(classes.count("room"), 4)
         self.assertEqual({c for c in classes if c.startswith("opening")}, {"opening door", "opening window", "opening passage"})
         self.assertIn("scale-bar", classes)
         texts = [e.text for e in root.iter(f"{SVG}text")]
-        for wanted in ("Kitchen", "Living room", "Bedroom", "2 m", plan.NOTE):
+        for wanted in ("Kitchen", "Living room", "Bedroom", "Office", "2 m", plan.NOTE):
             self.assertIn(wanted, texts)
 
     def test_positions_come_from_path_thickness_and_offset(self):

@@ -56,7 +56,7 @@ class ClosedSchema(HouseCase):
 
     def test_misspelled_key_names_file_element_and_closest_field(self):
         self.edit("structure.yml", "    height: 2.4 m", "    heigth: 2.4 m\n    height: 2.4 m")
-        msg = self.has("unknown field 'heigth'")
+        msg = self.has("wall-n-01: unknown field 'heigth'")
         self.assertIn("structure.yml", msg)
         self.assertIn("wall-n-01", msg)
         self.assertIn("did you mean 'height'", msg)

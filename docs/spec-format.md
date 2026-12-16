@@ -118,6 +118,25 @@ room outlines with their names, walls (`path` stroked at `thickness`), openings 
 scale bar and a "not for construction" note; x runs right and y down the page. Sealed kinds never appear, and no door swing is
 drawn because the spec holds none. The output depends only on the spec.
 
+## Furniture
+
+`furnishings` are what stands in a room; `products` are exact models whose published size was looked up (`source`, `checked`).
+The frame is the plan's: x right, y down the page, height up. `at` is the centre of the footprint and `rotation` turns clockwise
+as drawn (0 to 360 deg). At 0 the width runs along x and the front faces the bottom of the page: the user's side of a desk, the
+seat side of a chair, the foot of a bed, for the rest the side away from the wall. In a 3D export, (x, y, height) becomes glTF
+(x, height, y).
+
+A size is the piece's own `width`, `depth` and `height` (your tape, backed by `measurements`), else its product's, and is never
+guessed: without a width and depth the plan shows a marker. `shape: round` draws an ellipse; `outline` (points relative to `at`,
+before the turn, balanced around 0) replaces the rectangle for an L-shaped desk or a corner sofa. `base` is the height of the
+underside; `on` stacks a piece on another in the same room. `device` names the `dev-` or `eq-` element of an appliance, which
+keeps its load or flow. The check refuses a centre outside the room and a footprint that crosses a wall face by more than 1 mm;
+pieces may overlap each other.
+
+In a real house the switch `furnishing_detail` (policy.toml, owner decision 6) allows only form, size and position until it is
+`full`: no `name`, `notes`, `finish`, `product`, `x-` key or product record, and ids of the form `fur-<form>` or
+`fur-<form>-<number>`.
+
 ## Future states
 
 A future is a set of changes to the as-built spec, never a copy of it. `fixtures/example/states/kitchen-reno` is an example.
