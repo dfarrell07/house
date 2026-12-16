@@ -4,6 +4,7 @@
 email check nothing until an owner sets them. The fictional house under fixtures/ always runs with the
 recommended answers, so what a decision turns on is tested before anyone takes it."""
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -24,10 +25,19 @@ REVIEWED = (
     "/.githooks/", "/Makefile", "/requirements*", "/.gitattributes", "/.gitignore", "/foundation.mk", "/foundation.manifest",
     "/.foundation-managed", "/.copier-answers.yml", "/AGENTS.md", "/CLAUDE.md", "/SECURITY.md", "/docs/foundation.md",
     "/docs/security.md", "/docs/guard.md", "/docs/keys-runbook.md", "/docs/decisions.md", "/docs/owner-decisions.md",
+    "/docs/trust.md", "/docs/owners-guide.md",
 )
 CODEOWNERS = ".github/CODEOWNERS"
 FICTIONAL = ("example",)  # the only house under fixtures/ that may run with the recommended answers
-IDENTITY = {"schema_version", "id", "uuid", "name"}  # all of house.yml that may be plain before the layout is B
+# every line that may be in a real house's plain files before the layout is B: no comments, no other keys
+IDENTITY_LINES = re.compile(r"schema_version: 1|id: [a-z0-9][a-z0-9-]{0,30}|uuid: [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|"
+                            r"name: [A-Za-z]+( [A-Za-z]+){0,2}")
+EMPTY_LINES = re.compile(r"schema_version: 1|retired: \[\]")
+SEALED_FILE = re.compile(r"(human|agent)\.(age|recipients|sealed-to)")
+SEALED_TO = re.compile(rb"[0-9a-f]{64} [0-9a-f]{64}\n")
+RECIPIENT_LINE = re.compile(r"# [a-z]+ (primary|spare|recovery|agent)|age1[a-z0-9]{20,}")
+AGE_HEADER = re.compile(rb"age-encryption\.org/v1\n(?:-> [\x21-\x7e ]{1,300}\n(?:[A-Za-z0-9+/]{64}\n)*[A-Za-z0-9+/]{0,63}\n){1,20}"
+                        rb"--- [A-Za-z0-9+/]{43}\n")
 
 
 def load(pol):
@@ -46,21 +56,45 @@ def load(pol):
     return chosen, problems
 
 
-def _empty_spec(path):
-    """True for a spec file that is the version line and nothing else: a comment can carry a fact as well as a value."""
+def _only(path, allowed):
+    """True when every non-blank line of the file is one of `allowed`: a comment carries a fact as well as a value does."""
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return False
-    return [line.rstrip() for line in text.splitlines() if line.strip()] in ([], ["schema_version: 1"])
+    return all(allowed.fullmatch(line.rstrip()) for line in text.splitlines() if line.strip())
 
 
-def _identity_only(path):
+def _sealed_file_ok(path):
     try:
-        doc = spec.load_yaml(path)
-    except Exception:  # noqa: BLE001 - an unreadable file proves nothing
+        data = path.read_bytes()
+    except OSError:
         return False
-    return isinstance(doc, dict) and set(doc) <= IDENTITY and all(isinstance(v, (str, int)) for v in doc.values())
+    if path.name.endswith(".sealed-to"):
+        return bool(SEALED_TO.fullmatch(data))
+    if path.name.endswith(".recipients"):
+        lines = data.decode("utf-8", errors="replace").splitlines()
+        return all(RECIPIENT_LINE.fullmatch(line.strip()) for line in lines if line.strip())
+    header = AGE_HEADER.match(data)
+    if not header:
+        return False
+    body = data[header.end():]
+    printable = sum(32 <= b < 127 or b in (9, 10, 13) for b in body)
+    return len(body) >= 32 and printable < 0.7 * len(body)  # ciphertext is near 0.37
+
+
+def sealed_problems(root, units, paths):
+    """A sealed/ folder is skipped by the other checks, so only the files the sealing tool writes may sit there."""
+    out = []
+    for path in sorted(paths):
+        parts = path.split("/")
+        lower = [p.lower() for p in parts]
+        if lower[0] not in (units.lower(), "fixtures") or "sealed" not in lower[1:-1]:
+            continue
+        if len(parts) == 4 and parts[2] == "sealed" and SEALED_FILE.fullmatch(parts[3]) and _sealed_file_ok(Path(root) / path):
+            continue
+        out.append(f"{path}: not a file the sealing tool writes (plaintext?); only human and agent bundles belong in sealed/")
+    return out
 
 
 def layout_problems(root, units, paths, layout):
@@ -74,11 +108,12 @@ def layout_problems(root, units, paths, layout):
             continue
         rel = "/".join(parts[2:])
         if parts[0] == units and len(parts) > 2:
-            if rel == "retired.yml" or rel.startswith("sealed/"):
+            if rel.startswith("sealed/"):  # sealed_problems reads these
                 continue
-            if rel == "house.yml" and _identity_only(Path(root) / path):
+            if rel == "house.yml" and _only(Path(root) / path, IDENTITY_LINES):
                 continue
-            if rel.startswith("spec/") and rel.endswith((".yml", ".yaml")) and _empty_spec(Path(root) / path):
+            is_spec = rel.startswith("spec/") and rel.endswith((".yml", ".yaml"))
+            if (is_spec or rel == "retired.yml") and _only(Path(root) / path, EMPTY_LINES):
                 continue
         why = "is undecided" if layout == "open" else "is C (everything sealed)"
         out.append(f"{path}: nothing from a real house goes into plain files while layout {why} "
@@ -164,7 +199,7 @@ def problems(root, git_root, pol, paths):
     """Everything the switches add to `make check`. `root` holds the content, `git_root` names the repository."""
     chosen, out = load(pol)
     units = pol.get("repo", {}).get("units_dir", "houses")
-    out += layout_problems(root, units, paths, chosen["layout"])
+    out += layout_problems(root, units, paths, chosen["layout"]) + sealed_problems(root, units, paths)
     for base, choice in ((units, chosen), ("fixtures", RECOMMENDED)):
         folder = Path(root) / base
         for house in sorted(p for p in folder.glob("*") if p.is_dir()) if folder.is_dir() else []:

@@ -28,7 +28,7 @@ trust-check: ## do the access-deciding files changed since origin/main carry an 
 	$(PY) -I tools/house/trust.py check
 
 approve-trust: ## (owner) HEAD=origin/<branch> KEY=~/.ssh/<hardware key>  from main: sign a protected change (needs a touch)
-	$(PY) -I tools/house/trust.py sign --head "$(HEAD)" --key "$(KEY)"
+	$(PY) -I tools/house/trust.py sign --head "$$HEAD" --key "$$KEY"
 
 codeowners: ## (decision 2, option A) A=@first B=@second  print .github/CODEOWNERS
 	@$(PY) -m tools.house codeowners "$(A)" "$(B)"

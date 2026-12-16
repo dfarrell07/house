@@ -405,7 +405,7 @@ def _retired(path, kinds, sealed, problems):
     if not isinstance(doc, dict) or not _is_one(doc.get("schema_version")) or set(doc) - {"schema_version", "retired"}:
         problems.append(f"{path}: needs schema_version: 1 and a `retired` list only")
         return set()
-    prefixes = {k["prefix"] for k in kinds.values()}
+    prefixes = {k["prefix"] for k in kinds.values() if not k.get("sealed")}  # this file is public
     found = set()
     entries = doc.get("retired", [])
     if not isinstance(entries, list):

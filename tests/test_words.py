@@ -47,14 +47,14 @@ class Screening(Repo):
         self.assertEqual(found, ["docs/***.md: the file name holds a private word"])
 
     def test_ciphertext_and_the_public_list_are_not_read(self):
-        self.commit("policy.toml", f'words = ["{WORD}"]\n')
+        self.commit("policy.toml", f'[scan]\nwords = ["{WORD}"]\n')
         self.commit("x.age", WORD)
         self.assertEqual(words.screen_files(self.root, ["policy.toml", "x.age"], [WORD]), [])
         self.assertEqual(words.screen_history(self.root, [WORD]), [])
 
     def test_the_rest_of_the_policy_is_screened(self):
-        self.commit("policy.toml", f'words = [\n  "{WORD}",\n]\nowners = ["{WORD}"]\n')
-        self.assertEqual(words.screen_files(self.root, ["policy.toml"], [WORD]), ["policy.toml:4: a private word"])
+        self.commit("policy.toml", f'[scan]\nwords = [\n  "{WORD}",\n]\nowners = ["{WORD}"]\n')
+        self.assertEqual(words.screen_files(self.root, ["policy.toml"], [WORD]), ["policy.toml:5: a private word"])
         self.assertEqual(len(words.screen_history(self.root, [WORD])), 1)
 
     def test_a_phrase_is_masked_whole(self):
