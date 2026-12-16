@@ -5,7 +5,8 @@ Five decisions only the two owners can make. Each section stands alone: read it,
 
 How this works:
 
-- Until a decision is filled in, agents change nothing it covers, and never treat a blank as consent. For decision 1 in particular:
+- Until a decision is filled in, agents change nothing it covers, and never treat a blank as consent. For decision 1 in
+  particular:
   nothing from the real house goes into plain files until it is decided, because a plain commit can never be taken back.
 - To decide: edit the "Decision" line in a pull request (letter, date). The other owner approves it, in conversation or on the
   pull request. Then the result moves into [decisions.md](decisions.md) with the date.
@@ -29,12 +30,15 @@ own yet: they would be ordinary `devices`, which are plain.
 
 **Options.**
 
-- **A. All geometry plain**, including devices and the lot outline. Changes: loosen `policy.toml` (remove `lot_outline` from the
-  forbidden plain fields) and the sealed-cameras rule; this goes against the earlier decision that security-relevant things are
+- **A. All geometry plain**, including devices and the lot outline. Changes: loosen `policy.toml` (remove `lot_outline` and the
+  like from the
+  forbidden plain field names) and the sealed-cameras rule; this goes against the earlier decision that security-relevant things
+  are
   sealed. Risk: the public repo holds a full plan and where the security devices are.
 - **B. Rooms, levels and openings plain; security devices and the exact lot outline sealed.** Closest to today. Changes: add
   sealed kinds for alarm, safe and lock (small schema change; no real data needed); a plain element cannot refer to a sealed one,
-  so a few cross-checks run only on a machine where the sealed files are unlocked. Risk: the plan shows the layout, not what
+  so the sealed elements are not checked against the plain ones for now (tooling for that is future work). Risk: the plan shows
+  the layout, not what
   protects it.
 - **C. The real house fully sealed; only the fictional example house is plain.** Changes: the real spec lives only in `.age`
   files; GitHub CI can check only the example; changes to the real plan cannot be reviewed on GitHub. Cost: most work, least
@@ -47,8 +51,10 @@ the element is sealed) and no id or name may hold a street or place name.
 Anyone who already has the same file (a published manual, a permit copied from a public record) can hash it and confirm it belongs
 to this house; a matched permit can tie the repository to a street address. Today every kind of file is plain (the equivalent of
 option c). Options: **a.** seal the fingerprints of permits, photos, scans, drawings and manuals for security devices; keep
-others plain; **b.** seal all fingerprints; **c.** keep all plain. Changes for a and b: a separate sealed media kind (small
-schema change). Recommended: **a**.
+others plain; **b.** seal all fingerprints; **c.** keep all plain. Changes for a: split media into a plain kind and a sealed
+kind; for b: mark media sealed. Either way plain measurements can no
+longer point at sealed evidence, so the measurement and evidence checks change (a modest schema and code change). Recommended:
+**a**.
 
 **Why now.** Moving something from sealed to plain later is easy; from plain to sealed is not, because the old plain version
 stays in history. If unsure about an item, seal it first.
@@ -58,7 +64,8 @@ stays in history. If unsure about an item, seal it first.
 ## 2. Who must approve changes to the files that decide who can read the data?
 
 **The question.** Some files decide who can open the sealed data, what is sealed and what agents may do. Today the only rule is
-that CI passes, so one owner (or that owner's agent) could add a reader or loosen a guard, and the other would learn afterwards.
+that CI passes, so one owner (or that owner's agent, past its guard) could add a reader or loosen a guard, and the other would
+learn afterwards.
 An urgent change (a lost key must be removed) would also be such a change, so name how that works: the other owner approves
 quickly, or the owner who holds the key acts and tells the other.
 
@@ -66,13 +73,16 @@ quickly, or the owner who holds the key acts and tells the other.
 
 - **A. Require the second owner's review on those files.** Changes:
   - a `.github/CODEOWNERS` file naming both owners for `*.recipients`, `*.sealed-to`, `policy.toml`, `schemas/kinds.toml`,
-    `tools/`, `.claude/`, `.github/`, `.githooks/`, `Makefile`, `requirements*`, `.gitattributes`, `foundation.mk`,
-    `foundation.manifest`, `AGENTS.md`, `docs/decisions.md` and `docs/owner-decisions.md`;
-  - repository settings by the repository owner: require a pull request with one approval, require review from Code Owners,
-    dismiss stale approvals, and do not allow bypassing (otherwise the repository owner can merge past it);
+    `tools/`, `.claude/`, `.github/`, `.githooks/`, `Makefile`, `requirements*`, `.gitattributes`, `.gitignore`, `foundation.mk`,
+    `foundation.manifest`, `.foundation-managed`, `.copier-answers.yml`, `AGENTS.md`, `CLAUDE.md`, `SECURITY.md`,
+    `docs/foundation.md`, `docs/keys-runbook.md`, `docs/decisions.md` and `docs/owner-decisions.md`;
+  - repository settings by the repository owner: a ruleset that requires review from Code Owners (set required approvals to 0 so
+    ordinary changes still merge
+    alone; a general approval count would block every change), dismisses stale approvals and allows no bypass (otherwise the
+    repository owner can merge past it);
   - the second owner added as a collaborator with write access, and their GitHub handle written in the public CODEOWNERS file;
     their reviews are then visible under their account, so this needs decision 3 answered first.
-  Cost: a second pair of eyes on each such change; those changes wait if one owner is away.
+  Cost: a second pair of eyes on each trust-file change; those changes wait if one owner is away.
 - **B. Keep CI-only protection and rely on trust.** Changes: nothing. Risk: a mistaken or compromised session can change who has
   access with no second check.
 
@@ -114,8 +124,9 @@ If consent is withdrawn later, the owners agree what to purge; understand that t
 **The question.** A commit carries its author's and committer's email permanently. Merges made on github.com use the account's
 email unless GitHub's privacy setting is on.
 
-**Where things stand.** This has already happened: the published history holds the first owner's personal email address on most
-commits (as committer, from merges made on github.com while privacy was off). The `Signed-off-by` lines already use the noreply
+**Where things stand.** This has already happened: the published history holds the first owner's personal email address on 21 of
+the 22 commits on main (as author or committer, from merges made on github.com while privacy was off), and on the other
+branches and pull-request references. The `Signed-off-by` lines already use the noreply
 address. So option A below only stops new exposure.
 
 **Options.**
@@ -124,8 +135,10 @@ address. So option A below only stops new exposure.
   "Block command line pushes that expose my email"; set git's `user.email` to the noreply address on each machine. Cost: five
   minutes each. Limit: history already pushed keeps the old address.
 - **B. Do A and also recreate the history without the old address.** Changes: rewrite the repository's commits (about 20 now,
-  so cheap today and costlier with each week) and force-push; every clone must be re-cloned. Limit: copies already made, forks and
-  GitHub's own caches may keep the old commits.
+  so cheap today and costlier with each week) and force-push; every clone must be re-cloned. It works only if it covers every
+  branch, and the
+  old pull-request references stay fetchable on GitHub until GitHub Support purges them (or the repository is deleted and
+  recreated). Copies already made also keep the old commits.
 - **C. Do A and B and use a separate pseudonymous GitHub account for this repository.** Changes: a new account owns the
   repository; the old repository is deleted. Gain: new work is not linked to the owners' accounts, though the old history, if
   anyone has copies, still links it. Cost: the largest.
@@ -146,18 +159,20 @@ with the plain files today. The agent key is a file (kept in the owners' passwor
 
 **5a. Who holds the agent key?**
 
-- **A. One agent key per owner, both able to open the agent file.** Either owner can remove the other's key, and each
-  owner's agents leave their own record. Changes: two agent keys listed as recipients. Cost: two small files to keep safe.
+- **A. One agent key per owner, both able to open the agent file.** Either owner can remove the other's key without
+  re-encrypting for a shared one. Changes: two agent keys listed as recipients. Cost: two small files to keep safe.
 - **B. One shared agent key.** Changes: one recipient. Risk: neither owner can cut off the other's agents without re-encrypting
-  for both, and both owners' agents leave one shared record.
+  for both.
 - **C. No agent file until one owner asks for it.** Changes: nothing built.
 
 Recommended: **A**; the agent file stays empty until both owners agree on each thing put in it.
 
-**5b. Does the second owner hold their own YubiKeys now?** `policy.toml` lists both owners as each needing a primary and a spare
-YubiKey for the human file (`sealed/human.age`).
+**5b. Does the second owner hold their own YubiKeys now?** `policy.toml` lists both owners as each needing a primary
+YubiKey for the human file (`sealed/human.age`); the key runbook adds a spare for each. The 2026-12-15 entry in decisions.md
+records that both hold their own, so option B below would amend it.
 
-- **A. Yes, from the start.** Changes: two YubiKeys to buy and enrol (hardware steps are the owners' to do). Cost: two keys to keep
+- **A. Yes, from the start.** Changes: two YubiKeys to buy and enrol (hardware steps are the owners' to do). Cost: two keys to
+  keep
   safe. Both owners can open the human file; one offline recovery key backs both.
 - **B. Later.** Changes: until then the second owner cannot open the human file. The checks today require a key for every owner in
   `policy.toml`, so this means removing the second owner from the `[keys]` list (a trust-file change under decision 2) and adding
