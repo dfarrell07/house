@@ -75,7 +75,7 @@ quickly, or the owner who holds the key acts and tells the other.
   - a `.github/CODEOWNERS` file naming both owners for `*.recipients`, `*.sealed-to`, `policy.toml`, `schemas/kinds.toml`,
     `tools/`, `.claude/`, `.github/`, `.githooks/`, `Makefile`, `requirements*`, `.gitattributes`, `.gitignore`, `foundation.mk`,
     `foundation.manifest`, `.foundation-managed`, `.copier-answers.yml`, `AGENTS.md`, `CLAUDE.md`, `SECURITY.md`,
-    `docs/foundation.md`, `docs/keys-runbook.md`, `docs/decisions.md` and `docs/owner-decisions.md`;
+    `docs/foundation.md`, `docs/security.md`, `docs/guard.md`, `docs/keys-runbook.md`, `docs/decisions.md` and `docs/owner-decisions.md`;
   - repository settings by the repository owner: a ruleset that requires review from Code Owners (set required approvals to 0 so
     ordinary changes still merge
     alone; a general approval count would block every change), dismisses stale approvals and allows no bypass (otherwise the
@@ -134,7 +134,7 @@ address. So option A below only stops new exposure.
 - **A. Turn on GitHub email privacy for both owners.** In GitHub Settings, Emails: tick "Keep my email addresses private" and
   "Block command line pushes that expose my email"; set git's `user.email` to the noreply address on each machine. Cost: five
   minutes each. Limit: history already pushed keeps the old address.
-- **B. Do A and also recreate the history without the old address.** Changes: rewrite the repository's commits (about 20 now,
+- **B. Do A and also recreate the history without the old address.** Changes: rewrite the repository's commits (22 on main now, more across branches,
   so cheap today and costlier with each week) and force-push; every clone must be re-cloned. It works only if it covers every
   branch, and the
   old pull-request references stay fetchable on GitHub until GitHub Support purges them (or the repository is deleted and
