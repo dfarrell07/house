@@ -90,7 +90,7 @@ KIND_NAME = re.compile(r"^[a-z][a-z_]*$", re.ASCII)
 ANY = "*"  # a reference field may name `*`: any element of a plain kind
 PREFIX = re.compile(r"^[a-z]+$", re.ASCII)
 FIELD_NAME = re.compile(r"^[a-z][a-z0-9_]*$", re.ASCII)  # no hyphen: `x-...` keys stay a separate, free-form space
-TYPES = {"text", "int", "date", "sha256", "point2", "polyline2", "polygon2"}
+TYPES = {"text", "int", "bool", "date", "sha256", "point2", "polyline2", "polygon2"}
 FIELD_KEYS = {"type", "dim", "ref", "min", "max", "enum", "items", "many"}
 KIND_KEYS = {"prefix", "required", "fields", "sealed"}
 
@@ -333,6 +333,9 @@ class _Check:
                 self.err(f, item, f"{where}: must be 64 lowercase hex digits (a SHA-256), got {shown_value(v)}")
         elif fs.get("type") in GEOMETRY:
             self.shape(f, item, v, fs["type"], where)
+        elif fs.get("type") == "bool":
+            if type(v) is not bool:
+                self.err(f, item, f"{where}: must be true or false, got {shown_value(v)}")
         elif fs.get("type") == "int":
             if type(v) is not int:
                 self.err(f, item, f"{where}: must be a whole number, got {shown_value(v)}")

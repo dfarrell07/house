@@ -137,6 +137,26 @@ In a real house the switch `furnishing_detail` (policy.toml, owner decision 6) a
 `full`: no `name`, `notes`, `finish`, `product`, `x-` key or product record, and ids of the form `fur-<form>` or
 `fur-<form>-<number>`.
 
+## Inventory
+
+What is stored where: `containers` (`box-`, a shelf, drawer or box) and `items` (`it-`). Both are sealed kinds, so a real
+house's inventory exists only inside a sealed bundle; `fixtures/example/inventory/inventory.yml` is fiction and the only plain
+copy the check allows. `in` names a room, a piece of furniture or a container, so it nests as deep as you like: a shelving unit
+is furniture, a shelf is a container with `fixed: true`, a box sits on the shelf. No `in`, or an `in` that no longer exists,
+means unplaced; nothing is deleted with its holder. An item has `count` (default 1; 0 is "used up"), `tags`, `length`, `ends`
+and `props` (name and value); `out: {to, since}` marks a loan and keeps `in`. Ids are short and random, to write on a box.
+
+```sh
+make inv HOUSE=example ARGS="find hdmi"          # with where each one is
+make inv HOUSE=example ARGS="ls fur-shelving --tree"
+make inv HOUSE=example ARGS="where it-d8p6"
+make inv HOUSE=example ARGS="add item 'DisplayPort cable' --in box-k7q3 --count 1 --length '2 m'"
+make inv HOUSE=example ARGS="mv it-w4n7 --to box-k7q3"
+```
+
+Also `count ID +2`, `lend ID --to WHO`, `return ID`, `rm ID` (the id is kept in `retired`), `ls --unplaced` and `check`.
+The inventory of a real house opens once the shared template has an `inventory` bundle; until then the command refuses.
+
 ## Future states
 
 A future is a set of changes to the as-built spec, never a copy of it. `fixtures/example/states/kitchen-reno` is an example.
@@ -191,7 +211,7 @@ written (`36 in` is not converted) and SI is derived. Fractions and mixed number
 
 ## Sealed kinds
 
-A kind with `sealed = true` (today cameras, alarms, safes and locks) may exist only inside a sealed bundle. A plain file that holds one is an error, `make
+A kind with `sealed = true` (today cameras, alarms, safes, locks, containers and items) may exist only inside a sealed bundle. A plain file that holds one is an error, `make
 new` refuses it, and a plain element cannot refer to one (a sealed element may refer to plain ones). What goes in a sealed bundle is the owners' step: say
 what is needed and let them run `make unlock` and `make seal` (see [owners-guide.md](owners-guide.md)).
 
