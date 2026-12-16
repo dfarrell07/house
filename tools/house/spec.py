@@ -374,6 +374,9 @@ def validate_house(house_dir, kinds, sealed_fields=()):
             if not isinstance(items, list):
                 problems.append(f"{f}: {kind} must be a list")
                 continue
+            if kinds[kind].get("sealed"):
+                problems.append(f"{f}: kind {kind!r} is sealed: its elements belong in sealed bundles only")
+                continue
             prefix = kinds[kind]["prefix"]
             for item in items:
                 eid = item.get("id") if isinstance(item, dict) else None
@@ -387,7 +390,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
     check = _Check(kinds, sealed, elements, problems)
     for f, doc in docs:
         for kind, items in doc.items():
-            if kind == "schema_version" or kind not in kinds or not isinstance(items, list):
+            if kind == "schema_version" or kind not in kinds or not isinstance(items, list) or kinds[kind].get("sealed"):
                 continue
             for i, item in enumerate(items):
                 if not isinstance(item, dict):

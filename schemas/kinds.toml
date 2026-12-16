@@ -7,7 +7,7 @@
 # and a negative value needs an explicit `min`), `ref = "lv"` (the id of an element with that prefix), `enum = [...]`,
 # `type = "text"` or `"int"`, or `items = {fields = {...}, required = [...]}` (a nested mapping with its own closed schema).
 # Any field may add `many = true`: the value is then a list, checked element by element (reference lists refuse duplicates).
-# A key that is not declared is an error; free-form keys must start with `x-`. `[common.fields]` apply to every kind.
+# `sealed = true` on a kind keeps its elements out of plain files (see cameras). A key that is not declared is an error; free-form keys must start with `x-`. `[common.fields]` apply to every kind.
 # Add a kind or field here before using it; `python3 -m tools.house check` validates this file first.
 
 kinds_version = 1
@@ -63,3 +63,14 @@ required = ["room"]
 [fixtures.fields]
 flow = { dim = "flow", min = "0 L/min" }
 room = { ref = "rm" }
+
+# Security kinds: `sealed = true` means elements of this kind live only in sealed bundles. A plain spec file that holds one
+# is an error naming the kind, and a plain element cannot refer to one (a sealed element may refer to plain ones).
+[cameras]
+prefix = "cam"
+sealed = true
+required = ["room"]
+[cameras.fields]
+camera_id = { type = "text" }
+room = { ref = "rm" }
+circuit = { ref = "cir" }

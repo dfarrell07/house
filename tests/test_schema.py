@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 from tools.house import spec  # noqa: E402
 
 KINDS = spec.load_kinds(ROOT / "schemas" / "kinds.toml")
-SEALED = {"address", "latitude", "lat", "zip", "door_code", "true_north", "alarm_code"}
+SEALED = {"camera", "address", "latitude", "lat", "zip", "door_code", "true_north", "alarm_code"}
 
 
 class HouseCase(unittest.TestCase):
@@ -122,6 +122,29 @@ class ReferenceLists(HouseCase):
     def test_single_reference_field_refuses_a_list(self):
         self.edit("systems.yml", "circuit: cir-07", "circuit: [cir-07]")
         self.has("dev-fridge.circuit", "must be one id")
+
+
+class SealedKinds(HouseCase):
+    def test_sealed_kind_in_a_plain_file_names_the_kind(self):
+        (self.house / "spec" / "sec.yml").write_text(
+            "schema_version: 1\ncameras:\n  - id: cam-door\n    room: rm-kitchen\n    camera_id: abc\n")
+        found = [p for p in self.problems() if "sec.yml" in p]
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("kind 'cameras' is sealed", found[0])
+
+    def test_plain_element_cannot_refer_to_a_sealed_element(self):
+        (self.house / "spec" / "sec.yml").write_text("schema_version: 1\ncameras:\n  - {id: cam-door, room: rm-kitchen}\n")
+        self.edit("systems.yml", "circuit: cir-07", "circuit: cam-door")
+        self.has("dev-fridge.circuit", "plain data cannot refer to a sealed kind")
+
+    def test_sealed_kind_may_declare_words_a_plain_kind_may_not(self):
+        self.assertIn("camera_id", KINDS["cameras"]["fields"])
+        self.assertEqual(spec.sealed_word_fields(KINDS, {"camera", "key", "code"}), [])
+
+    def test_sealed_words_still_refuse_undeclared_keys(self):
+        self.edit("structure.yml", "    height: 8 ft", "    height: 8 ft\n    camera_id: 3")
+        self.has("'camera_id'", "sealed data only")
+        self.has("unknown field 'camera_id'")
 
 
 class KindsFile(unittest.TestCase):
