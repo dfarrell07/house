@@ -6,6 +6,7 @@ declares as a reference must name an existing id of the right kind; keys that be
 depth, in any plain file. A problem is always reported, never a traceback.
 """
 
+import datetime
 import difflib
 import re
 import tomllib
@@ -85,9 +86,10 @@ def load_yaml(path):
 
 
 KIND_NAME = re.compile(r"^[a-z][a-z_]*$", re.ASCII)
+ANY = "*"  # a reference field may name `*`: any element of a plain kind
 PREFIX = re.compile(r"^[a-z]+$", re.ASCII)
 FIELD_NAME = re.compile(r"^[a-z][a-z0-9_]*$", re.ASCII)  # no hyphen: `x-...` keys stay a separate, free-form space
-TYPES = {"text", "int", "point2", "polyline2", "polygon2"}
+TYPES = {"text", "int", "date", "sha256", "point2", "polyline2", "polygon2"}
 FIELD_KEYS = {"type", "dim", "ref", "min", "max", "enum", "items", "many"}
 KIND_KEYS = {"prefix", "required", "fields", "sealed"}
 
@@ -148,7 +150,7 @@ def _schema_problems(schema, where, prefixes, problems, nested=False):
                         units.parse(fs[bound], fs["dim"])
                     except units.UnitError as e:
                         problems.append(f"{w}: {bound}: {e}")
-        elif shape == "ref" and fs["ref"] not in prefixes:
+        elif shape == "ref" and fs["ref"] != ANY and fs["ref"] not in prefixes:
             problems.append(f"{w}: ref {fs['ref']!r} is not a kind prefix")
         elif shape == "enum" and (not isinstance(fs["enum"], list) or not fs["enum"]
                                   or not all(isinstance(v, str) for v in fs["enum"])):
@@ -322,6 +324,12 @@ class _Check:
                 self.err(f, item, f"{where}: must be a mapping, got {v!r}")
             else:
                 self.item(f, v, fs["items"], where)
+        elif fs.get("type") == "date":
+            if not isinstance(v, str) or not DATE.fullmatch(v) or not _real_date(v):
+                self.err(f, item, f"{where}: must be a calendar date written YYYY-MM-DD, got {v!r}")
+        elif fs.get("type") == "sha256":
+            if not isinstance(v, str) or not SHA256.fullmatch(v):
+                self.err(f, item, f"{where}: must be 64 lowercase hex digits (a SHA-256), got {v!r}")
         elif fs.get("type") in GEOMETRY:
             self.shape(f, item, v, fs["type"], where)
         elif fs.get("type") == "int":
@@ -365,8 +373,20 @@ class _Check:
         elif v not in self.elements:
             sealed = v.split("-")[0] in self.sealed_prefixes
             self.err(f, item, f"{where}: " + ("plain data cannot refer to a sealed kind" if sealed else f"no element {v!r}"))
-        elif v.split("-")[0] != want:
+        elif want != ANY and v.split("-")[0] != want:
             self.err(f, item, f"{where}: {v!r} is not a {want}- id")
+
+
+DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$", re.ASCII)
+SHA256 = re.compile(r"^[0-9a-f]{64}$", re.ASCII)
+
+
+def _real_date(text):
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
 
 
 GEOMETRY = {"point2", "polyline2", "polygon2"}
@@ -484,5 +504,5 @@ def validate_house(house_dir, kinds, sealed_fields=()):
                     continue
                 label = item["id"] if isinstance(item.get("id"), str) else f"{kind}[{i}]"
                 check.item(f, item, kinds[kind], label, top=True)
-    derived.run(data, lambda f, item, key, msg: problems.append(f"{_loc(f, item.lines.get(key) or item.line)}: {msg}"))
+    derived.run(data, lambda f, item, key, msg: problems.append(f"{_loc(f, item.lines.get(key) or item.line)}: {msg}"), kinds)
     return sorted(problems)

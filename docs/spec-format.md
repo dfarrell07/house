@@ -42,6 +42,8 @@ References are ids of the named prefix; they must exist.
 | `rooms` | `rm` | level | height (length), area (area), outline (polygon) |
 | `walls` | `wall` | level, thickness, height | bounds (rooms, many), path (polyline), layers (many: material, thickness) |
 | `openings` | `op` | wall, form, offset, width, head | sill; form: door, window or passage |
+| `media` | `med` | form, sha256, taken | of (any elements, many); form: photo, scan, manual, invoice, permit, drawing |
+| `measurements` | `ms` | of, value, tol, on | method, by, evidence (media, many) |
 | `circuits` | `cir` | breaker, voltage | |
 | `devices` | `dev` | room | load (power), circuit |
 | `equipment` | `eq` | room | flow (flow) |
@@ -78,6 +80,21 @@ Conventions (decided so every house reads the same; change them with a new decis
 
 The geometry checks (areas, crossings, touching) use exact fractions of metres, so they do not depend on rounding; only a path's
 length for a diagonal wall is a float, compared with a 1 mm slack.
+
+## Evidence and measurements
+
+The adopted value lives on the element (`thickness: 140 mm`); where it came from lives apart, so a doubtful number can be traced and
+re-measured.
+
+- A `media` element is the fingerprint of a photo, scan or document: `sha256` (64 lowercase hex digits of the original file),
+  `taken` (a `YYYY-MM-DD` date), `form`, and `of`, the elements it shows. The file itself, its name and its metadata (camera, place,
+  time of day) never go in plain spec: originals stay in the owners' private store or a sealed bundle, and the hash lets anyone with
+  the file confirm it is the one meant. There is no `path` field on purpose.
+- A `measurement` says `of: <element id>.<field>` (a single-quantity field, such as `wall-n-01.thickness`), `value`, `tol` (the
+  plus-or-minus, in any unit of the same dimension), `on` (date), optionally `method`, `by` (a role such as `owner`, never a name) and `evidence`
+  (media ids). `check` compares the newest reading (all readings of the newest date) with the adopted value: it must lie within `tol`,
+  else either the element or a newer measurement needs to change. A field with no adopted value is not compared.
+- `sha256:` lines are exempt from the advisory "long hex run" warning; any other hex run still warns.
 
 ## Units
 

@@ -1,6 +1,7 @@
 """`python3 -m tools.house check|houses`: the gate every hook, CI and `make check` runs."""
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from tools.foundation import policy, scan
 
 from . import query, spec
 
+SHA256_LINE = re.compile(r"^[ \t]*(?:- )?sha256:[ \t]*[0-9a-f]{64}[ \t]*$", re.MULTILINE | re.ASCII)
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -47,7 +49,16 @@ def warnings(root, paths):
     """Advisory value-shape warnings for the committed plain text under the units and fixtures folders (never a failure)."""
     pol = policy.load(Path(root) / "policy.toml")
     prefixes = (pol.get("repo", {}).get("units_dir", "houses") + "/", "fixtures/")
-    found = scan.scan_files(root, [p for p in paths if p.startswith(prefixes)])
+    found = []
+    for p in sorted(p for p in paths if p.startswith(prefixes)):
+        if not p.lower().endswith(scan.TEXT_SUFFIXES):
+            continue
+        try:
+            text = (Path(root) / p).read_text(errors="replace")
+        except OSError:
+            continue
+        text = SHA256_LINE.sub("", text)  # a media fingerprint is a hex run by design
+        found += [f"{p}: looks like {kind}" for kind in scan.scan_text(text)]
     return [f"WARN {w}" for w in found]
 
 

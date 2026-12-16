@@ -77,3 +77,9 @@ def parse(text, dimension=None):
 def to_si(text, dimension=None):
     value, unit, _ = parse(text, dimension)
     return (value + _OFFSET.get(unit, 0)) * UNITS[unit][1]
+
+
+def delta_si(text, dimension=None):
+    """A difference or tolerance in SI: the unit's factor without its offset (a `0.5 degC` tolerance is 0.5 K, not 273.65 K)."""
+    value, unit, _ = parse(text, dimension)
+    return value * UNITS[unit][1]

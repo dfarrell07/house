@@ -4,6 +4,7 @@ They run after the per-field checks and only on values that already parsed: a fi
 mistake is reported once. Every check reads exact values (`geometry`, `units`); the tolerances are stated here, in one place.
 """
 
+import re
 from fractions import Fraction
 
 from . import geometry, units
@@ -11,6 +12,8 @@ from . import geometry, units
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
 AREA_SLACK_M2 = Fraction(5, 100)  # ... or 0.05 m2, whichever is larger (rounded tape-measure figures)
 FIT_SLACK_M = Fraction(1, 1000)  # an opening may overhang a wall's path by 1 mm of rounding
+
+OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
 
 
 def _num(x):
@@ -37,10 +40,10 @@ def _shape(item, key, least, what):
         return None
 
 
-def run(elements, err):
+def run(elements, err, kinds):
     """Run every check; an arithmetic surprise on hostile input is a reported problem, never a traceback."""
     try:
-        _run(elements, err)
+        _run(elements, err, kinds)
     except (ArithmeticError, ValueError) as e:
         entry = next(iter(sorted(elements.items())))[1]
         err(entry[2], entry[1], None, f"cross-element checks stopped: {type(e).__name__}: {str(e)[:100]}")
@@ -57,16 +60,17 @@ def _wall_path(w):
     return _WALL_PATHS[id(w)]
 
 
-def _run(elements, err):
+def _run(elements, err, kinds):
     """`elements`: id -> (kind, item, file). `err(file, item, key, message)` records one problem."""
     _WALL_PATHS.clear()
     try:
-        _checks(elements, err)
+        _checks(elements, err, kinds)
     finally:
         _WALL_PATHS.clear()
 
 
-def _checks(elements, err):
+def _checks(elements, err, kinds):
+    latest = {}  # (element id, field) -> (date, [(measurement id, value in SI, tolerance in SI)])
     for eid, (kind, item, f) in sorted(elements.items()):
         if not isinstance(item, dict):
             continue
@@ -76,7 +80,20 @@ def _checks(elements, err):
             _wall(eid, item, f, elements, err)
         elif kind == "openings":
             _opening(eid, item, f, elements, err)
+        elif kind == "measurements":
+            _measurement(eid, item, f, elements, err, kinds, latest)
     _overlaps(elements, err)
+    for (target, field), (_, readings) in sorted(latest.items()):
+        kind, item, f = elements[target]
+        try:
+            adopted = units.to_si(item[field], kinds[kind]["fields"][field]["dim"]) if field in item else None
+        except units.UnitError:
+            continue
+        for mid, value, tol in readings:
+            if adopted is not None and abs(adopted - value) > tol:
+                err(f, item, field, f"{target}.{field} is {item[field]} but the latest measurement {mid} reads "
+                                    f"{_num(value)} {_base(kinds[kind]['fields'][field]['dim'])} ± {_num(tol)}: "
+                                    "update the element or record why they differ in a newer measurement")
 
 
 def _level_of(elements, ref):
@@ -145,3 +162,45 @@ def _overlaps(elements, err):
                 err(f, item, "offset", f"{eid} overlaps {far_id} on {wall}")
             if far_hi is None or hi > far_hi:
                 far_hi, far_id = hi, eid
+
+
+def _base(dim):
+    return next(u for u, (d, factor) in units.UNITS.items() if d == dim and factor == 1)
+
+
+def _measurement(mid, item, f, elements, err, kinds, latest):
+    """`of` names `<element>.<field>`: a plain element and a declared single-valued quantity field; `value` and `tol` are
+    quantities of that field's dimension. The newest reading of a field must agree with the adopted value within `tol`."""
+    of = item.get("of")
+    m = OF.fullmatch(of) if isinstance(of, str) else None
+    if not m:
+        err(f, item, "of", f"{mid}.of must be <element id>.<field>, got {str(of)[:60]!r}")
+        return
+    target, field = m.groups()
+    if target not in elements:
+        err(f, item, "of", f"{mid}.of: no element {target!r}")
+        return
+    kind = elements[target][0]
+    fs = kinds.get(kind, {}).get("fields", {}).get(field)
+    if not fs or "dim" not in fs or fs.get("many"):
+        err(f, item, "of", f"{mid}.of: {kind} has no single quantity field {field!r}")
+        return
+    if not all(isinstance(item.get(k), str) for k in ("value", "tol")):
+        return  # missing or not text: the field checks already say so
+    try:
+        value = units.to_si(item["value"], fs["dim"])
+        tol = units.delta_si(item["tol"], fs["dim"])
+    except units.UnitError as e:
+        err(f, item, "value", f"{mid}: {e}")
+        return
+    if tol is not None and tol < 0:
+        err(f, item, "tol", f"{mid}.tol must not be negative")
+        return
+    on = item.get("on")
+    if value is None or tol is None or not isinstance(on, str):
+        return
+    key = (target, field)
+    if key not in latest or on > latest[key][0]:
+        latest[key] = (on, [(mid, value, tol)])
+    elif on == latest[key][0]:
+        latest[key][1].append((mid, value, tol))
