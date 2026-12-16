@@ -46,8 +46,20 @@ def run(elements, err):
         err(entry[2], entry[1], None, f"cross-element checks stopped: {type(e).__name__}: {str(e)[:100]}")
 
 
+_WALL_PATHS = {}  # id(wall item) -> (points, run length) or None; one wall is checked once, however many openings sit on it
+
+
+def _wall_path(w):
+    if id(w) not in _WALL_PATHS:
+        path = _shape(w, "path", 2, "polyline")
+        ok = path and not geometry.polyline_problem(path)
+        _WALL_PATHS[id(w)] = (path, geometry.length(path)) if ok else None
+    return _WALL_PATHS[id(w)]
+
+
 def _run(elements, err):
     """`elements`: id -> (kind, item, file). `err(file, item, key, message)` records one problem."""
+    _WALL_PATHS.clear()
     for eid, (kind, item, f) in sorted(elements.items()):
         if not isinstance(item, dict):
             continue
@@ -94,13 +106,13 @@ def _opening(eid, item, f, elements, err):
     if not wall or wall[0] != "walls" or not isinstance(wall[1], dict):
         return
     w = wall[1]
-    wh = _length(w, "height")
+    wh = _length(w, "height", Fraction(1, 1000))
     if head is not None and wh is not None and head > wh:
         err(f, item, "head", f"{eid}.head {item['head']} is above the height of {item['wall']} ({w['height']})")
-    path = _shape(w, "path", 2, "polyline")
+    found = _wall_path(w)
     offset, width = _length(item, "offset", 0), _length(item, "width", Fraction(1, 1000))
-    if path and not geometry.polyline_problem(path) and offset is not None and width is not None:
-        run_length = geometry.length(path)
+    if found and offset is not None and width is not None:
+        path, run_length = found
         if offset + width > Fraction(run_length) + FIT_SLACK_M:
             err(f, item, "offset", f"{eid}: offset + width ({item['offset']} + {item['width']}) runs past the end of "
                                    f"{item['wall']} ({run_length:.3f} m long; offsets count from its first point)")

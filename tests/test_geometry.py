@@ -62,6 +62,32 @@ class Hardening(unittest.TestCase):
         self.assertIsNotNone(geometry.polygon_problem(pts((0, 0), (4, 0), (4, 3), (6, 3), (2, 3), (0, 3))))  # a spike
         self.assertIn("folds back", geometry.polygon_problem(pts((2, 0), (4, 0), (4, 3), (6, 0))))  # the closing edge lies on the first
 
+    def test_long_decimals_are_refused_quickly(self):
+        digits = "1." + "7" * 100
+        with self.assertRaises(geometry.GeometryError):
+            geometry.point([f"{digits} m", "0 m"])
+        self.assertEqual(geometry.point(["1.123456789 m", "2 m"])[1], 2)
+
+    def test_a_straight_through_vertex_is_not_a_bend(self):
+        straight = pts((0, 0), (2, 0), (4, 0))
+        self.assertFalse(geometry.corner_between(straight, 1, 3))
+        self.assertTrue(geometry.corner_between(pts((0, 0), (2, 0), (2, 2)), 1, 3))
+
+    def test_a_wall_with_many_openings_is_checked_once(self):
+        from tools.house import derived
+        calls = []
+        real = geometry.polyline_problem
+        geometry.polyline_problem = lambda p: calls.append(1) or real(p)
+        try:
+            wall = {"path": [["0 m", "0 m"], ["50 m", "0 m"]], "height": "3 m"}
+            elements = {"w": ("walls", wall, "f")}
+            for i in range(20):
+                elements[f"op{i:02}"] = ("openings", {"wall": "w", "offset": f"{2 * i} m", "width": "1 m", "head": "2 m"}, "f")
+            derived.run(elements, lambda *a: self.fail(a))
+        finally:
+            geometry.polyline_problem = real
+        self.assertEqual(len(calls), 1)
+
     def test_collinear_disjoint_edges_are_fine(self):
         u = pts((0, 0), (2, 0), (2, 2), (4, 2), (4, 0), (6, 0), (6, 4), (0, 4))  # two collinear but separate bottom edges
         self.assertIsNone(geometry.polygon_problem(u))

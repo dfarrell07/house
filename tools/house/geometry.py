@@ -12,7 +12,8 @@ from . import units
 
 
 MAX_POINTS = 500  # per shape: a house outline has dozens; the simplicity test is quadratic
-MAX_COORD_M = 100_000  # |x| and |y| in metres: a level's local frame is a building, not a country (also keeps floats finite)
+MAX_QUANTITY_CHARS = 24  # a coordinate's text: bounds the digits, so exact-fraction arithmetic stays fast
+MAX_COORD_M = 100_000 # |x| and |y| in metres: a level's local frame is a building, not a country (also keeps floats finite)
 
 
 class GeometryError(ValueError):
@@ -23,6 +24,8 @@ def point(value):
     """(x, y) in metres from `["1 m", "2 ft"]`."""
     if not isinstance(value, list) or len(value) != 2:
         raise GeometryError(f"a point is a list of two lengths, got {value!r}")
+    if any(isinstance(v, str) and len(v) > MAX_QUANTITY_CHARS for v in value):
+        raise GeometryError(f"a coordinate is longer than {MAX_QUANTITY_CHARS} characters (too many digits)")
     try:
         xy = tuple(units.to_si(v, "length") for v in value)
     except units.UnitError as e:
@@ -109,8 +112,8 @@ def polyline_problem(pts):
 def corner_between(pts, lo, hi, slack=0.001):
     """True when the stretch lo..hi (metres along the path) runs across a bend, i.e. a vertex lies strictly inside it."""
     at = 0.0
-    for (x1, y1), (x2, y2) in zip(pts, pts[1:], strict=False):
+    for i, ((x1, y1), (x2, y2)) in enumerate(zip(pts, pts[1:], strict=False)):
         at += math.hypot(float(x2 - x1), float(y2 - y1))
-        if float(lo) + slack < at < float(hi) - slack:
-            return True
+        if i + 2 < len(pts) and float(lo) + slack < at < float(hi) - slack and _cross(pts[i], pts[i + 1], pts[i + 2]) != 0:
+            return True  # a straight-through vertex is not a bend
     return False
