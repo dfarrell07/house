@@ -1,5 +1,7 @@
 # house
 
+Owners start with [docs/owners-guide.md](docs/owners-guide.md); agents read [AGENTS.md](AGENTS.md).
+
 Specifications, planned changes and sealed private data for houses, shared by the two owners and worked on with
 agents. Built on the shared project foundation described in [docs/foundation.md](docs/foundation.md).
 
