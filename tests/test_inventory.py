@@ -3,11 +3,15 @@
 import argparse
 import datetime
 import io
+import json
+import os
 import shutil
 import sys
+import threading
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -134,8 +138,65 @@ class Changing(InventoryCase):
         self.assertIn("box-s2h4.fixed", text)
 
     def test_control_characters_never_reach_the_terminal(self):
-        eid = self.added("item", "bad\x1b[2Jname")
-        self.assertNotIn("\x1b", self.out("where", eid))
+        for argv in (("add", "item", "bad\x1b[2Jname"), ("add", "item", "a\x85b"), ("add", "item", " "),
+                     ("add", "item", "x", "--tag", "a\nb"), ("lend", "it-h3m9", "--to", "")):
+            self.assertIn("printable", self.refused(*argv))
+        path = self.house / "inventory" / "inventory.yml"
+        path.write_text(path.read_text().replace("id: it-h3m9\n", "id: it-h3m9\n  notes: n\n  x-colour: \"red\\e[2J\"\n"))
+        found = self.out("find", "x-colour", "red")
+        self.assertIn("it-h3m9", found)
+        self.assertNotIn("\x1b", found)
+
+    def test_small_mistakes_are_said_not_done(self):
+        self.assertIn("is not lent", self.refused("return", "it-h3m9"))
+        self.assertEqual(self.out("mv", "it-w4n7", "it-w4n7", "--to", "box-k7q3"), "moved 1")
+        path = self.house / "inventory" / "inventory.yml"
+        path.write_text(path.read_text() + "retired:\n- id: it-a2b3\n")
+        self.assertIn("retired element 0", self.inv("check")[0])
+        self.assertIn("retired element 0", self.refused("add", "item", "y"))
+
+    def test_writers_at_the_same_time_lose_nothing(self):
+        failed = []
+
+        def add(number):
+            try:
+                self.inv("add", "item", f"race {number}")
+            except Exception as e:  # noqa: BLE001 - reported by the assertion below
+                failed.append(e)
+
+        threads = [threading.Thread(target=add, args=(n,)) for n in range(12)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(failed, [])
+        self.assertEqual(sum(str(e.get("name", "")).startswith("race ") for e in inventory.load(self.house)["items"]), 12)
+
+    def test_containment_has_no_depth_limit(self):
+        data = inventory.load(self.house)
+        parent = "box-k7q3"
+        for number in range(1100):
+            data["containers"].append({"id": f"box-z{number}", "name": "b", "in": parent})
+            parent = f"box-z{number}"
+        inventory.save(self.house, data)
+        self.assertIn("box-z1099", self.out("ls"))
+
+    def test_a_planned_state_shows_what_would_lose_its_place(self):
+        folder = self.house / "states" / "no-shelving"
+        (folder / "changes").mkdir(parents=True)
+        (folder / "state.yml").write_text("schema_version: 1\nbase: as-built\nchanges: [cs-clear]\n")
+        shelving = inventory.query.plain(inventory.query.index(self.house)["fur-shelving"]["data"])
+        expect = {k: v for k, v in shelving.items() if k != "id"}
+        operations = [{"op": "remove", "id": "fur-shelving", "expect": expect}]
+        lamp = inventory.query.plain(inventory.query.index(self.house).get("fur-lamp", {}).get("data", {}))
+        self.assertTrue(lamp)
+        (folder / "changes" / "cs-clear.yml").write_text(
+            "schema_version: 1\nintent: Try the office without shelves.\nrationale: To see what moves.\noperations: "
+            + json.dumps(operations) + "\n")
+        self.assertNotIn("it-h3m9", self.out("ls", "--unplaced"))
+        self.assertIn("it-h3m9", self.out("--state", "no-shelving", "ls", "--unplaced"))
+        self.assertIn("(unplaced)", self.out("--state", "no-shelving", "where", "it-h3m9"))
+        self.assertIn("a state is a plan", self.refused("--state", "no-shelving", "add", "item", "x"))
 
 
 class Guards(InventoryCase):
@@ -145,6 +206,19 @@ class Guards(InventoryCase):
         with self.assertRaisesRegex(inventory.InventoryError, "only ever sealed"):
             inventory.folder(real)
 
+    def test_a_real_house_is_closed_to_agent_sessions(self):
+        real = self.tmp / "houses" / "first"
+        (real / "unlocked" / "inventory").mkdir(parents=True)
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
+            with self.assertRaisesRegex(inventory.InventoryError, "agent session"):
+                inventory.load(real)
+        with mock.patch.dict(os.environ, clear=True):
+            with mock.patch.object(inventory.seal, "agents_running", return_value=["codex"]):
+                with self.assertRaisesRegex(inventory.InventoryError, "agent programs"):
+                    inventory.load(real)
+            with mock.patch.object(inventory.seal, "agents_running", return_value=[]):
+                self.assertEqual(inventory.load(real), {"containers": [], "items": [], "retired": []})
+
     def test_plain_copies_outside_the_fictional_folder_are_refused(self):
         def check(path, text="schema_version: 1\n"):
             target = self.tmp / path
@@ -153,6 +227,9 @@ class Guards(InventoryCase):
             return decisions.inventory_problems(self.tmp, "houses", [path])
 
         self.assertEqual(check("fixtures/example/inventory/inventory.yml", "items:\n  - {id: it-a2bc}\n"), [])
+        self.assertEqual(check("houses/first/sealed/inventory.age", "not yaml"), [])
+        for path in ("docs/boxes.yml", "storage.yml", "fixtures/example/inventory/real.yml"):
+            self.assertEqual(len(check(path, "items:\n  - {id: it-a2bc}\n")), 1, path)
         for path in ("houses/first/inventory/a.yml", "houses/first/inventory.yml", "houses/first/inventory/list.md",
                      "fixtures/other/inventory/inventory.yml"):
             self.assertEqual(len(check(path)), 1, path)

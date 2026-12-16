@@ -94,9 +94,15 @@ def _overlap_area(shape, box):
     return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(shape, shape[1:] + shape[:1], strict=True))) / 2
 
 
+def _clockwise(polygon):
+    """The orientation `_overlap_area` expects of the clipping polygon: negative signed area."""
+    area = sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(polygon, polygon[1:] + polygon[:1], strict=True))
+    return polygon if area < 0 else polygon[::-1]
+
+
 def _wall_boxes(wall):
-    """One rectangle per straight stretch of a wall: its centreline widened to the faces, run on into the outside of a bend
-    (the mitre), then pulled in by the slack."""
+    """Convex pieces covering a wall as the plan draws it, pulled in by the slack: a rectangle per straight stretch and, at
+    each bend, the join on the outside (a mitre up to SVG's default limit of 4, else a bevel). A closed path is joined too."""
     try:
         path = [(float(x), float(y)) for x, y in geometry.points(wall["path"], 2, "polyline")]
     except (KeyError, geometry.GeometryError):
@@ -104,21 +110,31 @@ def _wall_boxes(wall):
     thickness = _metres(wall, "thickness")
     if thickness is None or thickness <= 2 * SLACK_M:
         return []
-    half = thickness / 2
+    half = thickness / 2 - SLACK_M
     stretches = [(a, b, math.hypot(b[0] - a[0], b[1] - a[1])) for a, b in zip(path, path[1:], strict=False) if a != b]
-    units_ = [((b[0] - a[0]) / n, (b[1] - a[1]) / n) for a, b, n in stretches]
-    # how far each stretch runs on past a joint: half the thickness times tan(turn / 2), at most half the thickness
-    mitre = [half * min(1.0, abs(math.tan(math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) / 2)))
-             for u, v in zip(units_, units_[1:], strict=False)]
+    ways = [((b[0] - a[0]) / n, (b[1] - a[1]) / n) for a, b, n in stretches]
+    closed = len(stretches) > 2 and path[0] == path[-1]
     out = []
-    for i, ((a, b, length), (ux, uy)) in enumerate(zip(stretches, units_, strict=True)):
-        back = mitre[i - 1] if i else -SLACK_M
-        on = mitre[i] if i < len(mitre) else -SLACK_M
-        if length + back + on <= 0:
+    for i, ((a, b, length), (ux, uy)) in enumerate(zip(stretches, ways, strict=True)):
+        start = 0.0 if i or closed else SLACK_M  # an open end is pulled in as well
+        end = 0.0 if i < len(stretches) - 1 or closed else SLACK_M
+        if length <= start + end:
             continue
-        x1, y1, x2, y2 = a[0] - ux * back, a[1] - uy * back, b[0] + ux * on, b[1] + uy * on
-        dx, dy = -uy * (half - SLACK_M), ux * (half - SLACK_M)
+        x1, y1, x2, y2 = a[0] + ux * start, a[1] + uy * start, b[0] - ux * end, b[1] - uy * end
+        dx, dy = -uy * half, ux * half
         out.append([(x1 + dx, y1 + dy), (x2 + dx, y2 + dy), (x2 - dx, y2 - dy), (x1 - dx, y1 - dy)])
+    for i in range(0 if closed else 1, len(stretches)):
+        (ux, uy), (vx, vy), (px, py) = ways[i - 1], ways[i], stretches[i][0]
+        cross, dot = ux * vy - uy * vx, ux * vx + uy * vy
+        if abs(cross) < 1e-9:
+            continue
+        side = -half if cross > 0 else half
+        first, second = (px - uy * side, py + ux * side), (px - vy * side, py + vx * side)
+        join = [(px, py), first, second]
+        if (1 + dot) / 2 >= 1 / 16:  # cos²(turn / 2): the mitre is at most 4 wall widths long
+            tip = (px - (uy + vy) * side / (1 + dot), py + (ux + vx) * side / (1 + dot))
+            join = [(px, py), first, tip, second]
+        out.append(_clockwise(join))
     return out
 
 
