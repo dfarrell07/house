@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: help install check test houses show refs list new export plan state-diff words-init words-check trust-check approve-trust codeowners
+.PHONY: help install check test houses show refs list new export plan gltf state-diff words-init words-check trust-check approve-trust codeowners
 
 help: ## list the targets
 	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey recovery-key agent-key approve-trust",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-12s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
@@ -53,6 +53,9 @@ export: ## the plain spec as JSON on stdout (refuses a spec that fails check): m
 
 plan: ## one level as an SVG floor plan on stdout: make plan [HOUSE=example] [LEVEL=lv-1] [STATE=kitchen-reno]
 	@$(PY) -m tools.house plan $(if $(HOUSE),--house $(HOUSE)) $(if $(LEVEL),--level $(LEVEL)) $(if $(STATE),--state $(STATE))
+
+gltf: ## a 3D model in build/: make gltf [HOUSE=example] [STATE=kitchen-reno] [OUT=file.glb]
+	@$(PY) -m tools.house gltf $(if $(HOUSE),--house $(HOUSE)) $(if $(STATE),--state $(STATE)) $(if $(OUT),--out "$(OUT)")
 
 state-diff: ## ids a future state adds, changes and removes: make state-diff STATE=kitchen-reno [HOUSE=example]
 	@$(PY) -m tools.house state-diff $(if $(HOUSE),--house $(HOUSE)) --state "$(STATE)"

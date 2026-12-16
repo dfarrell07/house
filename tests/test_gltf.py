@@ -1,0 +1,373 @@
+"""The glTF model: a self-contained, deterministic .glb of the plain spec, true to its sizes, turns and openings."""
+
+import io
+import json
+import math
+import shutil
+import struct
+import sys
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from test_schema import KINDS, HouseCase  # noqa: E402
+
+from tools.house import __main__ as cli  # noqa: E402
+from tools.house import gltf, spec, states  # noqa: E402
+
+FORMS = KINDS["furnishings"]["fields"]["form"]["enum"]
+
+
+def load(blob):
+    """(the JSON document, the binary chunk) of a .glb."""
+    magic, version, total = struct.unpack_from("<4sII", blob)
+    assert (magic, version, total) == (b"glTF", 2, len(blob))
+    size, kind = struct.unpack_from("<I4s", blob, 12)
+    assert kind == b"JSON" and size % 4 == 0
+    doc = json.loads(blob[20:20 + size])
+    more, kind = struct.unpack_from("<I4s", blob, 20 + size)
+    assert kind == b"BIN\0" and more % 4 == 0 and 28 + size + more == total
+    return doc, blob[28 + size:]
+
+
+def vectors(doc, data, number):
+    a = doc["accessors"][number]
+    view = doc["bufferViews"][a["bufferView"]]
+    return [struct.unpack_from("<3f", data, view["byteOffset"] + 12 * i) for i in range(a["count"])]
+
+
+def turned(q, p):
+    """`p` turned by the quaternion (0, y, 0, w)."""
+    _, y, _, w = q
+    cos, sin = w * w - y * y, 2 * w * y
+    return (cos * p[0] + sin * p[2], p[1], -sin * p[0] + cos * p[2])
+
+
+class Model:
+    def __init__(self, blob):
+        self.doc, self.data = load(blob)
+        self.nodes = {n["name"]: n for n in self.doc["nodes"]}
+        self.parent = {self.doc["nodes"][c]["name"]: n["name"] for n in self.doc["nodes"] for c in n.get("children", [])}
+
+    def place(self, name, p, direction=False):
+        while name:
+            n = self.nodes[name]
+            p = turned(n.get("rotation", [0, 0, 0, 1]), p)
+            if not direction:
+                p = tuple(a + b for a, b in zip(p, n.get("translation", [0, 0, 0]), strict=True))
+            name = self.parent.get(name)
+        return p
+
+    def triangles(self, name):
+        """[(corners, stored normal)] in world coordinates."""
+        prim = self.doc["meshes"][self.nodes[name]["mesh"]]["primitives"][0]
+        pos = [self.place(name, p) for p in vectors(self.doc, self.data, prim["attributes"]["POSITION"])]
+        normal = [self.place(name, p, True) for p in vectors(self.doc, self.data, prim["attributes"]["NORMAL"])]
+        return [(pos[i:i + 3], normal[i]) for i in range(0, len(pos), 3)]
+
+    def box(self, name):
+        pts = [p for corners, _ in self.triangles(name) for p in corners]
+        return [min(p[i] for p in pts) for i in range(3)], [max(p[i] for p in pts) for i in range(3)]
+
+    def volume(self, name):
+        return sum(dot(a, cross(b, c)) for (a, b, c), _ in self.triangles(name)) / 6
+
+    def hits(self, name, origin, way):
+        """How many triangles of the node the ray from `origin` along `way` goes through."""
+        count = 0
+        for (a, b, c), _ in self.triangles(name):
+            e1, e2 = sub(b, a), sub(c, a)
+            h = cross(way, e2)
+            det = dot(e1, h)
+            if abs(det) < 1e-9:
+                continue
+            s = sub(origin, a)
+            u = dot(s, h) / det
+            q = cross(s, e1)
+            v = dot(way, q) / det
+            if u >= 0 and v >= 0 and u + v <= 1 and dot(e2, q) / det > 0:
+                count += 1
+        return count
+
+
+def sub(a, b):
+    return tuple(x - y for x, y in zip(a, b, strict=True))
+
+
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b, strict=True))
+
+
+def cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+class Gltf(HouseCase):
+    def blob(self, **kw):
+        return gltf.render(self.house, KINDS, **kw)
+
+    def model(self, **kw):
+        return Model(self.blob(**kw))
+
+    def piece(self, form, extra="", at="[2 m, 1.5 m]", room="rm-kitchen"):
+        self.edit("structure.yml", "products:", f"  - id: fur-test\n    room: {room}\n    form: {form}\n    at: {at}\n{extra}products:")
+
+    def close(self, got, wanted):
+        for a, b in zip(got, wanted, strict=True):
+            self.assertAlmostEqual(a, b, delta=1e-5, msg=f"{got} != {wanted}")
+
+    def test_structure(self):
+        m = self.model()
+        doc, data = m.doc, m.data
+        self.assertEqual(doc["asset"]["version"], "2.0")
+        self.assertEqual(len(doc["buffers"]), 1)
+        self.assertNotIn("uri", doc["buffers"][0])
+        self.assertLessEqual(doc["buffers"][0]["byteLength"], len(data))
+        for view in doc["bufferViews"]:
+            self.assertEqual(view["byteOffset"] % 4, 0)
+            self.assertLessEqual(view["byteOffset"] + view["byteLength"], doc["buffers"][0]["byteLength"])
+        for number, a in enumerate(doc["accessors"]):
+            self.assertEqual((a["componentType"], a["type"]), (5126, "VEC3"))
+            self.assertEqual(doc["bufferViews"][a["bufferView"]]["byteLength"], 12 * a["count"])
+            self.assertEqual(a["count"] % 3, 0)
+            got = vectors(doc, data, number)
+            self.assertEqual(a["min"], [min(v[i] for v in got) for i in range(3)])
+            self.assertEqual(a["max"], [max(v[i] for v in got) for i in range(3)])
+        self.assertEqual([x["name"] for x in doc["materials"]], ["wall", "floor", "furniture"])
+        for mesh in doc["meshes"]:
+            prim = mesh["primitives"][0]
+            self.assertLess(prim["material"], len(doc["materials"]))
+            attributes = prim["attributes"]
+            self.assertEqual(doc["accessors"][attributes["POSITION"]]["count"], doc["accessors"][attributes["NORMAL"]]["count"])
+        self.assertTrue(all(n.get("children") != [] for n in doc["nodes"]))
+
+    def test_one_node_per_element_named_by_id_under_its_level(self):
+        m = self.model()
+        self.assertEqual(len(m.nodes), len(m.doc["nodes"]))
+        self.assertEqual([m.doc["nodes"][i]["name"] for i in m.doc["scenes"][0]["nodes"]], ["lv-1"])
+        for name in ("rm-kitchen", "wall-n-01", "op-n-window", "fur-desk", "fur-lamp"):
+            self.assertEqual(m.parent[name], "lv-1")
+        self.assertNotIn("mesh", m.nodes["op-n-window"])
+        self.assertEqual(sum(n.startswith("wall-") for n in m.nodes), 13)
+
+    def test_floors_walls_and_the_plan_axes(self):
+        m = self.model()
+        low, high = m.box("rm-office")  # west of the kitchen: negative x
+        self.close(low, (-3, 0, 0))
+        self.close(high, (0, 0, 3))
+        self.close(m.box("rm-bedroom")[0], (0, 0, 3))  # further down the page: larger z
+        low, high = m.box("wall-n-01")
+        self.close(low, (-0.07, 0, -0.07))
+        self.close(high, (4.07, 2.4, 0.07))
+
+    def test_a_level_stands_at_its_elevation(self):
+        self.edit("structure.yml", "elevation: 0 m", "elevation: -2.5 m")
+        m = self.model()
+        self.close(m.box("rm-kitchen")[0], (0, -2.5, 0))
+        self.assertAlmostEqual(m.box("wall-n-01")[1][1], -0.1, delta=1e-5)
+        self.assertAlmostEqual(m.box("fur-lamp")[0][1], -1.75, delta=1e-5)
+
+    def test_openings_are_holes(self):
+        m = self.model()
+        north = (0.0, 0.0, 1.0)
+
+        def through(x, y):
+            return m.hits("wall-n-01", (x, y, -1.0), north)
+
+        for x in (1.01, 1.6, 2.19):
+            for y in (0.91, 1.5, 2.09):
+                self.assertEqual(through(x, y), 0, (x, y))
+        for x, y in ((0.99, 1.5), (2.21, 1.5), (1.6, 0.89), (1.6, 2.11), (3.5, 1.5)):
+            self.assertGreaterEqual(through(x, y), 2, (x, y))
+        # a path that runs backwards counts the offset from its first point: the front door is at x 6.5 to 7.4
+        for x, hole in ((6.45, False), (6.55, True), (7.35, True), (7.45, False)):
+            self.assertEqual(m.hits("wall-s-01", (x, 1.0, 6.0), (0.0, 0.0, -1.0)) == 0, hole, x)
+        self.assertGreaterEqual(m.hits("wall-s-01", (7.0, 2.2, 6.0), (0.0, 0.0, -1.0)), 2)
+        self.close(m.nodes["op-front-door"]["translation"], (6.95, 0, 5))
+        self.assertEqual(m.nodes["op-front-door"]["extras"], {"form": "door", "height": 2.1, "kind": "openings", "width": 0.9})
+
+    def test_an_opening_across_a_straight_vertex_and_a_bent_wall(self):
+        self.edit("structure.yml", "path: [[0 m, 0 m], [4 m, 0 m]]", "path: [[0 m, 0 m], [1.6 m, 0 m], [4 m, 0 m], [4 m, -1 m]]")
+        m = self.model()
+        for x in (1.55, 1.65):
+            self.assertEqual(m.hits("wall-n-01", (x, 1.5, -0.5), (0.0, 0.0, 1.0)), 0)
+        self.assertGreater(m.hits("wall-n-01", (4.05, 3.0, 0.05), (0.0, -1.0, 0.0)), 0)  # the outer corner is filled
+
+    def test_bounding_boxes_follow_size_place_and_turn(self):
+        self.piece("other", "    width: 1.2 m\n    depth: 0.4 m\n    height: 0.9 m\n    base: 0.25 m\n    rotation: 0 deg\n")
+        for form in FORMS:
+            last = "0 deg"
+            self.edit("structure.yml", "form: other\n    at: [2 m, 1.5 m]", f"form: {form}\n    at: [2 m, 1.5 m]")
+            for turn in (0, 37, 90, 180, 270, 360):
+                self.edit("structure.yml", f"rotation: {last}\nproducts", f"rotation: {turn} deg\nproducts")
+                last = f"{turn} deg"
+                c, s = abs(math.cos(math.radians(turn))), abs(math.sin(math.radians(turn)))
+                x, z = 0.6 * c + 0.2 * s, 0.6 * s + 0.2 * c
+                low, high = self.model().box("fur-test")
+                with self.subTest(form=form, turn=turn):
+                    self.close(low, (2 - x, 0.25, 1.5 - z))
+                    self.close(high, (2 + x, 1.15, 1.5 + z))
+            self.edit("structure.yml", f"form: {form}\n    at: [2 m, 1.5 m]", "form: other\n    at: [2 m, 1.5 m]")
+            self.edit("structure.yml", f"rotation: {last}\nproducts", "rotation: 0 deg\nproducts")
+
+    def test_round_and_outlined_pieces_keep_their_size(self):
+        self.piece("other", "    width: 1 m\n    depth: 0.6 m\n    height: 0.7 m\n    shape: round\n")
+        for form in FORMS:
+            self.edit("structure.yml", "form: other\n    at: [2 m, 1.5 m]", f"form: {form}\n    at: [2 m, 1.5 m]")
+            low, high = self.model().box("fur-test")
+            with self.subTest(form=form):
+                self.close(low, (1.5, 0, 1.2))
+                self.close(high, (2.5, 0.7, 1.8))
+            self.edit("structure.yml", f"form: {form}\n    at: [2 m, 1.5 m]", "form: other\n    at: [2 m, 1.5 m]")
+
+    def test_the_model_is_not_mirrored(self):
+        # an L whose notch is at the front left as drawn (low x, high y), and a chair whose back is away from the front
+        self.piece("other", "    height: 1 m\n    outline: [[-0.5 m, -0.5 m], [0.5 m, -0.5 m], [0.5 m, 0.5 m], [0 m, 0.5 m], "
+                            "[0 m, 0 m], [-0.5 m, 0 m]]\n")
+        m = self.model()
+
+        def filled(x, z):
+            return m.hits("fur-test", (x, 2.0, z), (0.0, -1.0, 0.0)) > 0
+
+        self.assertEqual([filled(2 + dx, 1.5 + dz) for dx, dz in ((-0.3, -0.3), (0.3, -0.31), (0.31, 0.3), (-0.3, 0.31))],
+                         [True, True, True, False])
+        self.assertAlmostEqual(m.volume("fur-test"), 0.75, delta=1e-5)
+        desk_table = self.house / "spec" / "structure.yml"
+        desk_table.write_text(desk_table.read_text().replace("form: other\n    at: [2 m", "form: desk\n    at: [2 m"))
+        m = self.model()
+        self.assertEqual([filled(2 + dx, 1.5 + dz) for dx, dz in ((-0.3, -0.3), (-0.3, 0.31))], [True, False])
+        for turn, side, sign in ((0, 2, -1), (90, 0, 1), (180, 2, 1), (270, 0, -1)):
+            desk_table.write_text((ROOT / "fixtures" / "example" / "spec" / "structure.yml").read_text())
+            self.piece("chair", f"    width: 0.6 m\n    depth: 0.6 m\n    height: 1 m\n    rotation: {turn} deg\n")
+            pts = [p for corners, _ in self.model().triangles("fur-test") for p in corners if p[1] > 0.99]
+            middle = (2, 0, 1.5)[side]
+            self.assertTrue(all((p[side] - middle) * sign > 0.1 for p in pts), (turn, pts))
+
+    def test_faces_wind_outward(self):
+        self.piece("other", "    width: 1 m\n    depth: 0.5 m\n    height: 0.8 m\n    rotation: 33 deg\n")
+        m = self.model()
+        self.assertAlmostEqual(m.volume("fur-test"), 0.4, delta=1e-5)
+        low, high = m.box("fur-test")
+        centre = tuple((a + b) / 2 for a, b in zip(low, high, strict=True))
+        for corners, normal in m.triangles("fur-test"):
+            self.assertGreater(dot(sub(corners[0], centre), normal), 0)
+        for name, node in m.nodes.items():
+            if "mesh" not in node:
+                continue
+            for (a, b, c), normal in m.triangles(name):
+                face = cross(sub(b, a), sub(c, a))
+                self.assertAlmostEqual(dot(face, normal) / math.sqrt(dot(face, face)), 1, delta=1e-3, msg=name)
+            if name.startswith("rm-"):
+                self.assertTrue(all(n[1] > 0.99 for _, n in m.triangles(name)), name)
+            else:
+                self.assertGreater(m.volume(name), 0, name)
+
+    def test_a_concave_floor_is_covered_exactly_either_way_round(self):
+        points = [(0, 0), (2, 0), (4, 0), (4, 3), (2, 3), (2, 1), (0, 1)]
+        for outline in (points, points[::-1]):
+            text = (ROOT / "fixtures" / "example" / "spec" / "structure.yml").read_text()
+            written = ", ".join(f"[{x} m, {y} m]" for x, y in outline)
+            (self.house / "spec" / "structure.yml").write_text(
+                text.replace("    area: 12 m2\n    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]", f"    outline: [{written}]"))
+            triangles = self.model().triangles("rm-kitchen")
+            total = 0.0
+            for (a, b, c), _ in triangles:
+                area = cross(sub(b, a), sub(c, a))[1] / 2
+                self.assertGreater(area, 0)
+                total += area
+            self.assertAlmostEqual(total, 8, delta=1e-5)
+
+    def test_stacking_and_parts(self):
+        m = self.model()
+        self.close((m.box("fur-desk")[1][1], m.box("fur-lamp")[0][1], m.box("fur-lamp")[1][1]), (0.75, 0.75, 1.2))
+        down = (0.0, -1.0, 0.0)
+        self.assertEqual(m.hits("fur-desk", (-1.5, 0.3, 0.48), down), 0)  # a desk is a top and legs: air under the middle
+        self.assertGreater(m.hits("fur-desk", (-1.5, 1.0, 0.48), down), 0)
+        boards = sum(1 for corners, n in m.triangles("fur-shelving") if n[1] > 0.99) // 2
+        self.assertEqual(boards, 4 + 2)  # four shelves and the tops of two uprights
+
+    def test_what_is_not_measured_is_not_invented(self):
+        self.edit("structure.yml", "    width: 0.6 m\n    depth: 0.6 m\n", "")  # the chair: no footprint
+        self.edit("structure.yml", "    height: 1.8 m\n", "")  # the shelving: a footprint only
+        self.edit("structure.yml", "  height: 750 mm\n    source", "  source")  # the desk and so what stands on it
+        m = self.model()
+        self.assertNotIn("mesh", m.nodes["fur-chair"])
+        low, high = m.box("fur-shelving")
+        self.close((low[1], high[1]), (0.001, 0.001))
+        self.assertEqual(m.nodes["fur-desk"]["extras"]["unmeasured"], ["height"])
+        self.assertNotIn("mesh", m.nodes["fur-lamp"])
+        self.assertEqual(m.nodes["fur-lamp"]["extras"]["unmeasured"], ["base"])
+
+    def test_two_runs_are_identical(self):
+        self.assertEqual(self.blob(), self.blob())
+
+    def test_only_plain_geometry_is_in_the_file(self):
+        blob = self.blob()
+        for path in (self.house / "inventory").rglob("*.yml"):
+            doc = spec.load_yaml(path)
+            for item in [*doc.get("containers", []), *doc.get("items", [])]:
+                self.assertNotIn(item["id"].encode(), blob)
+                self.assertNotIn(str(item.get("name", item["id"])).encode(), blob)
+        for word in (b"Example cottage", b"Kitchen window", b"Invoice", b"Example Furniture", b"Desk", b"sha256", b"/Users"):
+            self.assertNotIn(word, blob)
+        kinds = {**KINDS, "openings": {**KINDS["openings"], "sealed": True}}
+        self.assertNotIn(b"op-n-window", gltf.render(self.house, kinds))
+
+    def test_a_future_state_is_marked_and_cut(self):
+        with states.derived_house(self.house, KINDS, set(), "kitchen-reno") as view:
+            m = Model(gltf.render(view, KINDS, "kitchen-reno"))
+        self.assertEqual(m.doc["scenes"][0]["extras"]["state"], "kitchen-reno")
+        self.assertEqual(m.hits("wall-i-01", (3.5, 1.5, 0.7), (1.0, 0.0, 0.0)), 0)
+
+    def test_nothing_to_draw_and_sizes_beyond_float_are_errors(self):
+        self.piece("other", f"    width: 1{'0' * 60} m\n    depth: 1 m\n    height: 1 m\n", room="rm-living", at="[6 m, 2 m]")
+        with self.assertRaisesRegex(gltf.GltfError, "too large"):
+            self.blob()
+        (self.house / "spec" / "structure.yml").write_text("schema_version: 1\nbuildings:\n  - id: bld-main\n    name: B\n")
+        (self.house / "spec" / "systems.yml").unlink()
+        with self.assertRaisesRegex(gltf.GltfError, "nothing to draw"):
+            self.blob()
+
+
+class Command(HouseCase):
+    def command(self, **kw):
+        root = self.tmp / "root"
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.copytree(self.house, root / "fixtures" / "example")
+        shutil.copytree(ROOT / "schemas", root / "schemas")
+        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
+        args = type("A", (), {"cmd": "gltf", "house": "example", "state": None, "out": None, **kw})()
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.run_query(args, root=root)
+        return code, out.getvalue(), err.getvalue(), root
+
+    def test_writes_under_build_by_default_or_to_the_named_file(self):
+        code, out, _, root = self.command()
+        path = root / "build" / "example.glb"
+        self.assertEqual((code, out), (0, f"{path}\n"))
+        self.assertEqual(path.read_bytes(), gltf.render(self.house, KINDS))
+        code, _, _, root = self.command(state="kitchen-reno")
+        self.assertTrue((root / "build" / "example-kitchen-reno.glb").is_file())
+        target = self.tmp / "deep" / "x.glb"
+        self.assertEqual(self.command(out=str(target))[0], 0)
+        self.assertEqual(target.read_bytes(), gltf.render(self.house, KINDS))
+
+    def test_refuses_a_spec_that_fails_its_checks(self):
+        self.edit("structure.yml", "offset: 1 m\n    width: 1.2 m", "offset: 9 m\n    width: 1.2 m")
+        code, out, err, root = self.command()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("op-n-window", err)
+        self.assertFalse((root / "build").exists())
+
+    def test_the_parser_knows_the_command(self):
+        with redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as done:
+            cli.main(["gltf", "--help"])
+        self.assertEqual(done.exception.code, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
