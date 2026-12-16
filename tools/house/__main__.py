@@ -10,7 +10,7 @@ from tools.foundation import policy, scan
 
 from . import query, spec
 
-SHA256_LINE = re.compile(r"^[ \t]*(?:- )?sha256:[ \t]*[0-9a-f]{64}[ \t]*$", re.MULTILINE | re.ASCII)
+SHA256_LINE = re.compile(r"^[ \t]*(?:- )?sha256:[ \t]*(\x22?|\x27?)[0-9a-f]{64}\1[ \t]*\r?$", re.MULTILINE | re.ASCII)
 ROOT = Path(__file__).resolve().parents[2]
 
 
