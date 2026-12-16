@@ -15,7 +15,7 @@ from pathlib import Path
 import yaml
 
 from . import derived, geometry, units
-from .redact import shown_id, shown_name, shown_value
+from .redact import known_prefixes, shown_id, shown_name, shown_value
 
 ID = re.compile(r"^[a-z]+(?:-[a-z0-9]+)+$", re.ASCII)
 SLUG = re.compile(r"^[a-z][a-z0-9-]*$", re.ASCII)
@@ -416,9 +416,9 @@ def _retired(path, kinds, sealed, problems):
         if not isinstance(rid, str) or not ID.fullmatch(rid) or rid.split("-")[0] not in prefixes:
             problems.append(f"{path}: every entry needs an `id` with a known kind prefix, got {shown_id(rid)}")
         elif rid in found:
-            problems.append(f"{path}: {rid} is listed twice")
+            problems.append(f"{path}: {shown_id(rid)} is listed twice")
         elif set(entry) - {"id", "on", "by"} or any(not isinstance(v, str) for v in entry.values()):
-            problems.append(f"{path}: {rid}: only text `on` (date) and `by` besides `id`")
+            problems.append(f"{path}: {shown_id(rid)}: only text `on` (date) and `by` besides `id`")
         else:
             found.add(rid)
     return found
@@ -428,6 +428,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
     """Return a sorted list of problems for one house directory (empty when it is valid)."""
     house_dir = Path(house_dir)
     sealed = {s.lower() for s in sealed_fields}
+    known_prefixes(k["prefix"] for k in kinds.values())
     problems = []
     meta_path = house_dir / "house.yml"
     meta = _read(meta_path, problems)
@@ -487,7 +488,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
                     problems.append(f"{_loc(f, getattr(item, 'line', None))}: {kind} element needs an id starting "
                                     f"{prefix}-, got {shown_id(eid)}")
                 elif eid in elements:
-                    problems.append(f"{_loc(f, item.line)}: duplicate id {eid} (also in {elements[eid][1]})")
+                    problems.append(f"{_loc(f, item.line)}: duplicate id {shown_id(eid)} (also in {elements[eid][1]})")
                 else:
                     elements[eid] = (kind, f)
                     data[eid] = (kind, item, f)
@@ -495,7 +496,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
     retired = _retired(house_dir / RETIRED, kinds, sealed, problems)
     for eid in sorted(retired):
         if eid in elements:
-            problems.append(f"{elements[eid][1]}: id {eid} is retired in {RETIRED} and cannot be used again")
+            problems.append(f"{elements[eid][1]}: id {shown_id(eid)} is retired in {RETIRED} and cannot be used again")
     check = _Check(kinds, sealed, elements, problems)
     for f, doc in docs:
         for kind, items in doc.items():

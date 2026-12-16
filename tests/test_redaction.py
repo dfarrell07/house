@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from test_schema import HouseCase  # noqa: E402
+from test_schema import KINDS, HouseCase  # noqa: E402
 
 MARK = "9marker 7731"  # not a name shape (starts with a digit, has a space), so it is never repeated as an id or a key
 
@@ -61,7 +61,7 @@ class NameShapedValues(HouseCase):
         self.edit("structure.yml", old, new)
         problems = self.problems()
         self.assertTrue(problems, f"nothing objected to {new!r}")
-        self.assertEqual([p for p in problems if "Hunter2" in p or "hunter2" in p.lower()], [], "a planted word was repeated")
+        self.assertEqual([p for p in problems if "hunter" in p.lower() or "horse" in p.lower()], [], "a planted word was repeated")
 
     def test_ref(self):
         self.planted("of: [wall-n-01, rm-kitchen]", f"of: [{NAMEISH}, rm-kitchen]")
@@ -75,8 +75,46 @@ class NameShapedValues(HouseCase):
     def test_unit(self):
         self.planted("thickness: 140 mm", f"thickness: 140 {NAMEISH}")
 
-    def test_measurement_target(self):
-        self.planted("of: wall-n-01.thickness", f"of: wall-n-01.{NAMEISH}")
+    def test_measurement_field_that_is_too_long_to_be_a_name(self):
+        self.planted("of: wall-n-01.thickness", "of: wall-n-01.hunter" + "x" * 50)
+
+    def test_measurement_target_with_an_unknown_prefix(self):
+        self.planted("of: wall-n-01.thickness", "of: zz-correct-horse-battery.thickness")
+
+    def test_ref_with_an_unknown_prefix_and_a_slug(self):
+        self.planted("of: [wall-n-01, rm-kitchen]", "of: [zz-hunter2secret, rm-kitchen]")
+
+    def test_element_id_with_the_wrong_prefix(self):
+        self.planted("  - id: wall-n-01\n", "  - id: zz-correct-horse\n")
+
+    def test_retired_id_listed_twice_and_a_reused_one(self):
+        (self.house / "retired.yml").write_text(
+            "schema_version: 1\nretired:\n  - {id: dev-oven}\n  - {id: dev-oven}\n  - {id: zz-hunter2secret}\n")
+        self.edit("systems.yml", "  - id: dev-fridge", "  - id: dev-oven\n    room: rm-kitchen\n  - id: dev-fridge")
+        problems = self.problems()
+        self.assertTrue([p for p in problems if "retired" in p])
+        self.assertEqual([p for p in problems if "hunter" in p.lower()], [])
+
+    def test_explicit_tag(self):
+        self.planted("thickness: 140 mm", "thickness: !Hunter2Secret 140 mm")
+
+    def test_an_out_of_range_number_is_not_repeated(self):
+        kinds = {**KINDS, "levels": {**KINDS["levels"], "fields": {**KINDS["levels"]["fields"], "order": {"type": "int", "min": 0, "max": 5}}}}
+        self.edit("structure.yml", "order: 1", "order: 4242424242")
+        problems = self.problems(kinds)
+        self.assertTrue([p for p in problems if "outside max" in p])
+        self.assertEqual([p for p in problems if "4242" in p], [])
+
+    def test_the_crash_guard_message_carries_no_input(self):
+        from unittest import mock
+
+        from tools.house import derived
+
+        with mock.patch.object(derived, "_run", side_effect=OverflowError("Hunter2Secret")):
+            found = []
+            derived.run({"rm-x": ("rooms", {}, "f.yml")}, lambda f, item, key, msg: found.append(msg), {})
+        self.assertTrue(found and "stopped" in found[0])
+        self.assertEqual([m for m in found if "Hunter2" in m], [])
 
     def test_a_plain_word_is_not_an_id(self):
         self.planted("of: [wall-n-01, rm-kitchen]", "of: [hunter, rm-kitchen]")

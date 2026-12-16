@@ -24,7 +24,16 @@ def shown_name(v):
     return repr(v) if isinstance(v, str) and SAFE_NAME.fullmatch(v) else shown_value(v)
 
 
+PREFIXES = set()  # the kind prefixes of the schema being checked (set by spec.validate_house)
+
+
+def known_prefixes(prefixes):
+    PREFIXES.clear()
+    PREFIXES.update(prefixes)
+
 
 def shown_id(v):
-    """An element id is repeated only when it has the id shape (lowercase prefix, hyphen, slug), at most 60 characters."""
-    return repr(v) if isinstance(v, str) and len(v) <= 60 and SAFE_ID.fullmatch(v) else shown_value(v)
+    """An element id is repeated only when it has the id shape and starts with a prefix of a kind: a made-up
+    prefix with a slug after it (`zz-some-words`) may be anything a person typed, so it is described instead."""
+    ok = isinstance(v, str) and len(v) <= 60 and SAFE_ID.fullmatch(v) and v.split("-")[0] in PREFIXES
+    return repr(v) if ok else shown_value(v)

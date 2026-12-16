@@ -69,7 +69,7 @@ class Spec(unittest.TestCase):
 
     def test_duplicate_id_refused(self):
         self.edit("structure.yml", "  - id: wall-n-01", "  - id: wall-x\n    level: lv-1\n  - id: wall-x")
-        self.assertTrue(any("duplicate id wall-x" in p for p in self.run_check()))
+        self.assertTrue(any("duplicate id 'wall-x'" in p for p in self.run_check()))
 
     def test_prefix_must_match_kind(self):
         self.edit("structure.yml", "id: wall-n-01", "id: rm-wall")
