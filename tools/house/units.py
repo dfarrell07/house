@@ -60,7 +60,7 @@ def parse(text, dimension=None):
     sign, number, unit = m.groups()
     try:
         value = sum(Fraction(part) for part in number.split())
-    except ZeroDivisionError:
+    except (ArithmeticError, ValueError):  # 1/0, or digit strings beyond Python's int limit
         raise UnitError(f"not a quantity: {text!r}") from None
     value = -value if sign else value
     if unit not in UNITS:

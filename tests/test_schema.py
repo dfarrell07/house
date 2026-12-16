@@ -213,6 +213,11 @@ class UnitTable(unittest.TestCase):
         self.assertEqual(units.to_si("212 degF", "temperature"), Fraction(37315, 100))
         self.assertEqual(units.to_si("300 K", "temperature"), 300)
 
+    def test_huge_digit_counts_are_a_unit_error_not_a_traceback(self):
+        for bad in ("9" * 5000 + " m", "1/" + "9" * 5000 + " m", "1." + "9" * 5000 + " m"):
+            with self.assertRaises(units.UnitError):
+                units.parse(bad)
+
     def test_angle_is_documented_as_degrees(self):
         self.assertEqual(units.to_si("90 deg", "angle"), 90)
         self.assertIn("degree", units.__doc__)
