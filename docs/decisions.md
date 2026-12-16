@@ -30,3 +30,4 @@ Owner choices a future agent should not undo without a new request.
   answer and the fictional house runs with the recommended ones. `alarms`, `safes` and `locks` are sealed kinds (decision 1
   option B; sealing more is safe to do early).
 - 2026-12-16: `docs/foundation.md` keeps the house design; template mechanics point to `repo-foundation`; tier names follow security.md (T0 public, T1 agent bundle, T2 human bundle, password manager outside the tiers).
+- 2026-12-16: Done (plans and future states): `plan` draws one level as deterministic SVG; `states/<id>/` holds ordered change sets (`add`, `set`, `remove`, compare-and-swap against the value as written; `remove` expects the whole element) that must yield a spec passing the as-built checks. `state-diff` compares with as-built. Not yet: `move`, git tag bases, `checks:`.

@@ -28,7 +28,7 @@ retired:
     by: cs-kitchen   # optional
 ```
 
-A live element with a retired id is an error, and `make new` refuses one.
+A live element with a retired id is an error, and `make new` refuses one. (`by` may name the change set that removed it.)
 
 ## Kinds
 
@@ -109,6 +109,56 @@ length, and per circuit the load of its devices, its capacity (breaker x voltage
 a dimensionless `{"si": ratio, "unit": "1"}`; `si` is null when the capacity is 0). Utilisation is shown, never enforced: the
 owner decides what is too much.
 The text is sorted, with fixed indent and no timestamps or paths, so two runs are identical and a diff shows only real changes.
+
+## Floor plans
+
+`make plan [HOUSE=h] [LEVEL=lv-1] [STATE=id]` prints one level as SVG on stdout, only after the spec passes its checks
+(`make -s plan HOUSE=example > build/plan.svg`; `build/` is ignored). `LEVEL` may be left out when there is one level. It draws
+room outlines with their names, walls (`path` stroked at `thickness`), openings (door, window and passage look different), a
+scale bar and a "not for construction" note; x runs right and y down the page. Sealed kinds never appear, and no door swing is
+drawn because the spec holds none. The output depends only on the spec.
+
+## Future states
+
+A future is a set of changes to the as-built spec, never a copy of it. `fixtures/example/states/kitchen-reno` is an example.
+
+`states/<state-id>/state.yml` (the id is a slug; `as-built` is reserved):
+
+```yaml
+schema_version: 1
+name: Kitchen renovation     # optional, as is `notes`
+base: as-built               # or another state id
+changes: [cs-kitchen-layout, cs-kitchen-fittings]   # applied in this order
+```
+
+`states/<state-id>/changes/<cs-id>.yml` (`cs-<slug>`):
+
+```yaml
+schema_version: 1
+intent: Widen the passage.
+rationale: It is too narrow for the table.
+operations:
+  - op: set                  # expect and to name the same fields; null means the field is absent
+    id: op-i-passage
+    expect: {width: 1 m}
+    to: {width: 1.8 m}
+  - op: remove               # expect is every field of the element, without `id`
+    id: eq-sink-kitchen
+    expect: {room: rm-kitchen, flow: 8 L/min}
+  - op: add
+    kind: equipment
+    element: {id: eq-sink-kitchen-double, status: new, room: rm-kitchen, flow: 8 L/min}
+```
+
+`expect` is compared as written (`36 in` does not match `914.4 mm`), so a change to the as-built spec or an earlier change set
+makes the later one fail instead of being silently overwritten. A removed or retired id is never added again. The result is
+built in memory (a temporary folder) and must pass the same checks as the as-built spec, so remove or update whatever refers to
+a removed element, and remove a measurement that a planned change contradicts. Sealed words and sealed kinds are refused as in
+any plain file.
+
+`make check` validates every state of every house. `make state-diff STATE=id` lists the ids added, changed (with field names)
+and removed compared with as-built. `make export` and `make plan` take `STATE=id`; the export then carries `"state"`.
+Not built yet: a `move` operation, a git tag as base, and per-change-set `checks:`.
 
 ## Units
 

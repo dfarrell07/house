@@ -94,7 +94,7 @@ house/
       house.yml                 # id, uuid, name, schema_version
       retired.yml               # ids that may never be reused
       spec/                     # as-built spec: plain, tracked, any *.yml (section 5, docs/spec-format.md)
-      states/                   # future states and change sets (section 5; not built yet)
+      states/                   # future states and change sets (section 5, docs/spec-format.md)
       sealed/human.age          # identifying and sensitive data (YubiKeys + recovery only)
       sealed/human.recipients   # public age keys for that bundle
       sealed/agent.age          # only what agents need (YubiKeys + the agent key)
@@ -236,11 +236,12 @@ Chosen: **text YAML files, SI units written explicitly, stable ids, validated ag
   pipe with diameter and material, fixture, drain, fall) as nodes and edges, so checks are graph checks.
 - **Contents** are items with id, kind, dimensions, a `place:` (room + local coordinates or a surface id) and a
   catalogue reference, so arrangements can be generated and collision-checked.
-- **Exports** (generated, never edited, git-ignored or in `build/`): IFC4 (ISO 16739-1:2018; 4.3 a later option, via
+- **Exports** (built: JSON and SVG floor plans; the other formats are not; generated, never edited, git-ignored or in `build/`): IFC4 (ISO 16739-1:2018; 4.3 a later option, via
   IfcOpenShell as a pinned optional dependency), DXF/SVG plans, glTF and USD for Unreal (its glTF and USD importers; IFC
   only where the engine version supports it, to verify), CSV bills of materials. Exporters live in `tools/house/` and
   are tested on a fixture house.
-- **Versioned future states and change sets.** `states/<state-id>/state.yml` names a base (as-built, git tag, or another
+- **Versioned future states and change sets** (built: `add`, `set`, `remove` on the as-built spec or another state; `move`, a
+  git tag as base and `checks:` are not, see [spec-format.md](spec-format.md)). `states/<state-id>/state.yml` names a base (as-built, git tag, or another
   state) and lists change sets in order; `states/.../changes/<cs-id>.yml` holds operations by stable id (`add`, `set`, `remove`,
   `move`), each recording the value it expects so applying fails on a mismatch (compare-and-swap, as in `make save`),
   plus `intent`, `rationale`, and `checks:` it must pass. Applying yields a derived spec, never stored. Git tags
@@ -249,7 +250,7 @@ Chosen: **text YAML files, SI units written explicitly, stable ids, validated ag
 - **Physical checks** run on the derived spec: structural span and opening rules, clearances and door swings, egress,
   circuit load vs breaker, panel capacity, pipe sizing and fall, plus *implications* (what else a change touches via
   the id graph). Code compliance is flagged as "needs a professional", never claimed.
-- Deferred, not blocked: building these now is out of scope; the layout, id and unit rules are what must not change
+- Deferred, not blocked: building what is not marked built is out of scope; the layout, id and unit rules are what must not change
   later. A `schema_version` in every file lets migrations be scripted, rewriting change sets and states with it.
 
 ## 6. Agent workflow (all repos)
