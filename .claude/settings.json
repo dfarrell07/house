@@ -32,6 +32,7 @@
       "Bash(make unlock:*)",
       "Bash(make lock:*)",
       "Bash(make approve:*)",
+      "Bash(make approve-trust:*)",
       "Bash(make add-yubikey:*)",
       "Bash(make recovery-key:*)",
       "Bash(make agent-key:*)",

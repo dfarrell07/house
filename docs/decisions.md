@@ -26,7 +26,7 @@ Owner choices a future agent should not undo without a new request.
   `make words-init|words-check`), on top of the shared scan of commit messages and web requests. The list stays untracked.
 - 2026-12-16: A change to who can read the data needs an owner hardware-key signature, checked from the base branch
   ([trust.md](trust.md)). It does not need a second GitHub account, so it works before owner decisions 2 and 3.
-- 2026-12-16: The open owner decisions are switches in `policy.toml [decisions]`; `open` behaves like the most careful
+- 2026-12-16: The open owner decisions are switches in `policy.toml [decisions]`; `open` is the careful or unchecked state, not an
   answer and the fictional house runs with the recommended ones. `alarms`, `safes` and `locks` are sealed kinds (decision 1
   option B; sealing more is safe to do early).
 - 2026-12-16: `docs/foundation.md` keeps the house design; template mechanics point to `repo-foundation`; tier names follow security.md (T0 public, T1 agent bundle, T2 human bundle, password manager outside the tiers).

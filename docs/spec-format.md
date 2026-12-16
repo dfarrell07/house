@@ -172,7 +172,7 @@ written (`36 in` is not converted) and SI is derived. Fractions and mixed number
 
 ## Sealed kinds
 
-A kind with `sealed = true` (today `cameras`) may exist only inside a sealed bundle. A plain file that holds one is an error, `make
+A kind with `sealed = true` (today cameras, alarms, safes and locks) may exist only inside a sealed bundle. A plain file that holds one is an error, `make
 new` refuses it, and a plain element cannot refer to one (a sealed element may refer to plain ones). What goes in a sealed bundle is the owners' step: say
 what is needed and let them run `make unlock` and `make seal` (see [owners-guide.md](owners-guide.md)).
 
