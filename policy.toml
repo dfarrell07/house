@@ -1,7 +1,7 @@
 # What may be tracked and what may never appear in plain spec files. One file, used by the hook, CI and `make check`.
 
 [repo]
-name = "dfarrell07/house"
+name = "house"
 # Folder holding the units (one sub-folder per unit, each with sealed/ and unlocked/).
 units_dir = "houses"
 
@@ -11,7 +11,7 @@ units_dir = "houses"
 allow = ["*.md", "*.toml", "*.py", "*.sh", "*.yml", "*.yaml", "*.age", "*.recipients", "*.sealed-to", "Makefile", ".gitignore",
          ".gitattributes", ".githooks/*", "requirements*.txt", "requirements*.in",
          ".claude/settings.json", "foundation.manifest", ".foundation-managed", "foundation.mk"]
-deny = ["**/private/**", "**/originals/**", "**/unlocked/**", "**/build/**", "*.pem", "*.key", "**/identity*", "*.ifc", "*.glb", "*.usd*"]
+deny = ["**/private/**", "**/originals/**", "**/unlocked/**", "**/build/**", "*.pem", "*.key", "**/identity*", "*.ifc", "*.glb", "*.usd*", "GNUmakefile"]  # a lowercase makefile is refused in the code too: make reads both before Makefile
 max_mib = 5
 
 [spec]
@@ -22,6 +22,19 @@ sealed_fields = ["address", "street", "parcel", "latitude", "longitude", "lat", 
                  "location", "gate_code", "garage_code", "wifi_password", "pin", "lockbox", "password", "token", "secret", "ssid",
                  "key", "code",
                  "zipcode", "pincode", "passcode", "keycode", "latlon", "addr", "alarm", "cctv", "keypad", "valuables"]  # key and code match as whole _/- parts only (keyboard, barcode pass)
+
+[scan]
+# Sealed words for commit messages, branch names and web requests (whole parts; a plural s counts). Public file: keep real private words
+# out of it and in the untracked .git/info/scan-words.
+words = []
+
+[identifiers]
+# Names that identify a person or place and must not be sent out. The list is public: real names go in .git/info/scan-words.
+words = []
+
+[net]
+# Hosts the agent may fetch; "websearch" allows the WebSearch tool. Empty: no web access. A person edits this list.
+allow = []
 
 [keys]
 # Owners who each need a primary key in the human bundle (docs/foundation.md, keys and recovery).

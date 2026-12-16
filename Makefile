@@ -1,26 +1,25 @@
 PY ?= .venv/bin/python
 
-.PHONY: help install check test gate drift houses show refs list new
+.PHONY: help install check test houses show refs list new
 
 help: ## list the targets
 	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey recovery-key agent-key",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-12s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
 
-install: ## create .venv from requirements-dev.txt and install the git hooks (needs Python 3.11 or newer)
-	@python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || { echo "make install: Python 3.11 or newer is needed; python3 is $$(python3 --version 2>&1). Install a newer one (macOS: brew install python), open a new Terminal window, then run make install again."; exit 1; }
-	python3 -m venv .venv
-	.venv/bin/pip install --quiet --disable-pip-version-check --require-hashes -r requirements-dev.txt -r requirements-lint.txt
-	git config core.hooksPath .githooks
+PYTHON ?= python3
+
+install: ## create .venv from the pinned requirements and install the git hooks (needs Python 3.12 or newer)
+	@$(PYTHON) -c 'import sys; sys.exit(sys.version_info < (3, 12))' || { echo "install: $(PYTHON) is older than Python 3.12: install a newer one (macOS: brew install python), then: make install PYTHON=python3.12" >&2; exit 1; }
+	$(PYTHON) -m venv .venv
+	.venv/bin/pip install --quiet --disable-pip-version-check --require-hashes -r requirements-dev.txt
+	.venv/bin/pip install --quiet --disable-pip-version-check --require-hashes -r requirements-lint.txt
+	.venv/bin/pip install --quiet --disable-pip-version-check --require-hashes -r requirements-drift.txt
+	$(MAKE) install-git
 
 check: ## policy, spec and sealed-bundle validation (what the pre-commit hook and CI run)
-	$(PY) -m tools.house check
+	$(PY) -I -P tools/foundation/launch.py tools.house check
 
 test: ## unit tests
 	$(PY) -m unittest discover -s tests
-
-drift: ## shared files still match foundation.manifest
-	sh .githooks/manifest check
-
-gate: drift check test ## everything a commit must pass
 
 houses: ## list the houses
 	$(PY) -m tools.house houses
