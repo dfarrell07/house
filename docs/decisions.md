@@ -31,3 +31,6 @@ Owner choices a future agent should not undo without a new request.
   option B; sealing more is safe to do early).
 - 2026-12-16: `docs/foundation.md` keeps the house design; template mechanics point to `repo-foundation`; tier names follow security.md (T0 public, T1 agent bundle, T2 human bundle, password manager outside the tiers).
 - 2026-12-16: Done (plans and future states): `plan` draws one level as deterministic SVG; `states/<id>/` holds ordered change sets (`add`, `set`, `remove`, compare-and-swap against the value as written; `remove` expects the whole element) that must yield a spec passing the as-built checks. `state-diff` compares with as-built. Not yet: `move`, git tag bases, `checks:`.
+- 2026-12-16: Agents get no access to the inventory, neither reading nor changing it, everyday items included: `make inv`
+  refuses a real house under an agent session and the bundle holds the owners' keys only. A tier agents may open is not
+  built; asking for one means an owner loosening a deny rule, so it is the owners' call.

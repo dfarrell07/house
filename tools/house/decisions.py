@@ -8,6 +8,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from ..foundation import seal
 from . import spec
 
 SWITCHES = {
@@ -39,7 +40,6 @@ FICTIONAL = ("example",)  # the only house under fixtures/ that may run with the
 IDENTITY_LINES = re.compile(r"schema_version: 1|id: [a-z0-9][a-z0-9-]{0,30}|uuid: [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|"
                             r"name: [A-Za-z]+( [A-Za-z]+){0,2}")
 EMPTY_LINES = re.compile(r"schema_version: 1|retired: \[\]")
-SEALED_FILE = re.compile(r"(human|agent)\.(age|recipients|sealed-to)")
 SEALED_TO = re.compile(rb"[0-9a-f]{64} [0-9a-f]{64}\n")
 RECIPIENT_LINE = re.compile(r"# [a-z]+ (primary|spare|recovery|agent)|age1[a-z0-9]{20,}")
 AGE_HEADER = re.compile(rb"age-encryption\.org/v1\n(?:-> [\x21-\x7e ]{1,2048}\n(?:[A-Za-z0-9+/]{64}\n)*[A-Za-z0-9+/]{0,63}\n){1,20}"
@@ -92,14 +92,16 @@ def _sealed_file_ok(path):
 def sealed_problems(root, units, paths):
     """A sealed/ folder is skipped by the other checks, so only the files the sealing tool writes may sit there."""
     out = []
+    # only the bundles the vendored engine has: it checks their keys, so a file of any other name would go unchecked
+    sealed_file = re.compile(rf"({'|'.join(seal.BUNDLES)})\.(age|recipients|sealed-to)")
     for path in sorted(paths):
         parts = path.split("/")
         lower = [p.lower() for p in parts]
         if lower[0] not in (units.lower(), "fixtures") or "sealed" not in lower[1:-1]:
             continue
-        if len(parts) == 4 and parts[2] == "sealed" and SEALED_FILE.fullmatch(parts[3]) and _sealed_file_ok(Path(root) / path):
+        if len(parts) == 4 and parts[2] == "sealed" and sealed_file.fullmatch(parts[3]) and _sealed_file_ok(Path(root) / path):
             continue
-        out.append(f"{path}: not a file the sealing tool writes (plaintext?); only human and agent bundles belong in sealed/")
+        out.append(f"{path}: not a file the sealing tool writes (plaintext?); only {', '.join(seal.BUNDLES)} bundles belong in sealed/")
     return out
 
 
