@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: help install check test houses show refs list new export plan state-diff words-init words-check trust-check approve-trust codeowners
+.PHONY: help install check test houses show refs list new new-house export plan state-diff words-init words-check trust-check approve-trust codeowners
 
 help: ## list the targets
 	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey recovery-key agent-key approve-trust",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-12s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
@@ -56,6 +56,9 @@ plan: ## one level as an SVG floor plan on stdout: make plan [HOUSE=example] [LE
 
 state-diff: ## ids a future state adds, changes and removes: make state-diff STATE=kitchen-reno [HOUSE=example]
 	@$(PY) -m tools.house state-diff $(if $(HOUSE),--house $(HOUSE)) --state "$(STATE)"
+
+new-house: ## the empty skeleton of a house, no data and no keys: make new-house ID=<label> [NAME="Plain words"]
+	$(PY) -m tools.house new-house $(if $(NAME),--name "$(NAME)") $(ID)
 
 new: ## stub element that fails check until filled in: make new KIND=rooms ID=rm-den [HOUSE=example]
 	$(PY) -m tools.house new $(if $(HOUSE),--house $(HOUSE)) $(KIND) $(ID)
