@@ -3,6 +3,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tools.house import decisions, spec
 
@@ -68,6 +69,14 @@ class Layout(Tree):
         path.write_bytes(header.encode() + bytes(range(256)))
         self.paths.add(f"{UNIT}/sealed/human.age")
         self.assertEqual(self.check(layout="B"), [])
+
+    def test_sealed_takes_the_bundles_the_vendored_engine_has_and_no_others(self):
+        for name, text in ((f"{UNIT}/sealed/inventory.sealed-to", f"{'0' * 64} {'1' * 64}\n"),
+                           (f"{UNIT}/sealed/inventory.recipients", "# alpha primary\n")):
+            self.write(name, text)
+        for bundles, refused in ((("human", "agent"), 2), (("human", "agent", "inventory"), 0)):
+            with mock.patch.object(decisions.seal, "BUNDLES", bundles):
+                self.assertEqual(len(self.check(layout="B")), refused, bundles)
 
     def test_another_house_under_fixtures_is_refused(self):
         self.write("fixtures/mine/house.yml", "id: mine\n")

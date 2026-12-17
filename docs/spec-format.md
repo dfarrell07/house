@@ -174,7 +174,8 @@ make inv HOUSE=example ARGS="mv it-w4n7 --to box-k7q3"
 ```
 
 Also `count ID +2`, `lend ID --to WHO`, `return ID`, `rm ID` (the id is kept in `retired`), `ls --unplaced` and `check`.
-The inventory of a real house opens once the shared template has an `inventory` bundle; until then the command refuses.
+The inventory of a real house opens once the house has taken a template release with the `inventory` bundle (v0.5.5 or
+later); until then the command refuses. Agents never open it (docs/decisions.md).
 
 `--state <id>` (`make inv ARGS="--state kitchen-reno ls --unplaced"`) reads the rooms and furniture of a planned state, so you
 see what would lose its place; it changes nothing, and a plan cannot yet move the things themselves. A real house's inventory is

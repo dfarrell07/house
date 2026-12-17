@@ -117,7 +117,7 @@ Tier names are those of [security.md](security.md); the password manager sits ou
 | T0 public | schemas, tools, geometry and systems of the spec, decisions, change sets | tracked, plaintext, in the public GitHub repo | everyone. Only what you would publish: a real house's plan is plain only when its owners accept that ([owner-decisions.md](owner-decisions.md) 1). Outside review panels get code, schemas and the fixture house only, never `houses/<real-id>/` (an AGENTS.md rule; no tool checks it) |
 | T1 sealed for agents (planned; no working agent path yet) | only what an agent needs, agreed by both owners | `sealed/agent.age` | the agent age key, and the owners' YubiKeys |
 | T2 sealed for people | address, parcel and account numbers, alarm and door codes, contacts, insurance, photos and scans index | `sealed/human.age` | holders of an enrolled YubiKey, and the offline recovery key |
-| T2, its own bundle | the inventory: which containers and items are where (needs a template release that has the bundle) | `sealed/inventory.age` | the same keys as `human.age`; kept apart so finding a cable does not decrypt the codes |
+| T2, its own bundle | the inventory: which containers and items are where (needs template v0.5.5 or later; never open to agents) | `sealed/inventory.age` | the same keys as `human.age`; kept apart so finding a cable does not decrypt the codes |
 | manager (no tier) | logins, the manager's own recovery codes, the agent key itself (never the age recovery identity) | password manager (design not final) | humans; agents only through `agent-cred` (the owner's credential helper for agents) |
 
 Why geometry is T0 and not sealed: reviewable text diffs of the spec are the point (change sets, CAD export). Sealed,
