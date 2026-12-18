@@ -83,6 +83,44 @@ on = { type = "date" }
 by = { enum = ["owner", "family", "contractor", "inspector", "surveyor", "other"] }
 evidence = { ref = "med", many = true }
 
+# Furniture and appliances (docs/spec-format.md "Furniture"). The frame is the plan's; `at` is the centre of the footprint,
+# `rotation` turns clockwise as drawn, `outline` (when a rectangle is wrong) is relative to `at` before the turn, `base` is the
+# height of the underside and `on` stacks a piece on another. A size comes from the piece, else from its product; never guessed.
+# For a real house the switch furnishing_detail keeps names, products and free text out (tools/house/decisions.py).
+[furnishings]
+prefix = "fur"
+required = ["room", "form", "at"]
+[furnishings.fields]
+room = { ref = "rm" }
+form = { enum = ["desk", "table", "chair", "seating", "bed", "shelving", "cabinet", "wardrobe", "lamp", "appliance", "rug", "other"] }
+at = { type = "point2" }
+rotation = { dim = "angle", min = "0 deg", max = "360 deg" }
+width = { dim = "length", min = "1 mm" }
+depth = { dim = "length", min = "1 mm" }
+height = { dim = "length", min = "1 mm" }
+base = { dim = "length", min = "0 mm" }
+on = { ref = "fur" }
+hand = { enum = ["left", "right"] }
+shape = { enum = ["rect", "round"] }
+outline = { type = "polygon2" }
+shelves = { type = "int", min = 0, max = 50 }
+product = { ref = "pd" }
+device = { ref = "*" }
+finish = { type = "text" }
+
+# One per exact model (a size variant is its own record), with where the figures were looked up and when.
+[products]
+prefix = "pd"
+required = ["maker", "model"]
+[products.fields]
+maker = { type = "text" }
+model = { type = "text" }
+width = { dim = "length", min = "1 mm" }
+depth = { dim = "length", min = "1 mm" }
+height = { dim = "length", min = "1 mm" }
+source = { type = "text" }
+checked = { type = "date" }
+
 [circuits]
 prefix = "cir"
 required = ["breaker", "voltage"]
@@ -149,6 +187,30 @@ required = ["room"]
 [safes.fields]
 room = { ref = "rm" }
 circuit = { ref = "cir" }
+
+# Inventory (docs/spec-format.md "Inventory"): what is stored where. Sealed: a list of what someone owns and where it sits is a
+# shopping list for a burglar. `in` is a room, furniture or container id, checked by `make inv` (a missing one means unplaced).
+[containers]
+prefix = "box"
+sealed = true
+required = ["name"]
+[containers.fields]
+in = { type = "text" }
+fixed = { type = "bool" }
+out = { items = { required = ["since"], fields = { to = { type = "text" }, since = { type = "date" } } } }
+
+[items]
+prefix = "it"
+sealed = true
+required = ["name"]
+[items.fields]
+in = { type = "text" }
+count = { type = "int", min = 0 }
+tags = { type = "text", many = true }
+length = { dim = "length", min = "0 mm" }
+ends = { type = "text" }
+props = { many = true, items = { required = ["name", "value"], fields = { name = { type = "text" }, value = { type = "text" } } } }
+out = { items = { required = ["since"], fields = { to = { type = "text" }, since = { type = "date" } } } }
 
 [locks]
 prefix = "lck"

@@ -117,6 +117,7 @@ Tier names are those of [security.md](security.md); the password manager sits ou
 | T0 public | schemas, tools, geometry and systems of the spec, decisions, change sets | tracked, plaintext, in the public GitHub repo | everyone. Only what you would publish: a real house's plan is plain only when its owners accept that ([owner-decisions.md](owner-decisions.md) 1). Outside review panels get code, schemas and the fixture house only, never `houses/<real-id>/` (an AGENTS.md rule; no tool checks it) |
 | T1 sealed for agents (planned; no working agent path yet) | only what an agent needs, agreed by both owners | `sealed/agent.age` | the agent age key, and the owners' YubiKeys |
 | T2 sealed for people | address, parcel and account numbers, alarm and door codes, contacts, insurance, photos and scans index | `sealed/human.age` | holders of an enrolled YubiKey, and the offline recovery key |
+| T2, its own bundle | the inventory: which containers and items are where (needs a template release that has the bundle) | `sealed/inventory.age` | the same keys as `human.age`; kept apart so finding a cable does not decrypt the codes |
 | manager (no tier) | logins, the manager's own recovery codes, the agent key itself (never the age recovery identity) | password manager (design not final) | humans; agents only through `agent-cred` (the owner's credential helper for agents) |
 
 Why geometry is T0 and not sealed: reviewable text diffs of the spec are the point (change sets, CAD export). Sealed,
@@ -126,7 +127,8 @@ security-relevant kinds (alarm, cameras, safe, valuables, access points and thei
 Exporters add georeference only to sealed exports. The scan for sealed-only fields (`policy.toml [spec] sealed_fields`) reads keys only; a value-shape scan warns on
 secret-looking values and never fails. The tracked-file policy (health's `[files] allow/deny`) rejects address-like and code-like fields from T0 by schema
 (a kind marked `sealed = true` in `schemas/kinds.toml` may not appear in plain files; a plain element cannot refer to one,
-a sealed element may refer to plain ones, checked when unlocked).
+a sealed element may refer to plain ones). Only the inventory checks those references today (`make inv ARGS=check`); no tool
+cross-checks the other sealed bundles against the plain spec.
 
 **Mechanism: age, no custom crypto.** Same as health: `age` with `age-plugin-yubikey`, one
 recipient line per key in a tracked per-bundle `sealed/<bundle>.recipients` file, so keys are added or dropped independently.
@@ -234,8 +236,9 @@ Chosen: **text YAML files, SI units written explicitly, stable ids, validated ag
   referenced by id and hash.
 - **Systems as graphs**: electrical (service, panel, breaker, circuit, device, load in W) and water (supply, valve,
   pipe with diameter and material, fixture, drain, fall) as nodes and edges, so checks are graph checks.
-- **Contents** are items with id, kind, dimensions, a `place:` (room + local coordinates or a surface id) and a
-  catalogue reference, so arrangements can be generated and collision-checked.
+- **Contents** are two levels. Furniture (`furnishings`, with optional `products`) is part of the plain spec: room, position,
+  rotation and size, drawn in the plan and checked against walls. What is stored in it (`containers`, `items`) is the sealed
+  inventory, where `in` names a room, a piece of furniture or a container ([spec-format.md](spec-format.md)).
 - **Exports** (built: JSON and SVG floor plans; the other formats are not; generated, never edited, git-ignored or in `build/`): IFC4 (ISO 16739-1:2018; 4.3 a later option, via
   IfcOpenShell as a pinned optional dependency), DXF/SVG plans, glTF and USD for Unreal (its glTF and USD importers; IFC
   only where the engine version supports it, to verify), CSV bills of materials. Exporters live in `tools/house/` and

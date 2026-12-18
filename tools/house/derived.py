@@ -8,7 +8,7 @@ import datetime
 import re
 from fractions import Fraction
 
-from . import geometry, units
+from . import furnishings, geometry, units
 from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
@@ -83,6 +83,8 @@ def _checks(elements, err, kinds):
             _wall(eid, item, f, elements, err)
         elif kind == "openings":
             _opening(eid, item, f, elements, err)
+        elif kind == "furnishings":
+            furnishings.check(eid, item, f, elements, err)
         elif kind == "measurements":
             _measurement(eid, item, f, elements, err, kinds, latest)
     _overlaps(elements, err)

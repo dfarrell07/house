@@ -9,7 +9,7 @@ import math
 import re
 from xml.sax.saxutils import escape, quoteattr
 
-from . import geometry, query, units
+from . import furnishings, geometry, query, units
 
 # characters XML 1.0 cannot hold at all, escaped or not
 _NOT_XML = re.compile("[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]")
@@ -95,6 +95,73 @@ def _opening(eid, item, wall):
     return out + ["</g>"]
 
 
+def _lines(form, w, d):
+    """A few strokes that tell the forms apart, in the piece's own frame (front toward +y), as (x1, y1, x2, y2)."""
+    x, y = w / 2, d / 2
+    if form == "bed":
+        return [(-x, -y + d * 0.22, x, -y + d * 0.22)]
+    if form in ("chair", "seating"):
+        return [(-x, -y + d * 0.2, x, -y + d * 0.2)]
+    if form in ("cabinet", "wardrobe"):
+        return [(-x, -y, x, y), (-x, y, x, -y)]
+    if form == "shelving":
+        parts = max(int(w // 600) + 1, 2)
+        return [(-x + w * i / parts, -y, -x + w * i / parts, y) for i in range(1, parts)]
+    if form == "appliance":
+        return [(-x * 0.7, y * 0.7, x * 0.7, y * 0.7)]
+    return []
+
+
+def _furnishing(eid, item, found, font):
+    elements = {e: (v["kind"], v["data"]) for e, v in found.items()}
+    try:
+        at = _mm([item["at"]], 1, "point")[0]
+    except (KeyError, geometry.GeometryError):
+        return []
+    label = str(item.get("name", item["form"]))
+    shape = furnishings.local_shape(item, elements)
+    text = _tag("text", label, x=at[0], y=at[1] + font / 4, text_anchor="middle", font_size=font * 0.6, fill="#444")
+    group = f"<g{_attrs(id=eid, class_='furnishing ' + item['form'])}>"
+    if shape is None:  # a size nobody has measured is not invented: a marker only
+        r = font / 3
+        mark = [(at[0], at[1] - r), (at[0] + r, at[1]), (at[0], at[1] + r), (at[0] - r, at[1])]
+        return [group, _tag("polygon", points=_points(mark), fill="#777"), text, "</g>"]
+    pts = [(x * 1000, y * 1000) for x, y in shape]
+    w, d = max(x for x, _ in pts) - min(x for x, _ in pts), max(y for _, y in pts) - min(y for _, y in pts)
+    style = {"fill": "none" if item["form"] == "rug" else "#e4ded0", "stroke": "#555", "stroke_width": font / 14}
+    if item["form"] == "rug":
+        style["stroke_dasharray"] = f"{_n(font / 3)} {_n(font / 4)}"
+    if max(w, d) < 2 * font:  # a label wider than the piece only hides it
+        text = None
+    out = [group, f"<g{_attrs(transform=f'translate({_n(at[0])} {_n(at[1])}) rotate({_n(furnishings.degrees(item))})')}>",
+           _tag("polygon", points=_points(pts), **style)]
+    if "outline" not in item and item.get("shape") != "round":
+        out += [_tag("line", x1=a, y1=b, x2=c, y2=e, stroke="#777", stroke_width=font / 20)
+                for a, b, c, e in _lines(item["form"], w, d)]
+    return out + ["</g>", *([text] if text else []), "</g>"]
+
+
+def _level_in_stack(item, elements):
+    """(height, how many pieces are under it): the drawing order, also when a height below is unknown."""
+    height, hops, seen = 0.0, 0, set()
+    while True:
+        height = max(height, furnishings.base(item, elements) or 0.0)
+        below = item.get("on")
+        if not isinstance(below, str) or below in seen or elements.get(below, ("",))[0] != "furnishings":
+            return height, hops
+        seen.add(below)
+        hops, item = hops + 1, elements[below][1]
+
+
+def _clear_of(x, y, font, boxes):
+    """Where a room's name goes: the centre, else the nearest step up or down that no piece covers, else the centre."""
+    for step in (0, 2, -2, 3, -3, 4, -4):
+        at = y + step * font
+        if not any(left - font < x < right + font and top - font / 2 < at < bottom + font for left, top, right, bottom in boxes):
+            return at
+    return y
+
+
 def _bar_length(extent_mm):
     """The longest 1, 2 or 5 times a power of ten (mm) that is at most a third of the plan."""
     best = 100
@@ -147,13 +214,25 @@ def render(house_dir, house_name, kinds, level=None, state=None):
            _tag("text", title, x=left, y=top - 2 * font, font_size=font * 1.3)]
     out += [_tag("polygon", id=e, class_="room", points=_points(pts), fill="#f3f1ea", stroke="#bbb", stroke_width=font / 20)
             for e, _, pts in rooms]
-    out += [_tag("polyline", id=e, class_="wall", points=_points(_mm(d["path"], 2, "polyline")), fill="none", stroke="#222",
-                 stroke_width=_length_mm(d["thickness"]), stroke_linecap="square") for e, d in walls.items()]
+    for e, d in walls.items():
+        pts = _mm(d["path"], 2, "polyline")
+        closed = len(pts) > 3 and pts[0] == pts[-1]  # drawn as closed, so its first corner is joined like the others
+        out.append(_tag("polygon" if closed else "polyline", id=e, class_="wall", points=_points(pts[:-1] if closed else pts),
+                        fill="none", stroke="#222", stroke_width=_length_mm(d["thickness"]), stroke_linecap="square"))
     for e, d in openings:
         out += _opening(e, d, walls[d["wall"]])
+    in_rooms = {e for e, _, _ in rooms} | {e for e, k, _ in here if k == "rooms"}
+    pieces = [(e, v["data"]) for e, v in found.items() if v["kind"] == "furnishings" and v["data"].get("room") in in_rooms]
+    plain = {e: (v["kind"], v["data"]) for e, v in found.items()}
+    # rugs lie under everything, then from the floor up, so a piece on a desk is drawn over the desk
+    for e, d in sorted(pieces, key=lambda p: (p[1].get("form") != "rug", _level_in_stack(p[1], plain), p[0])):
+        out += _furnishing(e, d, found, font)
+    corners = [furnishings.footprint(d, plain) for _, d in pieces if d.get("form") != "rug"]
+    boxes = [(min(x for x, _ in c) * 1000, min(y for _, y in c) * 1000, max(x for x, _ in c) * 1000, max(y for _, y in c) * 1000)
+             for c in corners if c]
     for e, d, pts in rooms:
         x, y = _centre(pts)
-        out.append(_tag("text", str(d.get("name", e)), x=x, y=y, text_anchor="middle"))
+        out.append(_tag("text", str(d.get("name", e)), x=x, y=_clear_of(x, y, font, boxes), text_anchor="middle"))
     y = bottom + 2 * font
     out.append(f"<g{_attrs(class_='scale-bar', stroke='#222', stroke_width=font / 8)}>")
     out.append(_tag("line", x1=left, y1=y, x2=left + bar, y2=y))

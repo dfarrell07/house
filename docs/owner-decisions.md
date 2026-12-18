@@ -182,3 +182,11 @@ records that both hold their own, so option B below would amend it.
 Recommended: **A**. If the second owner does not want a YubiKey yet, take **B** and write down a date to revisit.
 
 **Decision (5a, 5b):**
+
+## 6. May plain files say what a piece of furniture is?
+
+Furniture is drawn from plain data: form, size and position in a room. A name, a finish, a maker and a model also say what a room
+is used for and what is worth taking, and a public commit cannot be taken back. `furnishing_detail = "size"` (and `open`, until
+you answer) refuses them for a real house, along with products, appliance links and descriptive ids (comments and the prose
+of a change set are not read); `"full"` allows them. Recommended: `size`,
+in `policy.toml [decisions]`.

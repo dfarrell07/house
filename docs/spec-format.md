@@ -118,6 +118,52 @@ room outlines with their names, walls (`path` stroked at `thickness`), openings 
 scale bar and a "not for construction" note; x runs right and y down the page. Sealed kinds never appear, and no door swing is
 drawn because the spec holds none. The output depends only on the spec.
 
+## Furniture
+
+`furnishings` are what stands in a room; `products` are exact models whose published size was looked up (`source`, `checked`).
+The frame is the plan's: x right, y down the page, height up. `at` is the centre of the footprint and `rotation` turns clockwise
+as drawn (0 to 360 deg). At 0 the width runs along x and the front faces the bottom of the page: the user's side of a desk, the
+seat side of a chair, the foot of a bed, for the rest the side away from the wall. In a 3D export, (x, y, height) becomes glTF
+(x, height, y).
+
+A size is the piece's own `width`, `depth` and `height` (your tape, backed by `measurements`), else its product's, and is never
+guessed: without a width and depth the plan shows a marker. `shape: round` draws an ellipse; `outline` (points relative to `at`,
+before the turn, balanced around 0) replaces the rectangle for an L-shaped desk or a corner sofa. `base` is the height of the
+underside; `on` stacks a piece on another in the same room. `device` names the `dev-` or `eq-` element of an appliance, which
+keeps its load or flow. The check refuses a centre outside the room and a footprint that crosses a wall face by more than 1 mm;
+pieces may overlap each other.
+
+In a real house the switch `furnishing_detail` (policy.toml, owner decision 6) allows only form, size and position until it is
+`full`: no `name`, `notes`, `finish`, `product`, `device`, `x-` key or product record, ids of the form `fur-<form>` or
+`fur-<form>-<number>`, and the same for a measurement or media record about a piece (ids `ms-1`, `med-1`). It reads those
+records only: comments, the `intent` and `rationale` of a change set and free text elsewhere are yours to keep plain.
+
+## Inventory
+
+What is stored where: `containers` (`box-`, a shelf, drawer or box) and `items` (`it-`). Both are sealed kinds, so a real
+house's inventory exists only inside a sealed bundle; `fixtures/example/inventory/inventory.yml` is fiction and the only plain
+copy the check allows. `in` names a room, a piece of furniture or a container, so it nests as deep as you like: a shelving unit
+is furniture, a shelf is a container with `fixed: true`, a box sits on the shelf. No `in`, or an `in` that no longer exists,
+means unplaced; nothing is deleted with its holder. An item has `count` (default 1; 0 is "used up"), `tags`, `length`, `ends`
+and `props` (name and value); `out: {to, since}` marks a loan and keeps `in`. Ids are short and random, to write on a box.
+
+```sh
+make inv HOUSE=example ARGS="find hdmi"          # with where each one is
+make inv HOUSE=example ARGS="ls fur-shelving --tree"
+make inv HOUSE=example ARGS="where it-d8p6"
+make inv HOUSE=example ARGS="add item 'DisplayPort cable' --in box-k7q3 --count 1 --length '2 m'"
+make inv HOUSE=example ARGS="mv it-w4n7 --to box-k7q3"
+```
+
+Also `count ID +2`, `lend ID --to WHO`, `return ID`, `rm ID` (the id is kept in `retired`), `ls --unplaced` and `check`.
+The inventory of a real house opens once the shared template has an `inventory` bundle; until then the command refuses.
+
+`--state <id>` (`make inv ARGS="--state kitchen-reno ls --unplaced"`) reads the rooms and furniture of a planned state, so you
+see what would lose its place; it changes nothing, and a plan cannot yet move the things themselves. A real house's inventory is
+refused while an agent runs, as the codes are. Something in a safe goes in a container you name for it: a sealed spec element
+cannot hold inventory. make expands `$` in `ARGS`, so write `$$` for a dollar sign.
+
+
 ## Future states
 
 A future is a set of changes to the as-built spec, never a copy of it. `fixtures/example/states/kitchen-reno` is an example.
@@ -172,7 +218,7 @@ written (`36 in` is not converted) and SI is derived. Fractions and mixed number
 
 ## Sealed kinds
 
-A kind with `sealed = true` (today cameras, alarms, safes and locks) may exist only inside a sealed bundle. A plain file that holds one is an error, `make
+A kind with `sealed = true` (today cameras, alarms, safes, locks, containers and items) may exist only inside a sealed bundle. A plain file that holds one is an error, `make
 new` refuses it, and a plain element cannot refer to one (a sealed element may refer to plain ones). What goes in a sealed bundle is the owners' step: say
 what is needed and let them run `make unlock` and `make seal` (see [owners-guide.md](owners-guide.md)).
 
