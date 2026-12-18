@@ -4,6 +4,13 @@ The spec of a house is plain YAML under `houses/<id>/spec/`, checked against the
 [`schemas/kinds.toml`](../schemas/kinds.toml). The fictional `fixtures/example` house shows most shapes; use `HOUSE=example` to
 try the commands on it (without `HOUSE`, the only real house is used). Design reasons: [foundation.md](foundation.md) section 5.
 
+## A new house
+
+`make new-house ID=<label> [NAME="Plain words"]` writes the empty skeleton (`houses/<id>/house.yml` with a fresh uuid,
+`retired.yml`, an empty `spec/rooms.yml`) and nothing else: no data and no keys. The id is a working label, never an address;
+the name is plain words. With two houses present, the spec commands need `HOUSE=<id>` and the key commands (`seal`, `unlock`, `approve`, ...) need `UNIT=<id>`. The owners then add the sealed bundles
+and recipients themselves ([keys-runbook.md](keys-runbook.md)); agents do not enroll keys.
+
 ## Recipe
 
 1. `make list [KIND=rooms]` and `make show ID=rm-kitchen`: see what exists. `make refs ID=lv-1` lists what refers to an id.

@@ -8,7 +8,7 @@ from pathlib import Path
 from tools.foundation import __main__ as foundation
 from tools.foundation import policy, scan
 
-from . import decisions, export, plan, query, spec, states, words
+from . import decisions, export, newhouse, plan, query, spec, states, words
 
 SHA256_LINE = re.compile(r"^[ \t]*(?:- )?sha256:[ \t]*(\x22?|\x27?)[0-9a-f]{64}\1[ \t]*\r?$", re.MULTILINE | re.ASCII)
 ROOT = Path(__file__).resolve().parents[2]
@@ -137,6 +137,9 @@ def main(argv=None):
     c.add_argument("--house")
     c.add_argument("--content-root", help="check this exported copy of the index (the pre-commit hook)")
     sub.add_parser("houses", help="list the houses")
+    n = sub.add_parser("new-house", help="the empty skeleton of a house (no data, no keys)")
+    n.add_argument("id")
+    n.add_argument("--name")
     for name, help_ in (("show", "one element and what refers to it"), ("refs", "what refers to an element"),
                         ("list", "elements, all or of one kind"), ("new", "append a stub element that fails check until filled in")):
         q = sub.add_parser(name, help=help_)
@@ -172,6 +175,15 @@ def main(argv=None):
         return run_words(args.action)
     if args.cmd == "houses":
         print("\n".join(h.name for h in houses(ROOT)))
+        return 0
+    if args.cmd == "new-house":
+        try:
+            path = newhouse.create(ROOT, args.id, args.name)
+        except (newhouse.NewHouseError, OSError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print(f"created {path.relative_to(ROOT)}: the owners add the sealed bundles (docs/keys-runbook.md); "
+              f"name it HOUSE={args.id} (spec) or UNIT={args.id} (keys) from now on")
         return 0
     if args.cmd in ("show", "refs", "list", "new", "export", "plan", "state-diff"):
         return run_query(args)
