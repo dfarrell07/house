@@ -61,7 +61,7 @@ state-diff: ## ids a future state adds, changes and removes: make state-diff STA
 	@$(PY) -m tools.house state-diff $(if $(HOUSE),--house $(HOUSE)) --state "$(STATE)"
 
 new-house: ## the empty skeleton of a house, no data and no keys: make new-house ID=<label> [NAME="Plain words"]
-	$(PY) -m tools.house new-house $(if $(NAME),--name "$(NAME)") $(ID)
+	$(PY) -m tools.house new-house $(if $(NAME),--name '$(subst ','\'',$(NAME))') '$(subst ','\'',$(ID))'
 
 new: ## stub element that fails check until filled in: make new KIND=rooms ID=rm-den [HOUSE=example]
 	$(PY) -m tools.house new $(if $(HOUSE),--house $(HOUSE)) $(KIND) $(ID)

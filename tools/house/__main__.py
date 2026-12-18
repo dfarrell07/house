@@ -209,7 +209,7 @@ def main(argv=None):
             print(f"error: {e}", file=sys.stderr)
             return 1
         print(f"created {path.relative_to(ROOT)}: the owners add the sealed bundles (docs/keys-runbook.md); "
-              f"name it HOUSE={args.id} from now on")
+              f"name it HOUSE={args.id} (spec) or UNIT={args.id} (keys) from now on")
         return 0
     if args.cmd == "inv":
         return run_inventory(args)
