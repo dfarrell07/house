@@ -220,7 +220,7 @@ def apply(house_dir, kinds, sid):
         for number, check in enumerate(doc.get("checks", []), 1):
             why = _check(check, elements)
             if why:
-                raise StateError(f"{path}:{doc.lines.get('checks')}: check {number}: {why}")
+                raise StateError(f"{path}:{getattr(check, 'line', doc.lines.get('checks'))}: check {number}: {why}")
     return elements, gone
 
 

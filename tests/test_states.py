@@ -80,9 +80,10 @@ class States(StateCase):
                    "  - {id: op-i-passage, field: width, is: ge, value: 1800 mm}\n")
         self.assertEqual(self.found(), [])
 
-    def test_a_failing_check_names_the_element_and_the_values(self):
+    def test_a_failing_check_names_the_element_and_field_not_the_values(self):
         self.check("  - {id: cir-08, field: breaker, is: gt, value: 15 A}\n")
-        self.refused("cs-chk.yml:", "check 1: check failed", "cir-08", "breaker", " gt ")  # values are redacted by design
+        self.refused("cs-chk.yml:", "check 1: check failed", "cir-08", "breaker", " gt ")
+        self.assertFalse(any("15 A" in p for p in self.found()))
 
     def test_a_check_sees_the_state_after_the_change_set_not_before(self):
         self.check("  - {id: cir-08, field: breaker, is: eq, value: 20 A}\n")
