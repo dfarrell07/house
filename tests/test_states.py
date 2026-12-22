@@ -127,6 +127,10 @@ class States(StateCase):
         problems = self.refused("states/dchk:", "check 1: check failed", "cir-08", "utilisation")
         self.assertFalse(any("0.5" in p for p in problems))
 
+    def test_a_derived_value_without_a_number_fails_instead_of_crashing(self):
+        self.assertIn("has no number", states._derived_check(
+            {"id": "c", "derived": "utilisation", "is": "lt", "value": 1}, {"c": {"utilisation": {"si": None, "unit": "1"}}}))
+
     def test_malformed_derived_checks_are_refused(self):
         for bad, word in (("  - {id: cir-08, derived: nothing, is: lt, value: 1}\n", "no derived value"),
                           ("  - {id: cir-08, derived: utilisation, is: lt, value: 50 %}\n", "plain number"),

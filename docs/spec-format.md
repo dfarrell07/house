@@ -250,7 +250,7 @@ checks:
   - {id: rm-kitchen, derived: area, is: ge, value: 12 m2}   # other values carry a unit of the same dimension
 ```
 
-They run on the state's result only, after it passes the as-built checks, and compare with a relative tolerance of 1e-9.
+They run on the state's result only, after it passes the as-built checks, and compare with a relative tolerance of 1e-9 (absolute 1e-12 near zero). A derived value that has no number, such as a utilisation of a circuit with no capacity, fails its check.
 Not built yet: a `move` operation (a `set` of the position does it) and a git tag as base.
 
 ## Units

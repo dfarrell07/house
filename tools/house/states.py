@@ -214,7 +214,11 @@ def _derived_check(check, derived):
     entry = derived.get(eid) if isinstance(eid, str) else None
     if not isinstance(name, str) or entry is None or name not in entry:
         return f"check: {shown_id(eid)} has no derived value {shown_name(name)}"
-    have, unit = float(entry[name]["si"]), entry[name]["unit"]
+    shape = entry[name]
+    if not isinstance(shape, dict) or isinstance(shape.get("si"), bool) or not isinstance(shape.get("si"), int | float) \
+            or not isinstance(shape.get("unit"), str):
+        return f"check: {shown_id(eid)}.{shown_name(name)} has no number (a capacity of zero or an overflow)"
+    have, unit = float(shape["si"]), shape["unit"]
     try:
         if unit == "1":  # a ratio is written as a plain number
             if isinstance(want, bool) or not isinstance(want, int | float) or not math.isfinite(want):
@@ -222,8 +226,8 @@ def _derived_check(check, derived):
             goal = float(want)
         else:
             goal = float(units.to_si(want, units.UNITS[unit][0]))
-    except (units.UnitError, KeyError, OverflowError) as e:
-        return f"check: the value does not fit {shown_id(eid)}.{shown_name(name)} ({str(e)[:80]})"
+    except (units.UnitError, KeyError, OverflowError):
+        return f"check: the value does not fit {shown_id(eid)}.{shown_name(name)} (a quantity of the same dimension, or a plain number for a ratio)"
     near = math.isclose(have, goal, rel_tol=1e-9, abs_tol=1e-12)
     holds = {"eq": near, "lt": have < goal and not near, "gt": have > goal and not near,
              "le": have < goal or near, "ge": have > goal or near}[how]
