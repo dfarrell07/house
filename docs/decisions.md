@@ -34,3 +34,4 @@ Owner choices a future agent should not undo without a new request.
 - 2026-12-16: Agents get no access to the inventory, neither reading nor changing it, everyday items included: `make inv`
   refuses a real house under an agent session and the bundle holds the owners' keys only. A tier agents may open is not
   built; asking for one means an owner loosening a deny rule, so it is the owners' call.
+- 2026-12-22: PRs 18 to 22 touched protected paths (AGENTS.md rule 7). Daniel told the house agent to merge them, as his own repo, so Ewelina's approval was not obtained; this records it and does not change the rule. A real house (the planned beach house, label 'Beach house', renameable) cannot pass `make check` until owner decision 1 (layout) is answered, so `make new-house` waits for that.
