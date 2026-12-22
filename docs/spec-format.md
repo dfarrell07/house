@@ -240,7 +240,17 @@ checks:
 
 Quantities compare in SI whatever unit they were written in (`1800 mm` against `1.8 m`) and must have the same dimension; other
 values compare as written and only with `eq`. A check on a missing element or field fails, and the message gives ids and field
-names only, never the values. Derived values (circuit load, room area) are not checked yet.
+names only, never the values.
+
+`state.yml` may carry `checks:` too, on the derived values of the finished state (the ones `make export` lists under `derived`):
+
+```yaml
+checks:
+  - {id: cir-08, derived: utilisation, is: le, value: 0.8}   # a ratio is a plain number
+  - {id: rm-kitchen, derived: area, is: ge, value: 12 m2}   # other values carry a unit of the same dimension
+```
+
+They run on the state's result only, after it passes the as-built checks, and compare with a relative tolerance of 1e-9.
 Not built yet: a `move` operation (a `set` of the position does it) and a git tag as base.
 
 ## Units
