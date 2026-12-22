@@ -16,7 +16,7 @@ permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.workflow_run.head_sha }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   approval:
@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
+          persist-credentials: true  # the fetch below needs it in a private repository; no pull request code runs here
           fetch-depth: 0
       - name: Check the pull request's protected files and publish the result
         env:
@@ -46,21 +46,17 @@ jobs:
           [ "${#HEAD_SHA}" -eq 40 ] || { echo "bad head sha" >&2; exit 1; }
           # Open pull requests into the default branch whose head is exactly this commit (also finds fork pull requests).
           NUMBERS=$(gh api "repos/${REPO}/commits/${HEAD_SHA}/pulls" \
-            --jq ".[] | select(.state == \"open\" and .base.ref == \"${DEFAULT}\" and .head.sha == \"${HEAD_SHA}\") | .number")
+            --jq '.[] | select(.state == "open" and .base.ref == env.DEFAULT and .head.sha == env.HEAD_SHA) | .number')
           [ -n "$NUMBERS" ] || { echo "no open pull request into $DEFAULT has this head: nothing to check"; exit 0; }
-          status=0
-          for NUMBER in $NUMBERS; do
-            git fetch --no-tags origin "refs/pull/${NUMBER}/head"
-          done
+          NUMBER=$(echo "$NUMBERS" | head -n 1)
+          git fetch --no-tags origin "$HEAD_SHA" || git fetch --no-tags origin "refs/pull/${NUMBER}/head"
           if python3 -I tools/house/trust.py check --base HEAD --head "$HEAD_SHA" > trust-result.txt 2>&1; then
             conclusion=success
           else
             conclusion=failure
-            status=1
           fi
           cat trust-result.txt
           summary=$(head -c 3000 trust-result.txt)
           gh api "repos/${REPO}/check-runs" \
             -f name="Trust approval" -f head_sha="$HEAD_SHA" -f status=completed -f conclusion="$conclusion" \
             -f "output[title]=Trust approval: $conclusion" -f "output[summary]=$summary"
-          exit "$status"
