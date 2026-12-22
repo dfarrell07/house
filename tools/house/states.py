@@ -16,13 +16,17 @@ from pathlib import Path
 
 import yaml
 
-from . import query, spec
+from . import query, spec, units
 from .redact import known_prefixes, shown_id, shown_name, shown_value
 
 AS_BUILT = "as-built"
 CHANGE_SET = re.compile(r"^cs(-[a-z0-9]+)+$", re.ASCII)
 STATE_KEYS = {"schema_version", "name", "notes", "base", "changes"}
-CHANGE_KEYS = {"schema_version", "intent", "rationale", "operations"}
+CHANGE_KEYS = {"schema_version", "intent", "rationale", "operations", "checks"}
+CHANGE_REQUIRED = CHANGE_KEYS - {"checks"}
+CHECK_KEYS = {"id", "field", "is", "value"}
+COMPARE = {"lt": lambda a, b: a < b, "le": lambda a, b: a <= b, "eq": lambda a, b: a == b,
+           "ge": lambda a, b: a >= b, "gt": lambda a, b: a > b}
 OP_KEYS = {"add": {"op", "kind", "element"}, "set": {"op", "id", "expect", "to"}, "remove": {"op", "id", "expect"}}
 YAML_SUFFIXES = (".yml", ".yaml")
 
@@ -75,12 +79,14 @@ def _state(house_dir, sid):
     changes = []
     for c in listed:
         cs_path = folder / "changes" / f"{c}.yml"
-        cs = _document(cs_path, CHANGE_KEYS, CHANGE_KEYS)
+        cs = _document(cs_path, CHANGE_KEYS, CHANGE_REQUIRED)
         for key in ("intent", "rationale"):
             if not isinstance(cs[key], str) or not cs[key].strip() or cs[key].strip() == "TODO":
                 raise StateError(f"{cs_path}: {key} must be a sentence, got {shown_value(cs[key])}")
         if not isinstance(cs["operations"], list) or not cs["operations"]:
             raise StateError(f"{cs_path}: operations must be a non-empty list")
+        if "checks" in cs and (not isinstance(cs["checks"], list) or not cs["checks"]):
+            raise StateError(f"{cs_path}: checks must be a non-empty list when present")
         changes.append((cs_path, cs))
     return base, changes
 
@@ -162,6 +168,38 @@ def _operate(op, elements, gone, kinds):
     return None
 
 
+def _check(check, elements):
+    """Why a `checks:` entry does not hold after a change set, else None. Quantities compare in SI; other values compare as written."""
+    if not isinstance(check, dict) or set(check) != CHECK_KEYS:
+        return f"a check takes exactly {', '.join(sorted(CHECK_KEYS))}"
+    eid, field, how, want = check["id"], check["field"], check["is"], check["value"]
+    if not isinstance(how, str) or how not in COMPARE:
+        return f"`is` must be one of {', '.join(COMPARE)}"
+    if not isinstance(field, str) or field == "id":
+        return "`field` must name a field other than `id`"
+    entry = elements.get(eid) if isinstance(eid, str) else None
+    if entry is None:
+        return f"check: no element {shown_id(eid)} after this change set"
+    have = entry[1].get(field)
+    if have is None:
+        return f"check: {shown_id(eid)} has no field {shown_name(field)}"
+    try:
+        a, b = units.parse(have), units.parse(want)
+        if a[2] != b[2]:
+            return f"check: {shown_id(eid)}.{shown_name(field)} is a {a[2]}, the value is a {b[2]}"
+        a, b = units.to_si(have), units.to_si(want)
+    except units.UnitError:
+        if how != "eq":
+            return f"check: `{how}` compares quantities, and {shown_id(eid)}.{shown_name(field)} or the value is not one"
+        a, b = None, None
+        if not _same(have, want):
+            return f"check failed: {shown_id(eid)}.{shown_name(field)} is {shown_value(have)}, expected {shown_value(want)}"
+    if a is not None and not COMPARE[how](a, b):
+        return (f"check failed: {shown_id(eid)}.{shown_name(field)} is {shown_value(have)}, "
+                f"expected it {how} {shown_value(want)}")
+    return None
+
+
 def as_built(house_dir, kinds):
     """id -> (kind, data) of the plain spec (the caller has validated it)."""
     return {e: (v["kind"], query.plain(v["data"])) for e, v in query.index(house_dir).items()
@@ -179,6 +217,10 @@ def apply(house_dir, kinds, sid):
             why = _operate(op, elements, gone, kinds)
             if why:
                 raise StateError(f"{path}:{getattr(op, 'line', doc.lines.get('operations'))}: operation {number}: {why}")
+        for number, check in enumerate(doc.get("checks", []), 1):
+            why = _check(check, elements)
+            if why:
+                raise StateError(f"{path}:{doc.lines.get('checks')}: check {number}: {why}")
     return elements, gone
 
 

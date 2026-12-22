@@ -18,3 +18,5 @@ operations:
     id: sys-kitchen-power
     expect: {members: [dev-fridge]}
     to: {members: [dev-fridge, dev-dishwasher]}
+checks:
+  - {id: cir-08, field: breaker, is: ge, value: 20 A}

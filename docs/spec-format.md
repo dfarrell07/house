@@ -230,7 +230,18 @@ any plain file.
 
 `make check` validates every state of every house. `make state-diff STATE=id` lists the ids added, changed (with field names)
 and removed compared with as-built. `make export` and `make plan` take `STATE=id`; the export then carries `"state"`.
-Not built yet: a `move` operation, a git tag as base, and per-change-set `checks:`.
+A change set may end with `checks:`, assertions that must hold on the stored fields after its operations (and the earlier ones):
+
+```yaml
+checks:
+  - {id: cir-08, field: breaker, is: le, value: 20 A}   # is: lt, le, eq, ge or gt
+  - {id: eq-sink-kitchen-double, field: status, is: eq, value: new}
+```
+
+Quantities compare in SI whatever unit they were written in (`1800 mm` against `1.8 m`) and must have the same dimension; other
+values compare as written and only with `eq`. A check on a missing element or field fails, and the message gives ids and field
+names only, never the values. Derived values (circuit load, room area) are not checked yet.
+Not built yet: a `move` operation (a `set` of the position does it) and a git tag as base.
 
 ## Units
 
