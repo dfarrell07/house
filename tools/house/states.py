@@ -8,6 +8,7 @@ every YAML file of a house. A problem never repeats a value from a file.
 """
 
 import contextlib
+import json
 import math
 import re
 import tempfile
@@ -16,12 +17,13 @@ from pathlib import Path
 
 import yaml
 
-from . import query, spec, units
+from . import export, query, spec, units
 from .redact import known_prefixes, shown_id, shown_name, shown_value
 
 AS_BUILT = "as-built"
 CHANGE_SET = re.compile(r"^cs(-[a-z0-9]+)+$", re.ASCII)
-STATE_KEYS = {"schema_version", "name", "notes", "base", "changes"}
+STATE_KEYS = {"schema_version", "name", "notes", "base", "changes", "checks"}
+DERIVED_CHECK_KEYS = {"id", "derived", "is", "value"}
 CHANGE_KEYS = {"schema_version", "intent", "rationale", "operations", "checks"}
 CHANGE_REQUIRED = CHANGE_KEYS - {"checks"}
 CHECK_KEYS = {"id", "field", "is", "value"}
@@ -64,6 +66,8 @@ def _state(house_dir, sid):
             raise StateError(f"{p}: must not be a symlink")
     path = folder / "state.yml"
     doc = _document(path, STATE_KEYS, {"base", "changes"})
+    if "checks" in doc and (not isinstance(doc["checks"], list) or not doc["checks"]):
+        raise StateError(f"{path}: checks must be a non-empty list when present")
     base, listed = doc["base"], doc["changes"]
     named = isinstance(base, str) and spec.SLUG.fullmatch(base) and (house_dir / "states" / base / "state.yml").is_file()
     if base != AS_BUILT and not named:
@@ -200,6 +204,32 @@ def _check(check, elements):
     return None
 
 
+def _derived_check(check, derived):
+    """Why a state-level check on a derived value does not hold, else None. `derived` is the export's `derived` mapping."""
+    if not isinstance(check, dict) or set(check) != DERIVED_CHECK_KEYS:
+        return f"a check takes exactly {', '.join(sorted(DERIVED_CHECK_KEYS))}"
+    eid, name, how, want = check["id"], check["derived"], check["is"], check["value"]
+    if not isinstance(how, str) or how not in COMPARE:
+        return f"`is` must be one of {', '.join(COMPARE)}"
+    entry = derived.get(eid) if isinstance(eid, str) else None
+    if not isinstance(name, str) or entry is None or name not in entry:
+        return f"check: {shown_id(eid)} has no derived value {shown_name(name)}"
+    have, unit = float(entry[name]["si"]), entry[name]["unit"]
+    try:
+        if unit == "1":  # a ratio is written as a plain number
+            if isinstance(want, bool) or not isinstance(want, int | float) or not math.isfinite(want):
+                return f"check: {shown_id(eid)}.{shown_name(name)} is a ratio: the value is a plain number"
+            goal = float(want)
+        else:
+            goal = float(units.to_si(want, units.UNITS[unit][0]))
+    except (units.UnitError, KeyError, OverflowError) as e:
+        return f"check: the value does not fit {shown_id(eid)}.{shown_name(name)} ({str(e)[:80]})"
+    near = math.isclose(have, goal, rel_tol=1e-9, abs_tol=1e-12)
+    holds = {"eq": near, "lt": have < goal and not near, "gt": have > goal and not near,
+             "le": have < goal or near, "ge": have > goal or near}[how]
+    return None if holds else f"check failed: {shown_id(eid)}.{shown_name(name)} is not {how} the value"
+
+
 def as_built(house_dir, kinds):
     """id -> (kind, data) of the plain spec (the caller has validated it)."""
     return {e: (v["kind"], query.plain(v["data"])) for e, v in query.index(house_dir).items()
@@ -263,6 +293,12 @@ def derived_house(house_dir, kinds, sealed, sid):
             where = re.compile("^" + re.escape(str(folder)) + r"[^:]*(:[0-9]+)?: ")
             label = f"{house_dir}/states/{sid}: "
             raise StateError(*sorted(label + where.sub("", p).replace(str(folder), str(house_dir)) for p in problems))
+        wanted = _document(house_dir / "states" / sid / "state.yml", STATE_KEYS, {"base", "changes"}).get("checks")
+        if wanted:
+            derived = json.loads(export.render(folder, kinds, sid))["derived"]
+            bad = [f"{house_dir}/states/{sid}: check {n}: {why}" for n, c in enumerate(wanted, 1) if (why := _derived_check(c, derived))]
+            if bad:
+                raise StateError(*bad)
         yield folder
 
 

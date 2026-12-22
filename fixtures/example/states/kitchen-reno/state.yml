@@ -3,3 +3,5 @@ schema_version: 1
 name: Kitchen renovation
 base: as-built
 changes: [cs-kitchen-layout, cs-kitchen-fittings]
+checks:
+  - {id: cir-08, derived: utilisation, is: le, value: 0.8}

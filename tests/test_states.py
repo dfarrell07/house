@@ -110,6 +110,34 @@ class States(StateCase):
         self.check("  []\n")
         self.refused("checks must be a non-empty list")
 
+    def state_checks(self, checks):
+        self.make("dchk", "  - {op: set, id: cir-08, expect: {breaker: 20 A}, to: {breaker: 15 A}}\n", base="kitchen-reno")
+        p = self.house / "states" / "dchk" / "state.yml"
+        p.write_text(p.read_text() + "checks:\n" + checks)
+
+    def test_state_checks_on_derived_values_hold(self):
+        self.state_checks("  - {id: cir-08, derived: utilisation, is: le, value: 0.8}\n"
+                          "  - {id: cir-08, derived: load, is: eq, value: 1.2 kW}\n"
+                          "  - {id: rm-kitchen, derived: area, is: ge, value: 12 m2}\n"
+                          "  - {id: rm-kitchen, derived: area, is: gt, value: 11 m2}\n")
+        self.assertEqual(self.found(), [])
+
+    def test_a_failing_derived_check_names_ids_not_values(self):
+        self.state_checks("  - {id: cir-08, derived: utilisation, is: lt, value: 0.5}\n")
+        problems = self.refused("states/dchk:", "check 1: check failed", "cir-08", "utilisation")
+        self.assertFalse(any("0.5" in p for p in problems))
+
+    def test_malformed_derived_checks_are_refused(self):
+        for bad, word in (("  - {id: cir-08, derived: nothing, is: lt, value: 1}\n", "no derived value"),
+                          ("  - {id: cir-08, derived: utilisation, is: lt, value: 50 %}\n", "plain number"),
+                          ("  - {id: cir-08, derived: load, is: lt, value: 3 m}\n", "does not fit"),
+                          ("  - {id: cir-08, derived: load, is: lt}\n", "takes exactly"),
+                          ("  - {id: cir-08, derived: utilisation, is: lt, value: true}\n", "plain number")):
+            with self.subTest(bad=bad):
+                shutil.rmtree(self.house / "states" / "dchk", ignore_errors=True)
+                self.state_checks(bad)
+                self.refused(word)
+
     def test_set_fails_on_a_mismatch_as_written(self):
         for wrong in ("1.3 m", "120 cm"):  # the same length written another way is a mismatch too
             self.change(LAYOUT, "width: 1.2 m, sill", f"width: {wrong}, sill")
