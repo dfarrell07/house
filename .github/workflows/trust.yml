@@ -3,23 +3,31 @@ name: Trust
 # A change to who can read the sealed data needs an owner's hardware-key signature (tools/house/trust.py). This runs the default
 # branch's workflow and checker, so a pull request cannot edit the check that judges it. The pull request is fetched as git
 # objects only: none of its code runs here.
+#
+# It runs when CI finishes (workflow_run, always the default branch's copy) and publishes the result as a check run named
+# "Trust approval" on the pull request's head commit. It is not pull_request_target: GitHub blocks that event by default in public
+# repositories since 2026-12-02, which made every run of the earlier version end in startup_failure.
 on:
-  pull_request_target:  # zizmor: ignore[dangerous-triggers]
-    types: [opened, synchronize, reopened, edited]
+  workflow_run:  # zizmor: ignore[dangerous-triggers]
+    workflows: [CI]
+    types: [completed]
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: true
 
 jobs:
   approval:
-    name: Trust approval
+    name: Trust check
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
+      pull-requests: read
+      checks: write
     steps:
       - name: Check out the default branch with its history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -27,13 +35,32 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
           fetch-depth: 0
-      - name: Check the pull request's protected files
+      - name: Check the pull request's protected files and publish the result
         env:
-          NUMBER: ${{ github.event.pull_request.number }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           DEFAULT: ${{ github.event.repository.default_branch }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          [ "$BASE_REF" = "$DEFAULT" ] || { echo "only a pull request into $DEFAULT can be approved" >&2; exit 1; }
-          git fetch --no-tags origin "refs/pull/${NUMBER}/head"
-          python3 -I tools/house/trust.py check --base HEAD --head "$HEAD_SHA"
+          case "$HEAD_SHA" in *[!0-9a-f]* | "") echo "bad head sha" >&2; exit 1 ;; esac
+          [ "${#HEAD_SHA}" -eq 40 ] || { echo "bad head sha" >&2; exit 1; }
+          # Open pull requests into the default branch whose head is exactly this commit (also finds fork pull requests).
+          NUMBERS=$(gh api "repos/${REPO}/commits/${HEAD_SHA}/pulls" \
+            --jq ".[] | select(.state == \"open\" and .base.ref == \"${DEFAULT}\" and .head.sha == \"${HEAD_SHA}\") | .number")
+          [ -n "$NUMBERS" ] || { echo "no open pull request into $DEFAULT has this head: nothing to check"; exit 0; }
+          status=0
+          for NUMBER in $NUMBERS; do
+            git fetch --no-tags origin "refs/pull/${NUMBER}/head"
+          done
+          if python3 -I tools/house/trust.py check --base HEAD --head "$HEAD_SHA" > trust-result.txt 2>&1; then
+            conclusion=success
+          else
+            conclusion=failure
+            status=1
+          fi
+          cat trust-result.txt
+          summary=$(head -c 3000 trust-result.txt)
+          gh api "repos/${REPO}/check-runs" \
+            -f name="Trust approval" -f head_sha="$HEAD_SHA" -f status=completed -f conclusion="$conclusion" \
+            -f "output[title]=Trust approval: $conclusion" -f "output[summary]=$summary"
+          exit "$status"
