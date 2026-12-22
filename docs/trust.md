@@ -29,9 +29,11 @@ Recipients files, symlinks and submodules are protected wherever they are. So co
 - The check runs after CI finishes (`workflow_run`, so always the default branch's copy of `trust.yml`) and appears on the pull
   request as a check run named **Trust approval**, a few minutes after the push. It does not use `pull_request_target`: GitHub
   blocks that event by default in public repositories since 2026-12-02, and the first version of this check failed at startup on
-  every pull request for that reason. A change to `trust.yml` only takes effect once it is on the default branch.
+  every pull request for that reason. A change to `trust.yml` only takes effect once it is on the default branch. If **Trust approval** never shows up, CI did not run
+  (renamed, deleted, awaiting approval); it judges protected files only, so it is green for a change CI rejects: CI is its own required check.
 - A key type of `sk-` is meant for hardware, but the public key alone does not prove it. Add only a key you made yourself.
 - `tests/` is not protected, and `make gate` runs the tests: run it only on code you have read.
 - Any workflow can name a job **Trust approval**, and a pull request's own workflow runs as GitHub Actions too. Before merging
-  a change under `.github/`, look for that name; do not rely on the green check alone. This has not been tried on GitHub.
+  a change under `.github/`, read it in full and treat any `checks: write` in a pull request workflow as hostile, since a later
+  run of that name overrides the real one; do not rely on the green check alone. This has not been tried on GitHub.
 - It guards the repository. On each computer `make approve` still has to accept new keys before anything is sealed to them.
