@@ -70,6 +70,45 @@ class States(StateCase):
         self.assertEqual(self.found(), [])
         self.assertEqual(states.apply(self.house, KINDS, "later")[0]["cir-08"][1]["breaker"], "15 A")
 
+    def check(self, checks, sid="chk"):
+        self.make(sid, "  - {op: set, id: cir-08, expect: {breaker: 20 A}, to: {breaker: 15 A}}\n", base="kitchen-reno")
+        p = self.house / "states" / sid / "changes" / f"cs-{sid}.yml"
+        p.write_text(p.read_text() + "checks:\n" + checks)
+
+    def test_checks_hold_in_si_across_written_units(self):
+        self.check("  - {id: cir-08, field: breaker, is: lt, value: 20 A}\n  - {id: cir-08, field: breaker, is: eq, value: 15 A}\n"
+                   "  - {id: op-i-passage, field: width, is: ge, value: 1800 mm}\n")
+        self.assertEqual(self.found(), [])
+
+    def test_a_failing_check_names_the_element_and_the_values(self):
+        self.check("  - {id: cir-08, field: breaker, is: gt, value: 15 A}\n")
+        self.refused("cs-chk.yml:", "check 1: check failed", "cir-08", "breaker", " gt ")  # values are redacted by design
+
+    def test_a_check_sees_the_state_after_the_change_set_not_before(self):
+        self.check("  - {id: cir-08, field: breaker, is: eq, value: 20 A}\n")
+        self.refused("check failed")
+
+    def test_malformed_checks_are_refused(self):
+        for bad, word in (("  - {id: cir-08, field: breaker, is: near, value: 15 A}\n", "`is` must be one of"),
+                          ("  - {id: cir-08, field: breaker, is: lt}\n", "takes exactly"),
+                          ("  - {id: cir-99, field: breaker, is: lt, value: 15 A}\n", "no element"),
+                          ("  - {id: cir-08, field: nothing, is: lt, value: 15 A}\n", "has no field"),
+                          ("  - {id: cir-08, field: breaker, is: lt, value: 3 m}\n", "is a current"),
+                          ("  - {id: cir-08, field: status, is: lt, value: 15 A}\n", "compares quantities"),
+                          ("  - {id: cir-08, field: id, is: eq, value: cir-08}\n", "other than `id`")):
+            with self.subTest(bad=bad):
+                shutil.rmtree(self.house / "states" / "chk", ignore_errors=True)
+                self.check(bad)
+                self.refused(word)
+
+    def test_a_check_may_compare_plain_text_for_equality(self):
+        self.check("  - {id: cir-08, field: status, is: eq, value: new}\n")
+        self.assertEqual(self.found(), [])
+
+    def test_an_empty_checks_list_is_refused(self):
+        self.check("  []\n")
+        self.refused("checks must be a non-empty list")
+
     def test_set_fails_on_a_mismatch_as_written(self):
         for wrong in ("1.3 m", "120 cm"):  # the same length written another way is a mismatch too
             self.change(LAYOUT, "width: 1.2 m, sill", f"width: {wrong}, sill")
