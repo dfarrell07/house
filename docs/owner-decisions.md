@@ -1,7 +1,7 @@
 # Open owner decisions
 
-Five decisions only the two owners can make (plus a sixth, small one at the end). Each section stands alone: read it, pick an
-option, and write the letter on its "Decision" line.
+Five decisions only the two owners can make (decisions 1 and 5 each have two parts, 1b and 5a/5b, and a small sixth comes
+last). Each section stands alone: read it, pick an option, and write the letter on its "Decision" line.
 
 How this works:
 
@@ -9,9 +9,10 @@ How this works:
 - To decide: edit the "Decision" line in a pull request (letter, date). The other owner approves it, in conversation or on the
   pull request. Then the result moves into [decisions.md](decisions.md) with the date.
 - The repository is public; privacy comes only from encryption. "Plain" below means readable by anyone, forever, including old
-  versions. "Sealed" means stored only in an encrypted `.age` file that needs a YubiKey to open.
-- Each answer is also one line in `policy.toml [decisions]`. Until it is set, the layout, fingerprint and consent checks behave
-  like the most careful option, and the review and email checks are off. Changing that line needs an owner's hardware-key
+  versions. "Sealed" means stored only in an encrypted `.age` file that needs an owner's YubiKey to open (or the offline recovery key).
+- Each answer is also one line in `policy.toml [decisions]` (5a has no switch; 5b is the `[keys] owners` list). Until a line is
+  set, the layout, fingerprint, consent and furniture checks behave like the most careful option, and the review and email
+  checks are off. Changing that line needs an owner's hardware-key
   signature ([trust.md](trust.md)); agents never do it.
 - Decisions 2 and 3 involve a GitHub handle or name that would appear in public files or reviews; those are the only places
   personal details are asked for.
@@ -24,6 +25,7 @@ How this works:
 | 3 | Whether the second owner is named in a public repository | owner 2's commits and reviews on GitHub | B until answered |
 | 4 | Hiding the owners' email addresses | stopping new exposure; cleaning history | A now, B soon |
 | 5a / 5b | Agent keys; the second owner's YubiKeys | the agent file; owner 2 opening the human file | A / A |
+| 6 | Whether plain files may say what furniture is | nothing; the real house stays at shape and size | size |
 
 ## 1. How much of the real house's layout is plain text in the public repository?
 
@@ -33,7 +35,7 @@ The question is which parts of the real house go in readable files and which onl
 
 **What it blocks.** Everything about the real house beyond its name. While this is open, `make check` refuses any real-house
 file except an identity stub (an id, a name, a random uuid) and empty spec files. So no rooms, levels, walls, openings, floor
-plans, glTF models, future states or inventory can be written for the real house, and the planned second house (the beach
+plans, 3D models, future states or inventory can be written for the real house, and the planned second house (the beach
 house) waits too: a real house with any content fails the check. Agents stop there on purpose; `policy.toml` is not loosened to
 get around it.
 
@@ -51,7 +53,7 @@ get around it.
 **Options.**
 
 - **A. All geometry plain**, including devices and the lot outline. Changes: remove `lot_outline` and similar from the
-  forbidden plain fields, and unseal the security kinds; this reverses the 2026-12-15 decision that security-relevant things are
+  forbidden plain fields, and unseal the security kinds, in the schema and in the inventory rule in `tools/house/decisions.py`; this reverses the 2026-12-15 decision that security-relevant things are
   sealed, and needs a signature. Cost: least work, everything reviewable and drawable. Risk: the public repository holds a full
   plan and where the security devices are. It cannot be undone: old versions stay public.
 - **B. Rooms, levels and openings plain; security devices and the exact lot outline sealed.** Changes: set `layout = "B"`
@@ -70,7 +72,8 @@ something from sealed to plain later is easy, the other way is not.
 
 **Sub-question 1b: file fingerprints.** Photos, manuals, permits and invoices are recorded by a SHA-256 fingerprint of the
 file. Anyone who has the same file (a published manual, a permit copied from a public record) can hash it and confirm it
-belongs to this house; a matched permit can tie the repository to a street address. Today every kind is plain (option c).
+belongs to this house; a matched permit can tie the repository to a street address. The schema today allows every fingerprint in
+plain files (option c); the check, while this is open, refuses them all (acts like b).
 
 - **a.** Seal the fingerprints of photos, scans, permits and drawings; manuals and invoices stay plain. Changes: set
   `media_hashes = "a"`. A plain measurement can no longer point at a sealed fingerprint, so the measurement and evidence checks
@@ -98,10 +101,12 @@ whether GitHub itself should demand the second owner's review on those files.
 - The Trust approval check on pull requests: a protected change passes only with an owner's hardware-key signature. It reports
   but does not block until the owner adds a key to `trust/approvers` and protects `main` (both are the owner's steps, in the
   to-do list).
-- `make codeowners A=<handle> B=<handle>` prints the CODEOWNERS file for option A. The `trust_review` switch makes `make
+- `make codeowners A=<handle> B=<handle>` only prints the CODEOWNERS file for option A: GitHub enforces nothing until the
+  repository owner sets the ruleset below. The `trust_review` switch makes `make
   check` insist on that file once A is chosen.
-- An urgent change (a lost key must be removed) is itself such a change, so decide how that works: the other owner approves
-  quickly, or the owner who holds the key acts and tells the other.
+- An urgent change (a lost key must be removed) is itself such a change, so decide how that works. With option A and no bypass,
+  the other owner must approve it quickly, or the repository owner changes the ruleset for a moment; without A, the owner who
+  holds the key acts and tells the other.
 
 **Options.**
 
@@ -112,7 +117,7 @@ whether GitHub itself should demand the second owner's review on those files.
     `SECURITY.md`, `docs/foundation.md`, `docs/security.md`, `docs/guard.md`, `docs/keys-runbook.md`, `docs/decisions.md`,
     `docs/owner-decisions.md`, `docs/trust.md`, `docs/owners-guide.md` and `docs/restore-drill.md`;
   - repository settings, set by the repository owner: a ruleset that requires review from Code Owners (required approvals
-    set to 0, so ordinary changes still merge alone), dismisses stale approvals and allows no bypass (otherwise the repository
+    set to 0, so ordinary changes still merge alone), drops an approval when new commits are pushed and allows no bypass (otherwise the repository
     owner can merge past it);
   - the second owner added as a collaborator with write access, with their GitHub handle in the public CODEOWNERS file; their
     reviews are then visible under their account, so decision 3 must be answered first.
@@ -143,9 +148,12 @@ nothing names a second account. The repository was made public on 2026-12-15 on 
 **To answer, in writing (the second owner's to answer, revocable at any time).**
 
 1. Do they consent to the repository being public?
-2. Which name appears in commits, pull requests and reviews: their real name, a pseudonym, or a GitHub `noreply` address with an
-   alias?
-3. What may be public: plan geometry (decision 1), photos (none by default), names of people (none by default)?
+2. Which GitHub account appears on pull requests and reviews (the handle is always shown): their own account or a separate
+   pseudonymous one?
+3. Which name and email appear in commits: their real name, or a pseudonym with a GitHub `noreply` address (an address that
+   hides the real email)?
+4. What may be public: plan geometry (decision 1), photo fingerprints (none by default, see 1b), names of people (none by
+   default)?
 
 **Options.**
 
@@ -170,10 +178,11 @@ account's email unless GitHub's privacy setting is on.
 cleanup would rewrite.
 
 **What exists today.** The exposure has already happened: of the 65 commits on main, 64 carry the first owner's personal email
-as author or committer (the author is the noreply address on most; the committer is the personal address where a merge was made
-on github.com while privacy was off), and the same holds on the other branches and pull-request references. The
-`Signed-off-by` lines already use the noreply address. Once `email` is set to `noreply`, `make check` refuses commits made under
-another address on the machine that checks; CI has no `user.email`, so it does not speak there.
+as author or committer (the author, who wrote it, is the noreply address on most; the committer, who recorded it, is the personal address where a
+merge was made on github.com while privacy was off), and the same holds on the other branches and pull-request references. The
+`Signed-off-by` lines already use the noreply address. Once `email` is set to `noreply`, `make check` fails on any computer whose git
+`user.email` is not a noreply address (a check of the setting, not of old commits); CI has no `user.email`, so it does not speak
+there.
 
 **Options.**
 
@@ -181,11 +190,11 @@ another address on the machine that checks; CI has no `user.email`, so it does n
   "Block command line pushes that expose my email"; set git's `user.email` to the noreply address on each machine; set
   `email = "noreply"`. Cost: five minutes each. Limit: history already pushed keeps the old address.
 - **B. Do A, and also recreate the history without the old address.** Changes: rewrite the repository's commits (65 on main,
-  24 branches today, so cheap now and costlier each week) and force-push; every clone must be re-cloned. It works only if it
+  24 branches today, so cheap now and costlier each week) and replace the published copy by force; every clone must be re-cloned. It works only if it
   covers every branch, and old pull-request references stay fetchable until GitHub Support purges them (or the repository is
   deleted and recreated). Copies already made keep the old commits.
 - **C. Do A and B, and use a separate pseudonymous GitHub account for this repository.** Changes: a new account owns the
-  repository; the old one is deleted. Gain: new work is not linked to the owners' accounts, though copies of the old history
+  repository; the old repository is deleted. Gain: new work is not linked to the owners' accounts, though copies of the old history
   still are. Cost: the largest.
 - **D. Leave as is.** Risk: the address is public, scraped for spam and phishing.
 
@@ -206,11 +215,11 @@ the file will be set up once a path exists. 5b: the second owner opening the hum
 
 **5a. Who holds the agent key?**
 
-What exists: `make agent-key` makes a key file; the agent bundle is empty; under every option assistants work only with the
+What exists: `make agent-key OUT=<file>` can make a key file for it; the agent bundle is empty; under every option assistants work only with the
 plain files.
 
 - **A. One agent key per owner, both able to open the agent file.** Changes: two agent keys listed as recipients. Either owner
-  can remove the other's key without re-encrypting for a shared one. Cost: two small files to keep safe.
+  can remove the other's key without creating and sharing a new one (the file is still re-sealed to the remaining key). Cost: two small files to keep safe.
 - **B. One shared agent key.** Changes: one recipient. Cost: simpler; risk: neither owner can cut off the other's agents without
   re-encrypting for both.
 - **C. No agent file until one owner asks for it.** Changes: nothing built. Cost: none now; the work is deferred.
@@ -235,10 +244,21 @@ Recommended: **A**. If the second owner does not want a YubiKey yet, take **B** 
 
 ## 6. May plain files say what a piece of furniture is?
 
-Furniture is drawn from plain data: form, size and position in a room. A name, a finish, a maker and a model also say what a room
-is used for and what is worth taking, and a public commit cannot be taken back. `furnishing_detail = "size"` (and `open`, until
-you answer) refuses them for a real house, along with products, appliance links and descriptive ids (comments and the prose of a
-change set are not read); `"full"` allows them. Recommended: `size`, in `policy.toml [decisions]`. It blocks nothing; the real
-house simply cannot say more than shape and size until it is `full`.
+**In plain words.** Furniture is drawn from plain data: form, size and position in a room. A name, a finish, a maker and a model
+would also say what a room is used for and what is worth taking, and a public commit cannot be taken back.
+
+**What it blocks.** Nothing. The real house simply cannot say more than shape and size until this is answered `full`.
+
+**What exists today.** `furnishing_detail` in `policy.toml [decisions]`. While it is `open` it acts as `size`, which refuses names,
+finishes, products, appliance links and descriptive ids for a real house (comments and the prose of a change set are not read).
+The fictional example runs with `full`.
+
+**Options.**
+
+- **size.** Form, size and place only. Cost: plans show anonymous boxes. Risk: lowest.
+- **full.** Names, finishes and products allowed in plain files. Cost: richer plans. Risk: the public repository says what is in
+  each room, for good.
+
+**Recommendation: `size`.** It can be loosened later; plain text cannot be taken back.
 
 **Decision:**
