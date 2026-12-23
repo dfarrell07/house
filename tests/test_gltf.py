@@ -321,6 +321,53 @@ class Gltf(Built):
         hole = [(0.5, 0.5), (5.5, 0.5), (5.5, 1.5), (0.5, 1.5)]
         self.covered(self.floor(ell, [hole]), 20 - 5, [hole])
 
+    def assert_tiled(self, outline, holes):
+        """`outline` less `holes` is tiled exactly by positive triangles that no hole edge crosses or sits inside."""
+        ring = gltf._bridged(outline, holes)
+        self.assertIsNotNone(ring, (outline, holes))
+        found = gltf._triangulate(ring)
+        self.assertIsNotNone(found, (outline, holes))
+        edges = [e for h in holes for e in zip(h, h[1:] + h[:1], strict=True)]
+        total = 0.0
+        for a, b, c in found:
+            corners = ring[a], ring[b], ring[c]
+            size = gltf._cross(*corners) / 2
+            self.assertGreater(size, 0)
+            total += size
+            centre = (sum(p[0] for p in corners) / 3, sum(p[1] for p in corners) / 3)
+            self.assertTrue(gltf._within(centre, outline) and not any(gltf._within(centre, h) for h in holes), (corners, centre))
+            for (p, q), (r, s) in ((e, f) for e in zip(corners, corners[1:] + corners[:1], strict=True) for f in edges):
+                d = [gltf._cross(r, s, p), gltf._cross(r, s, q), gltf._cross(p, q, r), gltf._cross(p, q, s)]
+                self.assertFalse(d[0] * d[1] < -1e-9 and d[2] * d[3] < -1e-9, ((p, q), (r, s)))  # a proper crossing
+        area = lambda poly: abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1], strict=True))) / 2  # noqa: E731
+        self.assertAlmostEqual(total, area(outline) - sum(area(h) for h in holes), delta=1e-6)
+
+    def test_holes_either_side_of_a_shared_bridge_vertex(self):
+        outline = [(0, 0), (4, 0), (4, 4), (0, 4)]
+        self.assert_tiled(outline, [[(0.9, 1), (2.9, 1), (2.9, 1.5), (0.9, 1.5)], [(1.2, 0.5), (2.0, 0.5), (2.0, 0.8), (1.2, 0.8)]])
+
+    def test_two_holes_nearest_the_same_corner(self):
+        for outline in ([(0, 0), (10, 0), (10, 10), (0, 10)], [(0, 0), (10, 0), (10, 10), (0, 10)][::-1]):
+            self.assert_tiled(outline, [[(1.1, 0.7), (2.1, 0.7), (2.1, 0.5), (1.1, 0.5)], [(1.7, 4.4), (3.7, 2.4), (1.7, 2.4)]])
+
+    def test_many_shapes_of_holes_in_flat_and_concave_outlines(self):
+        import random
+        rng = random.Random(7)
+        for outline in ([(0, 0), (20, 0), (20, 20), (0, 20)], [(0, 0), (20, 0), (20, 8), (8, 8), (8, 20), (0, 20)]):
+            for _ in range(40):
+                holes = []
+                for cx in range(1, 16, 4):
+                    for cy in range(1, 16, 4):
+                        if rng.random() < 0.4 or (len(outline) == 6 and cx >= 5 and cy >= 5):
+                            continue
+                        x, y, w, h = cx + rng.random(), cy + rng.random(), 0.5 + 2 * rng.random(), 0.5 + 2 * rng.random()
+                        holes.append(rng.choice([
+                            [(x, y), (x + w, y), (x + w, y + h), (x, y + h)],
+                            [(x, y), (x + w, y), (x, y + h)],
+                            [(x, y), (x + w, y), (x + w, y + h / 2), (x + w / 2, y + h / 2), (x + w / 2, y + h), (x, y + h)]]))
+                if holes:
+                    self.assert_tiled(outline, holes)
+
     def test_a_row_of_holes_is_modelled(self):
         holes = [[(0.1 + 0.12 * i, 1), (0.2 + 0.12 * i, 1), (0.2 + 0.12 * i, 2), (0.1 + 0.12 * i, 2)] for i in range(32)]
         got = self.floor([(0, 0), (4, 0), (4, 3), (0, 3)], holes)
