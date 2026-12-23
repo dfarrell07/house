@@ -58,9 +58,22 @@ _WALL_PATHS = {}  # id(wall item) -> (points, run length) or None; one wall is c
 def _wall_path(w):
     if id(w) not in _WALL_PATHS:
         path = _shape(w, "path", 2, "polyline")
-        ok = path and not geometry.polyline_problem(path)
-        _WALL_PATHS[id(w)] = (path, geometry.length(path)) if ok else None
+        sagittas = _bulges(w, path)
+        ok = path and sagittas != "bad" and not geometry.polyline_problem(path)
+        ok = ok and (sagittas is None or not geometry.polyline_problem(geometry.flatten(path, sagittas)))
+        _WALL_PATHS[id(w)] = (path, geometry.curved_length(path, sagittas), sagittas) if ok else None
     return _WALL_PATHS[id(w)]
+
+
+def _bulges(w, path):
+    """The sagittas of a wall's arcs (None when it has none), or "bad" when they do not fit its path; `_wall` says why."""
+    if not path or "bulges" not in w:
+        return None
+    try:
+        sagittas = geometry.bulges(w, len(path) - 1)
+    except geometry.GeometryError:
+        return "bad"
+    return "bad" if geometry.curve_problem(path, sagittas) else sagittas
 
 
 def _run(elements, err, kinds):
@@ -147,6 +160,20 @@ def holes_checked(eid, item, outline, f, err):
 
 
 def _wall(eid, item, f, elements, err):
+    path = _shape(item, "path", 2, "polyline")
+    if "bulges" in item and "path" not in item:
+        err(f, item, "bulges", f"{eid}.bulges: a wall with bulges needs a `path`")
+    elif path and "bulges" in item and not geometry.polyline_problem(path):
+        try:
+            sagittas = geometry.bulges(item, len(path) - 1)
+            why = geometry.curve_problem(path, sagittas)
+            if not why:
+                why = geometry.polyline_problem(geometry.flatten(path, sagittas))
+                why = f"curves {why}" if why else None
+        except geometry.GeometryError as e:
+            why = f"is not usable: {e}"
+        if why:
+            err(f, item, "bulges", f"{eid}.bulges {why}")
     for r in item.get("bounds", []) if isinstance(item.get("bounds"), list) else []:
         other = _level_of(elements, r)
         if other is not None and item.get("level") is not None and other != item["level"]:
@@ -167,11 +194,11 @@ def _opening(eid, item, f, elements, err):
     found = _wall_path(w)
     offset, width = _length(item, "offset", 0), _length(item, "width", Fraction(1, 1000))
     if found and offset is not None and width is not None:
-        path, run_length = found
+        path, run_length, sagittas = found
         if offset + width > Fraction(run_length) + FIT_SLACK_M:
             err(f, item, "offset", f"{eid}: offset + width ({item['offset']} + {item['width']}) runs past the end of "
                                    f"{item['wall']} ({run_length:.3f} m long; offsets count from its first point)")
-        elif geometry.corner_between(path, offset, offset + width):
+        elif geometry.corner_between(path, offset, offset + width, sagittas=sagittas):
             err(f, item, "offset", f"{eid} runs across a bend of {item['wall']}: split the wall at the corner")
 
 

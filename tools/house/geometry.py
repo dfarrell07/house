@@ -111,13 +111,17 @@ def polyline_problem(pts):
     return _edges_problem(list(zip(pts, pts[1:], strict=False)), closed=False)
 
 
-def corner_between(pts, lo, hi, slack=0.001):
-    """True when the stretch lo..hi (metres along the path) runs across a bend, i.e. a vertex lies strictly inside it."""
+def corner_between(pts, lo, hi, slack=0.001, sagittas=None):
+    """True when the stretch lo..hi (metres along the path) runs across a bend, i.e. a vertex lies strictly inside it.
+
+    A vertex between two straight segments in line is not a bend; one next to a curved segment always is (its tangent is not known)."""
     at = 0.0
+    curved = sagittas or [0] * (len(pts) - 1)
     for i, ((x1, y1), (x2, y2)) in enumerate(zip(pts, pts[1:], strict=False)):
-        at += math.hypot(float(x2 - x1), float(y2 - y1))
-        if i + 2 < len(pts) and float(lo) + slack < at < float(hi) - slack and _cross(pts[i], pts[i + 1], pts[i + 2]) != 0:
-            return True  # a straight-through vertex is not a bend
+        at += arc_length((x1, y1), (x2, y2), curved[i])
+        if i + 2 < len(pts) and float(lo) + slack < at < float(hi) - slack and (
+                curved[i] or curved[i + 1] or _cross(pts[i], pts[i + 1], pts[i + 2]) != 0):
+            return True
     return False
 
 
@@ -190,3 +194,89 @@ def usable_holes(item, outline):
 def net_area(outline, holes):
     """Area in m2 of the outline less its holes (exact); the holes are taken to be valid."""
     return area(outline) - sum(area(h) for h in holes)
+
+
+# Curved walls. A wall's `bulges` has one entry per segment of its path: the sagitta of that segment, the distance from the middle of
+# the chord to the middle of the arc. 0 is straight; positive bows to the left of the direction of travel as drawn on the page
+# (x right, y down), negative to the right. At most half the chord, so an arc is never more than half a circle.
+
+MAX_CURVES = 8  # curved segments per wall: each is drawn as up to ARC_STEPS short straight pieces, and the simplicity test is quadratic
+ARC_STEPS = 32  # pieces of a half circle; a smaller arc gets proportionally fewer
+
+
+def bulges(wall, n_segments):
+    """The sagittas of a wall as exact `Fraction`s, `None` when it has none, or raises `GeometryError` saying what is wrong."""
+    if "bulges" not in wall:
+        return None
+    raw = wall["bulges"]
+    if not isinstance(raw, list) or len(raw) != n_segments:
+        raise GeometryError(f"bulges has one length per segment of the path ({n_segments}), got {shown_value(raw)}")
+    if any(isinstance(v, str) and len(v) > MAX_QUANTITY_CHARS for v in raw):
+        raise GeometryError(f"a bulge is longer than {MAX_QUANTITY_CHARS} characters (too many digits)")
+    try:
+        return [units.to_si(v, "length") for v in raw]
+    except units.UnitError as e:
+        raise GeometryError(str(e)) from None
+
+
+def _arc(a, b, s):
+    """(radius, whole angle) of the arc over chord a-b with sagitta |s|, as floats: tan(angle / 4) = 2 s / chord."""
+    chord = math.hypot(float(b[0] - a[0]), float(b[1] - a[1]))
+    angle = 4 * math.atan(2 * abs(float(s)) / chord)
+    return chord / (2 * math.sin(angle / 2)), angle
+
+
+def curve_problem(path, sagittas):
+    """Why the bulges do not fit a path (a bulge over half the chord, or too many curved segments), else None."""
+    if sagittas is None:
+        return None
+    curved = 0
+    for (a, b), s in zip(zip(path, path[1:], strict=False), sagittas, strict=True):
+        if s:
+            curved += 1
+            chord2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2
+            if 4 * s * s > chord2:
+                return f"has a bulge of {float(abs(s)):.3f} m on a chord of {math.sqrt(chord2):.3f} m: at most half the chord"
+    return f"has {curved} curved segments; at most {MAX_CURVES}" if curved > MAX_CURVES else None
+
+
+def arc_length(a, b, s):
+    """Length in metres (float) of the segment a-b with sagitta s (exact); a straight one is its chord."""
+    if not s:
+        return math.hypot(float(b[0] - a[0]), float(b[1] - a[1]))
+    radius, angle = _arc(a, b, s)
+    return radius * angle
+
+
+def curved_length(path, sagittas):
+    """Path length in metres as a float, along the arcs."""
+    if sagittas is None:
+        return length(path)
+    return sum(arc_length(a, b, s) for (a, b), s in zip(zip(path, path[1:], strict=False), sagittas, strict=True))
+
+
+def flatten(path, sagittas):
+    """The path with every arc replaced by short straight pieces: a list of (x, y), the original vertices as they were.
+
+    A piece spans at most 180 / ARC_STEPS degrees, so the polyline lies within 0.4 % of the radius of the arc and is 0.04 % shorter."""
+    if sagittas is None or not any(sagittas):
+        return list(path)
+    out = [path[0]]
+    for (a, b), s in zip(zip(path, path[1:], strict=False), sagittas, strict=True):
+        if s:
+            radius, angle = _arc(a, b, s)
+            pieces = max(2, math.ceil(angle / math.pi * ARC_STEPS))
+            ax, ay, bx, by = float(a[0]), float(a[1]), float(b[0]), float(b[1])
+            dx, dy = bx - ax, by - ay
+            chord, sag = math.hypot(dx, dy), abs(float(s))
+            side = 1 if s > 0 else -1
+            nx, ny = side * dy / chord, -side * dx / chord  # the unit normal toward the bulge (page-left for a positive one)
+            mx, my = (ax + bx) / 2, (ay + by) / 2
+            cx, cy = mx - nx * (radius - sag), my - ny * (radius - sag)  # the centre lies on the far side of the chord from the bulge
+            first = math.atan2(ay - cy, ax - cx)
+            middle = math.atan2(my + ny * sag - cy, mx + nx * sag - cx)
+            sweep = 2 * ((middle - first + math.pi) % (2 * math.pi) - math.pi)  # the way round that passes the bulge
+            out += [(cx + radius * math.cos(first + sweep * k / pieces), cy + radius * math.sin(first + sweep * k / pieces))
+                    for k in range(1, pieces)]
+        out.append(b)
+    return out

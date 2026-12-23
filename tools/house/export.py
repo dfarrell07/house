@@ -85,8 +85,10 @@ def _derive(idx):
                         derived[eid] = {"area": {"si": _number(geometry.net_area(pts, holes)), "unit": "m2"}}
             elif e["kind"] == "walls" and "path" in data:
                 pts = geometry.points(data["path"], 2, "polyline")
-                if not geometry.polyline_problem(pts):
-                    derived[eid] = {"length": {"si": _number(geometry.length(pts)), "unit": "m"}}
+                sagittas = geometry.bulges(data, len(pts) - 1)
+                if (not geometry.polyline_problem(pts) and not geometry.curve_problem(pts, sagittas)
+                        and not geometry.polyline_problem(geometry.flatten(pts, sagittas))):  # else `check` reports it
+                    derived[eid] = {"length": {"si": _number(geometry.curved_length(pts, sagittas)), "unit": "m"}}
         except (geometry.GeometryError, units.UnitError, ArithmeticError):
             continue
     for cid, c in sorted(idx.items()):
