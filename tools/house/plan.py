@@ -70,6 +70,26 @@ def _centre(pts):
     return ox + sum(c * x for c, x, _ in cross) / total, oy + sum(c * y for c, _, y in cross) / total
 
 
+def _hole_rings(room):
+    """A room's holes in mm; one that does not parse as a simple polygon is the field check's to report, so it is not drawn."""
+    return [[(float(x * 1000), float(y * 1000)) for x, y in hole] for hole in geometry.room_holes(room)]
+
+
+def _label_at(pts, holes):
+    """Where the name of a room goes: its centroid, or when that falls in a hole, the middle of the widest floor on that row."""
+    x, y = _centre(pts)
+    if not holes:
+        return x, y
+    crossings = sorted(
+        x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+        for ring in (pts, *holes) for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1], strict=True) if (y1 > y) != (y2 > y))
+    floor = list(zip(crossings[0::2], crossings[1::2], strict=False))  # even-odd: the stretches between crossings 0-1, 2-3, ...
+    if any(a <= x <= b for a, b in floor) or not floor:
+        return x, y
+    a, b = max(floor, key=lambda s: s[1] - s[0])
+    return (a + b) / 2, y
+
+
 def _opening(eid, item, wall):
     path, thick = _mm(wall["path"], 2, "polyline"), _length_mm(wall["thickness"])
     offset, width = _length_mm(item["offset"]), _length_mm(item["width"])
@@ -214,8 +234,9 @@ def render(house_dir, house_name, kinds, level=None, state=None):
            _tag("text", title, x=left, y=top - 2 * font, font_size=font * 1.3)]
     for e, d, pts in rooms:
         look = {"fill": "#f3f1ea", "stroke": "#bbb", "stroke_width": font / 20}
-        if d.get("holes"):  # one path, even-odd: each hole is cut out of the room and shows the page
-            rings = [pts] + [_mm(h, 3, "polygon") for h in d["holes"]]
+        holes = _hole_rings(d)
+        if holes:  # one path, even-odd: each hole is cut out of the room and shows the page
+            rings = [pts] + holes
             out.append(_tag("path", id=e, class_="room", d=" ".join("M" + _points(r).replace(" ", " L") + " Z" for r in rings),
                             fill_rule="evenodd", **look))
         else:
@@ -237,7 +258,7 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     boxes = [(min(x for x, _ in c) * 1000, min(y for _, y in c) * 1000, max(x for x, _ in c) * 1000, max(y for _, y in c) * 1000)
              for c in corners if c]
     for e, d, pts in rooms:
-        x, y = _centre(pts)
+        x, y = _label_at(pts, _hole_rings(d))
         out.append(_tag("text", str(d.get("name", e)), x=x, y=_clear_of(x, y, font, boxes), text_anchor="middle"))
     y = bottom + 2 * font
     out.append(f"<g{_attrs(class_='scale-bar', stroke='#222', stroke_width=font / 8)}>")

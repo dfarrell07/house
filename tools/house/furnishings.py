@@ -159,11 +159,6 @@ def _inside(point, outline):
     return inside
 
 
-def _holes(room):
-    """A room's holes as float polygons (those that parse as simple polygons)."""
-    return [[(float(x), float(y)) for x, y in hole] for hole in geometry.room_holes(room)]
-
-
 def base(item, elements):
     """The height of the underside above the floor: its own `base`, or the top of the piece it stands `on`. None if unknown."""
     seen, height = set(), 0.0
@@ -216,8 +211,9 @@ def check(eid, item, f, elements, err):
         if outline and not geometry.polygon_problem(outline) and not _inside(centre, outline):
             err(f, item, "at", f"{eid}.at is outside the outline of {item['room']}")
         elif outline:
-            for n, hole in enumerate(_holes(room[1]), 1):
-                if _inside(centre, hole):
+            exact = geometry.point(item["at"])
+            for n, hole in enumerate(geometry.room_holes(room[1]), 1):
+                if geometry.locate(exact, hole) == "in":  # exactly: a centre on a hole's edge is on the room's boundary, as allowed
                     err(f, item, "at", f"{eid}.at is inside hole {n} of {item['room']}")
                     break
     corners = footprint(item, elements)
