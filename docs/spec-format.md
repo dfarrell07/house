@@ -47,7 +47,7 @@ References are ids of the named prefix; they must exist.
 | `buildings` | `bld` | name | |
 | `levels` | `lv` | building, elevation | order (whole number) |
 | `rooms` | `rm` | level | height (length), area (area), outline (polygon), holes (polygons, many) |
-| `walls` | `wall` | level, thickness, height | bounds (rooms, many), path (polyline), layers (many: material, thickness) |
+| `walls` | `wall` | level, thickness, height | bounds (rooms, many), path (polyline), bulges (lengths, many), layers (many: material, thickness) |
 | `openings` | `op` | wall, form, offset, width, head | sill; form: door, window or passage |
 | `media` | `med` | form, sha256, taken | of (any elements, many); form: photo, scan, manual, invoice, permit, drawing |
 | `measurements` | `ms` | of, value, tol, on | method, by, evidence (media, many) |
@@ -86,6 +86,11 @@ Conventions (decided so every house reads the same; change them with a new decis
 - A wall `path` is its centreline. Offsets count from the path's first point, so reversing a path moves every opening on it; edit
   the openings with it. A vertex where the path runs straight on is not a bend; a bend within 1 mm of an opening's edge does not
   count as inside it. A path may not cross, touch or fold onto itself, and an opening may not run across a bend (split the wall).
+- A wall may curve: `bulges` lists, for each segment of its `path`, how far the middle of the arc bows from the middle of the chord
+  (`"0 m"` is straight; positive bows to the left of the direction of travel as drawn on the page, negative to the right; at
+  most half the chord, a half circle; at most 8 curved segments). The wall's length, and so an opening's `offset` and `width`, count
+  along the arc; the curved path may not cross or touch itself; a vertex next to a curved segment is a bend. Derived `length` is
+  along the arc. Not yet: plans, glTF models and furniture placement draw a curved wall as its straight chords.
 - An opening's `offset` is to its near edge (the edge closer to the path's start); `width` is the rough opening in the wall.
   `sill` and `head` are heights above the level's floor, which is its `elevation`. Openings on one wall may touch but not overlap.
 - Limits: at most 500 points per shape, and no coordinate farther than 100 km from the level's origin.

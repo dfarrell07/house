@@ -1,0 +1,119 @@
+"""Curved walls: the arc geometry, the field checks, the length along the arc and openings that fit it."""
+
+import math
+import sys
+import unittest
+from fractions import Fraction
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from test_schema import KINDS, HouseCase  # noqa: E402
+
+from tools.house import export, geometry  # noqa: E402
+
+CHORD = [(Fraction(0), Fraction(0)), (Fraction(4), Fraction(0))]
+WALL = "    path: [[0 m, 0 m], [4 m, 0 m]]\n"  # wall-n-01, with the kitchen window at offset 1 m, 1.2 m wide
+HALF = "    path: [[0 m, 0 m], [4 m, 0 m]]\n    bulges: [2 m]\n"  # a half circle, 2 m radius, 2 pi m long
+
+
+class Arcs(unittest.TestCase):
+    def test_a_half_circle_is_pi_r_long_and_a_shallow_arc_matches_the_formulas(self):
+        self.assertAlmostEqual(geometry.arc_length(*CHORD, Fraction(2)), 2 * math.pi, places=12)
+        s, c = 0.5, 4.0
+        r = (c * c / 4 + s * s) / (2 * s)
+        self.assertAlmostEqual(geometry.arc_length(*CHORD, Fraction(1, 2)), 2 * r * math.asin(c / (2 * r)), places=12)
+
+    def test_a_straight_segment_is_its_chord(self):
+        self.assertEqual(geometry.arc_length(*CHORD, Fraction(0)), 4.0)
+        self.assertEqual(geometry.curved_length(CHORD, None), 4.0)
+        self.assertEqual(geometry.flatten(CHORD, [Fraction(0)]), CHORD)
+
+    def test_flattened_points_lie_on_the_circle_on_the_side_of_the_sign(self):
+        for sign in (1, -1):
+            flat = geometry.flatten(CHORD, [Fraction(sign * 3, 2)])
+            r = (4 + 2.25) / 3  # (c^2/4 + s^2) / 2s
+            centre = (2.0, sign * (r - 1.5))  # the peak is at y = -sign * 1.5, the centre a radius beyond it
+            self.assertEqual((flat[0], flat[-1]), (CHORD[0], CHORD[1]))  # the ends are the original points
+            for x, y in flat[1:-1]:
+                self.assertAlmostEqual(math.hypot(x - centre[0], y - centre[1]), r, places=9)
+                self.assertLess(y * sign, 0)  # a positive bulge bows up the page (negative y), a negative one down
+            self.assertAlmostEqual(max(abs(y) for _, y in flat), 1.5, delta=0.01)
+
+    def test_the_flat_path_is_nearly_as_long_as_the_arc_and_never_longer(self):
+        for s in (Fraction(1, 10), Fraction(1), Fraction(2)):
+            flat = geometry.length(geometry.flatten(CHORD, [s]))
+            arc = geometry.arc_length(*CHORD, s)
+            self.assertLessEqual(flat, arc)
+            self.assertGreater(flat, arc * (1 - 5e-4))
+
+    def test_a_curve_over_half_the_chord_or_too_many_curves_are_problems(self):
+        self.assertIsNone(geometry.curve_problem(CHORD, [Fraction(2)]))
+        self.assertIn("at most half the chord", geometry.curve_problem(CHORD, [Fraction(21, 10)]))
+        many = [(Fraction(i), Fraction(0)) for i in range(11)]
+        self.assertIn("at most 8", geometry.curve_problem(many, [Fraction(1, 10)] * 10))
+        self.assertIsNone(geometry.curve_problem(many, [Fraction(1, 10)] * 8 + [Fraction(0)] * 2))
+
+    def test_a_bend_beside_a_curve_counts_even_when_the_chords_run_straight(self):
+        line = [(Fraction(i), Fraction(0)) for i in range(3)]
+        self.assertFalse(geometry.corner_between(line, 0.5, 1.5))
+        self.assertTrue(geometry.corner_between(line, 0.5, 1.5, sagittas=[Fraction(1, 10), Fraction(0)]))
+
+
+class Walls(HouseCase):
+    def curve(self, text, new=None):
+        self.edit("structure.yml", *((WALL, text) if new is None else (text, new)))
+
+    def test_a_curved_wall_is_fine_and_its_window_is_measured_along_the_arc(self):
+        self.curve(HALF)
+        self.assertEqual(self.problems(), [])
+        self.edit("structure.yml", "    offset: 1 m\n    width: 1.2 m", "    offset: 5 m\n    width: 1.2 m")
+        self.assertEqual(self.problems(), [])  # 6.2 m of 6.28 m
+        self.edit("structure.yml", "    offset: 5 m\n    width: 1.2 m", "    offset: 5.2 m\n    width: 1.2 m")
+        self.has("op-n-window", "runs past the end of wall-n-01", "6.283 m long")
+
+    def test_without_the_curve_the_same_window_does_not_fit(self):
+        self.edit("structure.yml", "    offset: 1 m\n    width: 1.2 m", "    offset: 5 m\n    width: 1.2 m")
+        self.has("op-n-window", "runs past the end")
+
+    def test_bulges_need_one_length_per_segment_a_path_and_a_fit(self):
+        self.curve(WALL + "    bulges: [1 m, 1 m]\n")
+        self.has("wall-n-01.bulges", "one length per segment of the path (1)")
+        self.curve(WALL + "    bulges: [1 m, 1 m]\n", WALL + "    bulges: [2.1 m]\n")
+        self.has("wall-n-01.bulges", "at most half the chord")
+        self.curve(WALL + "    bulges: [2.1 m]\n", WALL + "    bulges: [wide]\n")
+        self.has("wall-n-01.bulges")
+        self.edit("structure.yml", "    path: [[0 m, 0 m], [4 m, 0 m]]\n    bulges: [wide]\n", "    bulges: [1 m]\n")
+        self.has("wall-n-01.bulges", "needs a `path`")
+
+    def test_curves_may_not_cross_each_other(self):
+        self.curve("    path: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n    bulges: [-2 m, 0 m, -2 m]\n")
+        self.has("wall-n-01.bulges", "curves crosses or touches itself")
+        self.curve("    path: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n    bulges: [-2 m, 0 m, -2 m]\n",
+                   "    path: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n    bulges: [-1 m, 0 m, 1 m]\n")
+        self.assertEqual([p for p in self.problems() if "bulges" in p], [])
+
+    def test_an_opening_may_not_run_across_a_vertex_beside_a_curve(self):
+        self.curve("    path: [[0 m, 0 m], [2 m, 0 m], [4 m, 0 m]]\n    bulges: [0.2 m, 0 m]\n")
+        self.has("op-n-window", "runs across a bend of wall-n-01")
+        self.curve("    path: [[0 m, 0 m], [2 m, 0 m], [4 m, 0 m]]\n    bulges: [0.2 m, 0 m]\n",
+                   "    path: [[0 m, 0 m], [2 m, 0 m], [4 m, 0 m]]\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_the_exported_length_runs_along_the_arc(self):
+        self.curve(HALF)
+        derived = export.build(self.house, KINDS)["derived"]["wall-n-01"]["length"]
+        self.assertAlmostEqual(derived["si"], 2 * math.pi, places=9)
+        wall = next(w for w in export.build(self.house, KINDS)["elements"]["walls"] if w["id"] == "wall-n-01")
+        self.assertEqual([b["text"] for b in wall["bulges"]], ["2 m"])  # as written, like the path
+
+    def test_a_bad_curve_gives_no_length_and_no_crash(self):
+        self.curve(WALL + "    bulges: [3 m]\n")
+        self.assertNotIn("wall-n-01", export.build(self.house, KINDS)["derived"])
+        self.curve(WALL + "    bulges: [3 m]\n", WALL + "    bulges: [wide]\n")
+        self.assertNotIn("wall-n-01", export.build(self.house, KINDS)["derived"])
+
+
+if __name__ == "__main__":
+    unittest.main()

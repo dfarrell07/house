@@ -48,6 +48,7 @@ bounds = { ref = "rm", many = true }
 thickness = { dim = "length", min = "1 mm" }
 height = { dim = "length", min = "1 mm" }
 path = { type = "polyline2" }
+bulges = { dim = "length", min = "-1000 m", max = "1000 m", many = true }  # one per segment of `path`: how far its middle bows out; a curved wall (docs/spec-format.md)
 layers = { many = true, items = { required = ["material", "thickness"], fields = { material = { type = "text" }, thickness = { dim = "length", min = "0.1 mm" } } } }
 
 [openings]
