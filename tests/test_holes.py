@@ -45,20 +45,20 @@ class Placement(unittest.TestCase):
         self.assertEqual(geometry.holes_problems(BIG, [square(2, 2, 2), square(6, 6, 2)]), [])
 
     def test_a_hole_outside_touching_or_crossing_the_outline(self):
-        self.assertEqual(geometry.holes_problems(BIG, [square(20, 20, 2)]), [(0, "is outside the outline")])
+        self.assertEqual(geometry.holes_problems(BIG, [square(20, 20, 2)]), [(0, "is not inside the outline")])
         self.assertEqual(geometry.holes_problems(BIG, [square(0, 2, 2)]), [(0, "touches or crosses the outline")])
         self.assertEqual(geometry.holes_problems(BIG, [square(9, 9, 3)]), [(0, "touches or crosses the outline")])
 
     def test_a_hole_in_the_notch_of_a_concave_outline_is_outside(self):
         ell = pts((0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4))
         self.assertEqual(geometry.holes_problems(ell, [square(Fraction(5, 2), 3, Fraction(1, 2))]),
-                         [(0, "is outside the outline")])
+                         [(0, "is not inside the outline")])
 
     def test_holes_may_not_meet_overlap_or_nest(self):
-        self.assertEqual(geometry.holes_problems(BIG, [square(2, 2, 2), square(4, 2, 2)]), [(1, "touches or crosses hole 1")])
-        self.assertEqual(geometry.holes_problems(BIG, [square(2, 2, 3), square(4, 4, 3)]), [(1, "touches or crosses hole 1")])
-        self.assertEqual(geometry.holes_problems(BIG, [square(2, 2, 6), square(4, 4, 2)]), [(1, "lies inside hole 1")])
-        self.assertEqual(geometry.holes_problems(BIG, [square(4, 4, 2), square(2, 2, 6)]), [(1, "lies inside hole 1")])
+        self.assertEqual(geometry.holes_problems(BIG, [square(2, 2, 2), square(4, 2, 2)]), [(1, "touches or crosses holes[0]")])
+        self.assertEqual(geometry.holes_problems(BIG, [square(2, 2, 3), square(4, 4, 3)]), [(1, "touches or crosses holes[0]")])
+        self.assertEqual(geometry.holes_problems(BIG, [square(2, 2, 6), square(4, 4, 2)]), [(1, "lies inside holes[0]")])
+        self.assertEqual(geometry.holes_problems(BIG, [square(4, 4, 2), square(2, 2, 6)]), [(1, "encloses holes[0]")])
 
     def test_net_area_is_exact(self):
         self.assertEqual(geometry.net_area(BIG, [square(2, 2, 2), square(6, 6, 1)]), 95)
@@ -83,16 +83,16 @@ class HoleFields(HouseCase):
 
     def test_hole_outside_or_touching_the_outline_refused(self):
         self.with_hole("[[5 m, 1 m], [6 m, 1 m], [6 m, 2 m]]", area=False)
-        self.has("rm-kitchen.holes[0]", "is outside the outline")
+        self.has("rm-kitchen.holes[0]", "is not inside the outline")
         self.edit("structure.yml", "[[5 m, 1 m], [6 m, 1 m], [6 m, 2 m]]", "[[0 m, 1 m], [1 m, 1 m], [1 m, 2 m]]")
         self.has("rm-kitchen.holes[0]", "touches or crosses the outline")
 
     def test_second_hole_may_not_meet_or_sit_in_the_first(self):
         self.with_hole(f"{HOLE}, [[1.5 m, 1.5 m], [2.5 m, 1.5 m], [2.5 m, 2.5 m]]", area=False)
-        self.has("rm-kitchen.holes[1]", "touches or crosses hole 1")
+        self.has("rm-kitchen.holes[1]", "touches or crosses holes[0]")
         self.edit("structure.yml", "[[1.5 m, 1.5 m], [2.5 m, 1.5 m], [2.5 m, 2.5 m]]",
                   "[[1.2 m, 1.2 m], [1.8 m, 1.2 m], [1.8 m, 1.8 m]]")
-        self.has("rm-kitchen.holes[1]", "lies inside hole 1")
+        self.has("rm-kitchen.holes[1]", "lies inside holes[0]")
 
     def test_a_hole_must_itself_be_a_simple_polygon(self):
         self.with_hole("[[1 m, 1 m], [2 m, 2 m], [2 m, 1 m], [1 m, 2 m]]", area=False)
@@ -136,6 +136,25 @@ class HoleFields(HouseCase):
     def test_export_derives_no_area_from_a_bad_hole(self):
         self.with_hole("[[5 m, 1 m], [6 m, 1 m], [6 m, 2 m]]", area=False)
         self.assertNotIn("rm-kitchen", export.build(self.house, KINDS)["derived"])  # `check` and the command refuse the spec
+
+    def test_export_survives_holes_that_are_not_a_list(self):
+        self.with_hole("[[1 m, 1 m], [2 m, 1 m], [2 m, 2 m]]", area=False)
+        self.edit("structure.yml", "holes: [[[1 m, 1 m], [2 m, 1 m], [2 m, 2 m]]]", "holes: 5")
+        self.assertNotIn("rm-kitchen", export.build(self.house, KINDS)["derived"])
+
+    def test_too_many_holes_are_refused_before_any_pairwise_work(self):
+        many = ", ".join(f"[[{i} m, 1 m], [{i} m, 1.5 m], [{i + 0.5} m, 1.5 m]]" for i in range(geometry.MAX_HOLES + 1))
+        self.with_hole(many, area=False)
+        self.has("rm-kitchen.holes", "at most")
+
+    def test_a_malformed_outline_with_holes_is_not_called_missing(self):
+        self.with_hole(area=False)
+        self.edit("structure.yml", OUTLINE.strip().split(": ", 1)[1], "[[0 m, 0 m], [1 m, 1 m]]")
+        self.assertFalse([p for p in self.problems() if "needs an `outline`" in p])
+
+    def test_holes_touching_at_one_vertex_and_a_hole_around_the_outline(self):
+        self.assertEqual(geometry.holes_problems(BIG, [square(2, 2, 2), square(4, 4, 2)]), [(1, "touches or crosses holes[0]")])
+        self.assertEqual(geometry.holes_problems(BIG, [square(-1, -1, 12)]), [(0, "is not inside the outline")])
 
 
 if __name__ == "__main__":

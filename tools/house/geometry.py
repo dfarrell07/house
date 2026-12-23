@@ -148,13 +148,43 @@ def holes_problems(outline, holes):
         if _edges_meet(hole, outline):
             out.append((i, "touches or crosses the outline"))
         elif locate(hole[0], outline) != "in":
-            out.append((i, "is outside the outline"))
+            out.append((i, "is not inside the outline"))
         for j in range(i):
             if _edges_meet(hole, holes[j]):
-                out.append((i, f"touches or crosses hole {j + 1}"))
-            elif locate(hole[0], holes[j]) == "in" or locate(holes[j][0], hole) == "in":
-                out.append((i, f"lies inside hole {j + 1}"))
+                out.append((i, f"touches or crosses holes[{j}]"))
+            elif locate(hole[0], holes[j]) == "in":
+                out.append((i, f"lies inside holes[{j}]"))
+            elif locate(holes[j][0], hole) == "in":
+                out.append((i, f"encloses holes[{j}]"))
     return out
+
+
+def too_many(raw):
+    """True when a list of holes is longer than MAX_HOLES or has more than MAX_POINTS points in all (checked before any parsing)."""
+    return len(raw) > MAX_HOLES or sum(len(h) for h in raw if isinstance(h, list)) > MAX_POINTS
+
+
+def room_holes(item):
+    """The holes of a room that parse as simple polygons, as lists of points; a malformed one is the field check's to report."""
+    raw = item.get("holes")
+    found = []
+    for hole in raw if isinstance(raw, list) and not too_many(raw) else []:
+        try:
+            pts = points(hole, 3, "polygon")
+        except GeometryError:
+            continue
+        if not polygon_problem(pts):
+            found.append(pts)
+    return found
+
+
+def usable_holes(item, outline):
+    """All the holes of a room when every one parses, there are not too many and they pass `holes_problems`; else None."""
+    raw = item.get("holes", [])
+    if not isinstance(raw, list) or too_many(raw):
+        return None
+    holes = room_holes(item)
+    return holes if len(holes) == len(raw) and not holes_problems(outline, holes) else None
 
 
 def net_area(outline, holes):
