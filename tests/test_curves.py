@@ -51,6 +51,8 @@ class Arcs(unittest.TestCase):
     def test_a_curve_over_half_the_chord_or_too_many_curves_are_problems(self):
         self.assertIsNone(geometry.curve_problem(CHORD, [Fraction(2)]))
         self.assertIn("at most half the chord", geometry.curve_problem(CHORD, [Fraction(21, 10)]))
+        self.assertIn("under 1 mm", geometry.curve_problem(CHORD, [Fraction(1, 10**6)]))
+        self.assertIsNone(geometry.curve_problem(CHORD, [Fraction(1, 1000)]))
         many = [(Fraction(i), Fraction(0)) for i in range(11)]
         self.assertIn("at most 8", geometry.curve_problem(many, [Fraction(1, 10)] * 10))
         self.assertIsNone(geometry.curve_problem(many, [Fraction(1, 10)] * 8 + [Fraction(0)] * 2))
@@ -59,6 +61,34 @@ class Arcs(unittest.TestCase):
         line = [(Fraction(i), Fraction(0)) for i in range(3)]
         self.assertFalse(geometry.corner_between(line, 0.5, 1.5))
         self.assertTrue(geometry.corner_between(line, 0.5, 1.5, sagittas=[Fraction(1, 10), Fraction(0)]))
+
+    def test_the_true_arc_is_checked_not_only_its_flattened_pieces(self):
+        F = Fraction
+        # a 4 m chord bowing 1 m (19 pieces, none at the apex) against a segment 2 mm inside the true apex
+        near = [(F(0), F(0)), (F(4), F(0)), (F(4), F(-998, 1000)), (F(0), F(-998, 1000))]
+        self.assertIsNone(geometry.polyline_problem(geometry.flatten(near, [F(1), F(0), F(0)])))
+        self.assertTrue(geometry.curves_cross(near, [F(1), F(0), F(0)]))
+        self.assertIn("arc", geometry.curve_clash(near, [F(1), F(0), F(0)]))
+        # a segment leaving the end of an arc into the circle
+        into = [(F(0), F(0)), (F(4), F(0)), (F(399, 100), F(-3, 10))]
+        self.assertTrue(geometry.curves_cross(into, [F(2), F(0)]))
+        self.assertFalse(geometry.curves_cross(into, [F(0), F(0)]))
+        away = [(F(0), F(0)), (F(4), F(0)), (F(5), F(1))]
+        self.assertFalse(geometry.curves_cross(away, [F(2), F(0)]))
+
+    def test_two_arcs_cross_or_not(self):
+        F = Fraction
+        path = [(F(0), F(0)), (F(4), F(0)), (F(4), F(1)), (F(0), F(1))]
+        self.assertTrue(geometry.curves_cross(path, [F(-1), F(0), F(-1)]))  # both bow into the gap between them
+        self.assertFalse(geometry.curves_cross(path, [F(-1), F(0), F(1)]))  # one into the gap, one away
+        self.assertFalse(geometry.curves_cross(path, [F(1), F(0), F(1)]))  # both bow away from the gap
+
+    def test_a_zero_length_curve_is_an_error_not_a_crash(self):
+        z = (Fraction(0), Fraction(0))
+        with self.assertRaises(geometry.GeometryError):
+            geometry.arc_length(z, z, Fraction(1))
+        self.assertIsNone(geometry.curve_problem(CHORD, [Fraction(0)]))
+        self.assertIn("at most half", geometry.curve_problem(CHORD, [Fraction(10**400)]))
 
 
 class Walls(HouseCase):
@@ -89,7 +119,7 @@ class Walls(HouseCase):
 
     def test_curves_may_not_cross_each_other(self):
         self.curve("    path: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n    bulges: [-2 m, 0 m, -2 m]\n")
-        self.has("wall-n-01.bulges", "curves crosses or touches itself")
+        self.has("wall-n-01.bulges", "curves", "touches itself")
         self.curve("    path: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n    bulges: [-2 m, 0 m, -2 m]\n",
                    "    path: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n    bulges: [-1 m, 0 m, 1 m]\n")
         self.assertEqual([p for p in self.problems() if "bulges" in p], [])

@@ -3,6 +3,7 @@
 A point is `[x, y]`, two lengths with units ("3.5 m", "4 ft 2 in" is not a quantity: write "50 in"). The frame is local to
 the level: its origin and axes are the owner's choice, and nothing here ties it to a place on Earth. Areas and the touching and
 crossing tests are exact (`Fraction`, in metres), so they never depend on float rounding; only a path length is a float.
+The arcs of a curved wall (`curves_cross`, `flatten`) are the exception: they are checked in floats, to 1e-9 m.
 """
 
 import math
@@ -222,6 +223,8 @@ def bulges(wall, n_segments):
 def _arc(a, b, s):
     """(radius, whole angle) of the arc over chord a-b with sagitta |s|, as floats: tan(angle / 4) = 2 s / chord."""
     chord = math.hypot(float(b[0] - a[0]), float(b[1] - a[1]))
+    if chord == 0:
+        raise GeometryError("a curved segment has no length")
     angle = 4 * math.atan(2 * abs(float(s)) / chord)
     return chord / (2 * math.sin(angle / 2)), angle
 
@@ -235,7 +238,11 @@ def curve_problem(path, sagittas):
         if s:
             curved += 1
             chord2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2
+            if abs(s) < Fraction(1, 1000):
+                return "has a bulge under 1 mm: write 0 m for a straight segment"
             if 4 * s * s > chord2:
+                if abs(s) > 10**6:
+                    return "has a bulge far over half its chord: at most half the chord"
                 return f"has a bulge of {float(abs(s)):.3f} m on a chord of {math.sqrt(chord2):.3f} m: at most half the chord"
     return f"has {curved} curved segments; at most {MAX_CURVES}" if curved > MAX_CURVES else None
 
@@ -255,6 +262,22 @@ def curved_length(path, sagittas):
     return sum(arc_length(a, b, s) for (a, b), s in zip(zip(path, path[1:], strict=False), sagittas, strict=True))
 
 
+def _circle(a, b, s):
+    """(centre x, centre y, radius, first angle, signed sweep) of the arc over chord a-b with sagitta s, as floats."""
+    radius, angle = _arc(a, b, s)
+    ax, ay, bx, by = float(a[0]), float(a[1]), float(b[0]), float(b[1])
+    dx, dy = bx - ax, by - ay
+    chord, sag = math.hypot(dx, dy), abs(float(s))
+    side = 1 if s > 0 else -1
+    nx, ny = side * dy / chord, -side * dx / chord  # the unit normal toward the bulge (page-left for a positive one)
+    mx, my = (ax + bx) / 2, (ay + by) / 2
+    cx, cy = mx - nx * (radius - sag), my - ny * (radius - sag)  # the centre lies on the far side of the chord from the bulge
+    first = math.atan2(ay - cy, ax - cx)
+    middle = math.atan2(my + ny * sag - cy, mx + nx * sag - cx)
+    sweep = 2 * ((middle - first + math.pi) % (2 * math.pi) - math.pi)  # the way round that passes the bulge
+    return cx, cy, radius, first, sweep
+
+
 def flatten(path, sagittas):
     """The path with every arc replaced by short straight pieces: a list of (x, y), the original vertices as they were.
 
@@ -264,19 +287,91 @@ def flatten(path, sagittas):
     out = [path[0]]
     for (a, b), s in zip(zip(path, path[1:], strict=False), sagittas, strict=True):
         if s:
-            radius, angle = _arc(a, b, s)
-            pieces = max(2, math.ceil(angle / math.pi * ARC_STEPS))
-            ax, ay, bx, by = float(a[0]), float(a[1]), float(b[0]), float(b[1])
-            dx, dy = bx - ax, by - ay
-            chord, sag = math.hypot(dx, dy), abs(float(s))
-            side = 1 if s > 0 else -1
-            nx, ny = side * dy / chord, -side * dx / chord  # the unit normal toward the bulge (page-left for a positive one)
-            mx, my = (ax + bx) / 2, (ay + by) / 2
-            cx, cy = mx - nx * (radius - sag), my - ny * (radius - sag)  # the centre lies on the far side of the chord from the bulge
-            first = math.atan2(ay - cy, ax - cx)
-            middle = math.atan2(my + ny * sag - cy, mx + nx * sag - cx)
-            sweep = 2 * ((middle - first + math.pi) % (2 * math.pi) - math.pi)  # the way round that passes the bulge
+            cx, cy, radius, first, sweep = _circle(a, b, s)
+            pieces = max(2, math.ceil(abs(sweep) / math.pi * ARC_STEPS))
             out += [(cx + radius * math.cos(first + sweep * k / pieces), cy + radius * math.sin(first + sweep * k / pieces))
                     for k in range(1, pieces)]
         out.append(b)
     return out
+
+
+_EPS = 1e-9  # metres: points closer than this are the same point in the arc crossing test
+
+
+def _on_arc(arc, px, py):
+    cx, cy, _, first, sweep = arc
+    turned = ((math.atan2(py - cy, px - cx) - first) * (1 if sweep > 0 else -1)) % (2 * math.pi)
+    return turned <= abs(sweep) + 1e-12 or turned >= 2 * math.pi - 1e-12
+
+
+def _line_arc_points(a, b, arc):
+    """Where the straight segment a-b meets the arc (list of (x, y))."""
+    cx, cy, r, _, _ = arc
+    ax, ay, bx, by = float(a[0]), float(a[1]), float(b[0]), float(b[1])
+    dx, dy = bx - ax, by - ay
+    length2 = dx * dx + dy * dy
+    along = ((cx - ax) * dx + (cy - ay) * dy) / length2  # where the foot of the centre lies on the segment
+    foot = (ax + along * dx, ay + along * dy)
+    h = math.hypot(foot[0] - cx, foot[1] - cy)
+    if h > r + _EPS:
+        return []
+    half = math.sqrt(max(0.0, r * r - h * h)) / math.sqrt(length2)
+    slack = _EPS / math.sqrt(length2)
+    found = []
+    for t in {along - half, along + half}:
+        if -slack <= t <= 1 + slack:
+            x, y = ax + t * dx, ay + t * dy
+            if _on_arc(arc, x, y):
+                found.append((x, y))
+    return found
+
+
+def _arc_arc_points(one, two):
+    """Where two arcs meet; arcs of one circle that overlap give a point of the overlap."""
+    (x1, y1, r1, f1, w1), (x2, y2, r2, f2, w2) = one, two
+    d = math.hypot(x2 - x1, y2 - y1)
+    if d < _EPS:
+        if abs(r1 - r2) > _EPS:
+            return []
+        ends = [(x1 + r1 * math.cos(f1 + w1 * k), y1 + r1 * math.sin(f1 + w1 * k)) for k in (0, 1)]
+        ends += [(x2 + r2 * math.cos(f2 + w2 * k), y2 + r2 * math.sin(f2 + w2 * k)) for k in (0, 1)]
+        return [p for p in ends if _on_arc(one, *p) and _on_arc(two, *p)]
+    if d > r1 + r2 + _EPS or d < abs(r1 - r2) - _EPS:
+        return []
+    along = (r1 * r1 - r2 * r2 + d * d) / (2 * d)
+    h = math.sqrt(max(0.0, r1 * r1 - along * along))
+    mx, my = x1 + along * (x2 - x1) / d, y1 + along * (y2 - y1) / d
+    points = [(mx + h * (y2 - y1) / d, my - h * (x2 - x1) / d), (mx - h * (y2 - y1) / d, my + h * (x2 - x1) / d)]
+    return [p for p in points if _on_arc(one, *p) and _on_arc(two, *p)]
+
+
+def curves_cross(path, sagittas):
+    """True when the true arcs (not their flattened pieces) cross or touch another segment of the path, other than at the shared vertex.
+
+    Straight segments against each other are the job of `polyline_problem`; this finds what involves an arc."""
+    if sagittas is None or not any(sagittas):
+        return False
+    segments = [(a, b, _circle(a, b, s) if s else None) for (a, b), s in zip(zip(path, path[1:], strict=False), sagittas, strict=True)]
+    for i, (a1, b1, arc1) in enumerate(segments):
+        for j in range(i + 1, len(segments)):
+            a2, b2, arc2 = segments[j]
+            if arc1 is None and arc2 is None:
+                continue
+            if arc1 is not None and arc2 is not None:
+                points = _arc_arc_points(arc1, arc2)
+            elif arc1 is not None:
+                points = _line_arc_points(a2, b2, arc1)
+            else:
+                points = _line_arc_points(a1, b1, arc2)
+            shared = (float(b1[0]), float(b1[1])) if j == i + 1 else None
+            if any(shared is None or math.hypot(x - shared[0], y - shared[1]) > 1e-6 for x, y in points):
+                return True
+    return False
+
+
+def curve_clash(path, sagittas):
+    """Why a curved path touches itself, else None: the flattened pieces cross or touch, or the true arcs do."""
+    flat = polyline_problem(flatten(path, sagittas))
+    if flat:
+        return flat
+    return "an arc crosses or touches another segment" if curves_cross(path, sagittas) else None
