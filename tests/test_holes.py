@@ -184,6 +184,27 @@ class Drawing(HouseCase):
         self.edit("structure.yml", OFFICE, OFFICE + f"    holes: [{AROUND_CHAIR}]\n")
         self.has("fur-chair.at is inside hole 1 of rm-office")
 
+    def test_a_centre_on_a_hole_edge_is_on_the_boundary_and_allowed(self):
+        self.edit("structure.yml", OFFICE, OFFICE + f"    holes: [{AROUND_CHAIR}]\n")
+        self.edit("structure.yml", "[-1.5 m, 1.2 m]", "[-1.2 m, 1.2 m]")
+        self.assertEqual(self.problems(), [])
+        self.edit("structure.yml", "[-1.2 m, 1.2 m]", "[-1.201 m, 1.2 m]")
+        self.has("fur-chair.at is inside hole 1 of rm-office")
+
+    def test_a_malformed_hole_does_not_crash_the_plan(self):
+        for bad in ("5", "[[[0 m, 0 m], [1 m, 1 m]]]", "[[[-1 m, 1 m], [-2 m, 2 m], [-1 m, 2 m], [-2 m, 1 m]]]"):
+            self.edit("structure.yml", OFFICE, OFFICE + f"    holes: {bad}\n")
+            root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
+            self.assertEqual(self.room(root, "rm-office").tag, f"{SVG}polygon")
+            self.edit("structure.yml", OFFICE + f"    holes: {bad}\n", OFFICE)
+
+    def test_the_name_of_a_room_is_not_written_in_its_hole(self):
+        self.edit("structure.yml", OFFICE, OFFICE + "    holes: [[[-2.5 m, 0.5 m], [-0.5 m, 0.5 m], [-0.5 m, 2.5 m], [-2.5 m, 2.5 m]]]\n")
+        root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
+        name = next(t for t in root.iter(f"{SVG}text") if t.text == "Office")
+        x = float(name.get("x"))
+        self.assertTrue(-3000 < x < -2500 or -500 < x < 0, x)  # in the strip left or right of the hole, not the middle
+
     def test_furniture_beside_a_hole_is_fine(self):
         self.edit("structure.yml", OFFICE, OFFICE + "    holes: [[[-1 m, 2 m], [-0.5 m, 2 m], [-0.5 m, 2.5 m]]]\n")
         self.assertEqual(self.problems(), [])
