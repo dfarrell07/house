@@ -60,7 +60,7 @@ def _wall_path(w):
         path = _shape(w, "path", 2, "polyline")
         sagittas = _bulges(w, path)
         ok = path and sagittas != "bad" and not geometry.polyline_problem(path)
-        ok = ok and (sagittas is None or not geometry.polyline_problem(geometry.flatten(path, sagittas)))
+        ok = ok and (sagittas is None or not geometry.curve_clash(path, sagittas))
         _WALL_PATHS[id(w)] = (path, geometry.curved_length(path, sagittas), sagittas) if ok else None
     return _WALL_PATHS[id(w)]
 
@@ -168,8 +168,8 @@ def _wall(eid, item, f, elements, err):
             sagittas = geometry.bulges(item, len(path) - 1)
             why = geometry.curve_problem(path, sagittas)
             if not why:
-                why = geometry.polyline_problem(geometry.flatten(path, sagittas))
-                why = f"curves {why}" if why else None
+                why = geometry.curve_clash(path, sagittas)
+                why = f"curves: {why}" if why else None
         except geometry.GeometryError as e:
             why = f"is not usable: {e}"
         if why:

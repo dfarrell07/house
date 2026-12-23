@@ -87,7 +87,7 @@ def _derive(idx):
                 pts = geometry.points(data["path"], 2, "polyline")
                 sagittas = geometry.bulges(data, len(pts) - 1)
                 if (not geometry.polyline_problem(pts) and not geometry.curve_problem(pts, sagittas)
-                        and not geometry.polyline_problem(geometry.flatten(pts, sagittas))):  # else `check` reports it
+                        and not geometry.curve_clash(pts, sagittas)):  # else `check` reports it
                     derived[eid] = {"length": {"si": _number(geometry.curved_length(pts, sagittas)), "unit": "m"}}
         except (geometry.GeometryError, units.UnitError, ArithmeticError):
             continue

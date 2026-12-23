@@ -88,7 +88,7 @@ Conventions (decided so every house reads the same; change them with a new decis
   count as inside it. A path may not cross, touch or fold onto itself, and an opening may not run across a bend (split the wall).
 - A wall may curve: `bulges` lists, for each segment of its `path`, how far the middle of the arc bows from the middle of the chord
   (`"0 m"` is straight; positive bows to the left of the direction of travel as drawn on the page, negative to the right; at
-  most half the chord, a half circle; at most 8 curved segments). The wall's length, and so an opening's `offset` and `width`, count
+  at least 1 mm and at most half the chord, a half circle; at most 8 curved segments). The wall's length, and so an opening's `offset` and `width`, count
   along the arc; the curved path may not cross or touch itself; a vertex next to a curved segment is a bend. Derived `length` is
   along the arc. Not yet: plans, glTF models and furniture placement draw a curved wall as its straight chords.
 - An opening's `offset` is to its near edge (the edge closer to the path's start); `width` is the rough opening in the wall.
