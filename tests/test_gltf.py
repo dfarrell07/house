@@ -323,7 +323,7 @@ class Gltf(Built):
 
     def assert_tiled(self, outline, holes):
         """`outline` less `holes` is tiled exactly by positive triangles that no hole edge crosses or sits inside."""
-        ring = gltf._bridged(outline, holes)
+        ring = gltf._bridged(outline if gltf._turn(outline) > 0 else outline[::-1], holes)
         self.assertIsNotNone(ring, (outline, holes))
         found = gltf._triangulate(ring)
         self.assertIsNotNone(found, (outline, holes))
