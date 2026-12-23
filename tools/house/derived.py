@@ -116,45 +116,34 @@ def _room(eid, item, f, elements, err):
     if stated is not None and stated < Fraction(1, 100):
         stated = None  # below the schema minimum: that check reports it
     sound = bool(outline) and not geometry.polygon_problem(outline)
-    holes, bad = (room_holes(item) if sound else []), False
-    if "holes" in item and not outline:
+    holes = []
+    if "holes" in item and "outline" not in item:
         err(f, item, "holes", f"{eid}.holes: a room with holes needs an `outline`")
     elif sound and "holes" in item:
-        bad = holes_checked(eid, item, outline, holes, f, err)
-    if sound and stated is not None and not bad:
+        holes = holes_checked(eid, item, outline, f, err)
+    if sound and stated is not None and holes is not None:
         real = geometry.net_area(outline, holes)
         if abs(real - stated) > max(AREA_TOLERANCE * real, AREA_SLACK_M2):
             what = "its outline less its holes encloses" if holes else "its outline encloses"
             err(f, item, "area", f"{eid}.area is {_num(stated)} m2 but {what} {_num(real)} m2 "
-                                 "(drop `area` to derive it, or fix the outline)")
+                                 f"(drop `area` to derive it, or fix the outline{' or its holes' if holes else ''})")
 
 
-def room_holes(item):
-    """The holes that parse as simple polygons, as lists of points; a malformed one is the field check's to report."""
-    raw = item.get("holes")
-    found = []
-    for hole in raw if isinstance(raw, list) else []:
-        try:
-            pts = geometry.points(hole, 3, "polygon")
-        except geometry.GeometryError:
-            continue
-        if not geometry.polygon_problem(pts):
-            found.append(pts)
-    return found
-
-
-def holes_checked(eid, item, outline, holes, f, err):
-    """Report holes that are too many, outside the outline or meeting each other; True when any is reported."""
+def holes_checked(eid, item, outline, f, err):
+    """The room's holes when all are fine, else None after reporting the ones that are too many, outside or meeting each other."""
     raw = item["holes"]
-    if not isinstance(raw, list) or len(holes) != len(raw):
-        return True  # a malformed hole is reported by the field check; the rest would be guesses
-    if len(holes) > geometry.MAX_HOLES or sum(len(h) for h in holes) > geometry.MAX_POINTS:
+    if not isinstance(raw, list):
+        return None  # the field check reports it
+    if geometry.too_many(raw):
         err(f, item, "holes", f"{eid}.holes: at most {geometry.MAX_HOLES} holes and {geometry.MAX_POINTS} points in all")
-        return True
+        return None
+    holes = geometry.room_holes(item)
+    if len(holes) != len(raw):
+        return None  # a malformed hole is reported by the field check; the rest would be guesses
     found = geometry.holes_problems(outline, holes)
     for i, why in found:
         err(f, item, "holes", f"{eid}.holes[{i}] {why}")
-    return bool(found)
+    return None if found else holes
 
 
 def _wall(eid, item, f, elements, err):
