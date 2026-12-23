@@ -73,8 +73,8 @@ here: those are sealed words. Three shapes:
 - A room may have `holes`: a list of polygons for what lies inside the outline but is not the room (a stairwell, a chimney, a
   courtyard). Each is a `polygon2`, lies strictly inside the outline, and neither touches nor crosses another hole or sits
   inside one (no islands); at most 32 holes and 500 points in all. A room with holes needs an `outline`. The plan
-  draws a hole as empty page, and a piece of furniture may not be centred in one. Not yet: glTF models ignore holes and use the
-  whole outline.
+  draws a hole as empty page, and a piece of furniture may not be centred in one. The glTF model leaves a hole open in the
+  floor.
 - A room's `area` is optional. When both are written, `area` must match the outline less its holes within 1 % or 0.05 m2,
   whichever is larger; drop `area` to derive it. The exported area is the net one.
 - An opening sits on a wall by `offset` (distance along the wall's `path` from its first point) and `width`; `sill` is the height

@@ -56,7 +56,8 @@ def _triangulate(poly):
             a, c = left[n - 1], left[(n + 1) % len(left)]
             corners = poly[a], poly[b], poly[c]
             if _cross(*corners) > 1e-12 and not any(
-                    all(_cross(corners[i - 1], corners[i], poly[p]) >= -1e-12 for i in range(3)) for p in left if p not in (a, b, c)):
+                    all(_cross(corners[i - 1], corners[i], poly[p]) >= -1e-12 for i in range(3))
+                    for p in left if p not in (a, b, c) and poly[p] not in corners):  # a bridge repeats vertices
                 out.append((a, b, c))
                 del left[n]
                 break
@@ -68,6 +69,47 @@ def _triangulate(poly):
             else:
                 return None
     return out
+
+
+def _meets(a, b, c, d):
+    """True when the segments ab and cd share any point (touching counts)."""
+    d1, d2, d3, d4 = _cross(c, d, a), _cross(c, d, b), _cross(a, b, c), _cross(a, b, d)
+    if ((d1 > 1e-12 and d2 < -1e-12) or (d1 < -1e-12 and d2 > 1e-12)) and ((d3 > 1e-12 and d4 < -1e-12) or (d3 < -1e-12 and d4 > 1e-12)):
+        return True
+    return any(abs(near) <= 1e-12 and min(p[0], q[0]) - 1e-12 <= r[0] <= max(p[0], q[0]) + 1e-12
+               and min(p[1], q[1]) - 1e-12 <= r[1] <= max(p[1], q[1]) + 1e-12
+               for p, q, r, near in ((c, d, a, d1), (c, d, b, d2), (a, b, c, d3), (a, b, d, d4)))
+
+
+def _within(pt, poly):
+    """Even-odd test of a point against a polygon (the point is not on its edge)."""
+    x, y, odd = pt[0], pt[1], False
+    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1], strict=True):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            odd = not odd
+    return odd
+
+
+def _bridged(outline, holes):
+    """A positive outline cut open along a bridge to each hole (the two bridge vertices repeat), or None when no bridge is clear.
+
+    Each hole, the rightmost first, is joined to the polygon so far at its nearest pair of vertices whose bridge crosses no
+    edge and runs through the room itself."""
+    ring = list(outline)
+    rest = sorted((h if _turn(h) < 0 else h[::-1] for h in holes), key=lambda h: -max(x for x, _ in h))
+    while rest:
+        hole = rest.pop(0)
+        edges = [e for shape in (ring, hole, *rest) for e in zip(shape, shape[1:] + shape[:1], strict=True)]
+        for _, i, j in sorted((math.dist(p, q), i, j) for i, p in enumerate(hole) for j, q in enumerate(ring)):
+            p, q = hole[i], ring[j]
+            mid = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+            if (not any(_meets(p, q, a, b) for a, b in edges if p not in (a, b) and q not in (a, b))
+                    and _within(mid, ring) and not any(_within(mid, h) for h in (hole, *rest))):
+                ring = ring[:j + 1] + hole[i:] + hole[:i + 1] + ring[j:]
+                break
+        else:
+            return None
+    return ring
 
 
 class _Mesh:
@@ -84,7 +126,11 @@ class _Mesh:
             self.positions += [a, b, c]
             self.normals += [tuple(_r(n / size) for n in normal)] * 3
 
-    def cap(self, poly, height, up):
+    def cap(self, poly, height, up, holes=()):
+        if holes:
+            poly = _bridged(poly, holes)
+            if poly is None:
+                raise GltfError(f"{self.name}: its holes cannot be joined to its outline to model it")
         found = _triangulate(poly)
         if found is None:
             raise GltfError(f"{self.name}: its outline is too fine to model")
@@ -371,7 +417,8 @@ def _build(house_dir, kinds, state):
             if "outline" in room:
                 poly = [(_r(x), _r(y)) for x, y in _xy(room["outline"], 3, "polygon")]
                 mesh = _Mesh(eid)
-                mesh.cap(poly if _turn(poly) > 0 else poly[::-1], 0.0, up=True)
+                holes = [[(_r(x), _r(y)) for x, y in h] for h in geometry.room_holes(room)]
+                mesh.cap(poly if _turn(poly) > 0 else poly[::-1], 0.0, up=True, holes=holes)
                 fields = {"translation": [poly[0][0], 0.0, poly[0][1]]}
                 _shift(mesh, *poly[0])
             children.append(out.node(eid, {**fields, "extras": {"kind": "rooms"}}, mesh, FLOOR))

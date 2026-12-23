@@ -283,6 +283,54 @@ class Gltf(Built):
                 total += area
             self.assertAlmostEqual(total, 8, delta=1e-5)
 
+    def floor(self, outline, holes):
+        text = (ROOT / "fixtures" / "example" / "spec" / "structure.yml").read_text()
+        write = lambda shape: "[" + ", ".join(f"[{x} m, {y} m]" for x, y in shape) + "]"  # noqa: E731
+        (self.house / "spec" / "structure.yml").write_text(text.replace(
+            "    area: 12 m2\n    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]",
+            f"    outline: {write(outline)}\n    holes: [{', '.join(write(h) for h in holes)}]"))
+        return self.model().triangles("rm-kitchen")
+
+    def covered(self, triangles, area, holes):
+        """The floor is facing up, its triangles add up to `area`, and none has its centre in a hole."""
+        total = 0.0
+        for (a, b, c), normal in triangles:
+            size = cross(sub(b, a), sub(c, a))[1] / 2
+            self.assertGreater(size, 0)
+            self.assertEqual(normal, (0.0, 1.0, 0.0))
+            total += size
+            centre = ((a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3)
+            for hole in holes:
+                self.assertFalse(min(x for x, _ in hole) < centre[0] < max(x for x, _ in hole)
+                                 and min(y for _, y in hole) < centre[1] < max(y for _, y in hole), (centre, hole))
+        self.assertAlmostEqual(total, area, delta=1e-4)
+
+    def test_a_floor_with_a_hole_is_open_there(self):
+        hole = [(1, 1), (2, 1), (2, 2), (1, 2)]
+        for h in (hole, hole[::-1]):
+            self.covered(self.floor([(0, 0), (4, 0), (4, 3), (0, 3)], [h]), 11, [hole])
+
+    def test_a_floor_with_several_holes(self):
+        holes = [(1, 1), (1.5, 1), (1.5, 1.5), (1, 1.5)], [(2.5, 1), (3.5, 1), (3.5, 2), (2.5, 2)], [(0.5, 2.2), (1, 2.2), (0.5, 2.8)]
+        self.assertFalse(self.problems())
+        got = self.floor([(0, 0), (4, 0), (4, 3), (0, 3)], list(holes))
+        self.assertAlmostEqual(sum(cross(sub(b, a), sub(c, a))[1] / 2 for (a, b, c), _ in got), 12 - 0.25 - 1 - 0.15, delta=1e-4)
+
+    def test_a_hole_in_a_concave_floor_and_a_wide_hole(self):
+        ell = [(0, 0), (6, 0), (6, 2), (2, 2), (2, 6), (0, 6)]
+        hole = [(0.5, 0.5), (5.5, 0.5), (5.5, 1.5), (0.5, 1.5)]
+        self.covered(self.floor(ell, [hole]), 20 - 5, [hole])
+
+    def test_a_row_of_holes_is_modelled(self):
+        holes = [[(0.1 + 0.12 * i, 1), (0.2 + 0.12 * i, 1), (0.2 + 0.12 * i, 2), (0.1 + 0.12 * i, 2)] for i in range(32)]
+        got = self.floor([(0, 0), (4, 0), (4, 3), (0, 3)], holes)
+        self.assertAlmostEqual(sum(cross(sub(b, a), sub(c, a))[1] / 2 for (a, b, c), _ in got), 12 - 32 * 0.1, delta=1e-4)
+
+    def test_the_model_with_holes_is_deterministic(self):
+        hole = [(1, 1), (2, 1), (2, 2), (1, 2)]
+        self.floor([(0, 0), (4, 0), (4, 3), (0, 3)], [hole])
+        self.assertEqual(self.blob(), self.blob())
+
     def test_stacking_and_parts(self):
         m = self.model()
         self.close((m.box("fur-desk")[1][1], m.box("fur-lamp")[0][1], m.box("fur-lamp")[1][1]), (0.75, 0.75, 1.2))
