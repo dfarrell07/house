@@ -46,7 +46,7 @@ References are ids of the named prefix; they must exist.
 | --- | --- | --- | --- |
 | `buildings` | `bld` | name | |
 | `levels` | `lv` | building, elevation | order (whole number) |
-| `rooms` | `rm` | level | height (length), area (area), outline (polygon) |
+| `rooms` | `rm` | level | height (length), area (area), outline (polygon), holes (polygons, many) |
 | `walls` | `wall` | level, thickness, height | bounds (rooms, many), path (polyline), layers (many: material, thickness) |
 | `openings` | `op` | wall, form, offset, width, head | sill; form: door, window or passage |
 | `media` | `med` | form, sha256, taken | of (any elements, many); form: photo, scan, manual, invoice, permit, drawing |
@@ -70,8 +70,12 @@ here: those are sealed words. Three shapes:
 - `point2`: one point. `polyline2` (a wall `path`): two or more points, no two equal in a row.
 - `polygon2` (a room `outline`): three or more points, listed once each (the outline closes itself), in either direction, not
   crossing or touching itself, not all on one line.
-- A room's `area` is optional. When both are written, `area` must match the outline within 1 % or 0.05 m2, whichever is larger;
-  drop `area` to derive it.
+- A room may have `holes`: a list of polygons for what lies inside the outline but is not the room (a stairwell, a chimney, a
+  courtyard). Each is a `polygon2`, lies strictly inside the outline, and neither touches nor crosses another hole or sits
+  inside one (no islands); at most 32 holes and 500 points in all. A room with holes needs an `outline`. Not yet: plans, glTF
+  models and furniture placement still treat the room as the whole outline.
+- A room's `area` is optional. When both are written, `area` must match the outline less its holes within 1 % or 0.05 m2,
+  whichever is larger; drop `area` to derive it. The exported area is the net one.
 - An opening sits on a wall by `offset` (distance along the wall's `path` from its first point) and `width`; `sill` is the height
   of its bottom (0 for a door, left out means 0) and `head` the height of its top. `head` must be above `sill` and not above the
   wall's `height`; with a wall `path`, `offset + width` must not run past the path's length. Walls may bound only rooms of their own level.
