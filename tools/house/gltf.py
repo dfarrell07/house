@@ -90,6 +90,14 @@ def _within(pt, poly):
     return odd
 
 
+def _opens_onto(before, at, after, toward):
+    """True when `toward` lies strictly inside the room's side (the left) of the corner before -> at -> after."""
+    left_of_in, left_of_out = _cross(before, at, toward), _cross(at, after, toward)
+    if _cross(before, at, after) > 1e-12:  # a convex corner: both
+        return left_of_in > 1e-12 and left_of_out > 1e-12
+    return left_of_in > 1e-12 or left_of_out > 1e-12  # a reflex or straight one: either
+
+
 def _bridged(outline, holes):
     """A positive outline cut open along a bridge to each hole (the two bridge vertices repeat), or None when no bridge is clear.
 
@@ -103,7 +111,9 @@ def _bridged(outline, holes):
         for _, i, j in sorted((math.dist(p, q), i, j) for i, p in enumerate(hole) for j, q in enumerate(ring)):
             p, q = hole[i], ring[j]
             mid = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
-            if (not any(_meets(p, q, a, b) for a, b in edges if p not in (a, b) and q not in (a, b))
+            if (_opens_onto(ring[j - 1], q, ring[(j + 1) % len(ring)], p)  # this copy of q, not another one of it
+                    and _opens_onto(hole[i - 1], p, hole[(i + 1) % len(hole)], q)
+                    and not any(_meets(p, q, a, b) for a, b in edges if p not in (a, b) and q not in (a, b))
                     and _within(mid, ring) and not any(_within(mid, h) for h in (hole, *rest))):
                 ring = ring[:j + 1] + hole[i:] + hole[:i + 1] + ring[j:]
                 break
