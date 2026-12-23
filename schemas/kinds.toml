@@ -37,6 +37,7 @@ level = { ref = "lv" }
 height = { dim = "length", min = "1 mm" }
 area = { dim = "area", min = "0.01 m2" }
 outline = { type = "polygon2" }
+holes = { type = "polygon2", many = true }  # parts inside the outline that are not the room: a stairwell, a chimney, a courtyard
 
 [walls]
 prefix = "wall"

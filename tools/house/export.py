@@ -12,6 +12,7 @@ import math
 from fractions import Fraction
 
 from . import geometry, query, spec, units
+from .derived import room_holes
 
 SCHEMA_VERSION = 1
 _SI_UNIT = {"length": "m", "area": "m2", "current": "A", "voltage": "V", "power": "W", "flow": "m3/s", "apparent_power": "VA",
@@ -80,8 +81,9 @@ def _derive(idx):
             if e["kind"] == "rooms" and "outline" in data:
                 pts = geometry.points(data["outline"], 3, "polygon")
                 if not geometry.polygon_problem(pts):
-                    area = _number(geometry.area(pts))
-                    derived[eid] = {"area": {"si": area, "unit": "m2"}}
+                    holes = room_holes(data)
+                    if len(holes) == len(data.get("holes", [])) and not geometry.holes_problems(pts, holes):  # else `check` reports it
+                        derived[eid] = {"area": {"si": _number(geometry.net_area(pts, holes)), "unit": "m2"}}
             elif e["kind"] == "walls" and "path" in data:
                 pts = geometry.points(data["path"], 2, "polyline")
                 if not geometry.polyline_problem(pts):

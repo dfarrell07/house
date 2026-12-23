@@ -6,6 +6,7 @@ crossing tests are exact (`Fraction`, in metres), so they never depend on float 
 """
 
 import math
+from fractions import Fraction
 from itertools import combinations
 
 from . import units
@@ -118,3 +119,44 @@ def corner_between(pts, lo, hi, slack=0.001):
         if i + 2 < len(pts) and float(lo) + slack < at < float(hi) - slack and _cross(pts[i], pts[i + 1], pts[i + 2]) != 0:
             return True  # a straight-through vertex is not a bend
     return False
+
+
+MAX_HOLES = 32  # per room, and at most MAX_POINTS points over all of them, so the pairwise tests stay quick
+
+
+def locate(p, pts):
+    """`on`, `in` or `out`: where point p lies against a closed polygon (exact)."""
+    inside = False
+    for a, b in zip(pts, pts[1:] + pts[:1], strict=True):
+        if _cross(a, b, p) == 0 and _on_segment(a, b, p):
+            return "on"
+        if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0] + Fraction(p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]):
+            inside = not inside
+    return "in" if inside else "out"
+
+
+def _edges_meet(first, second):
+    edges_b = list(zip(second, second[1:] + second[:1], strict=True))
+    return any(_boxes_meet(a, b, c, d) and segments_meet(a, b, c, d)
+               for a, b in zip(first, first[1:] + first[:1], strict=True) for c, d in edges_b)
+
+
+def holes_problems(outline, holes):
+    """(index, reason) for each hole not strictly inside the outline or meeting an earlier hole; every polygon is simple."""
+    out = []
+    for i, hole in enumerate(holes):
+        if _edges_meet(hole, outline):
+            out.append((i, "touches or crosses the outline"))
+        elif locate(hole[0], outline) != "in":
+            out.append((i, "is outside the outline"))
+        for j in range(i):
+            if _edges_meet(hole, holes[j]):
+                out.append((i, f"touches or crosses hole {j + 1}"))
+            elif locate(hole[0], holes[j]) == "in" or locate(holes[j][0], hole) == "in":
+                out.append((i, f"lies inside hole {j + 1}"))
+    return out
+
+
+def net_area(outline, holes):
+    """Area in m2 of the outline less its holes (exact); the holes are taken to be valid."""
+    return area(outline) - sum(area(h) for h in holes)
