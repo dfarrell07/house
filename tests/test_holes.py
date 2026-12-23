@@ -205,6 +205,19 @@ class Drawing(HouseCase):
         x = float(name.get("x"))
         self.assertTrue(-3000 < x < -2500 or -500 < x < 0, x)  # in the strip left or right of the hole, not the middle
 
+    def test_several_holes_are_all_in_the_path_and_numbered(self):
+        other = "[[-2.8 m, 2.2 m], [-2.4 m, 2.2 m], [-2.4 m, 2.8 m]]"
+        self.edit("structure.yml", OFFICE, OFFICE + f"    holes: [{other}, {AROUND_CHAIR}]\n")
+        root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
+        d = self.room(root, "rm-office").get("d")
+        self.assertEqual((d.count("M"), d.count("Z")), (3, 3))
+        self.has("fur-chair.at is inside hole 2 of rm-office")
+
+    def test_an_empty_list_of_holes_is_a_plain_polygon(self):
+        self.edit("structure.yml", OFFICE, OFFICE + "    holes: []\n")
+        root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
+        self.assertEqual(self.room(root, "rm-office").tag, f"{SVG}polygon")
+
     def test_furniture_beside_a_hole_is_fine(self):
         self.edit("structure.yml", OFFICE, OFFICE + "    holes: [[[-1 m, 2 m], [-0.5 m, 2 m], [-0.5 m, 2.5 m]]]\n")
         self.assertEqual(self.problems(), [])
