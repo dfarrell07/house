@@ -11,7 +11,13 @@ sys.path.insert(0, str(ROOT))
 
 from test_schema import KINDS, HouseCase  # noqa: E402
 
-from tools.house import export, geometry  # noqa: E402
+import xml.etree.ElementTree as ET  # noqa: E402
+
+from tools.house import export, geometry, plan  # noqa: E402
+
+SVG = "{http://www.w3.org/2000/svg}"
+OFFICE = "    outline: [[-3 m, 0 m], [0 m, 0 m], [0 m, 3 m], [-3 m, 3 m]]\n"
+AROUND_CHAIR = "[[-1.8 m, 0.9 m], [-1.2 m, 0.9 m], [-1.2 m, 1.5 m], [-1.8 m, 1.5 m]]"
 
 OUTLINE = "    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n"
 HOLE = "[[1 m, 1 m], [2 m, 1 m], [2 m, 2 m], [1 m, 2 m]]"
@@ -155,6 +161,36 @@ class HoleFields(HouseCase):
     def test_holes_touching_at_one_vertex_and_a_hole_around_the_outline(self):
         self.assertEqual(geometry.holes_problems(BIG, [square(2, 2, 2), square(4, 4, 2)]), [(1, "touches or crosses holes[0]")])
         self.assertEqual(geometry.holes_problems(BIG, [square(-1, -1, 12)]), [(0, "is not inside the outline")])
+
+
+class Drawing(HouseCase):
+    def room(self, root, eid):
+        return next(e for e in root.iter() if e.get("id") == eid)
+
+    def test_a_room_with_a_hole_is_one_even_odd_path(self):
+        self.edit("structure.yml", OFFICE, OFFICE + f"    holes: [{AROUND_CHAIR}]\n")
+        root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
+        office = self.room(root, "rm-office")
+        self.assertEqual((office.tag, office.get("class"), office.get("fill-rule")), (f"{SVG}path", "room", "evenodd"))
+        self.assertEqual(office.get("d").count("M"), 2)
+        self.assertEqual(office.get("d").count("Z"), 2)
+        self.assertEqual(self.room(root, "rm-kitchen").tag, f"{SVG}polygon")  # a room without holes is unchanged
+
+    def test_the_plan_is_deterministic_with_holes(self):
+        self.edit("structure.yml", OFFICE, OFFICE + f"    holes: [{AROUND_CHAIR}]\n")
+        self.assertEqual(plan.render(self.house, "Example cottage", KINDS), plan.render(self.house, "Example cottage", KINDS))
+
+    def test_furniture_centred_in_a_hole_is_refused(self):
+        self.edit("structure.yml", OFFICE, OFFICE + f"    holes: [{AROUND_CHAIR}]\n")
+        self.has("fur-chair.at is inside hole 1 of rm-office")
+
+    def test_furniture_beside_a_hole_is_fine(self):
+        self.edit("structure.yml", OFFICE, OFFICE + "    holes: [[[-1 m, 2 m], [-0.5 m, 2 m], [-0.5 m, 2.5 m]]]\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_a_malformed_hole_is_left_to_the_field_check_not_the_furniture_check(self):
+        self.edit("structure.yml", OFFICE, OFFICE + "    holes: [[[-1 m, 2 m], [-0.5 m, 2 m]]]\n")
+        self.assertFalse([p for p in self.problems() if "inside hole" in p])  # a malformed hole is ignored here
 
 
 if __name__ == "__main__":

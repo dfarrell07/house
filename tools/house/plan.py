@@ -212,8 +212,14 @@ def render(house_dir, house_name, kinds, level=None, state=None):
            _tag("title", title),
            _tag("rect", x=x0, y=y0, width=width, height=height, fill="#fff"),
            _tag("text", title, x=left, y=top - 2 * font, font_size=font * 1.3)]
-    out += [_tag("polygon", id=e, class_="room", points=_points(pts), fill="#f3f1ea", stroke="#bbb", stroke_width=font / 20)
-            for e, _, pts in rooms]
+    for e, d, pts in rooms:
+        look = {"fill": "#f3f1ea", "stroke": "#bbb", "stroke_width": font / 20}
+        if d.get("holes"):  # one path, even-odd: each hole is cut out of the room and shows the page
+            rings = [pts] + [_mm(h, 3, "polygon") for h in d["holes"]]
+            out.append(_tag("path", id=e, class_="room", d=" ".join("M" + _points(r).replace(" ", " L") + " Z" for r in rings),
+                            fill_rule="evenodd", **look))
+        else:
+            out.append(_tag("polygon", id=e, class_="room", points=_points(pts), **look))
     for e, d in walls.items():
         pts = _mm(d["path"], 2, "polyline")
         closed = len(pts) > 3 and pts[0] == pts[-1]  # drawn as closed, so its first corner is joined like the others
