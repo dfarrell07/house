@@ -14,6 +14,7 @@ from . import furnishings, geometry, query, units
 # characters XML 1.0 cannot hold at all, escaped or not
 _NOT_XML = re.compile("[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]")
 NOTE = "Schematic only: not for construction."
+OPENING_STEPS = 8  # pieces of the line across an opening on a curved wall
 
 
 class PlanError(ValueError):
@@ -105,19 +106,25 @@ def _opening(eid, item, wall):
         (ax, ay), (ux, uy) = _along(path, offset + width / 2)
         ax, ay = ax - ux * width / 2, ay - uy * width / 2
         bx, by = ax + ux * width, ay + uy * width
-    else:  # on an arc: the jambs sit on the curve and the opening is drawn straight between them
+        frames = [(ax, ay, ux, uy), (bx, by, ux, uy)]
+    else:  # on an arc: the lines follow the curve, each jamb stands square to it
         pts = geometry.points(wall["path"], 2, "polyline")
-        (ax, ay), (bx, by) = (tuple(c * 1000 for c in geometry.point_along(pts, sagittas, (offset + w) / 1000)) for w in (0, width))
-        chord = math.hypot(bx - ax, by - ay) or 1.0
-        ux, uy = (bx - ax) / chord, (by - ay) / chord
+        frames = []
+        for k in range(OPENING_STEPS + 1):
+            at = (offset + width * k / OPENING_STEPS) / 1000
+            (x, y), (x1, y1), (x2, y2) = (geometry.point_along(pts, sagittas, at + d) for d in (0, -0.001, 0.001))
+            way = math.hypot(x2 - x1, y2 - y1) or 1.0
+            frames.append((x * 1000, y * 1000, (x2 - x1) / way, (y2 - y1) / way))
     thin = max(thick / 10, 8.0)
 
     def line(side, **kw):  # a line across the gap, `side` thicknesses off the centreline
-        dx, dy = -uy * thick * side, ux * thick * side
-        return _tag("line", x1=ax + dx, y1=ay + dy, x2=bx + dx, y2=by + dy, **kw)
+        pts = [(x - uy * thick * side, y + ux * thick * side) for x, y, ux, uy in frames]
+        if len(pts) == 2:
+            return _tag("line", x1=pts[0][0], y1=pts[0][1], x2=pts[1][0], y2=pts[1][1], **kw)
+        return _tag("polyline", points=_points(pts), fill="none", **kw)
 
     out = [f"<g{_attrs(id=eid, class_='opening ' + item['form'])}>", line(0, stroke="#fff", stroke_width=thick + 2)]
-    for x, y in ((ax, ay), (bx, by)):  # jambs
+    for x, y, ux, uy in (frames[0], frames[-1]):  # jambs
         dx, dy = -uy * thick / 2, ux * thick / 2
         out.append(_tag("line", x1=x - dx, y1=y - dy, x2=x + dx, y2=y + dy, stroke="#222", stroke_width=thin))
     if item["form"] == "door":

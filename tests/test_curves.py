@@ -2,6 +2,7 @@
 
 import math
 import sys
+import time
 import unittest
 from fractions import Fraction
 from pathlib import Path
@@ -159,7 +160,7 @@ class Drawing(HouseCase):
         self.assertGreater(len(pts), 30)
         self.assertEqual((pts[0], pts[-1]), ((0.0, 0.0), (4000.0, 0.0)))
         for x, y in pts:
-            self.assertAlmostEqual(math.hypot(x - 2000, y), 2000, delta=0.5 if (x, y) in (pts[0], pts[-1]) else 0.5)
+            self.assertAlmostEqual(math.hypot(x - 2000, y), 2000, delta=0.5)
         self.assertLess(min(y for _, y in pts), -1990)  # a positive bulge bows up the page
         self.assertEqual(self.wall(root, "wall-n-02").get("points"), self.wall(before, "wall-n-02").get("points"))
 
@@ -167,11 +168,32 @@ class Drawing(HouseCase):
         self.edit("structure.yml", WALL, HALF)
         self.edit("structure.yml", "    offset: 1 m\n    width: 1.2 m", "    offset: 4 m\n    width: 1.2 m")
         root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
-        line = next(e for e in self.wall(root, "op-n-window").iter() if e.tag.endswith("line"))
-        for x, y in ((line.get("x1"), line.get("y1")), (line.get("x2"), line.get("y2"))):
-            self.assertAlmostEqual(math.hypot(float(x) - 2000, float(y)), 2000, delta=0.5)
-        angle = math.atan2(-float(line.get("y1")), float(line.get("x1")) - 2000)  # 4 m along a 2 m radius arc is 2 rad from the start
+        line = next(e for e in self.wall(root, "op-n-window").iter() if e.tag.endswith("polyline"))
+        pts = [tuple(map(float, p.split(","))) for p in line.get("points").split()]
+        for x, y in pts:  # the white gap line runs on the centreline
+            self.assertAlmostEqual(math.hypot(x - 2000, y), 2000, delta=0.5)
+        angle = math.atan2(-pts[0][1], pts[0][0] - 2000)  # 4 m along a 2 m radius arc is 2 rad from the start
         self.assertAlmostEqual(angle, math.pi - 2.0, places=3)
+
+    def test_the_lines_across_an_opening_follow_the_arc_and_zero_bulges_change_nothing(self):
+        straight = plan.render(self.house, "Example cottage", KINDS)
+        self.edit("structure.yml", WALL, WALL + "    bulges: [0 m]\n")
+        self.assertEqual(plan.render(self.house, "Example cottage", KINDS), straight)
+        self.edit("structure.yml", WALL + "    bulges: [0 m]\n", HALF)
+        root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
+        lines = [e for e in self.wall(root, "op-n-window").iter() if e.tag.endswith("polyline")]
+        self.assertEqual(len(lines), 4)  # the gap and three panes
+        for e in lines:
+            self.assertEqual(len(e.get("points").split()), plan.OPENING_STEPS + 1)
+
+    def test_drawing_and_furniture_stay_fast_with_many_arcs(self):
+        n = 120
+        path = ", ".join(f"[{i * Fraction(1, 2)} m, {(i % 2) * Fraction(1, 5)} m]" for i in range(n))
+        self.edit("structure.yml", WALL, f"    path: [{path}]\n    bulges: [{', '.join(['0.01 m' if i < 8 else '0 m' for i in range(n - 1)])}]\n")
+        start = time.monotonic()
+        plan.render(self.house, "Example cottage", KINDS)
+        self.problems()
+        self.assertLess(time.monotonic() - start, 10)
 
     def test_a_curved_wall_boxes_follow_the_arc_for_furniture(self):
         wall = "    path: [[-3 m, 0 m], [0 m, 0 m]]\n"

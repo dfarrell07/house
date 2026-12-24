@@ -383,11 +383,13 @@ def wall_sagittas(wall, path):
         sagittas = bulges(wall, len(path) - 1)
     except GeometryError:
         return None
-    return None if sagittas is None or curve_problem(path, sagittas) or curve_clash(path, sagittas) else sagittas
+    return None if not sagittas or not any(sagittas) or curve_problem(path, sagittas) or curves_cross(path, sagittas) else sagittas
 
 
 def point_along(path, sagittas, at):
-    """The point (x, y), in metres as floats, `at` metres along the path (along its arcs); past the end it stays on the last stretch."""
+    """The point (x, y), in metres as floats, `at` metres along the path (along its arcs).
+
+    Past the end it carries on along the last stretch; a check refuses such an opening."""
     run = 0.0
     curved = sagittas or [0] * (len(path) - 1)
     segments = list(zip(zip(path, path[1:], strict=False), curved, strict=True))
