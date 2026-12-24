@@ -377,7 +377,25 @@ def curves_cross(path, sagittas):
             shared = (float(b1[0]), float(b1[1])) if j == i + 1 else None
             if any(shared is None or math.hypot(x - shared[0], y - shared[1]) > 1e-6 for x, y in points):
                 return True
-    return False
+    return any(_cusp(one, two) for one, two in zip(segments, segments[1:], strict=False) if one[2] or two[2])
+
+
+def _heading(segment, end):
+    """The unit direction a segment (a, b, arc or None) travels at its end (True) or start (False)."""
+    a, b, arc = segment
+    if arc is None:
+        dx, dy = float(b[0] - a[0]), float(b[1] - a[1])
+        return dx / math.hypot(dx, dy), dy / math.hypot(dx, dy)
+    _, _, _, first, sweep = arc
+    angle = first + (sweep if end else 0.0)
+    turn = 1 if sweep > 0 else -1
+    return -math.sin(angle) * turn, math.cos(angle) * turn
+
+
+def _cusp(one, two):
+    """True when `two` leaves the shared vertex straight back along the way `one` came: a spike of no angle."""
+    (ux, uy), (vx, vy) = _heading(one, True), _heading(two, False)
+    return abs(ux * vy - uy * vx) < 1e-9 and ux * vx + uy * vy < 0
 
 
 def curve_clash(path, sagittas):
@@ -385,7 +403,7 @@ def curve_clash(path, sagittas):
     flat = polyline_problem(flatten(path, sagittas))
     if flat:
         return flat
-    return "an arc crosses or touches another segment" if curves_cross(path, sagittas) else None
+    return "an arc crosses, touches or folds back on another segment" if curves_cross(path, sagittas) else None
 
 
 def wall_sagittas(wall, path):

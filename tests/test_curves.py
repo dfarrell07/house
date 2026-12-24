@@ -79,6 +79,18 @@ class Arcs(unittest.TestCase):
         away = [(F(0), F(0)), (F(4), F(0)), (F(5), F(1))]
         self.assertFalse(geometry.curves_cross(away, [F(2), F(0)]))
 
+    def test_a_segment_leaving_an_arc_straight_back_is_a_spike_but_one_going_on_is_not(self):
+        F = Fraction
+        for s in (F(1, 2), F(-1, 2), F(2)):  # a shallow arc either way and a half circle
+            a, b = (F(0), F(0)), (F(3), F(0))
+            _, _, _, first, sweep = geometry._circle(a, b, s)
+            ux, uy = geometry._heading((a, b, geometry._circle(a, b, s)), True)
+            for sign, spike in ((1, False), (-1, True)):
+                c = (b[0] + F(sign * 2 * ux), b[1] + F(sign * 2 * uy))
+                self.assertEqual(geometry.curves_cross([a, b, c], [s, F(0)]), spike, (s, sign))
+        # an S of two arcs on one line meets smoothly: not a spike
+        self.assertFalse(geometry.curves_cross([(F(0), F(0)), (F(4), F(0)), (F(8), F(0))], [F(-1), F(1)]))
+
     def test_two_arcs_cross_or_not(self):
         F = Fraction
         path = [(F(0), F(0)), (F(4), F(0)), (F(4), F(1)), (F(0), F(1))]
@@ -126,6 +138,10 @@ class Walls(HouseCase):
         self.curve("    path: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n    bulges: [-2 m, 0 m, -2 m]\n",
                    "    path: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n    bulges: [-1 m, 0 m, 1 m]\n")
         self.assertEqual([p for p in self.problems() if "bulges" in p], [])
+
+    def test_a_wall_that_leaves_its_arc_straight_back_is_refused(self):
+        self.curve("    path: [[0 m, 0 m], [4 m, 0 m], [4 m, -1 m]]\n    bulges: [2 m, 0 m]\n")
+        self.has("wall-n-01.bulges", "folds back")
 
     def test_an_opening_may_not_run_across_a_vertex_beside_a_curve(self):
         self.curve("    path: [[0 m, 0 m], [2 m, 0 m], [4 m, 0 m]]\n    bulges: [0.2 m, 0 m]\n")
