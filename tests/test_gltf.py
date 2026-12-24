@@ -455,6 +455,17 @@ class Curved(Built):
         for along in (3.9, 5.25, 1.0):
             self.assertGreaterEqual(self.ray(m, along, 1.5), 2, along)
 
+    def test_nothing_stands_in_the_window_at_any_point_along_it(self):
+        m = self.model()
+        for k in range(1, 120):
+            along = 4.0 + 1.2 * k / 120
+            self.assertEqual(self.ray(m, along, 1.5), 0, along)  # also just past the bends between the flat pieces
+
+    def test_a_repeated_point_in_a_curved_wall_does_not_crash_the_model(self):
+        self.edit("structure.yml", "path: [[0 m, 0 m], [4 m, 0 m]]\n    bulges: [2 m]", "path: [[0 m, 0 m], [4 m, 0 m], [4 m, 0 m]]\n    bulges: [2 m, 0 m]")
+        self.assertTrue(self.problems())  # the check names it
+        self.assertTrue(self.blob())
+
     def test_the_opening_node_sits_on_the_arc(self):
         node = self.model().nodes["op-n-window"]
         angle = math.pi + 4.6 / 2

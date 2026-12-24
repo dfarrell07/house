@@ -257,16 +257,18 @@ def _wall(mesh, wall, openings):
     stretches = [(a, b, math.dist(a, b)) for a, b in zip(path, path[1:], strict=False) if a != b]
     ways = [((b[0] - a[0]) / n, (b[1] - a[1]) / n) for a, b, n in stretches]
     # openings count along the arcs, a flattened piece is a little shorter: `along` is each stretch's length on that count
-    along = [n for _, _, n in stretches] if sagittas is None else [m2 - m1 for m1, m2 in zip(marks, marks[1:], strict=False)]
+    along = [n for _, _, n in stretches] if sagittas is None else [
+        m2 - m1 for (a, b), m1, m2 in zip(zip(path, path[1:], strict=False), marks, marks[1:], strict=False) if a != b]
     total = sum(along)
     closed = len(stretches) > 2 and path[0] == path[-1]
     holes = []  # (from, to) along the path, (sill, head) above the floor
     for o in openings:
         at = _si(o["offset"])
         holes.append((min(at, total), min(at + _si(o["width"]), total), _si(o.get("sill", "0 m")), _si(o["head"])))
-    run = 0.0
+    run, marks_at = 0.0, {}  # marks_at: where along the wall each stretch starts, by its start point
     for i, ((a, _, flat_length), (ux, uy), length) in enumerate(zip(stretches, ways, along, strict=True)):
         scale = flat_length / length
+        marks_at.setdefault(a, run)
         start = run - (0.0 if i or closed else half)
         end = run + length + (0.0 if i < len(stretches) - 1 or closed else half)
         cuts = sorted({start, end, *(at for hole in holes for at in hole[:2] if start < at < end)})
@@ -286,7 +288,15 @@ def _wall(mesh, wall, openings):
                     mesh.prism([(x1 + dx, y1 + dy), (x2 + dx, y2 + dy), (x2 - dx, y2 - dy), (x1 - dx, y1 - dy)], bottom, above)
         run += length
     for join in furnishings.wall_joins(stretches, ways, closed, half):
-        mesh.prism(join, 0, high)
+        at = next((marks_at[a] for a, _, _ in stretches if a in join), None)  # inside an opening a bend gets solid bands only
+        bands, low = [], 0.0
+        for sill, head in sorted((sill, head) for x, y, sill, head in holes if at is not None and x < at < y):
+            bands.append((low, sill))
+            low = max(low, head)
+        bands.append((low, high))
+        for bottom, above in bands:
+            if above - bottom > 1e-6:
+                mesh.prism(join, bottom, above)
 
 
 def _shift(mesh, x, y):

@@ -319,6 +319,8 @@ def _line_arc_points(a, b, arc):
     ax, ay, bx, by = float(a[0]), float(a[1]), float(b[0]), float(b[1])
     dx, dy = bx - ax, by - ay
     length2 = dx * dx + dy * dy
+    if not length2:
+        return []
     along = ((cx - ax) * dx + (cy - ay) * dy) / length2  # where the foot of the centre lies on the segment
     foot = (ax + along * dx, ay + along * dy)
     h = math.hypot(foot[0] - cx, foot[1] - cy)
