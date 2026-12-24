@@ -394,6 +394,8 @@ def _heading(segment, end):
 
 def _cusp(one, two):
     """True when `two` leaves the shared vertex straight back along the way `one` came: a spike of no angle."""
+    if any(arc is None and a == b for a, b, arc in (one, two)):  # a repeated point is reported on its own
+        return False
     (ux, uy), (vx, vy) = _heading(one, True), _heading(two, False)
     return abs(ux * vy - uy * vx) < 1e-9 and ux * vx + uy * vy < 0
 
