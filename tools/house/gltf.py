@@ -267,6 +267,8 @@ def _wall(mesh, wall, openings):
         holes.append((min(at, total), min(at + _si(o["width"]), total), _si(o.get("sill", "0 m")), _si(o["head"])))
     run, marks_at = 0.0, {}  # marks_at: where along the wall each stretch starts, by its start point
     for i, ((a, _, flat_length), (ux, uy), length) in enumerate(zip(stretches, ways, along, strict=True)):
+        if length <= 0:  # a piece too short to count along the wall
+            continue
         scale = flat_length / length
         marks_at.setdefault(a, run)
         start = run - (0.0 if i or closed else half)
