@@ -430,6 +430,38 @@ class Gltf(Built):
             self.blob()
 
 
+class Curved(Built):
+    """wall-n-01 made a half circle of 2 m radius about (2, 0) bowing up the page, its window moved to 4 m to 5.2 m along the arc."""
+
+    def setUp(self):
+        super().setUp()
+        self.edit("structure.yml", "path: [[0 m, 0 m], [4 m, 0 m]]", "path: [[0 m, 0 m], [4 m, 0 m]]\n    bulges: [2 m]")
+        self.edit("structure.yml", "    offset: 1 m\n    width: 1.2 m", "    offset: 4 m\n    width: 1.2 m")
+
+    def ray(self, m, along, high):
+        """Triangles of the wall hit by a ray from the circle's centre out through the arc `along` metres from its start."""
+        angle = math.pi + along / 2
+        return m.hits("wall-n-01", (2.0, high, 0.0), (math.cos(angle), 0.0, math.sin(angle)))
+
+    def test_the_wall_follows_the_arc_and_its_window_is_at_its_offset_along_it(self):
+        m = self.model()
+        self.assertEqual(self.problems(), [])
+        low, high = m.box("wall-n-01")
+        self.assertAlmostEqual(low[2], -2.07, delta=0.01)  # the apex, and half the thickness beyond it
+        self.assertAlmostEqual(high[0], 4.07, delta=0.01)
+        for along in (4.05, 4.6, 5.15):
+            self.assertEqual(self.ray(m, along, 1.5), 0, along)
+            self.assertGreaterEqual(self.ray(m, along, 0.5), 2, along)
+        for along in (3.9, 5.25, 1.0):
+            self.assertGreaterEqual(self.ray(m, along, 1.5), 2, along)
+
+    def test_the_opening_node_sits_on_the_arc(self):
+        node = self.model().nodes["op-n-window"]
+        angle = math.pi + 4.6 / 2
+        self.close(node["translation"], (2 + 2 * math.cos(angle), 0.9, 2 * math.sin(angle)))
+        self.assertEqual(node["extras"]["width"], 1.2)
+
+
 class Small(Built):
     def test_a_room_too_small_to_model_is_named(self):
         self.edit("structure.yml", "    area: 12 m2\n    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]",
