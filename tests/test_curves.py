@@ -11,7 +11,9 @@ sys.path.insert(0, str(ROOT))
 
 from test_schema import KINDS, HouseCase  # noqa: E402
 
-from tools.house import export, geometry  # noqa: E402
+import xml.etree.ElementTree as ET  # noqa: E402
+
+from tools.house import export, geometry, plan  # noqa: E402
 
 CHORD = [(Fraction(0), Fraction(0)), (Fraction(4), Fraction(0))]
 WALL = "    path: [[0 m, 0 m], [4 m, 0 m]]\n"  # wall-n-01, with the kitchen window at offset 1 m, 1.2 m wide
@@ -143,6 +145,40 @@ class Walls(HouseCase):
         self.assertNotIn("wall-n-01", export.build(self.house, KINDS)["derived"])
         self.curve(WALL + "    bulges: [3 m]\n", WALL + "    bulges: [wide]\n")
         self.assertNotIn("wall-n-01", export.build(self.house, KINDS)["derived"])
+
+
+class Drawing(HouseCase):
+    def wall(self, root, eid):
+        return next(e for e in root.iter() if e.get("id") == eid)
+
+    def test_a_curved_wall_is_drawn_as_its_arc_and_a_straight_one_is_unchanged(self):
+        before = ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
+        self.edit("structure.yml", WALL, HALF)
+        root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
+        pts = [tuple(map(float, p.split(","))) for p in self.wall(root, "wall-n-01").get("points").split()]
+        self.assertGreater(len(pts), 30)
+        self.assertEqual((pts[0], pts[-1]), ((0.0, 0.0), (4000.0, 0.0)))
+        for x, y in pts:
+            self.assertAlmostEqual(math.hypot(x - 2000, y), 2000, delta=0.5 if (x, y) in (pts[0], pts[-1]) else 0.5)
+        self.assertLess(min(y for _, y in pts), -1990)  # a positive bulge bows up the page
+        self.assertEqual(self.wall(root, "wall-n-02").get("points"), self.wall(before, "wall-n-02").get("points"))
+
+    def test_an_opening_on_a_curved_wall_sits_on_the_arc_at_its_offset_along_it(self):
+        self.edit("structure.yml", WALL, HALF)
+        self.edit("structure.yml", "    offset: 1 m\n    width: 1.2 m", "    offset: 4 m\n    width: 1.2 m")
+        root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
+        line = next(e for e in self.wall(root, "op-n-window").iter() if e.tag.endswith("line"))
+        for x, y in ((line.get("x1"), line.get("y1")), (line.get("x2"), line.get("y2"))):
+            self.assertAlmostEqual(math.hypot(float(x) - 2000, float(y)), 2000, delta=0.5)
+        angle = math.atan2(-float(line.get("y1")), float(line.get("x1")) - 2000)  # 4 m along a 2 m radius arc is 2 rad from the start
+        self.assertAlmostEqual(angle, math.pi - 2.0, places=3)
+
+    def test_a_curved_wall_boxes_follow_the_arc_for_furniture(self):
+        wall = "    path: [[-3 m, 0 m], [0 m, 0 m]]\n"
+        self.edit("structure.yml", wall, wall + "    bulges: [0.2 m]\n")  # bows up the page, away from the desk
+        self.assertEqual(self.problems(), [])
+        self.edit("structure.yml", "bulges: [0.2 m]", "bulges: [-0.2 m]")  # bows into the room: the desk's back now crosses it
+        self.has("fur-desk crosses the face of 'wall-n-03'")
 
 
 if __name__ == "__main__":

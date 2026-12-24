@@ -105,7 +105,8 @@ def _wall_boxes(wall):
     each bend, the join on the outside (a mitre up to SVG's default limit of 4, else a bevel). Open ends run on by half the
     thickness, as the drawn square caps do; a closed path is joined at its first point too."""
     try:
-        path = [(float(x), float(y)) for x, y in geometry.points(wall["path"], 2, "polyline")]
+        points = geometry.points(wall["path"], 2, "polyline")
+        path = [(float(x), float(y)) for x, y in geometry.flatten(points, geometry.wall_sagittas(wall, points))]
     except (KeyError, geometry.GeometryError):
         return []
     thickness = _metres(wall, "thickness")
