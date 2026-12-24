@@ -90,7 +90,7 @@ Conventions (decided so every house reads the same; change them with a new decis
   (`"0 m"` is straight; positive bows to the left of the direction of travel as drawn on the page, negative to the right; at
   at least 1 mm and at most half the chord, a half circle; at most 8 curved segments). The wall's length, and so an opening's `offset` and `width`, count
   along the arc; the curved path may not cross or touch itself; a vertex next to a curved segment is a bend. Derived `length` is
-  along the arc. The check is conservative by up to 0.12 % of the radius (a few mm). The plan draws the arc as short straight pieces and puts an opening on it; furniture is checked against that drawn wall. Not yet: glTF models draw a curved wall as its straight chords.
+  along the arc. The check is conservative by up to 0.12 % of the radius (a few mm). The plan draws the arc as short straight pieces and puts an opening on it; furniture is checked against that drawn wall. The glTF model builds the wall along the arc, with its openings cut at their offsets along it.
 - An opening's `offset` is to its near edge (the edge closer to the path's start); `width` is the rough opening in the wall.
   `sill` and `head` are heights above the level's floor, which is its `elevation`. Openings on one wall may touch but not overlap.
 - Limits: at most 500 points per shape, and no coordinate farther than 100 km from the level's origin.

@@ -8,7 +8,7 @@ The arcs of a curved wall (`curves_cross`, `flatten`) are the exception: they ar
 
 import math
 from fractions import Fraction
-from itertools import combinations
+from itertools import accumulate, combinations
 
 from . import units
 from .redact import shown_value
@@ -282,17 +282,26 @@ def flatten(path, sagittas):
     """The path with every arc replaced by short straight pieces: a list of (x, y), the original vertices as they were.
 
     A piece spans at most 180 / ARC_STEPS degrees, so the polyline lies within 0.4 % of the radius of the arc and is 0.04 % shorter."""
+    return flatten_marked(path, sagittas)[0]
+
+
+def flatten_marked(path, sagittas):
+    """`flatten` and, for each point, how far along the arcs it lies (metres, float): two lists of one length."""
     if sagittas is None or not any(sagittas):
-        return list(path)
-    out = [path[0]]
+        return list(path), [0.0, *accumulate(length([a, b]) for a, b in zip(path, path[1:], strict=False))]
+    out, marks, run = [path[0]], [0.0], 0.0
     for (a, b), s in zip(zip(path, path[1:], strict=False), sagittas, strict=True):
+        step = arc_length(a, b, s)
         if s:
             cx, cy, radius, first, sweep = _circle(a, b, s)
             pieces = max(2, math.ceil(abs(sweep) / math.pi * ARC_STEPS))
             out += [(cx + radius * math.cos(first + sweep * k / pieces), cy + radius * math.sin(first + sweep * k / pieces))
                     for k in range(1, pieces)]
+            marks += [run + step * k / pieces for k in range(1, pieces)]
+        run += step
         out.append(b)
-    return out
+        marks.append(run)
+    return out, marks
 
 
 _EPS = 1e-9  # metres: points closer than this are the same point in the arc crossing test

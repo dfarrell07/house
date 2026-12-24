@@ -249,18 +249,24 @@ def _model(mesh, item, shape, h):
 
 def _wall(mesh, wall, openings):
     """The wall as the plan draws it (square caps, joined bends) with its openings left out."""
-    path = _xy(wall["path"], 2, "polyline")
+    points = geometry.points(wall["path"], 2, "polyline")
+    sagittas = geometry.wall_sagittas(wall, points)
+    flat, marks = geometry.flatten_marked(points, sagittas)
+    path = [(float(x), float(y)) for x, y in flat]
     half, high = _si(wall["thickness"]) / 2, _si(wall["height"])
     stretches = [(a, b, math.dist(a, b)) for a, b in zip(path, path[1:], strict=False) if a != b]
     ways = [((b[0] - a[0]) / n, (b[1] - a[1]) / n) for a, b, n in stretches]
-    total = sum(n for _, _, n in stretches)
+    # openings count along the arcs, a flattened piece is a little shorter: `along` is each stretch's length on that count
+    along = [n for _, _, n in stretches] if sagittas is None else [m2 - m1 for m1, m2 in zip(marks, marks[1:], strict=False)]
+    total = sum(along)
     closed = len(stretches) > 2 and path[0] == path[-1]
     holes = []  # (from, to) along the path, (sill, head) above the floor
     for o in openings:
         at = _si(o["offset"])
         holes.append((min(at, total), min(at + _si(o["width"]), total), _si(o.get("sill", "0 m")), _si(o["head"])))
     run = 0.0
-    for i, ((a, _, length), (ux, uy)) in enumerate(zip(stretches, ways, strict=True)):
+    for i, ((a, _, flat_length), (ux, uy), length) in enumerate(zip(stretches, ways, along, strict=True)):
+        scale = flat_length / length
         start = run - (0.0 if i or closed else half)
         end = run + length + (0.0 if i < len(stretches) - 1 or closed else half)
         cuts = sorted({start, end, *(at for hole in holes for at in hole[:2] if start < at < end)})
@@ -272,7 +278,8 @@ def _wall(mesh, wall, openings):
                 solid.append((low, sill))
                 low = max(low, head)
             solid.append((low, high))
-            x1, y1, x2, y2 = a[0] + ux * (s - run), a[1] + uy * (s - run), a[0] + ux * (e - run), a[1] + uy * (e - run)
+            x1, y1, x2, y2 = (a[0] + ux * (s - run) * scale, a[1] + uy * (s - run) * scale,
+                              a[0] + ux * (e - run) * scale, a[1] + uy * (e - run) * scale)
             dx, dy = -uy * half, ux * half
             for bottom, above in solid:
                 if above - bottom > 1e-6:
@@ -294,8 +301,15 @@ def _yaw(clockwise):
 
 def _opening_node(item, wall):
     """Where the middle of the sill is, and which way the wall runs there."""
-    path = _xy(wall["path"], 2, "polyline")
+    points = geometry.points(wall["path"], 2, "polyline")
     width, sill = _si(item["width"]), _si(item.get("sill", "0 m"))
+    sagittas = geometry.wall_sagittas(wall, points)
+    if sagittas is not None:  # on an arc: the middle of the sill is on the curve, the opening faces along the chord between its jambs
+        at = _si(item["offset"]) + width / 2
+        (x, y), (ax, ay), (bx, by) = (geometry.point_along(points, sagittas, m) for m in (at, at - width / 2, at + width / 2))
+        return ({"translation": [_r(x), _r(sill), _r(y)], "rotation": _yaw(math.degrees(math.atan2(by - ay, bx - ax))),
+                 "extras": {"form": item["form"], "width": _r(width), "height": _r(_si(item["head"]) - sill)}})
+    path = _xy(wall["path"], 2, "polyline")
     at, run = _si(item["offset"]) + width / 2, 0.0
     for a, b in zip(path, path[1:], strict=False):
         step = math.dist(a, b)
