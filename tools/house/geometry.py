@@ -375,3 +375,29 @@ def curve_clash(path, sagittas):
     if flat:
         return flat
     return "an arc crosses or touches another segment" if curves_cross(path, sagittas) else None
+
+
+def wall_sagittas(wall, path):
+    """The usable arcs of a wall (a list of exact sagittas) or None: drawing and placing never fail on a curve `check` reports."""
+    try:
+        sagittas = bulges(wall, len(path) - 1)
+    except GeometryError:
+        return None
+    return None if sagittas is None or curve_problem(path, sagittas) or curve_clash(path, sagittas) else sagittas
+
+
+def point_along(path, sagittas, at):
+    """The point (x, y), in metres as floats, `at` metres along the path (along its arcs); past the end it stays on the last stretch."""
+    run = 0.0
+    curved = sagittas or [0] * (len(path) - 1)
+    segments = list(zip(zip(path, path[1:], strict=False), curved, strict=True))
+    for i, ((a, b), s) in enumerate(segments):
+        step = arc_length(a, b, s)
+        if at <= run + step or i == len(segments) - 1:
+            f = (at - run) / step if step else 0.0
+            if not s:
+                return float(a[0]) + float(b[0] - a[0]) * f, float(a[1]) + float(b[1] - a[1]) * f
+            cx, cy, radius, first, sweep = _circle(a, b, s)
+            return cx + radius * math.cos(first + sweep * f), cy + radius * math.sin(first + sweep * f)
+        run += step
+    raise GeometryError("a path needs two points")

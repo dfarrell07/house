@@ -90,12 +90,26 @@ def _label_at(pts, holes):
     return (a + b) / 2, y
 
 
+def _wall_line(wall):
+    """A wall's path in mm with its arcs drawn as short straight pieces (the same points when it has none)."""
+    pts = geometry.points(wall["path"], 2, "polyline")
+    sagittas = geometry.wall_sagittas(wall, pts)
+    return [(float(x * 1000), float(y * 1000)) for x, y in geometry.flatten(pts, sagittas)]
+
+
 def _opening(eid, item, wall):
     path, thick = _mm(wall["path"], 2, "polyline"), _length_mm(wall["thickness"])
     offset, width = _length_mm(item["offset"]), _length_mm(item["width"])
-    (ax, ay), (ux, uy) = _along(path, offset + width / 2)
-    ax, ay = ax - ux * width / 2, ay - uy * width / 2
-    bx, by = ax + ux * width, ay + uy * width
+    sagittas = geometry.wall_sagittas(wall, geometry.points(wall["path"], 2, "polyline"))
+    if sagittas is None:
+        (ax, ay), (ux, uy) = _along(path, offset + width / 2)
+        ax, ay = ax - ux * width / 2, ay - uy * width / 2
+        bx, by = ax + ux * width, ay + uy * width
+    else:  # on an arc: the jambs sit on the curve and the opening is drawn straight between them
+        pts = geometry.points(wall["path"], 2, "polyline")
+        (ax, ay), (bx, by) = (tuple(c * 1000 for c in geometry.point_along(pts, sagittas, (offset + w) / 1000)) for w in (0, width))
+        chord = math.hypot(bx - ax, by - ay) or 1.0
+        ux, uy = (bx - ax) / chord, (by - ay) / chord
     thin = max(thick / 10, 8.0)
 
     def line(side, **kw):  # a line across the gap, `side` thicknesses off the centreline
@@ -216,7 +230,7 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     extent = [p for _, _, pts in rooms for p in pts]
     for d in walls.values():
         half = _length_mm(d["thickness"]) / 2
-        extent += [(x + s * half, y + s * half) for x, y in _mm(d["path"], 2, "polyline") for s in (-1, 1)]
+        extent += [(x + s * half, y + s * half) for x, y in _wall_line(d) for s in (-1, 1)]
     left, top = min(x for x, _ in extent), min(y for _, y in extent)
     right, bottom = max(x for x, _ in extent), max(y for _, y in extent)
     span = max(right - left, bottom - top)
@@ -242,7 +256,7 @@ def render(house_dir, house_name, kinds, level=None, state=None):
         else:
             out.append(_tag("polygon", id=e, class_="room", points=_points(pts), **look))
     for e, d in walls.items():
-        pts = _mm(d["path"], 2, "polyline")
+        pts = _wall_line(d)
         closed = len(pts) > 3 and pts[0] == pts[-1]  # drawn as closed, so its first corner is joined like the others
         out.append(_tag("polygon" if closed else "polyline", id=e, class_="wall", points=_points(pts[:-1] if closed else pts),
                         fill="none", stroke="#222", stroke_width=_length_mm(d["thickness"]), stroke_linecap="square"))
