@@ -453,6 +453,69 @@ class Gltf(Built):
             self.blob()
 
 
+class Status(Built):
+    """The model is the house as it will stand: without what is to be demolished, with what is new."""
+
+    def mark(self, eid, status):
+        self.edit("structure.yml", f"  - id: {eid}\n", f"  - id: {eid}\n    status: {status}\n")
+
+    def checked(self):
+        self.assertEqual(self.problems(), [])
+        return self.model()
+
+    def extras(self, m, *ids):
+        return [m.nodes[e]["extras"].get("status") for e in ids]
+
+    def test_a_window_to_be_demolished_leaves_its_wall_whole_and_a_new_one_cuts_it(self):
+        whole = 4.14 * 2.4 * 0.14
+        ray = ((1.1, 1.5, -1.0), (0.0, 0.0, 1.0))  # through the old window, beside the new one
+        self.assertEqual(self.model().hits("wall-n-01", *ray), 0)
+        self.mark("op-n-window", "demolish")
+        m = self.checked()
+        self.assertEqual(m.hits("wall-n-01", *ray), 2)
+        self.assertAlmostEqual(m.volume("wall-n-01"), whole, places=5)
+        self.edit("structure.yml", "\nopenings:\n", "\nopenings:\n  - {id: op-n-new, wall: wall-n-01, form: window, status: new, "
+                                                    "offset: 1.5 m, width: 1 m, sill: 1 m, head: 2 m}\n")
+        m = self.checked()
+        self.assertEqual((m.hits("wall-n-01", *ray), m.hits("wall-n-01", (1.6, 1.5, -1.0), ray[1])), (2, 0))
+        self.assertAlmostEqual(m.volume("wall-n-01"), whole - 0.14, places=5)
+        self.assertEqual(self.extras(m, "op-n-window", "op-n-new", "wall-n-01"), ["demolish", "new", None])
+
+    def test_what_is_to_be_demolished_keeps_its_node_and_has_no_mesh(self):
+        self.edit("structure.yml", "\nfurnishings:\n", "\nstairs:\n  - id: st-old\n    level: lv-1\n    to: lv-2\n    path: [[5 m, 2 m], [8 m, 2 m]]\n"
+                                                       "    width: 0.8 m\n    risers: 16\nfurnishings:\n")
+        self.edit("structure.yml", "rooms:\n  - id", "  - {id: lv-2, building: bld-main, elevation: 2.8 m}\nrooms:\n  - id")
+        before, gone = self.checked(), ("rm-kitchen", "wall-i-01", "fur-desk", "st-old")
+        for eid in gone:
+            self.mark(eid, "demolish")
+        m = self.checked()
+        self.assertEqual(set(m.nodes), set(before.nodes))
+        self.assertEqual({e for e, n in before.nodes.items() if "mesh" in n} - {e for e, n in m.nodes.items() if "mesh" in n}, set(gone))
+        self.assertEqual(m.nodes["wall-i-01"]["translation"], before.nodes["wall-i-01"]["translation"])
+        self.assertEqual(self.extras(m, *gone, "op-i-passage"), ["demolish"] * 5)  # the passage goes with its wall
+        self.assertEqual(m.box("fur-lamp"), before.box("fur-lamp"))
+
+    def test_what_stays_is_not_marked_and_the_model_of_it_is_the_same(self):
+        before = self.blob()
+        self.assertNotIn(b'"status"', before)
+        self.mark("wall-n-02", "existing")
+        self.assertEqual(self.blob(), before)
+
+    def test_a_new_level_marks_what_is_on_it(self):
+        self.mark("lv-1", "new")
+        m = self.checked()
+        self.assertEqual(self.extras(m, "lv-1", "rm-kitchen", "wall-n-02", "op-bay-window", "wall-n-01", "op-n-window", "fur-desk"),
+                         ["new"] * 4 + [None] * 3)  # wall-n-01 says it is there already, and a desk is not part of the level
+
+    def test_nothing_that_stays_is_nothing_to_draw(self):
+        self.edit("structure.yml", "    status: existing\n", "")
+        self.mark("bld-main", "demolish")
+        text = (self.house / "spec" / "structure.yml").read_text()
+        (self.house / "spec" / "structure.yml").write_text(text[:text.index("furnishings:")])
+        with self.assertRaisesRegex(gltf.GltfError, "nothing that stays"):
+            self.blob()
+
+
 class Curved(Built):
     """wall-n-01 made a half circle of 2 m radius about (2, 0) bowing up the page, its window moved to 4 m to 5.2 m along the arc."""
 
