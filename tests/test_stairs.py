@@ -20,6 +20,7 @@ from tools.house import export, geometry, gltf, plan, query, stairs, states  # n
 UPPER = "  - id: lv-2\n    name: Upper floor\n    building: bld-main\n    elevation: 2.8 m\n"
 STRAIGHT = "[[0 m, 0 m], [3 m, 0 m]]"
 ELL = "[[0 m, 0 m], [2 m, 0 m], [2 m, 2.2 m]]"  # 0.8 m wide: flights of 1.6 m and 1.8 m either side of the landing
+LEVELS = {"lv-1": ("levels", {"elevation": "0 m"}), "lv-2": ("levels", {"elevation": "2.8 m"})}
 DOGLEG = "[[0 m, 0 m], [2 m, 0 m], [2 m, 0.8 m], [0 m, 0.8 m]]"  # the two landings are one half landing
 
 
@@ -86,6 +87,20 @@ class Layout(unittest.TestCase):
             self.assertAlmostEqual(risers[i], at, places=5)
         (_, before), (_, after) = (stairs.sections(path, width, risers[i], risers[i])[0] for i in (7, 8))
         self.assertLess(math.dist(before, after), 1e-5)  # the flights meet at that corner and do not overlap
+
+
+    def blocks(self, *args, **more):
+        """The areas of the blocks, each a plain polygon."""
+        found = [poly for poly, _, _ in stairs.steps(stair(*args, **more), LEVELS)]
+        self.assertEqual([geometry.polygon_problem([(Fraction(x), Fraction(y)) for x, y in p]) for p in found], [None] * len(found))
+        return [float(area(p)) for p in found]
+
+    def test_a_lone_riser_at_the_end_is_there_when_the_landing_before_it_is_a_little_short(self):
+        self.assertAlmostEqual(self.blocks("[[0 m, 0 m], [2 m, 0 m], [2 m, 0.3995 m]]", 9, flights=[8, 1])[-1], 0.8 * 0.7995, places=3)
+
+    def test_a_landing_that_winds_round_is_cut_between_the_inner_corners_of_its_turns(self):
+        path = "[[0 m, 0 m], [0.4 m, 0 m], [0.4 m, -1.1 m], [-0.552628 m, -0.55 m], [-0.227628 m, 0.012917 m]]"  # 90, 120 and 90 degrees
+        self.assertEqual(len(self.blocks(path, 3, flights=[1, 0, 0, 2])), 4)
 
 
 class Checks(StairCase):
