@@ -122,6 +122,16 @@ class States(StateCase):
                           "  - {id: rm-kitchen, derived: area, is: gt, value: 11 m2}\n")
         self.assertEqual(self.found(), [])
 
+    def test_a_state_may_ask_that_a_door_opens_fully(self):
+        wanted = "checks:\n  - {id: op-office-door, derived: opens, is: ge, value: 90 deg}\n"
+        for sid, at in (("clear", "[-0.77 m, 1 m]"), ("tight", "[-0.77 m, 2.4 m]")):
+            self.make(sid, "  - op: add\n    kind: furnishings\n    element: {id: fur-side-table, room: rm-office, form: table, "
+                           f"at: {at}, width: 0.4 m, depth: 0.4 m}}\n")
+            p = self.house / "states" / sid / "state.yml"
+            p.write_text(p.read_text() + wanted)
+        self.assertEqual([p.split("states/")[1] for p in self.found()],
+                         ["tight: check 1: check failed: 'op-office-door'.'opens' is not ge the value"])
+
     def test_a_failing_derived_check_names_ids_not_values(self):
         self.state_checks("  - {id: cir-08, derived: utilisation, is: lt, value: 0.5}\n")
         problems = self.refused("states/dchk:", "check 1: check failed", "cir-08", "utilisation")

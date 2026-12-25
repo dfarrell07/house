@@ -5,7 +5,10 @@ drawn on the page (the left of a positive bulge). Both or neither: without them 
 
 import math
 
-from . import geometry, units
+from . import furnishings, geometry, units
+from .furnishings import SLACK_M
+
+OPEN = 90.0  # degrees: as far as a door is taken to turn
 
 
 def check(eid, item, f, err):
@@ -55,3 +58,58 @@ def reach(hung):
     """The corners of the square on the shut and the open leaf, which holds all the leaf passes over."""
     (x, y), (dx, dy), (ex, ey), length = hung
     return [(x, y), *tips(hung), (x + (dx + ex) * length, y + (dy + ey) * length)]
+
+
+def _angles(a, b, far):
+    """The angles (degrees from the shut leaf) at the two ends of what the segment a-b has within a leaf's sweep, none when it stays out.
+
+    The sweep is convex and holds the hinge at its corner, so along the segment the angle only grows or only falls."""
+    (ax, ay), (dx, dy) = a, (b[0] - a[0], b[1] - a[1])
+    square = dx * dx + dy * dy
+    along = ax * dx + ay * dy
+    inside = along * along - square * (ax * ax + ay * ay - far * far)  # negative: the line misses the circle
+    if not square or inside < 0:
+        return []
+    low, high = max(0.0, (-along - math.sqrt(inside)) / square), min(1.0, (-along + math.sqrt(inside)) / square)
+    for start, end in ((ax - SLACK_M, b[0] - SLACK_M), (ay, b[1])):  # past the hinge, and on the swing side of the wall face
+        if start < 0 and end < 0:
+            return []
+        if start < 0:
+            low = max(low, start / (start - end))
+        elif end < 0:
+            high = min(high, start / (start - end))
+    if low > high:
+        return []
+    return [math.degrees(math.atan2(max(ay + t * dy, 0.0), ax + t * dx)) for t in (low, high)]
+
+
+def turn(hung, shape):
+    """How far the leaf turns (degrees, at most 90) before it meets a polygon: the smallest angle at which any of it lies in the sweep.
+
+    A piece may touch the jambs or pass them by the slack of 1 mm, as it may a wall face."""
+    (hx, hy), (ux, uy), (vx, vy), length = hung
+    own = [((x - hx) * ux + (y - hy) * uy, (x - hx) * vx + (y - hy) * vy) for x, y in shape]  # x along the shut leaf, y the way it opens
+    far = length - SLACK_M
+    if geometry.locate((far, 0.0), own) == "in":  # it covers the shut leaf's end, perhaps the whole sweep
+        return 0.0
+    return min([OPEN, *(angle for a, b in zip(own, own[1:] + own[:1], strict=True) for angle in _angles(a, b, far))])
+
+
+def opens(item, elements):
+    """How far a door turns before its leaf meets a piece of furniture on its level, in degrees up to 90, or None when unknown.
+
+    Left out: rugs, a piece known to start at or above the door's head, and one whose size nobody has measured."""
+    wall = elements.get(item.get("wall"), ("", {}))[1]
+    hung = hang(item, wall)
+    if hung is None:
+        return None
+    head = float(units.to_si(item["head"], "length")) - SLACK_M
+    rooms = {e for e, (kind, room) in elements.items() if kind == "rooms" and room.get("level") == wall["level"]}
+    least = OPEN
+    for kind, piece in elements.values():
+        if kind != "furnishings" or piece["form"] == "rug" or piece["room"] not in rooms:
+            continue
+        base, shape = furnishings.base(piece, elements), furnishings.footprint(piece, elements)
+        if shape and (base is None or base < head):
+            least = min(least, turn(hung, shape))
+    return round(least, 6)

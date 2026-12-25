@@ -105,6 +105,12 @@ A door may say how it hangs: `hinge` is the jamb it hangs on, `start` (nearer th
 bulge bows; on a path running right across the page, left is up). Give both or neither: left out means unknown, and nothing is
 drawn or derived. Reversing a path swaps both. A window or a passage has neither.
 
+The export derives `opens` for such a door: how far it turns, in `deg` up to 90, before its leaf (a line from the hinge at the wall
+face, as long as the opening is wide; on a curved wall, as the straight line between its jambs) meets the footprint of a piece of
+furniture on its level. Rugs, pieces whose underside is known to be at or above the door's head and pieces of unknown size are left out, a touch of up to 1 mm does not count, and walls, other
+doors, handles and the leaf's thickness are not looked at. It is shown, not enforced: a real door may hit a desk. A state that must not
+have that says so in its `checks:`.
+
 ## Evidence and measurements
 
 The adopted value lives on the element (`thickness: 140 mm`); where it came from lives apart, so a doubtful number can be traced and
@@ -129,8 +135,8 @@ domain; parents never loop). Loads stay on the devices and circuits (`circuit`, 
 `make export [HOUSE=h]` (`python3 -m tools.house export`) prints one house as JSON on stdout, only after the spec passes its
 checks. It lists plain elements by kind (sealed kinds never appear), each quantity as `{"text", "si", "unit"}` (SI base units;
 flow in m3/s), and a `derived` map (each value `{"si", "unit"}`, null beyond float range): room area from its outline, wall path
-length, and per circuit the load of its devices, its capacity (breaker x voltage in VA) and the utilisation (load over capacity,
-a dimensionless `{"si": ratio, "unit": "1"}`; `si` is null when the capacity is 0). Utilisation is shown, never enforced: the
+length, how far a door `opens`, and per circuit the load of its devices, its capacity (breaker x voltage in VA) and the utilisation
+(load over capacity, a dimensionless `{"si": ratio, "unit": "1"}`; `si` is null when the capacity is 0). Utilisation is shown, never enforced: the
 owner decides what is too much.
 The text is sorted, with fixed indent and no timestamps or paths, so two runs are identical and a diff shows only real changes.
 
@@ -266,6 +272,7 @@ names only, never the values.
 checks:
   - {id: cir-08, derived: utilisation, is: le, value: 0.8}   # a ratio is a plain number
   - {id: rm-kitchen, derived: area, is: ge, value: 12 m2}   # other values carry a unit of the same dimension
+  - {id: op-office-door, derived: opens, is: ge, value: 90 deg}   # no furniture in the way
 ```
 
 They run on the state's result only, after it passes the as-built checks, and compare with a relative tolerance of 1e-9 (absolute 1e-12 near zero). A derived value that has no number, such as a utilisation of a circuit with no capacity, fails its check.
