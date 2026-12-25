@@ -417,11 +417,13 @@ rules for `OUT` are those of the 3D model. Units are metres, z up, and a plan po
 - A room is a solid as high as its `height`, or its outline without one, with its net floor area. A stair is its flights and landings,
   a roof the solid of the 3D model with its area, furniture its few boxes, and a piece without a height its
   footprint. What has no known size or place has no shape.
-- `status` is the `Status` of the element's standard property set, or of a set `House_Common` for a building, level or room. What is
-  to be demolished is there with its shape, and still cuts its wall, until a state removes it: filter on `Status`.
+- `status`, or that of what an element is part of (see "Floor plans"), is the `Status` of its standard property set, or of a set
+  `House_Common` for a building, level or room; a void and the parts of a stair have it too. What is to be demolished is there with its
+  shape, and still cuts its wall, until a state removes it: filter on `Status`. Hiding an old window leaves its hole: delete the void
+  to close it.
 
-The site has no coordinates, address or north. Sealed kinds, the inventory, notes, products, systems, devices and equipment are not
-written. The same spec gives the same bytes.
+The site has no coordinates, address or north. Sealed kinds, the inventory, notes, products, zones and what belongs to the
+systems (circuits, panels, pipes, valves, devices, equipment) are not written. The same spec gives the same bytes.
 
 ## Furniture
 
