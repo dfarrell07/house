@@ -476,9 +476,9 @@ def room_label(name, outline, room, view, below=0.5):
     return x, _clear_of(x, y, font, view.boxes + edges, (top, bottom), above, below, across), size, up, (right - left, bottom - top)
 
 
-def _walls(walls, status, font):
-    """The new walls, light inside once all their edges are drawn so that they join; over them the outline of those to be demolished,
-    which they may replace; over both, where they meet it, what stays."""
+def _walls(walls, status, font, openings):
+    """The new walls, light inside once all their edges are drawn so that they join, with their `openings`; over them the outline of
+    those to be demolished, which they may replace; over both, where they meet it, what stays."""
     def line(e, ink, inside=0.0):
         pts, thick = _wall_line(walls[e]), _length_mm(walls[e]["thickness"])
         closed = len(pts) > 3 and pts[0] == pts[-1]  # drawn as closed, so its first corner is joined like the others
@@ -487,7 +487,7 @@ def _walls(walls, status, font):
                     stroke_width=max(thick - inside, 0), stroke_linecap="square")
 
     new = [e for e in walls if status[e] == "new"]
-    out = [line(e, NEW) for e in new] + [line(e, NEW_FILL, font / 7) for e in new]
+    out = [line(e, NEW) for e in new] + [line(e, NEW_FILL, font / 7) for e in new] + openings
     for e, d in walls.items():
         if status[e] == "demolish":
             rings = _faces(_wall_line(d), _length_mm(d["thickness"]) / 2)
@@ -537,16 +537,18 @@ def render(house_dir, house_name, kinds, level=None, state=None):
             out.append(_tag("polygon", id=e, class_=_class("room", status[e]), points=_points(pts), **look))
     for e, d in view.flights:
         out += _stair(e, d, d["level"] == view.level, font, status[e])
-    out += _walls(view.walls, status, font)
+
+    def cut(new):  # in a new wall, itself light green, the gap stays white
+        return [tag for e, d in view.openings if stays(e) and (status[d["wall"]] == "new") == new
+                for tag in _opening(e, d, view.walls[d["wall"]], status[e], NEW_FILL if status[e] == "new" and not new else "#fff")]
+
+    out += _walls(view.walls, status, font, cut(True))
     gone = [(e, d, view.walls[d["wall"]]) for e, d in view.openings if not stays(e)]
     for _, d, wall in gone:
         if stays(d["wall"]):  # the wall closes there
             frames, thick = _across(d, wall)
             out.append(_line(_beside(frames, 0), class_="closed", stroke="#bbb", stroke_width=thick))
-    for e, d in view.openings:
-        if stays(e):
-            gap = NEW_FILL if status[e] == "new" != status[d["wall"]] else "#fff"  # in a new wall, itself light green, the gap stays white
-            out += _opening(e, d, view.walls[d["wall"]], status[e], gap)
+    out += cut(False)
     for e, d, wall in gone:
         out += _opening_gone(e, d, wall, font, stays(d["wall"]))
     for e, d in view.pieces:
