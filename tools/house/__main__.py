@@ -175,7 +175,7 @@ def main(argv=None):
             q.add_argument("id")
     for name, help_ in (("export", "the plain spec as deterministic JSON on stdout"), ("plan", "one level as an SVG floor plan on stdout"),
                         ("gltf", "a 3D model (.glb) in build/ or --out"),
-                        ("state-diff", "ids a future state adds, changes and removes")):
+                        ("state-diff", "ids a future state adds, changes, removes and touches")):
         o = sub.add_parser(name, help=help_ + " (refuses a spec that fails its checks)")
         o.add_argument("--house")
         o.add_argument("--state", required=name == "state-diff")
