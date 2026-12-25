@@ -426,6 +426,12 @@ class OpeningStatus(Consistency):
         self.edit("structure.yml", "window\n    status: existing", "window\n    status: new")
         self.one("op-n-window.status is new")
 
+    def test_a_wall_goes_with_its_level(self):
+        self.edit("structure.yml", "    status: existing\n", "")
+        self.edit("structure.yml", "  - id: lv-1\n", "  - id: lv-1\n    status: demolish\n")
+        self.edit("structure.yml", "    name: Kitchen window\n", "    name: Kitchen window\n    status: new\n")
+        self.one("op-n-window.status is new but wall-n-01 is to be demolished")
+
     def test_an_opening_that_goes_or_says_nothing_is_fine(self):
         self.statuses("demolish", "demolish")
         self.fine()
