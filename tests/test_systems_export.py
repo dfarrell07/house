@@ -133,8 +133,7 @@ class Export(HouseCase):
 
     def test_quantities_inside_nested_items_are_expanded(self):
         wall = next(w for w in self.build()["elements"]["walls"] if w["id"] == "wall-n-01")
-        wall_text = (self.house / "spec" / "structure.yml").read_text()
-        self.assertNotIn("layers", wall_text)
+        self.assertNotIn("layers", wall)
         self.edit("structure.yml", "  - id: wall-n-01\n", "  - id: wall-n-01\n    layers: [{material: drywall, thickness: 12.5 mm}]\n")
         wall = next(w for w in self.build()["elements"]["walls"] if w["id"] == "wall-n-01")
         self.assertEqual(wall["layers"], [{"material": "drywall", "thickness": {"text": "12.5 mm", "si": 0.0125, "unit": "m"}}])
