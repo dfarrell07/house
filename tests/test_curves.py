@@ -14,7 +14,7 @@ from test_schema import KINDS, HouseCase  # noqa: E402
 
 import xml.etree.ElementTree as ET  # noqa: E402
 
-from tools.house import export, geometry, plan  # noqa: E402
+from tools.house import export, geometry, plan, query  # noqa: E402
 
 CHORD = [(Fraction(0), Fraction(0)), (Fraction(4), Fraction(0))]
 WALL = "    path: [[0 m, 0 m], [4 m, 0 m]]\n"  # wall-n-01, with the kitchen window at offset 1 m, 1.2 m wide
@@ -217,6 +217,28 @@ class Drawing(HouseCase):
         self.assertEqual(self.problems(), [])
         self.edit("structure.yml", "bulges: [0.2 m]", "bulges: [-0.2 m]")  # bows into the room: the desk's back now crosses it
         self.has("fur-desk crosses the face of 'wall-n-03'")
+
+
+class ExampleBay(HouseCase):
+    """The bay of the example house: wall-n-02 with an arc of 2 m radius between two straight pieces, a window in it."""
+
+    def test_the_outline_of_the_living_room_follows_the_wall_round_the_bay(self):
+        living = query.index(self.house)["rm-living"]["data"]
+        bay = [(float(x), float(y)) for x, y in geometry.points(living["outline"], 3, "polygon") if y < 0]
+        self.assertEqual(len(bay), 5)
+        for x, y in bay:
+            self.assertAlmostEqual(math.hypot(x - 6.2, y - 1.6), 2, delta=0.001)
+
+    def test_its_length_and_its_window_run_along_the_arc(self):
+        derived = export.build(self.house, KINDS)["derived"]["wall-n-02"]["length"]["si"]
+        self.assertAlmostEqual(derived, 1 + 4 * math.asin(0.6) + 1.1, places=9)
+        root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
+        window = next(e for e in root.iter() if e.get("id") == "op-bay-window")
+        gap = next(e for e in window.iter() if e.tag.endswith("polyline"))
+        pts = [tuple(float(v) / 1000 for v in p.split(",")) for p in gap.get("points").split()]
+        for (x, y), along in ((pts[0], 0.49), (pts[-1], 2.09)):
+            turn = along / 2 - math.asin(0.6)  # from the middle of the bay
+            self.assertAlmostEqual(math.dist((x, y), (6.2 + 2 * math.sin(turn), 1.6 - 2 * math.cos(turn))), 0, delta=0.001)
 
 
 if __name__ == "__main__":
