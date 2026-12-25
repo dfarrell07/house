@@ -128,6 +128,8 @@ openings:
     offset: 1.1 m
     width: 0.9 m
     head: 2.1 m
+    hinge: start
+    swing: right
   - id: op-bay-window
     wall: wall-n-02
     name: Bay window
@@ -162,12 +164,16 @@ openings:
     offset: 0.5 m
     width: 0.8 m
     head: 2.1 m
+    hinge: start
+    swing: right
   - id: op-office-door
     wall: wall-w-02
     form: door
     offset: 0.3 m
     width: 0.8 m
     head: 2.1 m
+    hinge: start
+    swing: left
   - id: op-office-window
     wall: wall-w-03
     form: window
