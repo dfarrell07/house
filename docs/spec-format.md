@@ -241,8 +241,8 @@ point `[x, y]` of the spec is at `(x, -y)`.
   wall is an outline of its own, so outlines overlap where two walls meet, as the plan draws them. An outline can cross itself at a
   bend sharper than 90 degrees, by a curve, at a bend with less wall beside it than the thickness (a short return, a post between
   two openings), or where the wall passes closer to itself than its thickness.
-- `DOORS` (one line in the gap), `WINDOWS` (three) and `PASSAGES` (two dashed). `FURNITURE`: footprints; a point when the size is
-  unknown.
+- `DOORS`: one line in the gap and, for a door with `hinge` and `swing`, the leaf open at 90 degrees with a true quarter circle.
+  `WINDOWS`: three lines in the gap. `PASSAGES`: two dashed ones. `FURNITURE`: footprints; a point when the size is unknown.
 - `ROOMS`: outlines and holes as written in the spec, usually along the middle of the walls. The area on layer `TEXT` is that of
   the outline less its holes.
 - `IDS`: the id beside each element. The layer is off; switch it on in the layer list.

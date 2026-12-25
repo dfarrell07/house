@@ -236,6 +236,32 @@ class Curves(Drawing):
         self.near([centre], [(4000, -50, 120)])
 
 
+class Swings(Drawing):
+    """The office door as in test_doors: 0.8 m wide in a wall 140 mm thick, its jambs at y 2.7 m (the start) and 1.9 m."""
+
+    HUNG = "    hinge: start\n    swing: left\n  - id: op-office-window"
+
+    def swings(self, hung):
+        self.edit("structure.yml", self.HUNG, hung + "  - id: op-office-window")
+        found = [line for line in self.lines("DOORS") if len(line) == 3 and line[0][0] in (-70, 70)]
+        self.edit("structure.yml", hung + "  - id: op-office-window", self.HUNG)
+        return found
+
+    def test_the_open_leaf_and_a_true_quarter_circle_about_the_hinge(self):
+        for hinge, swing, y, shut in (("start", "left", -2700, -1900), ("end", "left", -1900, -2700),
+                                      ("start", "right", -2700, -1900), ("end", "right", -1900, -2700)):
+            with self.subTest(hinge=hinge, swing=swing):
+                side = -1 if swing == "left" else 1
+                (line,) = self.swings(f"    hinge: {hinge}\n    swing: {swing}\n")
+                self.near([p[:2] for p in line], [(side * 70, y), (side * 870, y), (side * 70, shut)])
+                self.assertEqual((line[0][2], line[2][2]), (0, 0))
+                self.assertAlmostEqual(abs(line[1][2]), math.tan(math.pi / 8), places=9)
+                self.near([circle(*line[1:])], [(side * 70, y, 800)])
+
+    def test_a_door_that_does_not_say_how_it_hangs_is_its_line_in_the_gap_alone(self):
+        self.assertEqual((len(self.lines("DOORS")), self.swings("")), (6, []))
+
+
 class Bends(Drawing):
     BENT = "[[0 m, 0 m], [0 m, -2 m], [4 m, -2 m]]"
 
