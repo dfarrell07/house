@@ -385,5 +385,34 @@ class Headroom(Consistency):
         self.assertEqual(len(self.problems()), 1)
 
 
+class DeviceRoom(Consistency):
+    def fridge(self, more="", device="dev-fridge", room="rm-living", at="[6 m, 2 m]"):
+        self.edit("structure.yml", "products:\n", f"  - {{id: fur-fridge, room: {room}, form: appliance, at: {at}, device: {device}{more}}}\nproducts:\n")
+
+    def test_a_piece_is_in_the_room_of_its_device(self):
+        self.fridge(room="rm-kitchen", at="[2 m, 1 m]")
+        self.fine()
+        self.edit("structure.yml", "fur-fridge, room: rm-kitchen", "fur-fridge, room: rm-living")  # `at` is then outside the room too
+        self.one("fur-fridge.device: 'dev-fridge' is in rm-kitchen but the piece is in rm-living", "or leave `device` off this piece")
+
+    def test_equipment_counts_too(self):
+        self.fridge(device="eq-sink-kitchen")
+        self.one("fur-fridge.device: 'eq-sink-kitchen' is in rm-kitchen")
+
+    def test_a_piece_to_be_demolished_may_keep_a_device_that_moves(self):
+        self.fridge(more=", status: demolish")
+        self.fine()
+
+    def test_a_device_with_its_own_problem_is_reported_once(self):
+        self.fridge(device="cir-07")
+        self.one("fur-fridge.device: 'cir-07' is not a dev- or eq- element")
+        self.edit("structure.yml", "device: cir-07", "device: dev-fridge")
+        for room in ("rm-none", "lv-1", "[rm-kitchen]"):
+            with self.subTest(room=room):
+                self.edit("systems.yml", "circuit: cir-07\n    room: rm-kitchen", f"circuit: cir-07\n    room: {room}")
+                self.one("dev-fridge.room")
+                self.edit("systems.yml", f"circuit: cir-07\n    room: {room}", "circuit: cir-07\n    room: rm-kitchen")
+
+
 if __name__ == "__main__":
     unittest.main()
