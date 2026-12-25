@@ -294,7 +294,7 @@ def _overlaps(elements, err):
     """Two openings on one wall may not share any stretch of it (touching edges are fine)."""
     spans = {}
     for eid, (kind, item, f) in elements.items():
-        if kind == "openings" and isinstance(item, dict) and isinstance(item.get("wall"), str):
+        if kind == "openings" and isinstance(item, dict) and isinstance(item.get("wall"), str) and not _leaving(item):
             offset, width = _length(item, "offset", 0), _length(item, "width", Fraction(1, 1000))
             if offset is not None and width is not None:
                 spans.setdefault(item["wall"], []).append((offset, offset + width, eid, item, f))
