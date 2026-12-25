@@ -53,7 +53,7 @@ References are ids of the named prefix; they must exist.
 | `media` | `med` | form, sha256, taken | of (any elements, many); form: photo, scan, manual, invoice, permit, drawing |
 | `measurements` | `ms` | of, value, tol, on | method, by, evidence (media, many) |
 | `panels` | `pnl` | main (current), voltage | room, spaces (whole number), fed_from (another panel) |
-| `circuits` | `cir` | breaker, voltage | panel, poles (1 to 3) |
+| `circuits` | `cir` | breaker, voltage | panel, poles (1 to 4) |
 | `pipes` | `pipe` | carries (cold, hot, drain) | branch_of (another pipe), source (a device or equipment), diameter, material, length, fall (length) |
 | `valves` | `vlv` | pipe | room |
 | `devices` | `dev` | room | load (power), circuit, supply (pipes, many), drain (a pipe) |
@@ -186,7 +186,8 @@ A `panels` element (`pnl-`) is a breaker panel: `main` is its main breaker, or f
 feeds it; `voltage` is its supply (the full 240 V of a US split-phase service, not the 120 V of one leg) and `fed_from` the panel a
 subpanel hangs on (these never loop). A circuit names its `panel`. Write a US two-pole circuit as 240 V also when it feeds two
 120 V halves, else its utilisation is doubled. `spaces` is how many single-pole breakers the panel can hold, so a slot that takes a
-tandem breaker counts as two; `poles` is how many of those a circuit's breaker takes (1 when left out). `check` refuses circuits
+tandem breaker counts as two; `poles` is how many of those a circuit's breaker takes (1 when left out, 4 for a
+European three-phase breaker that switches the neutral too). `check` refuses circuits
 that take more than `spaces`; a circuit marked `demolish` is not counted, nor is the breaker that feeds a subpanel, since no
 circuit describes it.
 

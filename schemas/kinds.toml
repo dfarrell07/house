@@ -156,7 +156,7 @@ required = ["breaker", "voltage"]
 breaker = { dim = "current", min = "1 A" }
 voltage = { dim = "voltage", min = "1 V" }
 panel = { ref = "pnl" }
-poles = { type = "int", min = 1, max = 3 }  # panel spaces its breaker takes; 1 when left out
+poles = { type = "int", min = 1, max = 4 }  # panel spaces its breaker takes; 1 when left out
 
 # Water (docs/spec-format.md "Water"): each pipe names the next one toward the street, `branch_of`, a drain too (the pipe it empties into),
 # or for supply the device or equipment it comes out of, `source`: a water heater, a softener. `supply` and `drain` tie on what uses it.

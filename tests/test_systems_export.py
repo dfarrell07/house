@@ -154,11 +154,18 @@ class Panels(HouseCase):
         self.add("circuits", *(f"id: cir-{i}, breaker: 15 A, voltage: 120 V, panel: pnl-main" for i in range(20, 70)))
         self.assertEqual(self.problems(), [])
 
+    def test_a_breaker_of_four_modules_takes_four_spaces(self):
+        self.edit("systems.yml", "spaces: 20", "spaces: 5")
+        self.add("circuits", "id: cir-20, breaker: 16 A, voltage: 400 V, panel: pnl-main, poles: 4")  # three phases and the neutral
+        self.assertEqual(self.problems(), [])
+        self.edit("systems.yml", "spaces: 5", "spaces: 4")
+        self.has("pnl-main has 4 spaces but its circuits take 5")
+
     def test_a_bad_poles_or_spaces_is_reported_once_by_the_schema(self):
-        self.edit("systems.yml", "    panel: pnl-main\n", "    panel: pnl-main\n    poles: 4\n")
+        self.edit("systems.yml", "    panel: pnl-main\n", "    panel: pnl-main\n    poles: 5\n")
         self.assertEqual(len(self.problems()), 1)
-        self.has("cir-07.poles", "outside max 3")
-        self.edit("systems.yml", "    poles: 4\n", "")
+        self.has("cir-07.poles", "outside max 4")
+        self.edit("systems.yml", "    poles: 5\n", "")
         self.edit("systems.yml", "spaces: 20", "spaces: 0")
         self.assertEqual(len(self.problems()), 1)
         self.has("pnl-main.spaces", "outside min 1")
