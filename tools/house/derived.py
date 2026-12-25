@@ -9,7 +9,7 @@ import re
 from fractions import Fraction
 from itertools import combinations, pairwise
 
-from . import doors, furnishings, geometry, roofs, stairs, units, water
+from . import doors, furnishings, geometry, phase, roofs, stairs, units, water
 from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
@@ -281,7 +281,7 @@ def _opening(eid, item, f, elements, err):
     if not wall or wall[0] != "walls" or not isinstance(wall[1], dict):
         return
     w = wall[1]
-    if _leaving(w) and item.get("status") in ("existing", "new"):  # left out, it says nothing: the opening goes with its wall
+    if phase.among(w, elements) == "demolish" and item.get("status") in ("existing", "new"):  # left out, it goes with its wall
         err(f, item, "status", f"{eid}.status is {item['status']} but {item['wall']} is to be demolished: "
                                "mark the opening `demolish` too, or put it on a wall that stays")
     wh = _length(w, "height", Fraction(1, 1000))
