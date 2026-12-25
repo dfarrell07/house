@@ -62,6 +62,20 @@ class Checks(HouseCase):
         self.edit("structure.yml", "    building: bld-main\n", "    building: [bld-main]\n")
         self.has("lv-1.building")
 
+    def test_a_piece_to_be_demolished_may_be_left_behind_by_its_changed_room(self):
+        self.edit("structure.yml", "outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]",
+                  "outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n    holes: [[[2.5 m, 0.5 m], [3.5 m, 0.5 m], [3.5 m, 1.5 m], [2.5 m, 1.5 m]]]")
+        self.edit("structure.yml", "    area: 12 m2\n", "")
+        for at, height, why in (("[1 m, 4 m]", "1 m", "fur-old.at is outside the outline"), ("[3 m, 1 m]", "1 m", "fur-old.at is inside hole 1"),
+                                ("[1 m, 1 m]", "2.6 m", "fur-old reaches 2.6 m")):
+            with self.subTest(at=at):
+                piece = f"  - {{id: fur-old, room: rm-kitchen, form: other, at: {at}, width: 1 m, depth: 1 m, height: {height}, status: new}}\n"
+                self.edit("structure.yml", "furnishings:\n", "furnishings:\n" + piece)
+                self.has(why)
+                self.edit("structure.yml", piece, gone := piece.replace("new", "demolish"))
+                self.assertEqual(self.problems(), [])
+                self.edit("structure.yml", gone, "")
+
     def test_the_turn_counts_at_a_wall(self):
         self.edit("structure.yml", "rotation: 270 deg", "rotation: 0 deg")  # 1.2 m wide now runs into the west wall
         self.has("fur-shelving crosses the face of 'wall-w-03'")

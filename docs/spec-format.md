@@ -381,7 +381,7 @@ before the turn, balanced around 0) replaces the rectangle for an L-shaped desk 
 underside; `on` stacks a piece on another in the same room. `device` names the `dev-` or `eq-` element of an appliance, which
 keeps its load or flow. The check refuses a centre outside the room and a footprint that crosses a wall face by more than 1 mm;
 pieces may overlap each other. A piece may stand where a wall is to be demolished unless it is to be demolished too, and one to be
-demolished where a wall is new. A piece is in the same room as its `device` (leave `device` off a second piece elsewhere, such as an
+demolished where a wall is new; that one may also be left behind by a new outline, hole or height of its room. A piece is in the same room as its `device` (leave `device` off a second piece elsewhere, such as an
 outdoor unit), and its top is not above the room's `height` (5 cm slack; under a sloped ceiling, write the highest point), unless its underside is within 10 cm of
 the ceiling, as a downlight's is. With a `base`, only the piece's own `height` is held against the room: a maker's includes the whole cord of a
 hanging lamp.
