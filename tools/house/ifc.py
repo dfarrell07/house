@@ -1,7 +1,7 @@
 """`python3 -m tools.house ifc`: the plain spec as a deterministic IFC4 building model (ISO 16739-1:2018, STEP text).
 
 Where glTF holds meshes, this holds a building: a project, a site, buildings, levels and rooms; walls with the openings that void them,
-doors and windows that fill those, stairs with their flights and furniture. The unit is the metre and z is up. The plan's y runs down
+doors and windows that fill those, stairs with their flights, roofs and furniture. The unit is the metre and z is up. The plan's y runs down
 the page, so plan `(x, y, height)` becomes `(x, -y, height)` and the model looks as drawn, not mirrored.
 
 A body is a plan outline pulled upward; the arc of a curved wall stays an arc. A GlobalId is the UUIDv5 of an element's id in the
@@ -15,7 +15,7 @@ import uuid
 from itertools import pairwise
 from typing import NamedTuple
 
-from . import dxf, furnishings, geometry, gltf, query, spec, stairs, units
+from . import dxf, furnishings, geometry, gltf, query, roofs, spec, stairs, units
 
 MAGIC = b"ISO-10303-21;"
 MARGIN = 0.02  # metres an opening sticks out of each face of its wall: subtracting two faces in one place may leave a skin
@@ -23,7 +23,8 @@ MITRE = 3.87  # tan(turn / 2) at the sharpest bend that is still mitred, as in t
 _DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
 _FURNITURE = {"desk": "DESK", "table": "TABLE", "chair": "CHAIR", "seating": "SOFA", "bed": "BED", "shelving": "SHELF"}
 _STATUS_SETS = {"walls": "Pset_WallCommon", "door": "Pset_DoorCommon", "window": "Pset_WindowCommon",
-                "passage": "Pset_OpeningElementCommon", "stairs": "Pset_StairCommon", "furnishings": "Pset_FurnitureTypeCommon"}
+                "passage": "Pset_OpeningElementCommon", "stairs": "Pset_StairCommon", "roofs": "Pset_RoofCommon",
+                "furnishings": "Pset_FurnitureTypeCommon"}
 _OWN_SET = "House_Common"  # for a kind whose standard set has no Status
 _SHARED = {"IfcCartesianPoint", "IfcDirection", "IfcAxis2Placement3D", "IfcMaterial"}  # written once however often they are used
 
@@ -349,6 +350,27 @@ def _stair(out, eid, item, elements, storey):
     return stair
 
 
+def _roof(out, eid, item, storey):
+    """The solid of the glTF model as one set of flat faces; without a thickness only the upper ones."""
+    frame, shape = _PLAN, None
+    if roofs.unmeasured(item) in ([], ["thickness"]):
+        first = tuple(map(float, geometry.point(item["outline"][0])))
+        frame, (under, rim, up) = _Frame(first), roofs.solid(item)
+        faces = [[(x, y, z + (up or 0.0)) for x, y, z in ring[::-1]] for ring in under]
+        if up:
+            faces += [*under, *([p, (*p[:2], p[2] + up), (*q[:2], q[2] + up), q] for p, q in rim)]
+        faces = [[tuple(map(gltf._r, (*frame.local(p), p[2]))) for p in face] for face in faces]
+        number = {p: n for n, p in enumerate(dict.fromkeys(p for face in faces for p in face), 1)}
+        solid = out.add("IfcPolygonalFaceSet", out.add("IfcCartesianPointList3D", list(number)), _Raw(".T." if up else ".F."),
+                        [out.add("IfcIndexedPolygonalFace", [number[p] for p in face]) for face in faces], None)
+        shape = out.shape(eid, ("Body", "Tessellation", [solid]))
+    roof = out.root(eid, "IfcRoof", _name(eid, item), None, None, out.placement(storey, frame), shape, eid,
+                    _Raw(f".{item['form'].upper()}_ROOF."))
+    out.quantities(eid, roof, "Qto_RoofBaseQuantities", [("GrossArea", "IfcQuantityArea", roofs.derived(item).get("area"))])
+    out.status("roofs", item, roof)
+    return roof
+
+
 def _furnishing(out, eid, item, elements, floor):
     """A piece as the few boxes of the glTF model: its footprint without a height, a place only when more is unknown."""
     (x, y), turn = geometry.point(item["at"]), math.radians(furnishings.degrees(item))
@@ -392,6 +414,7 @@ def _build(house_dir, kinds, state):
             for wid, wall in of("walls", "level", lid):
                 holds += _wall(out, wid, wall, of("openings", "wall", wid), floor)
             holds += [_stair(out, sid, item, elements, floor) for sid, item in of("stairs", "level", lid)]
+            holds += [_roof(out, rid, item, floor) for rid, item in of("roofs", "level", lid)]
             storeys.append(out.root(lid, "IfcBuildingStorey", lid, None, None, floor, None, _name(lid, level), _Raw(".ELEMENT."), high))
             out.relate(f"{lid}#rooms", "IfcRelAggregates", storeys[-1], spaces)
             out.relate(f"{lid}#holds", "IfcRelContainedInSpatialStructure", storeys[-1], holds)

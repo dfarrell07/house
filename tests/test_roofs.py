@@ -10,9 +10,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from test_gltf import Model  # noqa: E402
+from test_ifc import Building  # noqa: E402
 from test_schema import KINDS, SEALED, HouseCase  # noqa: E402
 
-from tools.house import export, geometry, gltf, quantities, query, roofs, states  # noqa: E402
+from tools.house import export, geometry, gltf, ifc, quantities, query, roofs, states  # noqa: E402
 
 RECT = "[[0 m, 0 m], [8 m, 0 m], [8 m, 6 m], [0 m, 6 m]]"  # side 1 is 8 m long: a gable over it has a run of 3 m
 ELL = "[[0 m, 0 m], [8 m, 0 m], [8 m, 3 m], [4 m, 3 m], [4 m, 6 m], [0 m, 6 m]]"
@@ -284,6 +285,38 @@ class Solid(RoofCase):
         m = self.model(status="demolish", thickness="0.3 m")
         self.assertNotIn("mesh", m.nodes["roof-test"])
         self.assertEqual(m.nodes["roof-test"]["extras"]["status"], "demolish")
+
+
+class InABuildingModel(RoofCase):
+    def roofs(self, **fields):
+        self.fine(**fields)
+        b = Building(ifc.render(self.house, KINDS))
+        return b, b.one("IfcRoof", "roof-test")[1]
+
+    def test_the_faces_are_those_of_the_3d_model(self):
+        for fields, kind in (({"overhang": "0.5 m"}, "GABLE"), ({"form": "hip", "low_side": None, "outline": SIX}, "HIP"),
+                             ({"form": "shed", "outline": ELL}, "SHED"), ({"form": "flat", "low_side": None, "pitch": None}, "FLAT")):
+            b, roof = self.roofs(thickness="0.3 m", **fields)
+            self.assertEqual(roof[8], f".{kind}_ROOF.")
+            [solid] = b.shape(roof)
+            points, closed, faces, _ = b.all[solid][1]
+            at = [b.world(roof[5], p) for p in b.all[points][1][0]]
+            faces = [[at[n - 1] for n in b.all[f][1][0]] for f in faces]
+            edges = Counter(e for face in faces for e in zip(face, face[1:] + face[:1], strict=True))
+            self.assertEqual((closed, set(edges.values())), (".T.", {1}))
+            self.assertEqual(set(edges), {e[::-1] for e in edges})
+            low, high = Model(gltf.render(self.house, KINDS)).box("roof-test")
+            for i, (sign, a, z) in enumerate(((1, low[0], high[0]), (-1, high[2], low[2]), (1, low[1], high[1]))):  # y up the page
+                self.assertAlmostEqual(min(p[i] for p in at), sign * a, delta=1e-5)
+                self.assertAlmostEqual(max(p[i] for p in at), sign * z, delta=1e-5)
+
+    def test_without_a_thickness_it_is_open_and_without_a_height_it_has_no_shape(self):
+        b, roof = self.roofs(status="new")
+        [face] = b.shape(roof)
+        self.assertEqual((b.all[face][1][1], len(b.all[face][1][2])), (".F.", 2))
+        self.assertIn("IFCROOF", {b.all[e][0] for v in b.of("IfcRelDefinesByProperties").values() for e in v[4]})
+        self.assertIn("Pset_RoofCommon", b.text)
+        self.assertIsNone(self.roofs(eaves=None)[1][6])
 
 
 if __name__ == "__main__":

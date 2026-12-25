@@ -409,7 +409,8 @@ rules for `OUT` are those of the 3D model. Units are metres, z up, and a plan po
   and a window have no shape of their own, because their frame and leaf are not measured. `hinge` and `swing` give the way a door opens.
   A void has its full width even so near a bend that the wall beyond the bend is in the way; there the other exports leave that wall whole.
 - A room is a solid as high as its `height`, or its outline without one, with its net floor area. A stair is its flights and landings,
-  furniture the few boxes of the 3D model, and a piece without a height its footprint. What has no known size or place has no shape.
+  a roof the solid of the 3D model with its area, furniture its few boxes, and a piece without a height its
+  footprint. What has no known size or place has no shape.
 - `status` is the `Status` of the element's standard property set, or of a set `House_Common` for a building, level or room. What is
   to be demolished is there with its shape, and still cuts its wall, until a state removes it: filter on `Status`.
 
