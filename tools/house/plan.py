@@ -468,8 +468,9 @@ def room_label(name, outline, room, view, below=0.5):
     size = max(size, LEAST * font)  # a room always keeps its name
     along = _text_width(name) * size / 2
     above, below, across = (along, along, below * size) if up else (size, below * size, along)
-    # a step past a corner could take half the name into the next room, so the room's upright edges count as pieces
-    edges = [(a, min(b, d), a, max(b, d)) for ring in rings for (a, b), (c, d) in zip(ring, ring[1:] + ring[:1], strict=True) if a == c]
+    # a step past a corner could take half the name into the next room, so the room's edges that are upright, or nearly, count as pieces
+    edges = [(min(a, c), min(b, d), max(a, c), max(b, d)) for ring in rings
+             for (a, b), (c, d) in zip(ring, ring[1:] + ring[:1], strict=True) if abs(a - c) < font / 4]
     return x, _clear_of(x, y, font, view.boxes + edges, (top, bottom), above, below, across), size, up, (right - left, bottom - top)
 
 
