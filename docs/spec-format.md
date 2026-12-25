@@ -80,6 +80,11 @@ here: those are sealed words. Three shapes:
 - An opening sits on a wall by `offset` (distance along the wall's `path` from its first point) and `width`; `sill` is the height
   of its bottom (0 for a door, left out means 0) and `head` the height of its top. `head` must be above `sill` and not above the
   wall's `height`; with a wall `path`, `offset + width` must not run past the path's length. Walls may bound only rooms of their own level.
+- Fields that say the same thing must agree. Two rooms of a level may not overlap by more than 5 % of the smaller or 0.05 m2, whichever is larger
+  (cut a closet out of the outline around it, or make it a hole if it touches no edge; a loft is its own level); a wall passes within half its
+  thickness and 75 cm of each room it bounds, or inside it; its `layers` add up to no more than its `thickness` (5 mm slack). In a building,
+  `order` counts the levels upward: the lowest level of a number is not below the lowest of the number before it (wings and half levels may
+  share a number). What is marked `demolish` is left out of these, except layers; an opening marked `existing` or `new` may not sit on a wall marked `demolish`.
 
 Conventions (decided so every house reads the same; change them with a new decision, not silently):
 
@@ -96,7 +101,7 @@ Conventions (decided so every house reads the same; change them with a new decis
 - Limits: at most 500 points per shape, and no coordinate farther than 100 km from the level's origin.
 
 The geometry checks (areas, crossings, touching) use exact fractions of metres, so they do not depend on rounding; only a path's
-length for a diagonal wall is a float, compared with a 1 mm slack.
+length for a diagonal wall (compared with a 1 mm slack), the overlap of two rooms and a wall's distance from a room are floats.
 
 ## Evidence and measurements
 
@@ -166,7 +171,10 @@ guessed: without a width and depth the plan shows a marker. `shape: round` draws
 before the turn, balanced around 0) replaces the rectangle for an L-shaped desk or a corner sofa. `base` is the height of the
 underside; `on` stacks a piece on another in the same room. `device` names the `dev-` or `eq-` element of an appliance, which
 keeps its load or flow. The check refuses a centre outside the room and a footprint that crosses a wall face by more than 1 mm;
-pieces may overlap each other.
+pieces may overlap each other. A piece is in the same room as its `device` (leave `device` off a second piece elsewhere, such as an
+outdoor unit), and its top is not above the room's `height` (5 cm slack; under a sloped ceiling, write the highest point), unless its underside is within 10 cm of
+the ceiling, as a downlight's is. With a `base`, only the piece's own `height` is held against the room: a maker's includes the whole cord of a
+hanging lamp.
 
 In a real house the switch `furnishing_detail` (policy.toml, owner decision 6) allows only form, size and position until it is
 `full`: no `name`, `notes`, `finish`, `product`, `device`, `x-` key or product record, ids of the form `fur-<form>` or
