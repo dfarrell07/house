@@ -12,6 +12,8 @@ from .redact import shown_id
 SIZES = ("width", "depth", "height")
 SLACK_M = 0.001  # a footprint may touch a wall face, and overlap it by rounding
 PRODUCT_SLACK_M = 0.01  # own size and the maker's may differ by rounding of a catalogue figure
+HEADROOM_SLACK_M = 0.05  # a piece may measure this much more than its room: a ceiling is not level, and `8 ft` is a nominal height
+RECESS_M = 0.1  # an underside this near the ceiling is a piece built into it (a downlight), which reaches above the room
 
 
 def _metres(item, key):
@@ -174,14 +176,17 @@ def base(item, elements):
     return height + (_metres(item, "base") or 0.0)
 
 
+def _disputed(item, elements, key):
+    """True when the piece's own `key` and its product's differ by more than rounding."""
+    own, maker = _metres(item, key), size({"product": item.get("product")}, elements, key)
+    return own is not None and maker is not None and abs(own - maker) > PRODUCT_SLACK_M
+
+
 def check(eid, item, f, elements, err):
-    product = elements.get(item.get("product")) if isinstance(item.get("product"), str) else None
-    if product and product[0] == "products":
-        for key in SIZES:
-            own, maker = _metres(item, key), _metres(product[1], key)
-            if own is not None and maker is not None and abs(own - maker) > PRODUCT_SLACK_M:
-                err(f, item, key, f"{eid}.{key} and its product {item['product']} differ by more than 1 cm: "
-                                  "correct one, or name another product")
+    for key in SIZES:
+        if _disputed(item, elements, key):
+            err(f, item, key, f"{eid}.{key} and its product {item['product']} differ by more than 1 cm: "
+                              "correct one, or name another product")
     if "on" in item:
         _check_stack(eid, item, f, elements, err)
     linked = elements.get(item.get("device")) if isinstance(item.get("device"), str) else None
@@ -198,6 +203,8 @@ def check(eid, item, f, elements, err):
     room = elements.get(item.get("room")) if isinstance(item.get("room"), str) else None
     if not room or room[0] != "rooms":
         return
+    if not _disputed(item, elements, "height"):
+        _check_height(eid, item, f, room[1], elements, err)
     try:
         centre = tuple(float(v) for v in geometry.point(item["at"]))
     except (KeyError, geometry.GeometryError):
@@ -222,6 +229,23 @@ def check(eid, item, f, elements, err):
         if kind == "walls" and wall.get("level") == room[1].get("level"):
             if any(_overlap_area(corners, box) > 1e-9 for box in _wall_boxes(wall)):
                 err(f, item, "at", f"{eid} crosses the face of {shown_id(wid)}: move, turn or resize it")
+
+
+def _check_height(eid, item, f, room, elements, err):
+    """The top of a piece is not above the room's height. One on a piece that is itself too high, or in another room, is
+    not reported again. Of a piece with a `base` only its own height counts: a maker's includes the whole cord of a hanging lamp."""
+    ceiling, own = _metres(room, "height"), _metres(item, "base")
+    high = _metres(item, "height") if "base" in item else size(item, elements, "height")
+    if ("base" in item and ("on" in item or own is None or own < 0)) or ceiling is None or ceiling < 0.001 or high is None:
+        return
+    under = base(item, elements)
+    if under is None or under + high <= ceiling + HEADROOM_SLACK_M or abs(under - ceiling) <= RECESS_M:
+        return
+    below = elements[item["on"]][1] if "on" in item else None
+    if below is None or (under <= ceiling + HEADROOM_SLACK_M and below.get("room") == item["room"]
+                         and not _disputed(below, elements, "height")):
+        err(f, item, "height", f"{eid} reaches {under + high:.4g} m but {item['room']} is {room['height'][:60]} high: "
+                               "correct its height, what is under it or the room's height")
 
 
 def _check_stack(eid, item, f, elements, err):
