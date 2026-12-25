@@ -473,7 +473,7 @@ def _build(house_dir, kinds, state):
             for oid, opening in here:
                 nowhere = {"extras": {"form": opening["form"], "unmeasured": ["position"]}}
                 node = _opening_node(opening, wall) if "path" in wall else nowhere
-                node["extras"]["kind"] = "openings"
+                node["extras"] |= {"kind": "openings", **{k: opening[k] for k in ("hinge", "swing") if k in opening}}
                 children.append(out.node(oid, node))
         rooms = {e for e, d in of["rooms"] if d.get("level") == level}
         for eid, item in of["furnishings"]:
