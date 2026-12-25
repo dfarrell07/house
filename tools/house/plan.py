@@ -150,7 +150,9 @@ def _across(item, wall):
         frames = []
         for k in range(OPENING_STEPS + 1):
             at = (offset + width * k / OPENING_STEPS) / 1000
-            (x, y), (x1, y1), (x2, y2) = (geometry.point_along(pts, sagittas, at + d) for d in (0, -0.001, 0.001))
+            # a jamb is square to the wall inside the opening, not to a bend it ends at
+            steps = (0, -0.001 * (k > 0), 0.001 * (k < OPENING_STEPS))
+            (x, y), (x1, y1), (x2, y2) = (geometry.point_along(pts, sagittas, at + d) for d in steps)
             way = math.hypot(x2 - x1, y2 - y1) or 1.0
             frames.append((x * 1000, y * 1000, (x2 - x1) / way, (y2 - y1) / way))
     return frames, thick

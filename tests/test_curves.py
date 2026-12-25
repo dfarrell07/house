@@ -202,6 +202,11 @@ class Drawing(HouseCase):
         for e in lines:
             self.assertEqual(len(e.get("points").split()), plan.OPENING_STEPS + 1)
 
+    def test_a_jamb_at_the_start_of_a_curve_is_square_to_the_opening(self):
+        bay = {"path": [["4 m", "0 m"], ["5 m", "0 m"], ["7.4 m", "0 m"]], "bulges": ["0 m", "0.4 m"], "thickness": "140 mm"}
+        frames = plan._across({"offset": "0.2 m", "width": "0.8 m"}, bay)[0]
+        self.assertEqual([tuple(round(v, 6) for v in f[2:]) for f in (frames[0], frames[-1])], [(1, 0), (1, 0)])
+
     def test_drawing_and_furniture_stay_fast_with_many_arcs(self):
         n = 120
         path = ", ".join(f"[{i * Fraction(1, 2)} m, {(i % 2) * Fraction(1, 5)} m]" for i in range(n))
