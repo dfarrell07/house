@@ -266,6 +266,13 @@ class Boundaries(HouseCase):
         self.edit("structure.yml", "offset: 2.2 m", "offset: 2.1 m")
         self.has("op-n-door overlaps op-n-window")
 
+    def test_an_opening_may_take_the_place_of_one_to_be_demolished(self):
+        extra = "  - {id: op-n-door, wall: wall-n-01, form: door, status: new, offset: 1 m, width: 0.9 m, head: 2.1 m}\n"
+        self.edit("structure.yml", "zones:\n", extra + "zones:\n")
+        self.has("op-n-window overlaps op-n-door")
+        self.edit("structure.yml", "    name: Kitchen window\n", "    name: Kitchen window\n    status: demolish\n")
+        self.assertEqual(self.problems(), [])
+
     def test_a_long_opening_hides_nothing_behind_a_short_one(self):
         rows = ("  - {id: op-a, wall: wall-n-01, form: passage, offset: 0 m, width: 3 m, head: 2.1 m}\n"
                 "  - {id: op-b, wall: wall-n-01, form: passage, offset: 3.2 m, width: 0.2 m, head: 2.1 m}\n"
