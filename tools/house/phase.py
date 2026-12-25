@@ -14,3 +14,8 @@ def meets(own, other):
     """Whether a thing of status `own` has to do with one of status `other`. What stays or is new meets the house as it will stand, so
     nothing to be demolished; what is to be demolished meets the house until then, so nothing new."""
     return other != ("new" if own == "demolish" else "demolish")
+
+
+def among(item, elements):
+    """`status` by the elements as the checks hold them, id -> (kind, element, ...), whatever was written as the id."""
+    return status(item, lambda eid: elements[eid][1] if isinstance(eid, str) and eid in elements else None)

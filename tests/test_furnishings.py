@@ -30,6 +30,38 @@ class Checks(HouseCase):
         self.edit("structure.yml", "at: [-1.5 m, 0.47 m]", "at: [-1.5 m, 0.46 m]")
         self.has("fur-desk crosses the face of 'wall-n-03'")
 
+    def in_the_wall(self, wall, piece, holder=""):
+        """Whether a table that stands across the wall between kitchen and living room is refused, by the `status` of both."""
+        path = self.house / "spec" / "structure.yml"
+        before = path.read_text()
+        self.edit("structure.yml", "  - id: wall-i-01\n", f"  - id: wall-i-01\n{f'    status: {wall}' if wall else ''}\n")
+        self.edit("structure.yml", "    building: bld-main\n", f"    building: bld-main\n{holder}")
+        self.edit("structure.yml", "furnishings:\n", "furnishings:\n  - {id: fur-table, room: rm-kitchen, form: table, at: [3.9 m, 0.6 m], "
+                                                      f"width: 1 m, depth: 0.6 m{f', status: {piece}' if piece else ''}}}\n")
+        found = self.problems()
+        path.write_text(before)
+        self.assertEqual([p for p in found if "fur-table crosses the face of 'wall-i-01'" not in p], [])
+        return bool(found)
+
+    def test_what_comes_may_stand_where_a_wall_goes_and_what_goes_where_a_wall_comes(self):
+        free = {("demolish", "new"), ("demolish", "existing"), ("demolish", None), ("new", "demolish")}  # a kept table may move there too
+        for wall in (None, "existing", "new", "demolish"):
+            for piece in (None, "existing", "new", "demolish"):
+                with self.subTest(wall=wall, piece=piece):
+                    self.assertEqual(self.in_the_wall(wall, piece), (wall, piece) not in free)
+
+    def test_a_wall_goes_with_its_level(self):
+        self.assertFalse(self.in_the_wall(None, "new", holder="    status: demolish\n"))
+        self.assertTrue(self.in_the_wall("existing", "new", holder="    status: demolish\n"))
+
+    def test_a_level_that_names_itself_or_a_list_is_a_problem_not_a_hang(self):
+        for extra in ("    level: lv-1\n", "    wall: wall-i-01\n"):
+            self.edit("structure.yml", "    building: bld-main\n", f"    building: bld-main\n{extra}")
+            self.has("lv-1: unknown field")
+            self.edit("structure.yml", extra + "    order: 1\n", "    order: 1\n")
+        self.edit("structure.yml", "    building: bld-main\n", "    building: [bld-main]\n")
+        self.has("lv-1.building")
+
     def test_the_turn_counts_at_a_wall(self):
         self.edit("structure.yml", "rotation: 270 deg", "rotation: 0 deg")  # 1.2 m wide now runs into the west wall
         self.has("fur-shelving crosses the face of 'wall-w-03'")
