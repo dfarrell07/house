@@ -98,6 +98,12 @@ class States(StateCase):
              "form: drawing, sha256: \"" + "0" * 64 + "\", taken: 2026-12-01, of: [bld-main, lv-1, rm-office]}}\n"
         self.assertEqual(self.touched("attic", op), {"rm-office": "med-plan.of"})
 
+    def test_a_stair_is_touched_by_the_level_it_climbs_to(self):
+        self.edit("structure.yml", "rooms:\n", "  - {id: lv-2, building: bld-main, elevation: 2.8 m}\nstairs:\n  - {id: st-up, level: lv-1, to: lv-2, "
+                                               "path: [[5 m, 2 m], [8 m, 2 m]], width: 0.8 m, risers: 16}\nrooms:\n")
+        op = "  - {op: set, id: lv-2, expect: {elevation: 2.8 m}, to: {elevation: 3.2 m}}\n"
+        self.assertEqual(self.touched("higher", op), {"st-up": "to -> lv-2"})
+
     def test_nothing_is_touched_without_a_change(self):
         self.assertEqual(states.diff(self.house, KINDS, "as-built"), [])
 

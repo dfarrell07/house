@@ -340,7 +340,8 @@ def _touched(before, after, moved, kinds):
     every, through = {**before, **after}, {}
     for eid, (kind, data) in [*before.items(), *after.items()]:
         for where, target in query.references({"kind": kind, "data": data}, kinds):
-            if (eid in moved) == (target in moved) or target not in every or CONTAINERS & {kind, every[target][0]}:
+            climbs = kind == "stairs" and target in moved  # a stair does not only stand in its levels: it is as high as they are apart
+            if (eid in moved) == (target in moved) or target not in every or (CONTAINERS & {kind, every[target][0]} and not climbs):
                 continue
             field = LIST_INDEX.sub("", where)
             other, why = (target, f"{eid}.{field}") if eid in moved else (eid, f"{field} -> {target}")
