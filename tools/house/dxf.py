@@ -297,8 +297,7 @@ def _furnishing(eid, item, view):
 def _room_name(eid, room, outline, area, view):
     """The name of a room with its area on the line below and its id above, as large as the room can hold all three."""
     name = str(room.get("name", eid))
-    x, y, size, up = plan.room_label(name, outline, room, view, below=1.4)
-    spans = [max(v) - min(v) for v in zip(*outline, strict=True)]
+    x, y, size, up, spans = plan.room_label(name, outline, room, view, below=1.4)
     along, across = (span - min(view.font, span) / 2 for span in (spans[::-1] if up else spans))  # half the walls lie in the outline
     size, out = min(size * CAPITALS, across / 3), []
     dx, dy, angle = (1, 0, 90.0) if up else (0, 1, 0.0)  # what is below a name that reads up the page is to its right

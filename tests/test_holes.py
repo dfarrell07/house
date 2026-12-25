@@ -1,5 +1,6 @@
 """Holes in room outlines: exact placement tests, the field checks, the area net of holes and the export."""
 
+import re
 import sys
 import time
 import unittest
@@ -202,7 +203,7 @@ class Drawing(HouseCase):
         self.edit("structure.yml", OFFICE, OFFICE + "    holes: [[[-2.5 m, 0.5 m], [-0.5 m, 0.5 m], [-0.5 m, 2.5 m], [-2.5 m, 2.5 m]]]\n")
         root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
         name = next(t for t in root.iter(f"{SVG}text") if t.text == "Office")
-        x = float(name.get("x"))
+        x = float(re.match(r"translate\((\S+) ", name.get("transform"))[1])  # the strip is narrower than the name is long, so it is turned
         self.assertTrue(-3000 < x < -2500 or -500 < x < 0, x)  # in the strip left or right of the hole, not the middle
 
     def test_several_holes_are_all_in_the_path_and_numbered(self):
