@@ -563,6 +563,13 @@ class Status(Drawing):
         (old, texts), (new, words) = self.on("DEMOLISH"), self.on("NEW")
         self.assertEqual((len(old), texts, len(new), words), (1, [], 1, ["table"]))
 
+    def test_the_name_of_a_narrow_piece_that_goes_is_left_out_where_another_lies(self):
+        self.add("furnishings", "id: fur-old, name: Old wardrobe, room: rm-living, form: other, status: demolish, at: [6 m, 2 m], "
+                                "width: 0.4 m, depth: 2 m")
+        self.assertEqual(self.on("DEMOLISH")[1], ["Old wardrobe"])  # it reads up the piece
+        self.add("furnishings", "id: fur-bench, room: rm-living, form: table, status: new, at: [6 m, 2.5 m], width: 0.9 m, depth: 0.5 m")
+        self.assertEqual(self.on("DEMOLISH")[1], [])
+
     def test_a_piece_of_unknown_size_is_a_point_on_its_layer(self):
         self.add("furnishings", "id: fur-old, room: rm-living, form: other, status: demolish, at: [6 m, 3 m]")
         self.assertEqual([(name, got.get(1)) for name, on, _, got in entities(self.text()) if on == "DEMOLISH"], [("POINT", None), ("TEXT", "other")])
