@@ -45,15 +45,20 @@ def _bend(before, after):
     return math.tan(math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) / 2)
 
 
+def _segments(path, width):
+    """(length of each segment, how far the landing at each point of the path runs from it: at a turn sharper than a right angle, to the
+    inner corner, and nothing at the two ends)."""
+    sizes = [math.dist(a, b) for a, b in pairwise(path)]
+    ways = [((bx - ax) / (n or 1), (by - ay) / (n or 1)) for ((ax, ay), (bx, by)), n in zip(pairwise(path), sizes, strict=True)]
+    return sizes, [0.0, *(width / 2 * max(1.0, abs(_bend(*pair))) for pair in pairwise(ways)), 0.0]
+
+
 def layout(item):
     """(path, width, where each riser is along the path, the depth of the treads of each flight that has any), metres as floats."""
     path = [(float(x), float(y)) for x, y in geometry.points(item["path"], 2, "polyline")]
     width = float(units.to_si(item["width"], "length"))
     flights = _counts(item, len(path) - 1)
-    sizes = [math.dist(a, b) for a, b in pairwise(path)]
-    ways = [((bx - ax) / (n or 1), (by - ay) / (n or 1)) for ((ax, ay), (bx, by)), n in zip(pairwise(path), sizes, strict=True)]
-    reach = [0.0]  # how far each landing runs from its vertex: at a turn sharper than a right angle, to the inner corner
-    reach += [width / 2 * max(1.0, abs(_bend(*pair))) for pair in pairwise(ways)] + [0.0]
+    sizes, reach = _segments(path, width)
     risers, goings, run = [], [], 0.0
     for i, (count, size) in enumerate(zip(flights, sizes, strict=True)):
         low, high = run + reach[i], run + size - reach[i + 1]
@@ -66,7 +71,7 @@ def layout(item):
                 raise StairError("path", f"segment {i + 1} has {high - low:.3f} m, less its landings, for {count - 1} treads")
             risers += [low + goings[-1] * k for k in range(count - 1)] + [high]
         elif count:  # a lone riser: at the end of the path, or midway between two landings
-            risers.append(low if i == 0 else high if i == len(flights) - 1 else (low + high) / 2)
+            risers.append(low if i == 0 else run + size if i == len(flights) - 1 else (low + high) / 2)
         run += size
     return path, width, risers, goings
 
@@ -123,10 +128,11 @@ def steps(item, elements):
     A landing with several bends is cut between them, so that no block folds round onto itself."""
     path, width, risers, _ = layout(item)
     rise, cuts, run = float(climb(item, elements)) / item["risers"], list(risers), 0.0
-    for count, (a, b) in zip(_counts(item, len(path) - 1), pairwise(path), strict=True):
+    sizes, reach = _segments(path, width)
+    for count, size, before, after in zip(_counts(item, len(sizes)), sizes, reach, reach[1:], strict=False):
         if not count:
-            cuts.append(run + math.dist(a, b) / 2)
-        run += math.dist(a, b)
+            cuts.append(run + (size + before - after) / 2)
+        run += size
     return [(strip(path, width, low, high), rise * (n - 1), rise * n)
             for low, high in pairwise(sorted(cuts)) for n in [bisect_right(risers, low)]]
 
