@@ -8,9 +8,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from test_schema import HouseCase  # noqa: E402
+from test_schema import KINDS, SEALED, HouseCase  # noqa: E402
 
-from tools.house import geometry, roofs  # noqa: E402
+from tools.house import export, geometry, query, roofs, states  # noqa: E402
 
 RECT = "[[0 m, 0 m], [8 m, 0 m], [8 m, 6 m], [0 m, 6 m]]"  # side 1 is 8 m long: a gable over it has a run of 3 m
 ELL = "[[0 m, 0 m], [8 m, 0 m], [8 m, 3 m], [4 m, 3 m], [4 m, 6 m], [0 m, 6 m]]"
@@ -170,6 +170,46 @@ class Checks(RoofCase):
             self.roof(**fields)
             found = self.problems()
             self.assertEqual(len(found), 1, (fields, found))
+
+
+class Shown(RoofCase):
+    def derived(self):
+        return export.build(self.house, KINDS)["derived"].get("roof-test")
+
+    def test_the_export_carries_the_derived_values_with_their_units(self):
+        self.fine()
+        self.assertEqual(self.derived(), {"pitch": {"si": 45.0, "unit": "deg"}, "ridge": {"si": 5.4, "unit": "m"},
+                                          "area": {"si": round(48 * math.sqrt(2), 9), "unit": "m2"}})
+        self.fine(eaves=None)
+        self.assertEqual(set(self.derived()), {"pitch", "area"})
+        self.fine(outline=None)
+        self.assertEqual(self.derived(), {})
+        self.roof(outline=ELL)
+        self.assertIsNone(self.derived())  # `check` reports it
+
+    def test_show_says_what_a_roofer_asks(self):
+        self.fine(overhang="0.5 m")
+        self.assertEqual(query.show(self.house, KINDS, "roof-test").splitlines()[-1],
+                         "pitch 45.0 deg (12.0 in 12), underside up to 5.40 m above the floor, 89.1 m2 along the slope")
+        self.fine(eaves=None)
+        self.assertEqual(query.show(self.house, KINDS, "roof-test").splitlines()[-1], "pitch 45.0 deg (12.0 in 12), 67.9 m2 along the slope")
+        for fields in ({"outline": None}, {"outline": ELL}, {"form": None}, {"pitch": "steep"}):
+            self.roof(**fields)
+            self.assertEqual(query.show(self.house, KINDS, "roof-test").splitlines()[-1], "referenced by: nothing", fields)
+
+    def test_a_state_may_assert_the_height_and_the_pitch(self):
+        self.fine()
+        folder = self.house / "states" / "roof-check"
+        (folder / "changes").mkdir(parents=True)
+        (folder / "changes" / "cs-roof.yml").write_text(
+            "schema_version: 1\nintent: A lower roof\nrationale: The view\n"
+            "operations:\n  - {op: set, id: roof-test, expect: {pitch: 45 deg}, to: {pitch: 30 deg}}\n")
+        for limit, problems in (("4.2 m", 0), ("4.1 m", 1)):  # 2.4 m and 3 m x tan 30
+            (folder / "state.yml").write_text("schema_version: 1\nname: Lower roof\nbase: as-built\nchanges: [cs-roof]\nchecks:\n"
+                                              f"  - {{id: roof-test, derived: ridge, is: le, value: {limit}}}\n"
+                                              "  - {id: roof-test, derived: pitch, is: eq, value: 30 deg}\n")
+            found = states.validate_states(self.house, KINDS, SEALED)
+            self.assertEqual(len(found), problems, found)
 
 
 if __name__ == "__main__":
