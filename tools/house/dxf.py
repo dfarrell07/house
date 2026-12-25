@@ -17,7 +17,8 @@ from . import furnishings, geometry, plan
 
 # name, AutoCAD colour index (negative: the layer is off), line type
 LAYERS = (("ROOMS", 8, "CONTINUOUS"), ("WALLS", 7, "CONTINUOUS"), ("DOORS", 30, "CONTINUOUS"), ("WINDOWS", 5, "CONTINUOUS"),
-          ("PASSAGES", 9, "DASHED"), ("FURNITURE", 3, "CONTINUOUS"), ("TEXT", 7, "CONTINUOUS"), ("IDS", -6, "CONTINUOUS"))
+          ("PASSAGES", 9, "DASHED"), ("STAIRS", 4, "CONTINUOUS"), ("FURNITURE", 3, "CONTINUOUS"), ("TEXT", 7, "CONTINUOUS"),
+          ("IDS", -6, "CONTINUOUS"))
 # the layer of each form and its lines across the gap, in half thicknesses off the centreline
 OPENING_LAYERS = {"door": ("DOORS", (0,)), "window": ("WINDOWS", (-1, 0, 1)), "passage": ("PASSAGES", (-1, 1))}
 DASH = 100  # mm
@@ -262,6 +263,20 @@ def _wall(eid, wall, openings, size):
     return out
 
 
+def _stair(eid, item, up, font):
+    """Its outline, treads and arrow, with the word on one side of the arrow's first stretch and the id on the other."""
+    outline, treads, way, head, (word, turn, flip, size) = plan.stair_lines(item, up, font)
+    (ax, ay), long, width = way[0], math.dist(*way[:2]), plan._length_mm(item["width"])
+    cos, sin = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    small = min(font * 0.3, width / 5, long / (0.8 * len(eid)))
+    out = [_polyline("STAIRS", outline), *(_polyline("STAIRS", line, closed=False) for line in (*treads, way, head))]
+    for layer, text, along, down, height in (("TEXT", word, size * (1 + 0.35 * len(word)), -0.66 * size, size * CAPITALS),
+                                             ("IDS", eid, long / 2, width / 4, small)):
+        x, y = ax + flip * along * cos - down * sin, ay + flip * along * sin + down * cos
+        out.append(_text(layer, text, x, y, height, -turn))
+    return out
+
+
 def _furnishing(eid, item, view):
     """The footprint and what it is; a piece of unknown size is a point, since a size nobody has measured is not invented."""
     try:
@@ -310,6 +325,8 @@ def render(house_dir, house_name, kinds, level=None, state=None):
         out += [_polyline("ROOMS", ring) for ring in (pts, *plan._hole_rings(room))]
         area = geometry.net_area(geometry.points(room["outline"], 3, "polygon"), geometry.room_holes(room))
         out += _room_name(eid, room, pts, f"{float(area):.2f} m2", view)
+    for eid, item in view.flights:
+        out += _stair(eid, item, item["level"] == view.level, font)
     for eid, wall in view.walls.items():
         out += _wall(eid, wall, [(e, d) for e, d in view.openings if d["wall"] == eid], font * 0.3)
     for eid, item in view.pieces:

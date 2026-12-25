@@ -162,31 +162,37 @@ def _swing(item, wall, thin):
             _tag("path", class_="swing", d=arc, fill="none", stroke="#8a4b16", stroke_width=thin / 2)]
 
 
-def _stair(eid, item, up, font):
-    """The outline, a line at every riser and an arrow the way one walks: `up` from the foot, else `down` from the top."""
+def stair_lines(item, up, font):
+    """What a stair is drawn with, in mm: its outline, a line at every riser between the ends, an arrow the way one walks (`up` from
+    the foot, else down from the top), the arrow's head, and the word by its first steps as (text, degrees, 1 when it runs along the
+    arrow or -1 when that would be upside down, font height)."""
     path, width, risers, _ = stairs.layout(item)
-    thin = {"stroke": "#555", "stroke_width": font / 20}
 
     def mm(pts):
         return [(x * 1000, y * 1000) for x, y in pts]
 
-    out = [f"<g{_attrs(id=eid, class_='stairs ' + ('up' if up else 'down'))}>",
-           _tag("polygon", points=_points(mm(stairs.strip(path, width, risers[0], risers[-1]))), fill="none", **thin)]
-    for at in risers[1:-1]:
-        (x1, y1), (x2, y2) = mm(stairs.sections(path, width, at, at)[0])
-        out.append(_tag("line", x1=x1, y1=y1, x2=x2, y2=y2, **thin))
+    outline = mm(stairs.strip(path, width, risers[0], risers[-1]))
+    treads = [mm(stairs.sections(path, width, at, at)[0]) for at in risers[1:-1]]
     way = mm(path if up else path[::-1])
     (ax, ay), (bx, by), (cx, cy), (dx, dy) = *way[:2], *way[-2:]
     size = math.dist((cx, cy), (dx, dy))
     wing = min(font / 2, width * 250, size / 2)
     ux, uy = (dx - cx) / size * wing, (dy - cy) / size * wing
     head = [(dx - ux - uy / 2, dy - uy + ux / 2), (dx, dy), (dx - ux + uy / 2, dy - uy - ux / 2)]
-    out += [_tag("polyline", points=_points(pts), fill="none", stroke="#222", stroke_width=font / 12) for pts in (way, head)]
     word, turn = "up" if up else "down", math.degrees(math.atan2(by - ay, bx - ax))
     flip = -1 if turn >= 90 or turn < -90 else 1  # never upside down
     room = math.dist((ax, ay), (bx, by)) - wing  # the word stands on the first steps, along the arrow and clear of its head
     size = min(font * 0.8, width * 400, room / (1 + 0.7 * len(word)))
-    return out + [f"<g{_attrs(transform=f'translate({_n(ax)} {_n(ay)}) rotate({_n(turn if flip > 0 else turn - 180)})')}>",
+    return outline, treads, way, head, (word, turn if flip > 0 else turn - 180, flip, size)
+
+
+def _stair(eid, item, up, font):
+    outline, treads, way, head, (word, turn, flip, size) = stair_lines(item, up, font)
+    thin = {"stroke": "#555", "stroke_width": font / 20}
+    out = [f"<g{_attrs(id=eid, class_='stairs ' + word)}>", _tag("polygon", points=_points(outline), fill="none", **thin)]
+    out += [_tag("line", x1=x1, y1=y1, x2=x2, y2=y2, **thin) for (x1, y1), (x2, y2) in treads]
+    out += [_tag("polyline", points=_points(pts), fill="none", stroke="#222", stroke_width=font / 12) for pts in (way, head)]
+    return out + [f"<g{_attrs(transform=f'translate({_n(way[0][0])} {_n(way[0][1])}) rotate({_n(turn)})')}>",
                   _tag("text", word, x=flip * size, y=-0.3 * size, text_anchor="start" if flip > 0 else "end", font_size=size,
                        fill="#222"), "</g>", "</g>"]
 

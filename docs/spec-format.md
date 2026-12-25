@@ -243,6 +243,8 @@ point `[x, y]` of the spec is at `(x, -y)`.
   two openings), or where the wall passes closer to itself than its thickness.
 - `DOORS`: one line in the gap and, for a door with `hinge` and `swing`, the leaf open at 90 degrees with a true quarter circle.
   `WINDOWS`: three lines in the gap. `PASSAGES`: two dashed ones. `FURNITURE`: footprints; a point when the size is unknown.
+- `STAIRS`: the outline, a line at every riser and an arrow the way one walks, on both levels the stair joins; the word "up" or
+  "down" is on `TEXT`.
 - `ROOMS`: outlines and holes as written in the spec, usually along the middle of the walls. The area on layer `TEXT` is that of
   the outline less its holes. In a narrow room the name, area and id are drawn smaller, or turned a quarter, to stay in it.
 - `IDS`: the id beside each element. The layer is off; switch it on in the layer list.
