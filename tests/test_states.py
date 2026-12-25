@@ -57,6 +57,7 @@ class States(StateCase):
             "changed\top-i-passage\toffset, width", "changed\top-n-window\tsill, width", "changed\tsys-kitchen-power\tmembers",
             "removed\teq-sink-kitchen\tequipment",
             "touched\tdev-fridge\tsys-kitchen-power.members",
+            "touched\tpnl-main\tcir-08.panel",
             "touched\trm-kitchen\tdev-dishwasher.room, eq-sink-kitchen-double.room, eq-sink-kitchen.room",
             "touched\tsys-power\tsys-kitchen-power.parent", "touched\twall-i-01\top-i-passage.wall",
             "touched\twall-n-01\top-n-window.wall", "touched\tzn-kitchen-reno\tsys-kitchen-power.serves"])
@@ -102,6 +103,7 @@ class States(StateCase):
             data = json.loads(export.render(view, KINDS, "kitchen-reno"))
         self.assertEqual(data["state"], "kitchen-reno")
         self.assertEqual(data["derived"]["cir-08"]["load"]["si"], 1200.0)
+        self.assertEqual(data["derived"]["pnl-main"]["load"]["si"], 1900.0)
         self.assertNotIn("eq-sink-kitchen", [e["id"] for e in data["elements"]["equipment"]])
         self.assertNotIn("state", json.loads(export.render(self.house, KINDS)))
 
@@ -211,7 +213,7 @@ class States(StateCase):
         self.change(FITTINGS, "load: 1200 W", "load: 1200 A")
         self.refused("states/kitchen-reno:", "dev-dishwasher.load")
         self.change(FITTINGS, "load: 1200 A", "load: 1200 W")
-        self.make("gone", "  - {op: remove, id: cir-07, expect: {breaker: 20 A, voltage: 120 V}}\n")
+        self.make("gone", "  - {op: remove, id: cir-07, expect: {breaker: 20 A, voltage: 120 V, panel: pnl-main}}\n")
         problems = self.refused("states/gone:", "dev-fridge.circuit")
         self.assertFalse([p for p in problems if "house-state." in p], "a temporary path reached a message")
 

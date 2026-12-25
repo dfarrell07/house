@@ -1,9 +1,10 @@
-"""Systems (domain, nesting, members) and the JSON export (deterministic, plain only, derived values, refuses a bad spec)."""
+"""Systems (domain, nesting, members), panels (feeding, spaces, load) and the JSON export (deterministic, plain only, derived values, refuses a bad spec)."""
 
 import io
 import json
 import shutil
 import sys
+import tomllib
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -14,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 from test_schema import KINDS, HouseCase  # noqa: E402
 
 from tools.house import __main__ as cli  # noqa: E402
-from tools.house import export  # noqa: E402
+from tools.house import export, spec  # noqa: E402
 
 
 class Systems(HouseCase):
@@ -68,6 +69,95 @@ class Systems(HouseCase):
     def test_serves_names_zones_only(self):
         self.edit("systems.yml", "serves: [zn-kitchen-reno]", "serves: [rm-kitchen]")
         self.has("sys-kitchen-power.serves[0]")
+
+
+class Panels(HouseCase):
+    """A main panel (240 V, 100 A) with cir-07 on it, and tests that hang a subpanel and more circuits on it."""
+
+    def add(self, kind, *items):
+        path = self.house / "spec" / f"{kind}-more.yml"
+        path.write_text(f"schema_version: 1\n{kind}:\n" + "".join(f"  - {{{i}}}\n" for i in items))
+
+    def subpanel(self):
+        self.add("panels", "id: pnl-sub, main: 60 A, voltage: 240 V, room: rm-office, fed_from: pnl-main")
+        self.add("circuits", "id: cir-20, breaker: 30 A, voltage: 240 V, panel: pnl-sub, poles: 2")
+        self.add("devices", "id: dev-heater, room: rm-office, circuit: cir-20, load: 3 kW", "id: dev-loose, room: rm-office, load: 9 kW")
+
+    def derived(self):
+        self.assertEqual(self.problems(), [])
+        return export.build(self.house, KINDS)["derived"]
+
+    def test_a_panel_carries_its_circuits(self):
+        self.assertEqual(self.derived()["pnl-main"], {"load": {"si": 700.0, "unit": "W"}, "capacity": {"si": 24000.0, "unit": "VA"},
+                                                      "utilisation": {"si": 700 / 24000, "unit": "1"}})
+
+    def test_a_panel_also_carries_the_panels_it_feeds(self):
+        self.subpanel()
+        derived = self.derived()
+        self.assertEqual(derived["pnl-sub"]["load"]["si"], 3000.0)
+        self.assertEqual(derived["pnl-main"]["load"]["si"], 3700.0)
+        self.assertEqual(derived["cir-20"]["load"]["si"], 3000.0)
+
+    def test_a_subpanel_of_a_subpanel_reaches_the_main_panel(self):
+        self.subpanel()
+        self.add("circuits", "id: cir-20, breaker: 30 A, voltage: 240 V, panel: pnl-deep")
+        self.add("panels", "id: pnl-sub, main: 60 A, voltage: 240 V, fed_from: pnl-main",
+                 "id: pnl-deep, main: 40 A, voltage: 240 V, fed_from: pnl-sub")
+        self.assertEqual([self.derived()[p]["load"]["si"] for p in ("pnl-main", "pnl-sub", "pnl-deep")], [3700.0, 3000.0, 3000.0])
+
+    def test_an_overloaded_panel_is_shown_not_refused(self):
+        self.edit("systems.yml", "load: 700 W", "load: 30 kW")
+        self.assertEqual(self.derived()["pnl-main"]["utilisation"]["si"], 1.25)
+
+    def test_fed_from_may_not_loop(self):
+        self.subpanel()
+        self.edit("systems.yml", "    main: 100 A\n", "    main: 100 A\n    fed_from: pnl-sub\n")
+        self.has("pnl-main.fed_from loops back through pnl-main -> pnl-sub -> pnl-main")
+        self.assertEqual(len([p for p in self.problems() if "loops back" in p]), 1)
+        export.build(self.house, KINDS)  # ends, though the command refuses such a spec before it gets here
+
+    def test_circuits_may_fill_a_panel_but_not_overfill_it(self):
+        self.edit("systems.yml", "spaces: 20", "spaces: 3")
+        self.add("circuits", "id: cir-20, breaker: 30 A, voltage: 240 V, panel: pnl-main, poles: 2")
+        self.assertEqual(self.problems(), [])
+        self.edit("systems.yml", "spaces: 3", "spaces: 2")
+        self.has("systems.yml:", "pnl-main has 2 spaces but its circuits take 3 (a tandem slot counts as two)")
+
+    def test_a_circuit_to_be_removed_takes_no_space(self):
+        self.edit("systems.yml", "spaces: 20", "spaces: 1")
+        self.add("circuits", "id: cir-20, breaker: 20 A, voltage: 120 V, panel: pnl-main, status: new")
+        self.has("pnl-main has 1 spaces but its circuits take 2")
+        self.edit("systems.yml", "  - id: cir-07\n", "  - id: cir-07\n    status: demolish\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_the_circuits_of_a_subpanel_take_no_space_in_the_main_panel(self):
+        self.subpanel()
+        self.edit("systems.yml", "spaces: 20", "spaces: 1")
+        self.assertEqual(self.problems(), [])
+
+    def test_a_panel_without_spaces_is_not_counted(self):
+        self.edit("systems.yml", "    spaces: 20\n", "")
+        self.add("circuits", *(f"id: cir-{i}, breaker: 15 A, voltage: 120 V, panel: pnl-main" for i in range(20, 70)))
+        self.assertEqual(self.problems(), [])
+
+    def test_a_bad_poles_or_spaces_is_reported_once_by_the_schema(self):
+        self.edit("systems.yml", "    panel: pnl-main\n", "    panel: pnl-main\n    poles: 4\n")
+        self.assertEqual(len(self.problems()), 1)
+        self.has("cir-07.poles", "outside max 3")
+        self.edit("systems.yml", "    poles: 4\n", "")
+        self.edit("systems.yml", "spaces: 20", "spaces: 0")
+        self.assertEqual(len(self.problems()), 1)
+        self.has("pnl-main.spaces", "outside min 1")
+
+    def test_a_circuit_names_a_panel_only(self):
+        self.edit("systems.yml", "panel: pnl-main", "panel: rm-kitchen")
+        self.has("cir-07.panel", "is not a pnl- id")
+
+    def test_the_policy_seals_none_of_the_names(self):
+        sealed = tomllib.loads((ROOT / "policy.toml").read_text())["spec"]["sealed_fields"]
+        self.subpanel()
+        self.assertEqual(spec.sealed_word_fields(KINDS, sealed), [])
+        self.assertEqual(spec.validate_house(self.house, KINDS, sealed), [])
 
 
 class Export(HouseCase):
