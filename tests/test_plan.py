@@ -304,6 +304,8 @@ class Status(Drawn):
         self.assertEqual(next(desk.iter(f"{SVG}text")).get("text-decoration"), "line-through")
         shape = next(chair.iter(f"{SVG}polygon"))
         self.assertEqual((shape.get("fill"), shape.get("stroke")), (plan.NEW_FILL, plan.NEW))
+        kept = next(by_id["fur-shelving"].iter(f"{SVG}polygon"))
+        self.assertGreater(float(shape.get("stroke-width")), 1.9 * float(kept.get("stroke-width")))  # told apart in grey too
         self.add("furnishings", "id: fur-bench, room: rm-office, form: table, status: new, at: [-1.5 m, 0.5 m], width: 1.4 m, depth: 0.7 m")
         root, by_id = self.drawn()
         self.assertEqual(list(by_id["fur-desk"].iter(f"{SVG}text")), [])  # the new table lies there, with a name of its own

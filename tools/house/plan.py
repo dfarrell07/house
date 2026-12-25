@@ -255,7 +255,7 @@ def _stair(eid, item, up, font, status=None):
     lie in the same place."""
     outline, treads, way, head, (word, turn, flip, size) = stair_lines(item, up, font)
     new, gone = status == "new", status == "demolish"
-    thin = _dashed(font) if gone else {"fill": "none", "stroke": NEW if new else "#555", "stroke_width": font / 20}
+    thin = _dashed(font) if gone else {"fill": "none", "stroke": NEW if new else "#555", "stroke_width": font / (7 if new else 20)}
     out = [f"<g{_attrs(id=eid, class_=_class('stairs ' + word, status))}>", _tag("polygon", points=_points(outline), **thin)]
     del thin["fill"]
     out += [_tag("line", x1=x1, y1=y1, x2=x2, y2=y2, **thin) for (x1, y1), (x2, y2) in treads]
@@ -343,7 +343,7 @@ def _furnishing(eid, item, found, font, status=None, taken=()):
     pts = [(x * 1000, y * 1000) for x, y in shape]
     w, d = max(x for x, _ in pts) - min(x for x, _ in pts), max(y for _, y in pts) - min(y for _, y in pts)
     style = {"fill": NEW_FILL if new else "none" if item["form"] == "rug" else "#e4ded0", "stroke": NEW if new else "#555",
-             "stroke_width": font / 14}
+             "stroke_width": font / (7 if new else 14)}
     if gone:
         style = _dashed(font)
     elif item["form"] == "rug":
@@ -495,7 +495,7 @@ def _walls(walls, status, font):
 def _legend(found, x, y, font):
     """What the colours mean, for the statuses `found` on the level; nothing when all of it is there and stays."""
     out = []
-    for status, name, look in (("new", "new", {"fill": NEW_FILL, "stroke": NEW, "stroke_width": font / 14}),
+    for status, name, look in (("new", "new", {"fill": NEW_FILL, "stroke": NEW, "stroke_width": font / 7}),
                                ("demolish", "to be demolished", _dashed(font))):
         if status in found:
             out += [_tag("rect", x=x, y=y - 0.8 * font, width=1.6 * font, height=font, **look), _tag("text", name, x=x + 2.2 * font, y=y)]
