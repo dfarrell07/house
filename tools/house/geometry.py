@@ -232,6 +232,24 @@ def shared_area(first, second):
     return total / 2
 
 
+def point_gap(p, a, b):
+    """The distance in metres from p to the segment a-b (floats)."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+
+
+def near(path, outline, reach):
+    """True when an open path comes within `reach` metres of an outline or runs inside it (floats: for checks with a tolerance)."""
+    line, ring = ([(float(x), float(y)) for x, y in shape] for shape in (path, outline))
+    if any(min(p[k] for p in one) - max(p[k] for p in two) > reach for one, two in ((line, ring), (ring, line)) for k in (0, 1)):
+        return False
+    if locate(path[0], outline) != "out":
+        return True
+    return any(segments_meet(a, b, c, d) or min(point_gap(a, c, d), point_gap(b, c, d), point_gap(c, a, b), point_gap(d, a, b)) <= reach
+               for a, b in zip(line, line[1:], strict=False) for c, d in zip(ring, ring[1:] + ring[:1], strict=True))
+
+
 # Curved walls. A wall's `bulges` has one entry per segment of its path: the sagitta of that segment, the distance from the middle of
 # the chord to the middle of the arc. 0 is straight; positive bows to the left of the direction of travel as drawn on the page
 # (x right, y down), negative to the right. At most half the chord, so an arc is never more than half a circle.

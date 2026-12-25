@@ -152,11 +152,9 @@ def _inside(point, outline):
     x, y = point
     inside = False
     for (x1, y1), (x2, y2) in zip(outline, outline[1:] + outline[:1], strict=True):
-        dx, dy = x2 - x1, y2 - y1
-        t = max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
-        if math.hypot(x - x1 - t * dx, y - y1 - t * dy) <= SLACK_M:
+        if geometry.point_gap(point, (x1, y1), (x2, y2)) <= SLACK_M:
             return True
-        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) / (y2 - y1) * dx:
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) / (y2 - y1) * (x2 - x1):
             inside = not inside
     return inside
 

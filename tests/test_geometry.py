@@ -238,6 +238,8 @@ class Boundaries(HouseCase):
 
     def test_small_room_uses_the_fixed_slack(self):
         self.edit("structure.yml", SQUARE, "[[0 m, 0 m], [1 m, 0 m], [1 m, 1 m], [0 m, 1 m]]")
+        self.edit("structure.yml", "bounds: [rm-kitchen, rm-living]", "bounds: [rm-living]")  # the room no longer reaches them
+        self.edit("structure.yml", "bounds: [rm-kitchen, rm-bedroom]", "bounds: [rm-bedroom]")
         self.edit("structure.yml", "area: 12 m2", "area: 1.05 m2")  # 1 % of 1 m2 is 0.01; slack 0.05 wins
         self.assertEqual(self.problems(), [])
         self.edit("structure.yml", "area: 1.05 m2", "area: 1.051 m2")
