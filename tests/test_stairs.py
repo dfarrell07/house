@@ -12,9 +12,10 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from test_gltf import Model  # noqa: E402
 from test_schema import KINDS, SEALED, HouseCase  # noqa: E402
 
-from tools.house import export, geometry, plan, stairs, states  # noqa: E402
+from tools.house import export, geometry, gltf, plan, query, stairs, states  # noqa: E402
 
 UPPER = "  - id: lv-2\n    name: Upper floor\n    building: bld-main\n    elevation: 2.8 m\n"
 STRAIGHT = "[[0 m, 0 m], [3 m, 0 m]]"
@@ -241,6 +242,50 @@ class Drawing(StairCase):
         self.stair()
         with self.assertRaisesRegex(plan.PlanError, "nothing to draw"):
             plan.render(self.house, "Example cottage", KINDS, level="lv-3")
+
+
+class Solid(StairCase):
+    def model(self):
+        self.assertEqual(self.problems(), [])
+        return Model(gltf.render(self.house, KINDS))
+
+    def close(self, got, wanted):
+        for a, b in zip(got, wanted, strict=True):
+            self.assertAlmostEqual(a, b, delta=1e-5, msg=f"{got} != {wanted}")
+
+    def test_a_straight_stair_stands_at_its_foot_and_ends_a_riser_below_the_upper_floor(self):
+        self.edit("structure.yml", "    elevation: 0 m\n", "    elevation: 0.3 m\n")  # 2.5 m to climb
+        self.stair("[[5 m, 2 m], [8 m, 2 m]]", 10)
+        m = self.model()
+        self.assertEqual((m.parent["st-main"], m.nodes["st-main"]["translation"]), ("lv-1", [5.0, 0.0, 2.0]))
+        low, high = m.box("st-main")
+        self.close(low + high, [5, 0.3, 1.6, 8, 2.8 - 0.25, 2.4])
+        self.assertAlmostEqual(m.volume("st-main"), 3 * 0.8 * 0.25, places=5)  # nine treads, each one riser thick
+        self.assertEqual(m.hits("st-main", (5.1, 9, 2.1), (0, -1, 0)), 2)  # over the first tread there is only its block
+
+    def test_landings_are_level_and_join_the_flights(self):
+        for path, risers, flights, landing in ((ELL, 17, "[8, 9]", 0.64), (DOGLEG, 16, "[8, 0, 8]", 1.28),
+                                               ("[[0 m, 0 m], [2 m, -1 m], [4 m, 1.5 m]]", 17, "[8, 9]", None)):
+            self.stair(path, risers, f"    flights: {flights}\n")
+            m = self.model()
+            rise = 2.8 / risers
+            self.close([m.box("st-main")[i][1] for i in (0, 1)], [0, 2.8 - rise])
+            top = [c for c, n in m.triangles("st-main") if n[1] > 0.99 and abs(c[0][1] - 8 * rise) < 1e-4]
+            flat = sum(area([(x, z) for x, _, z in c]) for c in top)
+            blocks = sum(area(p) for p, _, _ in stairs.steps(*self.placed()))
+            self.assertAlmostEqual(m.volume("st-main"), float(blocks) * rise, places=5)
+            if landing:
+                self.assertAlmostEqual(float(flat), landing, places=5)
+
+    def test_a_long_half_landing_without_a_well_does_not_fold_onto_itself(self):
+        self.stair("[[0 m, 0 m], [2 m, 1 m], [1.6422 m, 1.7155 m], [-0.3578 m, 0.7155 m]]", 2, "    flights: [1, 0, 1]\n")
+        for poly, _, _ in stairs.steps(*self.placed()):
+            self.assertIsNone(geometry.polygon_problem([(Fraction(x), Fraction(y)) for x, y in poly]))
+        self.assertAlmostEqual(self.model().volume("st-main"), (2 * 5**0.5 + 0.8) * 0.8 * 1.4, places=3)
+
+    def placed(self):
+        elements = {e: (v["kind"], v["data"]) for e, v in query.index(self.house).items()}
+        return elements["st-main"][1], elements
 
 
 if __name__ == "__main__":

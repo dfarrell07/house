@@ -152,7 +152,8 @@ stairs:
 - Not described: winders, spirals and curved stairs, a stair that passes over itself, open or closed risers, railings and headroom.
   The floor above is opened with a room's `holes`; nothing compares the two.
 - The plan draws the outline and every riser on both levels, with an arrow the way one walks and a word on the first steps: "up" from
-  the foot, "down" from the top.
+  the foot, "down" from the top. The glTF model has a solid block one riser high for each tread and landing, nothing below them, and
+  the top one lies a riser below the upper floor.
 
 ## Evidence and measurements
 
@@ -239,7 +240,7 @@ smaller than a `.gltf` with its buffer in a `data:` URI. Units are metres, Y up,
 One node per element, named by its id, so a renderer can swap in a better model: a level (at its `elevation`, all levels in one
 shared frame) holds its rooms (the floor, a face of no thickness), walls (as the plan draws them, openings cut out), openings
 (no mesh: the middle of the sill, +X along the wall; a door's `hinge` and `swing` are in `extras`: `start` is its -X end,
-`left` its -Z side) and furnishings (origin at the centre of the footprint at the underside,
+`left` its -Z side), stairs (on the level of the foot, origin at the first riser) and furnishings (origin at the centre of the footprint at the underside,
 front toward +Z). A form is a few boxes: a desk or table is a top and legs, shelving is uprights and `shelves` boards (top and
 bottom when left out), an unknown one a box. With `outline` or `shape: round`, only desks, tables and lamps have parts and the
 rest is the shape filled. `hand` is not modelled. Nothing unmeasured is invented: without a height a piece is its footprint,

@@ -5,6 +5,7 @@ drawn in the foot level's frame. Each segment is a straight flight and each vert
 the stair's width to either side. `flights` counts the risers of each segment, so nothing is guessed. No building code is checked."""
 
 import math
+from bisect import bisect_right
 from itertools import pairwise
 
 from . import geometry, units
@@ -117,10 +118,17 @@ def derived(item, elements):
 
 
 def steps(item, elements):
-    """(plan polygon, underside, top) of every tread and landing: blocks one riser high, as what is under them is not said."""
+    """(plan polygon, underside, top) of the blocks of every tread and landing, one riser high: what is under them is not said.
+
+    A landing with several bends is cut between them, so that no block folds round onto itself."""
     path, width, risers, _ = layout(item)
-    rise = float(climb(item, elements)) / item["risers"]
-    return [(strip(path, width, low, high), rise * i, rise * (i + 1)) for i, (low, high) in enumerate(pairwise(risers))]
+    rise, cuts, run = float(climb(item, elements)) / item["risers"], list(risers), 0.0
+    for count, (a, b) in zip(_counts(item, len(path) - 1), pairwise(path), strict=True):
+        if not count:
+            cuts.append(run + math.dist(a, b) / 2)
+        run += math.dist(a, b)
+    return [(strip(path, width, low, high), rise * (n - 1), rise * n)
+            for low, high in pairwise(sorted(cuts)) for n in [bisect_right(risers, low)]]
 
 
 def _whole(item):
