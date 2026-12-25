@@ -147,7 +147,10 @@ class Checks(RoofCase):
     def test_a_roof_is_not_wholly_below_its_own_floor(self):
         self.one("eaves", "below the floor of its own level", eaves="-3.1 m")
         self.fine(eaves="-2.9 m")
-        self.one("eaves", "below the floor", form="flat", low_side=None, pitch=None, eaves="0 m")
+        flat = {"form": "flat", "low_side": None, "pitch": None}
+        self.one("eaves", "below the floor", eaves="-0.31 m", thickness="0.3 m", **flat)
+        self.fine(eaves="0 m", **flat)  # a level at the top of the walls, with the roof lying on it
+        self.fine(eaves="-0.3 m", thickness="0.3 m", **flat)  # the terrace is the floor of its level
         self.one("ridge", "below the floor", outline=None, eaves=None, ridge="-1 m")
 
     def test_the_overhang_fits_the_outline(self):
@@ -231,6 +234,12 @@ class Solid(RoofCase):
     def close(self, got, wanted):
         for a, b in zip(got, wanted, strict=True):
             self.assertAlmostEqual(a, b, delta=1e-5, msg=f"{got} != {wanted}")
+
+    def test_planes_share_their_corners_exactly(self):
+        square = "[[187.5 in, 251.625 in], [300.625 in, 251.625 in], [300.625 in, 364.75 in], [187.5 in, 364.75 in]]"
+        long = "[[206.75 in, -9.5 in], [592.625 in, -9.5 in], [592.625 in, 274 in], [206.75 in, 274 in]]"
+        for item, sides in ((roof(form="hip", low_side=None, outline=square), 4), (roof(outline=long, low_side=4), 6)):
+            self.assertEqual(len(roofs.solid(item)[1]), sides)  # the outer edges only, none along a ridge or a hip
 
     def test_the_solid_is_closed_and_as_thick_as_said(self):
         for fields, plan in (({}, 48), ({"low_side": 2}, 48), ({"overhang": "0.5 m"}, 63), ({"form": "hip", "low_side": None}, 48),

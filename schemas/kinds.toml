@@ -77,7 +77,7 @@ risers = { type = "int", min = 2, max = 1000 }
 flights = { type = "int", min = 0, many = true }
 
 # A roof is one set of planes of one pitch over `outline` (docs/spec-format.md "Roofs"). `eaves` and `ridge` are heights of the underside
-# above the level's floor, over the lowest and the highest part of the outline; `pitch` or `ridge` gives the slope.
+# above the level's floor, over the low side and the highest part of the outline; `pitch` or `ridge` gives the slope.
 [roofs]
 prefix = "roof"
 required = ["level", "form"]
