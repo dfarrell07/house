@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: help install check test houses show refs list new new-house export plan dxf gltf quantities state-diff words-init words-check trust-check approve-trust codeowners
+.PHONY: help install check test houses show refs list new new-house export plan dxf gltf ifc quantities state-diff words-init words-check trust-check approve-trust codeowners
 
 help: ## list the targets
 	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey recovery-key agent-key approve-trust",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-12s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
@@ -59,6 +59,9 @@ dxf: ## one level as a CAD drawing on stdout, 1 unit = 1 mm: make -s dxf [HOUSE=
 
 gltf: ## a 3D model in build/: make gltf [HOUSE=example] [STATE=kitchen-reno] [OUT=file.glb]
 	@$(PY) -m tools.house gltf $(if $(HOUSE),--house $(HOUSE)) $(if $(STATE),--state $(STATE)) $(if $(OUT),--out "$(OUT)")
+
+ifc: ## a building model for architects' programs in build/: make ifc [HOUSE=example] [STATE=kitchen-reno] [OUT=file.ifc]
+	@$(PY) -m tools.house ifc $(if $(HOUSE),--house $(HOUSE)) $(if $(STATE),--state $(STATE)) $(if $(OUT),--out "$(OUT)")
 
 quantities: ## one CSV table on stdout: make quantities TABLE=rooms|walls|openings|materials [HOUSE=example] [STATE=kitchen-reno]
 	@$(PY) -m tools.house quantities $(if $(HOUSE),--house $(HOUSE)) $(if $(STATE),--state $(STATE)) --table "$(TABLE)"
