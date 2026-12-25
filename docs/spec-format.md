@@ -528,7 +528,8 @@ touched	op-n-window	wall -> wall-n-01     # this opening's `wall` is the changed
 
 A reference counts whether it held before the change, after it or both, so a device moved to another circuit touches the two circuits.
 Direct ties only: a changed opening touches its wall, not the room behind it (`make show ID=wall-n-01` goes on from there).
-Levels and buildings are left out on both sides, since everything stands in them: a changed level lists none of what is on it.
+Levels and buildings are left out on both sides, since everything stands in them: a changed level lists none of what is on it but
+the stairs that meet it, whose rise it may change.
 
 `make export`, `make plan`, `make dxf`, `make gltf`, `make ifc` and `make quantities` take `STATE=id`; the export then carries `"state"`.
 A change set may end with `checks:`, assertions that must hold on the stored fields after its operations (and the earlier ones):
