@@ -311,7 +311,7 @@ class Boundaries(HouseCase):
                 self.edit("structure.yml", new, old)
 
     def test_a_negative_coordinate_is_fine(self):
-        self.edit("structure.yml", SQUARE, "[[-4 m, 0 m], [0 m, 0 m], [0 m, 3 m], [-4 m, 3 m]]")
+        self.edit("structure.yml", SQUARE, "[[0 m, -0.2 m], [4 m, -0.2 m], [4 m, 2.8 m], [0 m, 2.8 m]]")
         self.assertEqual(self.problems(), [])
 
     def test_the_crash_guard_turns_an_arithmetic_error_into_a_problem(self):
