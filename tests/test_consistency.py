@@ -311,5 +311,79 @@ class Orders(Consistency):
                 self.one(f"lv-2.{key}")
 
 
+class Headroom(Consistency):
+    SHELVING = "    height: 1.8 m\n    shelves: 4\n"
+
+    def shelving(self, text):
+        self.edit("structure.yml", self.SHELVING, text)
+
+    def test_a_piece_taller_than_its_room_is_refused(self):
+        self.shelving("    height: 2.5 m\n")
+        self.one("fur-shelving reaches 2.5 m but rm-office is 8 ft high")
+
+    def test_five_centimetres_of_a_nominal_height_pass_and_no_more(self):
+        self.shelving("    height: 2.488 m\n")  # 8 ft is 2.4384 m
+        self.fine()
+        self.edit("structure.yml", "height: 2.488 m", "height: 2.489 m")
+        self.one("fur-shelving reaches 2.489 m")
+
+    def test_the_underside_counts(self):
+        self.shelving("    height: 1.8 m\n    base: 0.7 m\n")
+        self.one("fur-shelving reaches 2.5 m")
+
+    def test_a_piece_on_another_counts_from_its_top_and_the_lowest_too_high_is_named(self):
+        self.edit("structure.yml", "    height: 450 mm\n", "    height: 1.8 m\n")
+        self.one("fur-lamp reaches 2.55 m")  # on a desk of 750 mm, from the product
+        self.edit("structure.yml", "    height: 750 mm\n", "    height: 7.5 m\n")
+        self.one("fur-desk reaches 7.5 m")
+
+    def test_a_piece_built_into_the_ceiling_is_fine_but_not_one_above_it(self):
+        self.edit("structure.yml", "    on: fur-desk\n", "    base: 2.42 m\n")
+        self.fine()
+        self.edit("structure.yml", "base: 2.42 m", "base: 24.2 m")
+        self.one("fur-lamp reaches 24.65 m")
+
+    def test_a_hanging_piece_is_measured_by_its_own_height_not_its_makers(self):
+        self.edit("structure.yml", "    height: 750 mm\n", "    height: 1.5 m\n")
+        self.edit("structure.yml", "    product: pd-desk-160\n", "    product: pd-desk-160\n    base: 1.6 m\n")
+        self.edit("structure.yml", "    on: fur-desk\n", "")
+        self.fine()
+        self.edit("structure.yml", "    base: 1.6 m\n", "    base: 1.6 m\n    height: 1.5 m\n")
+        self.one("fur-desk reaches 3.1 m")
+
+    def test_a_height_in_doubt_is_not_measured_again_under_another_piece(self):
+        self.edit("structure.yml", "    product: pd-desk-160\n", "    product: pd-desk-160\n    height: 2.2 m\n")  # the lamp would reach 2.65 m
+        self.one("fur-desk.height and its product")
+
+    def test_nothing_is_said_when_a_height_is_unknown(self):
+        self.shelving("    base: 2.3 m\n")
+        self.fine()
+        self.edit("structure.yml", "    base: 2.3 m\n", "    height: 9 m\n")
+        self.edit("structure.yml", "    name: Office\n    height: 8 ft\n", "    name: Office\n")
+        self.fine()
+
+    def test_a_height_with_its_own_problem_is_reported_once(self):
+        before = (self.house / "spec" / "structure.yml").read_text()
+        for old, new, named in ((self.SHELVING, "    height: 9 m\n    base: low\n", "fur-shelving.base"),
+                                (self.SHELVING, "    height: 9 m\n    base: -1 m\n", "fur-shelving.base"),
+                                (self.SHELVING, "    height: tall\n", "fur-shelving.height"),
+                                ("    on: fur-desk\n", "    on: fur-desk\n    base: 9 m\n", "not both"),
+                                ("    product: pd-desk-160\n", "    product: pd-desk-160\n    height: 7.5 m\n", "fur-desk.height and its product"),
+                                ("    name: Office\n    height: 8 ft\n", "    name: Office\n    height: 0 m\n", "rm-office.height")):
+            with self.subTest(new=new):
+                self.edit("structure.yml", old, new)
+                self.one(named)
+                (self.house / "spec" / "structure.yml").write_text(before)
+
+    def test_a_stack_across_rooms_is_reported_once(self):
+        self.edit("structure.yml", "    room: rm-office\n    form: lamp\n    at: [-2.1 m, 0.3 m]", "    room: rm-kitchen\n    form: lamp\n    at: [2 m, 1 m]")
+        self.edit("structure.yml", "    height: 450 mm\n", "    height: 1.8 m\n")
+        self.one("fur-lamp.on: 'fur-desk' is in another room")
+
+    def test_a_huge_height_is_a_problem_not_a_traceback(self):
+        self.shelving(f"    height: {HUGE} m\n")
+        self.assertEqual(len(self.problems()), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
