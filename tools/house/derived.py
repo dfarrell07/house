@@ -15,6 +15,7 @@ AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outl
 AREA_SLACK_M2 = Fraction(5, 100)  # ... or 0.05 m2, whichever is larger (rounded tape-measure figures)
 DOMAINS = {"electrical", "plumbing", "hvac", "data"}  # mirrors the `domain` enum of kinds.toml (a test checks it)
 FIT_SLACK_M = Fraction(1, 1000)  # an opening may overhang a wall's path by 1 mm of rounding
+LAYER_SLACK_M = Fraction(5, 1000)  # layers, each rounded by its maker, may add up to 5 mm more than the wall read off a tape
 
 OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
 
@@ -159,7 +160,19 @@ def holes_checked(eid, item, outline, f, err):
     return None if found else holes
 
 
+def _layers(eid, item, f, err):
+    """The layers may add up to less than the wall (not all are known), never to more; one bad layer leaves the sum unknown."""
+    rows, thickness = item.get("layers"), _length(item, "thickness", Fraction(1, 1000))
+    if thickness is None or not isinstance(rows, list):
+        return
+    each = [_length(row, "thickness", Fraction(1, 10000)) if isinstance(row, dict) else None for row in rows]
+    if None not in each and sum(each) > thickness + LAYER_SLACK_M:
+        err(f, item, "layers", f"{eid}.layers add up to {_num(sum(each) * 1000)} mm but the wall is {item['thickness'][:60]} thick: "
+                               "correct a layer or the thickness")
+
+
 def _wall(eid, item, f, elements, err):
+    _layers(eid, item, f, err)
     path = _shape(item, "path", 2, "polyline")
     if "bulges" in item and "path" not in item:
         err(f, item, "bulges", f"{eid}.bulges: a wall with bulges needs a `path`")
