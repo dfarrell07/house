@@ -125,11 +125,12 @@ def _wall_boxes(wall):
         x1, y1, x2, y2 = a[0] + ux * start, a[1] + uy * start, b[0] - ux * end, b[1] - uy * end
         dx, dy = -uy * half, ux * half
         out.append([(x1 + dx, y1 + dy), (x2 + dx, y2 + dy), (x2 - dx, y2 - dy), (x1 - dx, y1 - dy)])
-    return out + wall_joins(stretches, ways, closed, half)
+    return out + [join for _, join in wall_joins(stretches, ways, closed, half)]
 
 
 def wall_joins(stretches, ways, closed, half):
-    """The convex piece on the outside of each bend of a wall of half-thickness `half`, from its stretches and their directions."""
+    """(i, the convex piece on the outside of the bend where stretch i starts) for each bend of a wall of half-thickness `half`, from
+    its stretches and their directions."""
     out = []
     for i in range(0 if closed else 1, len(stretches)):
         (ux, uy), (vx, vy), (px, py) = ways[i - 1], ways[i], stretches[i][0]
@@ -142,7 +143,7 @@ def wall_joins(stretches, ways, closed, half):
         if (1 + dot) / 2 >= 1 / 16:  # cos²(turn / 2): the mitre is at most 4 wall widths long
             tip = (px - (uy + vy) * side / (1 + dot), py + (ux + vx) * side / (1 + dot))
             join = [(px, py), first, tip, second]
-        out.append(_clockwise(join))
+        out.append((i, _clockwise(join)))
     return out
 
 
