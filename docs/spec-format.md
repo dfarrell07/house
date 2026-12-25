@@ -145,6 +145,26 @@ length, how far a door `opens`, and per circuit the load of its devices, its cap
 owner decides what is too much.
 The text is sorted, with fixed indent and no timestamps or paths, so two runs are identical and a diff shows only real changes.
 
+## Quantities
+
+`make quantities TABLE=rooms|walls|openings|materials [HOUSE=h] [STATE=id]` prints one CSV table on stdout, only after the spec
+passes its checks (`make -s quantities HOUSE=example TABLE=walls > build/walls.csv`), sorted by id (`materials` by material, thickness and status). Each size is in the unit its
+header names, computed from exact values and rounded once to three decimals, so a product of two rounded cells may differ in the
+last digits. A cell is empty where the spec does not say. Sealed kinds never appear.
+
+- `rooms`: the floor area is the outline less its holes (the stated `area` when there is no outline), the perimeter is the outline's.
+- `walls`: `rooms` are the rooms it `bounds`. Areas are of one face, measured on the centreline (along the arc of a curved wall,
+  whose two real faces are a little longer and shorter; corners are not adjusted). An opening marked `demolish` still cuts its wall,
+  because it is there until a state removes it.
+- `openings`: `height_m` is head less sill; a `sill` left out is 0.
+- `materials`: one row per material, thickness and `status` of the wall (empty when unmarked), so what to buy (`new`), what is there
+  and what is stripped out (`demolish`) stay apart. Each layer of `walls.layers` counts the net area of its wall, so drywall on both
+  sides counts twice, and its volume is that area times its thickness, with no allowance for waste. `walls` lists the walls in a
+  total, `walls_without_area` those left out of it for want of a `path`.
+
+Text that a spreadsheet could run as a formula (it starts with `=`, `+`, `-` or `@`, full-width ones too, a tab or a line break) gets
+a `'` in front, and a line break in a text becomes a space.
+
 ## Floor plans
 
 `make plan [HOUSE=h] [LEVEL=lv-1] [STATE=id]` prints one level as SVG on stdout, only after the spec passes its checks
@@ -261,7 +281,8 @@ a removed element, and remove a measurement that a planned change contradicts. S
 any plain file.
 
 `make check` validates every state of every house. `make state-diff STATE=id` lists the ids added, changed (with field names)
-and removed compared with as-built. `make export` and `make plan` take `STATE=id`; the export then carries `"state"`.
+and removed compared with as-built. `make export`, `make plan`, `make gltf` and `make quantities` take `STATE=id`; the export
+then carries `"state"`.
 A change set may end with `checks:`, assertions that must hold on the stored fields after its operations (and the earlier ones):
 
 ```yaml
