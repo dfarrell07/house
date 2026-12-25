@@ -278,6 +278,11 @@ without a width and depth, or a known height underneath, an empty node, as is an
 level's origin or floor only for want of one. A desk or table too narrow for legs is its shape filled. Sealed kinds, the inventory,
 names, notes and other free text are never written. The same spec gives the same bytes.
 
+The model is the house as it will stand. What is marked `demolish`, or is part of something that is (see "Floor plans"), keeps its
+node so that its id is still found, but has no mesh and cuts nothing: a wall is whole where its old window was, and cut where the
+new one is. `extras.status` is `new` or `demolish` on such nodes, so a script that puts its own window at each opening must skip the
+ones to be demolished; no other node has it.
+
 ## Furniture
 
 `furnishings` are what stands in a room; `products` are exact models whose published size was looked up (`source`, `checked`).

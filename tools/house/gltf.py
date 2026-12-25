@@ -4,7 +4,8 @@ Plan `(x, y, height)` becomes glTF `(x, height, y)` in metres (Y up). The plan's
 model the way it is drawn, not mirrored. Each level is a node at its elevation; under it one node per room, wall, opening, stair and
 furnishing, named by element id, so a renderer can swap a better model in: a piece's mesh is in its own frame (origin at the
 centre of its footprint at the underside, front toward +Z), an opening's node runs +X along its wall from the middle of its
-sill. Names, notes and other free text stay out. A size nobody has measured is not invented. The caller checks the spec first.
+sill. Names, notes and other free text stay out. The model is the house as it will stand: what is to be demolished keeps its node
+but has no mesh and cuts nothing. A size nobody has measured is not invented. The caller checks the spec first.
 """
 
 import json
@@ -445,6 +446,14 @@ def _build(house_dir, kinds, state):
     of = {k: [(e, d) for e, (kind, d) in sorted(elements.items()) if kind == k]
           for k in ("levels", "rooms", "walls", "openings", "stairs", "furnishings")}
     out, roots = _Document(), []
+
+    def add(eid, node, mesh=None, material=None):
+        kind, item = elements[eid]
+        extras, status = {**node.get("extras", {}), "kind": kind}, query.status(item, found)
+        if status in ("new", "demolish"):
+            extras["status"] = status
+        return out.node(eid, {**node, "extras": extras}, None if status == "demolish" else mesh, material)
+
     for level, data in of["levels"]:
         children = []
         for eid, room in of["rooms"]:
@@ -458,7 +467,7 @@ def _build(house_dir, kinds, state):
                 mesh.cap(poly if _turn(poly) > 0 else poly[::-1], 0.0, up=True, holes=holes)
                 fields = {"translation": [poly[0][0], 0.0, poly[0][1]]}
                 _shift(mesh, *poly[0])
-            children.append(out.node(eid, {**fields, "extras": {"kind": "rooms"}}, mesh, FLOOR))
+            children.append(add(eid, fields, mesh, FLOOR))
         for eid, wall in of["walls"]:
             if wall.get("level") != level:
                 continue
@@ -466,15 +475,15 @@ def _build(house_dir, kinds, state):
             if "path" in wall:
                 first = tuple(map(_r, _xy(wall["path"], 2, "polyline")[0]))
                 mesh = _Mesh(eid)
-                _wall(mesh, wall, [d for _, d in here])
+                _wall(mesh, wall, [d for _, d in here if query.status(d, found) != "demolish"])
                 _shift(mesh, *first)
                 fields = {"translation": [first[0], 0.0, first[1]]}
-            children.append(out.node(eid, {**fields, "extras": {"kind": "walls"}}, mesh, WALL))
+            children.append(add(eid, fields, mesh, WALL))
             for oid, opening in here:
                 nowhere = {"extras": {"form": opening["form"], "unmeasured": ["position"]}}
                 node = _opening_node(opening, wall) if "path" in wall else nowhere
-                node["extras"] |= {"kind": "openings", **{k: opening[k] for k in ("hinge", "swing") if k in opening}}
-                children.append(out.node(oid, node))
+                node["extras"] |= {k: opening[k] for k in ("hinge", "swing") if k in opening}
+                children.append(add(oid, node))
         for eid, item in of["stairs"]:
             if item.get("level") != level:
                 continue
@@ -482,18 +491,15 @@ def _build(house_dir, kinds, state):
             for step in stairs.steps(item, elements):
                 mesh.prism(*step)
             _shift(mesh, *first)
-            children.append(out.node(eid, {"translation": [first[0], 0.0, first[1]], "extras": {"kind": "stairs"}}, mesh, FLOOR))
+            children.append(add(eid, {"translation": [first[0], 0.0, first[1]]}, mesh, FLOOR))
         rooms = {e for e, d in of["rooms"] if d.get("level") == level}
         for eid, item in of["furnishings"]:
             if item.get("room") not in rooms:
                 continue
-            node, mesh = _furnishing_node(item, elements)
-            node["extras"]["kind"] = "furnishings"
-            children.append(out.node(eid, node, mesh, FURNITURE))
-        fields = {"translation": [0.0, _r(_si(data["elevation"])), 0.0], "extras": {"kind": "levels"}}
-        roots.append(out.node(level, {**fields, **({"children": children} if children else {})}))
+            children.append(add(eid, *_furnishing_node(item, elements), FURNITURE))
+        roots.append(add(level, {"translation": [0.0, _r(_si(data["elevation"])), 0.0], **({"children": children} if children else {})}))
     if not out.meshes:
-        raise GltfError("nothing to draw: no room has an `outline`, no wall a `path` and no piece a size")
+        raise GltfError("nothing to draw: nothing that stays has an `outline`, a `path` or a size")
     return out.glb(roots, {"state": state} if state else {})
 
 
