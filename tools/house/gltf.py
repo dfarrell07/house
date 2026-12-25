@@ -289,9 +289,11 @@ def _wall(mesh, wall, openings):
                 if above - bottom > 1e-6:
                     mesh.prism([(x1 + dx, y1 + dy), (x2 + dx, y2 + dy), (x2 - dx, y2 - dy), (x1 - dx, y1 - dy)], bottom, above)
         run += length
+    corners = {(float(x), float(y)) for x, y in points}
     for i, join in furnishings.wall_joins(stretches, ways, closed, half):
+        slack = 0.002 if stretches[i][0] in corners else 0.0  # the check lets an opening run 1 mm past a corner, which stays whole
         bands, low = [], 0.0
-        for sill, head in sorted((sill, head) for x, y, sill, head in holes if x < starts[i] < y):  # in an opening: solid bands only
+        for sill, head in sorted((sill, head) for x, y, sill, head in holes if x + slack < starts[i] < y - slack):
             bands.append((low, sill))
             low = max(low, head)
         bands.append((low, high))
