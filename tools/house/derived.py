@@ -273,6 +273,9 @@ def _opening(eid, item, f, elements, err):
     if not wall or wall[0] != "walls" or not isinstance(wall[1], dict):
         return
     w = wall[1]
+    if _leaving(w) and item.get("status") in ("existing", "new"):  # left out, it says nothing: the opening goes with its wall
+        err(f, item, "status", f"{eid}.status is {item['status']} but {item['wall']} is to be demolished: "
+                               "mark the opening `demolish` too, or put it on a wall that stays")
     wh = _length(w, "height", Fraction(1, 1000))
     if head is not None and wh is not None and head > wh:
         err(f, item, "head", f"{eid}.head {item['head']} is above the height of {item['wall']} ({w['height']})")
