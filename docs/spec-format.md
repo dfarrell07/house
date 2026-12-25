@@ -54,8 +54,10 @@ References are ids of the named prefix; they must exist.
 | `measurements` | `ms` | of, value, tol, on | method, by, evidence (media, many) |
 | `panels` | `pnl` | main (current), voltage | room, spaces (whole number), fed_from (another panel) |
 | `circuits` | `cir` | breaker, voltage | panel, poles (1 to 3) |
-| `devices` | `dev` | room | load (power), circuit |
-| `equipment` | `eq` | room | flow (flow) |
+| `pipes` | `pipe` | carries (cold, hot, drain) | branch_of (another pipe), source (a device or equipment), diameter, material, length, fall (length) |
+| `valves` | `vlv` | pipe | room |
+| `devices` | `dev` | room | load (power), circuit, supply (pipes, many), drain (a pipe) |
+| `equipment` | `eq` | room | flow (flow), supply (pipes, many), drain (a pipe) |
 | `zones` | `zn` | rooms, purpose | purpose: hvac, fire, ha_area or work_area |
 | `cameras` | `cam` | room | camera_id (text), circuit; sealed kind, see below (`camera_id` only passes because the kind is sealed) |
 
@@ -186,6 +188,49 @@ connected load only: every written `load` added up as if all ran at once, and a 
 `panel` adds nothing. It is not a demand-load calculation. Shown, never enforced: whether a panel is large enough is for a
 professional to judge.
 
+## Water
+
+Each pipe names the next one toward the street (or the well, or the septic tank): `branch_of` is the pipe that feeds it or, for a
+drain, the pipe it empties into. A pipe that comes out of equipment names that instead, as `source`: hot water its heater, softened
+water the softener. The first cold pipe and the last drain name neither. A fixture, on `devices` or `equipment`, names the last pipes
+that reach it as `supply` and the first that takes its water away as `drain`; so does a heater with its cold pipe.
+
+```yaml
+pipes:
+  - {id: pipe-cold-main, carries: cold, diameter: 3/4 in, material: copper}
+  - {id: pipe-hot-main, carries: hot, source: eq-water-heater}
+  - {id: pipe-sink-hot, carries: hot, branch_of: pipe-hot-main, diameter: 1/2 in}
+  - {id: pipe-drain-main, carries: drain, diameter: 3 in}
+  - {id: pipe-sink-drain, carries: drain, branch_of: pipe-drain-main, length: 2 m, fall: 50 mm}
+valves:
+  - {id: vlv-sink-hot, name: Hot stop under the sink, pipe: pipe-sink-hot, room: rm-kitchen}
+```
+
+A valve closes its `pipe` and all its branches, so a pipe with a valve partway is two pipes, the second starting at the valve. `diameter`
+is the size the pipe is sold by. `fall` is how much lower its street end is, over its `length`.
+
+`make show` answers from there. For a fixture, a heater or a pipe it names every known valve that alone stops the water, nearest
+first (through the heater to its cold supply; a valve on one of two ways in does not count). For a heater, a valve or a pipe it lists
+all that is fed through it, and for a drain each pipe on the way out with its slope:
+
+```text
+$ make show ID=eq-sink-kitchen HOUSE=example
+shut off pipe-sink-hot (hot) at: vlv-sink-hot (Hot stop under the sink, rm-kitchen), or vlv-heater, or vlv-main (Main shut-off, rm-kitchen)
+runs out through: pipe-sink-drain (slope 2.5%), then pipe-drain-main (slope unknown)
+```
+
+It knows only what is written: turn a tap on to test a valve before relying on it. The export derives `slope` (`fall` over `length`,
+a ratio) for any pipe that has both, so a state may assert it in its `checks:`. A quarter inch per foot is 0.0208 (2.1%), an eighth
+0.0104; what a drain needs depends on its size and the local code, which is for a professional.
+
+`check` refuses only what cannot be: pipes that loop, a branch that carries something else than the pipe it is on, hot water with neither
+a `source` nor a hot pipe before it (when it comes from outside the house, write the equipment where it enters), a drain among the
+`supply` or a supply as the `drain`, a drain that runs uphill (leave `fall` out for a pumped one), a `fall` greater than the `length`,
+and equipment whose only water is its own (a return pipe that circulates hot water is fine beside the cold one).
+
+Not described: vents, traps, pumps on a drain, two pipes that join to feed one, and where pipes run. A valve outside the house has no
+`room`; do not say in its name or notes where it is, since that helps a stranger more than you: it belongs in the human bundle.
+
 ## Systems and export
 
 A `systems` element (`sys-`) groups what serves one purpose: `domain` (electrical, plumbing, hvac, data), `members` (any plain
@@ -195,7 +240,7 @@ domain; parents never loop). Loads stay on the devices and circuits (`circuit`, 
 `make export [HOUSE=h]` (`python3 -m tools.house export`) prints one house as JSON on stdout, only after the spec passes its
 checks. It lists plain elements by kind (sealed kinds never appear), each quantity as `{"text", "si", "unit"}` (SI base units;
 flow in m3/s), and a `derived` map (each value `{"si", "unit"}`, null beyond float range): room area from its outline, wall path
-length, a stair's rise and going, how far a door `opens`, and per circuit the load of its devices, its capacity (breaker x voltage in VA) and the utilisation
+length, a stair's rise and going, how far a door `opens`, a pipe's `slope`, and per circuit the load of its devices, its capacity (breaker x voltage in VA) and the utilisation
 (load over capacity, a dimensionless `{"si": ratio, "unit": "1"}`; `si` is null when the capacity is 0); a panel has the same three (see
 "Panels"). Utilisation is shown, never enforced: the owner decides what is too much.
 The text is sorted, with fixed indent and no timestamps or paths, so two runs are identical and a diff shows only real changes.
