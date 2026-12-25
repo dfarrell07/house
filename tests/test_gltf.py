@@ -139,7 +139,7 @@ class Gltf(Built):
             got = vectors(doc, data, number)
             self.assertEqual(a["min"], [min(v[i] for v in got) for i in range(3)])
             self.assertEqual(a["max"], [max(v[i] for v in got) for i in range(3)])
-        self.assertEqual([x["name"] for x in doc["materials"]], ["wall", "floor", "furniture"])
+        self.assertEqual([x["name"] for x in doc["materials"]], ["wall", "floor", "furniture", "roof"])
         for mesh in doc["meshes"]:
             prim = mesh["primitives"][0]
             self.assertLess(prim["material"], len(doc["materials"]))

@@ -201,7 +201,13 @@ roofs:
   is for a professional.
 - Derived, shown and not enforced: `pitch`, `ridge` (as above, without the overhang) and `area`, what a roofer covers: along the slope,
   with the `overhang`, without anything for waste or cut out for a chimney; where two roofs run into each other, both count in full.
-  `make show` says the same.
+  `make show` says the same:
+
+```text
+$ make show ID=roof-main HOUSE=example
+pitch 30.0 deg (6.9 in 12), underside up to 3.88 m above the floor, 64.7 m2 along the slope
+```
+
 - Not described: rafters, gutters, ridge vents, skylights and chimneys through a roof, curved roofs. Walls are as high as their
   `height`, so the triangle of a gable end above them stays open. Nothing compares a roof with the walls or rooms under it.
 
