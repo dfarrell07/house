@@ -281,8 +281,19 @@ a removed element, and remove a measurement that a planned change contradicts. S
 any plain file.
 
 `make check` validates every state of every house. `make state-diff STATE=id` lists the ids added, changed (with field names)
-and removed compared with as-built. `make export`, `make plan`, `make gltf` and `make quantities` take `STATE=id`; the export
-then carries `"state"`.
+and removed compared with as-built, then what else to look at: one `touched` line per unchanged element that a listed one is
+directly tied to, with the reference that ties them.
+
+```text
+touched	rm-kitchen	wall-n-01.bounds      # the changed wall-n-01 names this room in `bounds`
+touched	op-n-window	wall -> wall-n-01     # this opening's `wall` is the changed wall-n-01
+```
+
+A reference counts whether it held before the change, after it or both, so a device moved to another circuit touches the two circuits.
+Direct ties only: a changed opening touches its wall, not the room behind it (`make show ID=wall-n-01` goes on from there).
+Levels and buildings are left out on both sides, since everything stands in them: a changed level lists none of what is on it.
+
+`make export`, `make plan`, `make gltf` and `make quantities` take `STATE=id`; the export then carries `"state"`.
 A change set may end with `checks:`, assertions that must hold on the stored fields after its operations (and the earlier ones):
 
 ```yaml

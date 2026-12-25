@@ -55,7 +55,47 @@ class States(StateCase):
         self.assertEqual(states.diff(self.house, KINDS, "kitchen-reno"), [
             "added\tcir-08\tcircuits", "added\tdev-dishwasher\tdevices", "added\teq-sink-kitchen-double\tequipment",
             "changed\top-i-passage\toffset, width", "changed\top-n-window\tsill, width", "changed\tsys-kitchen-power\tmembers",
-            "removed\teq-sink-kitchen\tequipment"])
+            "removed\teq-sink-kitchen\tequipment",
+            "touched\tdev-fridge\tsys-kitchen-power.members",
+            "touched\trm-kitchen\tdev-dishwasher.room, eq-sink-kitchen-double.room, eq-sink-kitchen.room",
+            "touched\tsys-power\tsys-kitchen-power.parent", "touched\twall-i-01\top-i-passage.wall",
+            "touched\twall-n-01\top-n-window.wall", "touched\tzn-kitchen-reno\tsys-kitchen-power.serves"])
+
+    def touched(self, sid, ops, base="as-built"):
+        """id -> through, of a state made of `ops` that passes its checks."""
+        self.make(sid, ops, base)
+        self.assertEqual(self.found(), [])
+        return dict(line.split("\t")[1:] for line in states.diff(self.house, KINDS, sid) if line.startswith("touched\t"))
+
+    def test_a_changed_wall_touches_its_rooms_openings_and_records_only(self):
+        self.assertEqual(self.touched("wall", "  - {op: set, id: wall-n-01, expect: {height: 2.4 m}, to: {height: 2.5 m}}\n"), {
+            "med-kitchen-wall": "of -> wall-n-01", "ms-wall-n-01-thickness": "of -> wall-n-01", "op-n-window": "wall -> wall-n-01",
+            "rm-kitchen": "wall-n-01.bounds"})
+
+    def test_an_added_device_touches_its_circuit(self):
+        op = "  - {op: add, kind: devices, element: {id: dev-kettle, room: rm-office, circuit: cir-07}}\n"
+        self.assertEqual(self.touched("kettle", op), {"cir-07": "dev-kettle.circuit", "rm-office": "dev-kettle.room"})
+
+    def test_a_moved_reference_touches_the_old_and_the_new_target(self):
+        op = "  - {op: set, id: fur-lamp, expect: {room: rm-office, on: fur-desk}, to: {room: rm-living, on: null}}\n"
+        got = self.touched("lamp", op.replace("room: rm-office", "room: rm-office, at: [-2.1 m, 0.3 m]")
+                           .replace("room: rm-living", "room: rm-living, at: [6 m, 3 m]"))
+        self.assertEqual(got, {"fur-desk": "fur-lamp.on", "rm-living": "fur-lamp.room", "rm-office": "fur-lamp.room"})
+
+    def test_two_elements_that_both_changed_are_not_touched(self):
+        got = self.touched("both", "  - {op: set, id: wall-e-01, expect: {thickness: 140 mm}, to: {thickness: 150 mm}}\n"
+                                   "  - {op: set, id: op-e-window, expect: {width: 1.6 m}, to: {width: 1.5 m}}\n")
+        self.assertEqual(got, {"rm-living": "wall-e-01.bounds"})
+
+    def test_levels_and_buildings_neither_touch_nor_are_touched(self):
+        self.assertEqual(self.touched("floor", "  - {op: set, id: lv-1, expect: {elevation: 0 m}, to: {elevation: 0.1 m}}\n"
+                                               "  - {op: set, id: bld-main, expect: {notes: null}, to: {notes: x}}\n"), {})
+        op = "  - {op: add, kind: rooms, element: {id: rm-attic, level: lv-1}}\n  - {op: add, kind: media, element: {id: med-plan, " \
+             "form: drawing, sha256: \"" + "0" * 64 + "\", taken: 2026-12-01, of: [bld-main, lv-1, rm-office]}}\n"
+        self.assertEqual(self.touched("attic", op), {"rm-office": "med-plan.of"})
+
+    def test_nothing_is_touched_without_a_change(self):
+        self.assertEqual(states.diff(self.house, KINDS, "as-built"), [])
 
     def test_export_of_a_state_is_marked_and_derived(self):
         with states.derived_house(self.house, KINDS, SEALED, "kitchen-reno") as view:

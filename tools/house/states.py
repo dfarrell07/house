@@ -31,6 +31,8 @@ COMPARE = {"lt": lambda a, b: a < b, "le": lambda a, b: a <= b, "eq": lambda a, 
            "ge": lambda a, b: a >= b, "gt": lambda a, b: a > b}
 OP_KEYS = {"add": {"op", "kind", "element"}, "set": {"op", "id", "expect", "to"}, "remove": {"op", "id", "expect"}}
 YAML_SUFFIXES = (".yml", ".yaml")
+CONTAINERS = {"buildings", "levels"}  # everything stands in them, so `diff` never counts them as touched or touching
+LIST_INDEX = re.compile(r"\[[0-9]+\]")
 
 
 class StateError(Exception):
@@ -332,8 +334,22 @@ def validate_states(house_dir, kinds, sealed):
     return sorted(problems)
 
 
+def _touched(before, after, moved, kinds):
+    """Lines `touched<TAB>id<TAB>through` for the direct neighbours of the `moved` ids that did not change themselves: `op-1.wall`
+    when a moved element refers to it (before or after the change), `circuit -> cir-1` when it refers to a moved one."""
+    every, through = {**before, **after}, {}
+    for eid, (kind, data) in [*before.items(), *after.items()]:
+        for where, target in query.references({"kind": kind, "data": data}, kinds):
+            if (eid in moved) == (target in moved) or target not in every or CONTAINERS & {kind, every[target][0]}:
+                continue
+            field = LIST_INDEX.sub("", where)
+            other, why = (target, f"{eid}.{field}") if eid in moved else (eid, f"{field} -> {target}")
+            through.setdefault(other, set()).add(why)
+    return [f"touched\t{e}\t{', '.join(sorted(why))}" for e, why in sorted(through.items())]
+
+
 def diff(house_dir, kinds, sid):
-    """Lines `added|changed|removed<TAB>id<TAB>kind or changed fields`, comparing the state with as-built."""
+    """Lines `added|changed|removed<TAB>id<TAB>kind or changed fields`, comparing the state with as-built, then `_touched`."""
     before = {} if sid in (None, AS_BUILT) else as_built(house_dir, kinds)
     after = {} if sid in (None, AS_BUILT) else apply(house_dir, kinds, sid)[0]
     out = [f"added\t{e}\t{after[e][0]}" for e in sorted(after.keys() - before.keys())]
@@ -342,4 +358,5 @@ def diff(house_dir, kinds, sid):
         fields = sorted(k for k in old.keys() | new.keys() if k not in old or k not in new or not _same(old[k], new[k]))
         if fields:
             out.append(f"changed\t{e}\t{', '.join(fields)}")
-    return out + [f"removed\t{e}\t{before[e][0]}" for e in sorted(before.keys() - after.keys())]
+    out += [f"removed\t{e}\t{before[e][0]}" for e in sorted(before.keys() - after.keys())]
+    return out + _touched(before, after, {line.split("\t")[1] for line in out}, kinds)

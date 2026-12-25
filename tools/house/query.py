@@ -78,13 +78,18 @@ def _measured(e):
     return [("of", m.group(1))] if m else []
 
 
+def references(e, kinds):
+    """(field path, referenced id) for everything the element `e` ({kind, data}) points at, a measurement's `of` included."""
+    return [*_refs_in(e["data"], kinds[e["kind"]]), *_measured(e)]
+
+
 def refs(house_dir, kinds, eid):
     """Elements that point at `eid`: a sorted list of (element id, field path)."""
     idx = index(house_dir)
     if eid not in idx:
         raise QueryError(f"no element {eid!r}")
     return sorted((other, where) for other, e in idx.items() if e["kind"] in kinds
-                  for where, target in [*_refs_in(e["data"], kinds[e["kind"]]), *_measured(e)] if target == eid)
+                  for where, target in references(e, kinds) if target == eid)
 
 
 def show(house_dir, kinds, eid):
