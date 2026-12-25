@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from test_schema import KINDS, HouseCase  # noqa: E402
 
 from tools.house import __main__ as cli  # noqa: E402
-from tools.house import gltf, spec, states  # noqa: E402
+from tools.house import geometry, gltf, spec, states  # noqa: E402
 
 FORMS = KINDS["furnishings"]["fields"]["form"]["enum"]
 
@@ -198,6 +198,15 @@ class Gltf(Built):
         for x in (1.55, 1.65):
             self.assertEqual(m.hits("wall-n-01", (x, 1.5, -0.5), (0.0, 0.0, 1.0)), 0)
         self.assertGreater(m.hits("wall-n-01", (4.05, 3.0, 0.05), (0.0, -1.0, 0.0)), 0)  # the outer corner is filled
+
+    def test_a_bend_whose_outer_corner_meets_a_vertex_in_a_window_keeps_that_corner(self):
+        self.edit("structure.yml", "path: [[0 m, 0 m], [4 m, 0 m]]",
+                  "path: [[0 m, 0 m], [1.5 m, 0 m], [4 m, 0 m], [4 m, -2 m], [1.5 m, -2 m], [1.5 m, -0.07 m], [3 m, -0.07 m]]")
+        self.assertEqual(self.problems(), [])
+        m = self.model()
+        for y in (0.5, 1.5, 2.2):  # the corner reaches from (1.5, -0.07) to the vertex (1.5, 0), in the window from 1 m to 2.2 m
+            self.assertGreater(m.hits("wall-n-01", (1.465, y, -0.02), (0.0, 0.0, 1.0)), 0, y)
+        self.assertEqual(m.hits("wall-n-01", (1.2, 1.5, -0.02), (0.0, 0.0, 1.0)), 0)
 
     def test_bounding_boxes_follow_size_place_and_turn(self):
         self.piece("other", "    width: 1.2 m\n    depth: 0.4 m\n    height: 0.9 m\n    base: 0.25 m\n    rotation: 0 deg\n")
@@ -460,6 +469,9 @@ class Curved(Built):
         for k in range(1, 120):
             along = 4.0 + 1.2 * k / 120
             self.assertEqual(self.ray(m, along, 1.5), 0, along)  # also just past the bends between the flat pieces
+        for k in range(21, 27):  # each bend between two flat pieces in the window, from the first (4.12 m) to the last (5.11 m)
+            along = 2 * math.pi * k / geometry.ARC_STEPS
+            self.assertEqual(self.ray(m, along + 0.001, 1.5), 0, along)
 
     def test_a_repeated_point_in_a_curved_wall_does_not_crash_the_model(self):
         self.edit("structure.yml", "path: [[0 m, 0 m], [4 m, 0 m]]\n    bulges: [2 m]", "path: [[0 m, 0 m], [4 m, 0 m], [4 m, 0 m]]\n    bulges: [2 m, 0 m]")
