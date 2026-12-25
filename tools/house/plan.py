@@ -8,6 +8,7 @@ the spec first.
 
 import math
 import re
+from types import SimpleNamespace
 from xml.sax.saxutils import escape, quoteattr
 
 from . import doors, furnishings, geometry, query, stairs, units
@@ -299,7 +300,8 @@ def _level(found, level):
     return level
 
 
-def render(house_dir, house_name, kinds, level=None, state=None):
+def drawing(house_dir, house_name, kinds, level=None, state=None):
+    """What every drawing of one level shows, in mm (the SVG here, the CAD file in dxf.py); raises `PlanError` when there is nothing."""
     found = {e: v for e, v in query.index(house_dir).items() if v["kind"] in kinds and not kinds[v["kind"]].get("sealed")}
     level = _level(found, level)
     here = sorted((e, v["kind"], v["data"]) for e, v in found.items() if v["data"].get("level") == level)
@@ -310,7 +312,6 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     if not rooms and not walls and not flights:
         raise PlanError(f"level {level} has nothing to draw: no wall has a `path`, no room an `outline` and no stair meets it")
     openings = sorted((e, v["data"]) for e, v in found.items() if v["kind"] == "openings" and v["data"]["wall"] in walls)
-
     extent = [p for _, _, pts in rooms for p in pts]
     for d in walls.values():
         half = _length_mm(d["thickness"]) / 2
@@ -325,20 +326,43 @@ def render(house_dir, house_name, kinds, level=None, state=None):
         extent += wells[-1]
     left, top = min(x for x, _ in extent), min(y for _, y in extent)
     right, bottom = max(x for x, _ in extent), max(y for _, y in extent)
-    span = max(right - left, bottom - top)
-    font = max(span / 45, 100.0)
-    bar = _bar_length(span)
+    in_rooms = {e for e, k, _ in here if k == "rooms"}
+    pieces = [(e, v["data"]) for e, v in found.items() if v["kind"] == "furnishings" and v["data"].get("room") in in_rooms]
+    plain = {e: (v["kind"], v["data"]) for e, v in found.items()}
+    # rugs lie under everything, then from the floor up, so a piece on a desk is drawn over the desk
+    pieces.sort(key=lambda p: (p[1].get("form") != "rug", _level_in_stack(p[1], plain), p[0]))
+    corners = [furnishings.footprint(d, plain) for _, d in pieces if d.get("form") != "rug"]
+    boxes = [(min(x for x, _ in c), min(y for _, y in c), max(x for x, _ in c), max(y for _, y in c))
+             for c in [[(x * 1000, y * 1000) for x, y in c] for c in corners if c] + wells]
+    title = [house_name, str(found[level]["data"].get("name", level))] + ([f"future state {state}"] if state else [])
+    return SimpleNamespace(title=" - ".join(title), level=level, found=found, plain=plain, rooms=rooms, walls=walls,
+                           openings=openings, pieces=pieces, flights=flights, boxes=boxes, extent=(left, top, right, bottom),
+                           font=max(max(right - left, bottom - top) / 45, 100.0))
+
+
+def room_label(name, outline, room, view):
+    """(x, y, size, up): where the name of a room goes and how large, on its floor and clear of the furniture when it can be."""
+    x, y = _label_at(outline, _hole_rings(room))
+    font, (xs, ys) = view.font, zip(*outline, strict=True)
+    # the outline may run along the middle of the walls, so half a font height is left for them
+    size, up = _fit(name, font, max(xs) - min(xs) - font / 2, max(ys) - min(ys) - font / 2)
+    size = max(size, LEAST * font)  # a room always keeps its name
+    above, below = (_text_width(name) * size / 2,) * 2 if up else (size, size / 2)
+    return x, _clear_of(x, y, font, view.boxes, (min(ys), max(ys)), above, below), size, up
+
+
+def render(house_dir, house_name, kinds, level=None, state=None):
+    view = drawing(house_dir, house_name, kinds, level, state)
+    (left, top, right, bottom), font, title = view.extent, view.font, view.title
+    bar = _bar_length(max(right - left, bottom - top))
     x0, y0 = left - 2 * font, top - 4 * font
     width, height = max(right - left + 4 * font, 28 * font), bottom - y0 + 7 * font
-
-    title = [house_name, str(found[level]["data"].get("name", level))] + ([f"future state {state}"] if state else [])
-    title = " - ".join(title)
     out = [f"<svg{_attrs(xmlns='http://www.w3.org/2000/svg', width=width / 10, height=height / 10)}"
            f"{_attrs(viewBox=' '.join(map(_n, (x0, y0, width, height))), font_family='sans-serif', font_size=font)}>",
            _tag("title", title),
            _tag("rect", x=x0, y=y0, width=width, height=height, fill="#fff"),
            _tag("text", title, x=left, y=top - 2 * font, font_size=font * 1.3)]
-    for e, d, pts in rooms:
+    for e, d, pts in view.rooms:
         look = {"fill": "#f3f1ea", "stroke": "#bbb", "stroke_width": font / 20}
         holes = _hole_rings(d)
         if holes:  # one path, even-odd: each hole is cut out of the room and shows the page
@@ -347,32 +371,20 @@ def render(house_dir, house_name, kinds, level=None, state=None):
                             fill_rule="evenodd", **look))
         else:
             out.append(_tag("polygon", id=e, class_="room", points=_points(pts), **look))
-    for e, d in flights:
-        out += _stair(e, d, d["level"] == level, font)
-    for e, d in walls.items():
+    for e, d in view.flights:
+        out += _stair(e, d, d["level"] == view.level, font)
+    for e, d in view.walls.items():
         pts = _wall_line(d)
         closed = len(pts) > 3 and pts[0] == pts[-1]  # drawn as closed, so its first corner is joined like the others
         out.append(_tag("polygon" if closed else "polyline", id=e, class_="wall", points=_points(pts[:-1] if closed else pts),
                         fill="none", stroke="#222", stroke_width=_length_mm(d["thickness"]), stroke_linecap="square"))
-    for e, d in openings:
-        out += _opening(e, d, walls[d["wall"]])
-    in_rooms = {e for e, _, _ in rooms} | {e for e, k, _ in here if k == "rooms"}
-    pieces = [(e, v["data"]) for e, v in found.items() if v["kind"] == "furnishings" and v["data"].get("room") in in_rooms]
-    plain = {e: (v["kind"], v["data"]) for e, v in found.items()}
-    # rugs lie under everything, then from the floor up, so a piece on a desk is drawn over the desk
-    for e, d in sorted(pieces, key=lambda p: (p[1].get("form") != "rug", _level_in_stack(p[1], plain), p[0])):
-        out += _furnishing(e, d, found, font)
-    corners = [furnishings.footprint(d, plain) for _, d in pieces if d.get("form") != "rug"]
-    boxes = [(min(x for x, _ in c), min(y for _, y in c), max(x for x, _ in c), max(y for _, y in c))
-             for c in [[(x * 1000, y * 1000) for x, y in c] for c in corners if c] + wells]
-    for e, d, pts in rooms:
-        x, y = _label_at(pts, _hole_rings(d))
-        name, (xs, ys) = str(d.get("name", e)), zip(*pts, strict=True)
-        # the outline may run along the middle of the walls, so half a font height is left for them
-        size, up = _fit(name, font, max(xs) - min(xs) - font / 2, max(ys) - min(ys) - font / 2)
-        size = max(size, LEAST * font)  # a room always keeps its name
-        above, below = (_text_width(name) * size / 2,) * 2 if up else (size, size / 2)
-        out.append(_label(name, x, _clear_of(x, y, font, boxes, (min(ys), max(ys)), above, below), size, up))
+    for e, d in view.openings:
+        out += _opening(e, d, view.walls[d["wall"]])
+    for e, d in view.pieces:
+        out += _furnishing(e, d, view.found, font)
+    for e, d, pts in view.rooms:
+        name = str(d.get("name", e))
+        out.append(_label(name, *room_label(name, pts, d, view)))
     y = bottom + 2 * font
     out.append(f"<g{_attrs(class_='scale-bar', stroke='#222', stroke_width=font / 8)}>")
     out.append(_tag("line", x1=left, y1=y, x2=left + bar, y2=y))
