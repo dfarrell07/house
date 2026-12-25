@@ -1,6 +1,7 @@
 """Doors: which jamb and side a door may name, its swing on the plan and in the model, and how far it opens."""
 
 import math
+import random
 import sys
 import unittest
 import xml.etree.ElementTree as ET
@@ -11,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 
 from test_schema import KINDS, HouseCase  # noqa: E402
 
-from tools.house import doors, plan  # noqa: E402
+from tools.house import doors, export, geometry, plan  # noqa: E402
 
 HUNG = "    hinge: start\n    swing: left\n"  # the office door, the only one that swings left
 
@@ -114,6 +115,96 @@ class Swing(HouseCase):
         door = {"offset": "0 m", "width": "150 mm", "hinge": "start", "swing": "right"}
         self.assertIsNone(doors.hang(door, wall))
         self.assertIsNotNone(doors.hang({**door, "swing": "left"}, wall))
+
+
+def meets(hung, shape, degrees):
+    """Whether the leaf at an angle up to 89.8 shares a point with a polygon: every edge, then the inside against the leaf's middle."""
+    (hx, hy), along, out, length = hung
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    way = [along[i] * c + out[i] * s for i in (0, 1)]
+    a, b, middle = ((hx + way[0] * r, hy + way[1] * r) for r in (0.001 / c, length - 0.001, length / 2))
+    return (any(geometry.segments_meet(a, b, p, q) for p, q in zip(shape, shape[1:] + shape[:1], strict=True))
+            or geometry.locate(middle, shape) == "in")
+
+
+class Turn(unittest.TestCase):
+    HUNG = ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), 0.8)  # hinge at the origin, shut along +x, opens toward +y
+
+    def box(self, x1, y1, x2, y2):
+        return doors.turn(self.HUNG, [(x1, y1), (x2, y1), (x2, y2), (x1, y2)])
+
+    def test_the_first_contact_is_a_corner_the_circle_or_the_shut_leaf(self):
+        self.assertAlmostEqual(self.box(-1, 0.5, 0.3, 1), math.degrees(math.atan2(0.5, 0.3)))  # a corner meets the leaf's side
+        self.assertAlmostEqual(self.box(0.5, 0.6, 2, 2), math.degrees(math.asin(0.6 / 0.799)))  # the leaf's end meets an edge
+        self.assertEqual(self.box(0.2, 0, 0.4, 0.1), 0)  # stands against the shut door
+        self.assertEqual(self.box(-1, -1, 2, 2), 0)  # covers the sweep, no edge in it
+
+    def test_what_only_touches_or_is_out_of_reach_leaves_it_open(self):
+        for box in ((0.8, 0, 2, 1), (0.7995, 0, 2, 0.5), (-1, 0, 0, 1), (-1, 0, 0.0005, 1), (0.6, 0.6, 1, 1), (-1, 0.8, 1, 1),
+                    (-1, -1, 2, -0.1)):
+            self.assertEqual(self.box(*box), 90, box)
+
+    def test_against_a_sweep_of_the_leaf(self):
+        rng, blocked = random.Random(7), 0
+        for case in range(400):
+            a, flip = rng.uniform(0, 2 * math.pi), rng.choice((-1, 1))
+            along, out = (math.cos(a), math.sin(a)), (-flip * math.sin(a), flip * math.cos(a))
+            hung = ((rng.uniform(-5, 5), rng.uniform(-5, 5)), along, out, rng.uniform(0.5, 1.2))
+            cx, cy = (hung[0][i] + rng.uniform(-0.3, 1.3) * along[i] + rng.uniform(0, 1.3) * out[i] for i in (0, 1))
+            count = rng.randint(3, 9)  # a star about its centre: concave as often as not
+            shape = [(cx + r * math.cos(2 * math.pi * k / count + a), cy + r * math.sin(2 * math.pi * k / count + a))
+                     for k in range(count) for r in (rng.uniform(0.05, 0.6),)]
+            turn = doors.turn(hung, shape)
+            with self.subTest(case=case, turn=turn):
+                clear = [turn * k / 60 for k in range(60)] + [turn - 1e-4]
+                self.assertFalse(any(meets(hung, shape, t) for t in clear if 0 <= t < min(turn - 1e-6, 89.8)))
+                if turn < 89.8:
+                    blocked += 1
+                    self.assertTrue(meets(hung, shape, turn + 1e-6))
+        self.assertGreater(blocked, 150)
+
+
+class Opens(HouseCase):
+    def opens(self, eid="op-office-door"):
+        found = export.build(self.house, KINDS)["derived"].get(eid)
+        return None if found is None else found["opens"]
+
+    def piece(self, extra, room="rm-office", form="table", at="[-0.77 m, 2.4 m]"):
+        self.edit("structure.yml", "products:", f"  - id: fur-test\n    room: {room}\n    form: {form}\n    at: {at}\n{extra}products:")
+
+    def test_the_example_doors_open_fully_and_one_that_does_not_say_has_no_value(self):
+        for eid in ("op-front-door", "op-i-door", "op-office-door"):
+            self.assertEqual(self.opens(eid), {"si": 90.0, "unit": "deg"})
+        self.assertIsNone(self.opens("op-i-passage"))
+        self.edit("structure.yml", HUNG, "")
+        self.assertIsNone(self.opens())
+
+    def test_a_table_in_the_way_is_shown_not_refused(self):
+        self.piece("    width: 0.4 m\n    depth: 0.4 m\n")  # x -0.97 to -0.57, y 2.2 to 2.6; the hinge is at (-0.07, 2.7)
+        self.assertEqual(self.problems(), [])
+        self.assertEqual(self.opens(), {"si": 45.0, "unit": "deg"})  # its corner is 0.5 m along the shut leaf and 0.5 m out
+
+    def test_what_cannot_be_hit_is_left_out(self):
+        size = "    width: 0.4 m\n    depth: 0.4 m\n"
+        for extra, kw, blocked in ((size, {"form": "rug"}, False), ("    width: 0.4 m\n", {}, False),
+                                   (size + "    base: 2.1 m\n", {}, False), (size + "    base: 2099.5 mm\n", {}, False),
+                                   (size + "    base: 2.09 m\n", {}, True),
+                                   (size + "    on: fur-rug\n  - id: fur-rug\n    room: rm-office\n    form: rug\n    at: [-0.77 m, 2.4 m]\n"
+                                    + size, {}, True),  # how high it stands is unknown
+                                   (size, {"at": "[0.5 m, 2.4 m]", "room": "rm-kitchen"}, False)):
+            with self.subTest(extra=extra, kw=kw):
+                before = (self.house / "spec" / "structure.yml").read_text()
+                self.piece(extra, **kw)
+                self.assertEqual(self.problems(), [])
+                self.assertEqual(self.opens()["si"] < 90, blocked)
+                (self.house / "spec" / "structure.yml").write_text(before)
+
+    def test_a_piece_on_another_level_is_left_out(self):
+        self.edit("structure.yml", "rooms:\n",
+                  "  - id: lv-2\n    building: bld-main\n    elevation: 3 m\nrooms:\n  - id: rm-loft\n    level: lv-2\n")
+        self.piece("    width: 0.4 m\n    depth: 0.4 m\n", room="rm-loft")
+        self.assertEqual(self.problems(), [])
+        self.assertEqual(self.opens()["si"], 90)
 
 
 if __name__ == "__main__":
