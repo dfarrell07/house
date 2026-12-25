@@ -111,6 +111,12 @@ class Checks(HouseCase):
         self.edit("structure.yml", "    product: pd-desk-160\n", "    product: pd-desk-160\n    on: fur-lamp\n")
         self.has("on loops back")
 
+    def test_what_stays_does_not_stand_on_what_goes(self):
+        self.edit("structure.yml", "  - id: fur-desk\n", "  - id: fur-desk\n    status: demolish\n")
+        self.has("fur-lamp stands on 'fur-desk', which is to be demolished")
+        self.edit("structure.yml", "  - id: fur-lamp\n", "  - id: fur-lamp\n    status: demolish\n")
+        self.assertEqual(self.problems(), [])
+
     def test_a_stacked_piece_is_in_the_same_room(self):
         self.edit("structure.yml", "    room: rm-office\n    form: lamp", "    room: rm-kitchen\n    form: lamp")
         self.has("fur-lamp.on: 'fur-desk' is in another room")

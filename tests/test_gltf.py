@@ -482,6 +482,7 @@ class Status(Built):
         self.assertEqual(self.extras(m, "op-n-window", "op-n-new", "wall-n-01"), ["demolish", "new", None])
 
     def test_what_is_to_be_demolished_keeps_its_node_and_has_no_mesh(self):
+        self.edit("structure.yml", "    on: fur-desk\n", "")  # the lamp stays
         self.edit("structure.yml", "\nfurnishings:\n", "\nstairs:\n  - id: st-old\n    level: lv-1\n    to: lv-2\n    path: [[5 m, 2 m], [8 m, 2 m]]\n"
                                                        "    width: 0.8 m\n    risers: 16\nfurnishings:\n")
         self.edit("structure.yml", "rooms:\n  - id", "  - {id: lv-2, building: bld-main, elevation: 2.8 m}\nrooms:\n  - id")

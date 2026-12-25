@@ -272,6 +272,9 @@ def _check_stack(eid, item, f, elements, err):
     if direct[1].get("room") != item.get("room"):
         err(f, item, "on", f"{eid}.on: {shown_id(item['on'])} is in another room")
         return
+    if direct[1].get("status") == "demolish" != item.get("status"):
+        err(f, item, "on", f"{eid} stands on {shown_id(item['on'])}, which is to be demolished: mark it `demolish` too, or move it")
+        return
     under = footprint(direct[1], elements)
     try:
         centre = tuple(float(v) for v in geometry.point(item["at"]))
