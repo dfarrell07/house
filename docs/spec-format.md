@@ -132,6 +132,8 @@ stairs:
   shallowest when flights differ, without any nosing), so a state may assert them in its `checks:`.
 - Not described: winders, spirals and curved stairs, a stair that passes over itself, open or closed risers, railings and headroom.
   The floor above is opened with a room's `holes`; nothing compares the two.
+- The plan draws the outline and every riser on both levels, with an arrow the way one walks and a word on the first steps: "up" from
+  the foot, "down" from the top.
 
 ## Evidence and measurements
 
@@ -166,8 +168,8 @@ The text is sorted, with fixed indent and no timestamps or paths, so two runs ar
 
 `make plan [HOUSE=h] [LEVEL=lv-1] [STATE=id]` prints one level as SVG on stdout, only after the spec passes its checks
 (`make -s plan HOUSE=example > build/plan.svg`; `build/` is ignored). `LEVEL` may be left out when there is one level. It draws
-room outlines with their names, walls (`path` stroked at `thickness`), openings (door, window and passage look different), a
-scale bar and a "not for construction" note; x runs right and y down the page. Sealed kinds never appear, and no door swing is
+room outlines with their names, walls (`path` stroked at `thickness`), openings (door, window and passage look different),
+stairs, a scale bar and a "not for construction" note; x runs right and y down the page. Sealed kinds never appear, and no door swing is
 drawn because the spec holds none. The output depends only on the spec.
 
 ## 3D model
