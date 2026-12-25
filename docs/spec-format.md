@@ -64,6 +64,12 @@ References are ids of the named prefix; they must exist.
 This table is a snapshot; `schemas/kinds.toml` is the truth. Add a kind or field there first (and its tests), never invent keys in a
 spec file.
 
+### What goes and what comes
+
+What is marked `demolish` and what is `new` are never in the house together, so they may take the same place. What is new or stays
+(`existing` or unmarked) is measured against the house as it will stand, without what goes; what is to be demolished against the house
+until then, without what comes. Something without a `status` takes that of what it is part of (see "Floor plans").
+
 ## Plan geometry
 
 Plan shapes are lists of points; a point is `[x, y]`, two lengths with units: `outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]`.
@@ -250,17 +256,20 @@ The text is sorted, with fixed indent and no timestamps or paths, so two runs ar
 `make quantities TABLE=rooms|walls|openings|materials [HOUSE=h] [STATE=id]` prints one CSV table on stdout, only after the spec
 passes its checks (`make -s quantities HOUSE=example TABLE=walls > build/walls.csv`), sorted by id (`materials` by material, thickness and status). Each size is in the unit its
 header names, computed from exact values and rounded once to three decimals, so a product of two rounded cells may differ in the
-last digits. A cell is empty where the spec does not say. Sealed kinds never appear.
+last digits. A cell is empty where the spec does not say. A `status` left out is that of what the element is part of (see "Floor
+plans"). Sealed kinds never appear.
 
 - `rooms`: the floor area is the outline less its holes (the stated `area` when there is no outline), the perimeter is the outline's.
 - `walls`: `rooms` are the rooms it `bounds`. Areas are of one face, measured on the centreline (along the arc of a curved wall,
-  whose two real faces are a little longer and shorter; corners are not adjusted). An opening marked `demolish` still cuts its wall,
-  because it is there until a state removes it.
+  whose two real faces are a little longer and shorter; corners are not adjusted). They are those of the house as it will stand, like
+  the 3D model's: an opening to be demolished cuts nothing from a wall that stays, so the patch that closes it counts as that wall, and
+  a new one cuts it. A wall that is itself to be demolished has the openings it has until then.
 - `openings`: `height_m` is head less sill; a `sill` left out is 0.
-- `materials`: one row per material, thickness and `status` of the wall (empty when unmarked), so what to buy (`new`), what is there
-  and what is stripped out (`demolish`) stay apart. Each layer of `walls.layers` counts the net area of its wall, so drywall on both
-  sides counts twice, and its volume is that area times its thickness, with no allowance for waste. `walls` lists the walls in a
-  total, `walls_without_area` those left out of it for want of a `path`.
+- `materials`: one row per material, thickness and `status` of the wall (empty when nothing says), so what to buy (`new`), what is
+  there and what is stripped out (`demolish`) stay apart; the patch over an old opening is not a row of its own. Each layer of
+  `walls.layers` counts the net area of its wall, so drywall on both sides counts twice, and its volume is that area times its
+  thickness, with no allowance for waste. `walls` lists the walls in a total, `walls_without_area` those left out of it for want of a
+  `path`.
 
 Text that a spreadsheet could run as a formula (it starts with `=`, `+`, `-` or `@`, full-width ones too, a tab or a line break) gets
 a `'` in front, and a line break in a text becomes a space.

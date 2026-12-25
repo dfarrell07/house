@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from . import derived, spec, water
+from . import derived, phase, spec, water
 
 
 class QueryError(Exception):
@@ -59,12 +59,8 @@ def index(house_dir):
 
 
 def status(item, found):
-    """An element's `status`, else that of what it is part of: an opening of its wall, a wall, room or stair of its level, a level of its
-    building. Furniture only stands in a room, so nothing is taken from the room. None when nobody says."""
-    while item and "status" not in item:
-        holder = next((item[k] for k in ("wall", "level", "building") if k in item), None)
-        item = found[holder]["data"] if holder in found else None
-    return item["status"] if item else None
+    """The status in force of an element (`phase.status`), its own or that of what it is part of, by an `index`."""
+    return phase.status(item, lambda eid: found[eid]["data"] if eid in found else None)
 
 
 def _refs_in(item, schema, path=""):
