@@ -244,6 +244,15 @@ class Status(Drawn):
         needle, = plan._faces([(0, 0), (1000, 0), (0, 10)], 50)
         self.assertLess(max(x for x, _ in needle), 1200)
 
+    def test_the_old_wall_shows_in_the_opening_of_the_new_one(self):
+        self.mark("wall-i-03", "demolish")
+        path = plan.query.index(self.house)["wall-i-03"]["data"]["path"]
+        self.add("walls", f"id: wall-more, level: lv-1, status: new, thickness: 150 mm, height: 2.4 m, path: {str(path).replace(chr(39), '')}")
+        self.add("openings", "id: op-more, wall: wall-more, form: passage, status: new, offset: 0.5 m, width: 3 m, head: 2.1 m")
+        root, by_id = self.drawn()
+        order = [e.get("id") for e in root.iter()]
+        self.assertLess(order.index("op-more"), order.index("wall-i-03"))  # the dashes are drawn over the gap
+
     def test_a_curved_wall_to_be_demolished_follows_its_arc(self):
         self.mark("wall-n-02", "demolish")
         _, by_id = self.drawn()
@@ -304,6 +313,7 @@ class Status(Drawn):
             self.assertEqual({e.get("stroke") for e in by_id["st-kept"].iter() if e.get("stroke")}, {"#555", "#222"})
 
     def test_furniture_and_the_names_of_what_goes(self):
+        self.edit("structure.yml", "    on: fur-desk\n", "")  # the lamp stays
         self.mark("fur-desk", "demolish")
         self.mark("fur-chair", "new")
         _, by_id = self.drawn()
