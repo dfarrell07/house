@@ -258,5 +258,58 @@ class Near(unittest.TestCase):
         self.assertTrue(geometry.near(pts((-2, 1), (1, -2)), box(0, 0, 4, 3), 0.71))
 
 
+class Orders(Consistency):
+    def levels(self, *rows):
+        """More levels: (id, order, elevation, anything else)."""
+        text = "".join(f"  - {{id: {i}, building: bld-main, order: {o}, elevation: {e}{''.join(more)}}}\n" for i, o, e, *more in rows)
+        self.edit("structure.yml", "rooms:\n  - id", text + "rooms:\n  - id")
+
+    def test_levels_in_order_pass_with_a_basement_and_split_wings(self):
+        self.levels(("lv-0", 0, "-2.5 m"), ("lv-2", 2, "3 m"), ("lv-2b", 3, "3 m"), ("lv-9", 9, "20 ft"))
+        self.fine()
+
+    def test_a_higher_order_with_a_lower_elevation_is_refused(self):
+        self.levels(("lv-2", 2, "-3 m"))
+        self.one("lv-2 has a higher `order` than lv-1 but a lower elevation (-3 m, not 0 m)")
+
+    def test_wings_and_half_levels_may_share_an_order(self):
+        self.levels(("lv-1b", 1, "1.4 m"), ("lv-2", 2, "2.8 m"), ("lv-2b", 2, "4.2 m"))
+        self.fine()
+        self.edit("structure.yml", "order: 1, elevation: 1.4 m", "order: 1, elevation: 3.1 m")  # a wing up the slope, its upper floor 2b
+        self.edit("structure.yml", "elevation: 4.2 m", "elevation: 5.9 m")
+        self.fine()
+        self.edit("structure.yml", "elevation: 5.9 m", "elevation: -5.9 m")
+        self.one("lv-2b has a higher `order` than lv-1 but a lower elevation")
+
+    def test_one_wrong_elevation_is_one_problem(self):
+        self.levels(("lv-2", 2, "30 m"), ("lv-3", 3, "6 m"), ("lv-4", 4, "9 m"))
+        self.one("lv-3 has a higher `order` than lv-2")
+        self.edit("structure.yml", "elevation: 30 m", "elevation: -30 m")
+        self.one("lv-2 has a higher `order` than lv-1")
+
+    def test_one_wrong_order_is_one_problem(self):
+        self.levels(("lv-2", 2, "3 m"), ("lv-3", 3, "6 m"), ("lv-4", 4, "9 m"))
+        for before, after in (("1", "3"), ("3", "9")):
+            self.edit("structure.yml", f"    order: {before}\n", f"    order: {after}\n")
+            self.one("lv-1 has a higher `order` than")
+
+    def test_other_buildings_missing_orders_and_demolished_levels_do_not_count(self):
+        self.edit("structure.yml", "levels:\n", "  - {id: bld-barn, name: Barn}\nlevels:\n")
+        self.levels(("lv-2", 2, "3 m"), ("lv-old", 2, "-2.5 m", ", status: demolish"))
+        self.edit("structure.yml", "rooms:\n  - id", "  - {id: lv-barn, building: bld-barn, order: 1, elevation: -1 m}\n"
+                                                    "  - {id: lv-crawl, building: bld-main, elevation: -1 m}\nrooms:\n  - id")
+        self.fine()
+
+    def test_a_level_with_its_own_problem_is_reported_once(self):
+        before = (self.house / "spec" / "structure.yml").read_text()
+        good = {"building": "bld-main", "order": "2", "elevation": "-3 m"}
+        for key, bad in (("order", "two"), ("elevation", "-300 m"), ("elevation", "low"), ("elevation", f"-{HUGE} m"),
+                         ("building", "bld-none"), ("building", "[bld-main]")):
+            with self.subTest(bad=bad[:20]):
+                row = ", ".join(f"{k}: {v}" for k, v in {**good, key: bad}.items())
+                (self.house / "spec" / "structure.yml").write_text(before.replace("rooms:\n  - id", f"  - {{id: lv-2, {row}}}\nrooms:\n  - id"))
+                self.one(f"lv-2.{key}")
+
+
 if __name__ == "__main__":
     unittest.main()
