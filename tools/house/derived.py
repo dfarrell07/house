@@ -16,6 +16,7 @@ AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outl
 AREA_SLACK_M2 = Fraction(5, 100)  # ... or 0.05 m2, whichever is larger (rounded tape-measure figures)
 DOMAINS = {"electrical", "plumbing", "hvac", "data"}  # mirrors the `domain` enum of kinds.toml (a test checks it)
 FIT_SLACK_M = Fraction(1, 1000)  # an opening may overhang a wall's path by 1 mm of rounding
+BOUNDS_SLACK_M = Fraction(3, 4)  # between the face of a wall and a room it bounds: a service void, or a closet or bay left out of the room
 # Two rooms may share 5 % of the smaller one, or AREA_SLACK_M2: more than a stated area may be off, because each outline rounds the
 # shared wall on its own (an inch along a corridor) and cuts the corners of a curved one with its own points.
 OVERLAP_TOLERANCE = Fraction(5, 100)
@@ -109,7 +110,9 @@ def _checks(elements, err, kinds):
         elif kind == "measurements":
             _measurement(eid, item, f, elements, err, kinds, latest)
     _overlaps(elements, err)
-    _rooms_overlap(floors, elements, err)
+    for rid in _rooms_overlap(floors, elements, err):
+        del floors[rid]
+    _bounds(floors, elements, err)
     _systems(elements, err)
     for (target, field), (_, readings) in sorted(latest.items()):
         kind, item, f = elements[target]
@@ -181,6 +184,34 @@ def _rooms_overlap(floors, elements, err):
                                         "smaller out of the larger (a hole only if it touches no edge), or give it its own level")
                 done |= {first, second}
     return done
+
+
+def _bounds(floors, elements, err):
+    """A wall may bound only rooms it comes near: its line passes within half its thickness and BOUNDS_SLACK_M of the outline, or runs
+    inside it (a half-height or free-standing wall). The outline may follow the centreline or the finished face."""
+    far = {}  # room id -> the walls that name it from afar
+    for wid, (kind, item, _) in sorted(elements.items()):
+        if kind != "walls" or not isinstance(item, dict) or not isinstance(item.get("bounds"), list) or _leaving(item):
+            continue
+        thickness, found = _length(item, "thickness", Fraction(1, 1000)), _wall_path(item)
+        if thickness is None or not found:
+            continue
+        line, reach = geometry.flatten(found[0], found[2]), thickness / 2 + BOUNDS_SLACK_M
+        for r in {r for r in item["bounds"] if isinstance(r, str)}:
+            if (r in floors and _level_of(elements, r) == item.get("level")
+                    and not geometry.near(line, floors[r][0], reach)):
+                far.setdefault(r, set()).add(wid)
+    walls = {}
+    for rid, wids in sorted(far.items()):
+        if len(wids) > 1:  # several walls and one room: the outline is the likely mistake
+            _, item, f = elements[rid]
+            err(f, item, "outline", f"{rid} is nowhere near {', '.join(sorted(wids)[:8])}, which bound it: "
+                                    "correct the outline, their `bounds` or their paths")
+        else:
+            walls.setdefault(*wids, []).append(rid)
+    for wid, rids in sorted(walls.items()):
+        _, item, f = elements[wid]
+        err(f, item, "bounds", f"{wid} is nowhere near {', '.join(rids[:8])}, which it bounds: correct `bounds`, its path or the outline")
 
 
 def holes_checked(eid, item, outline, f, err):

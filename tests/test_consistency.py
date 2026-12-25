@@ -170,5 +170,93 @@ class RoomsOverlap(Consistency):
         self.assertEqual(len(found), 1, found)
 
 
+class Bounds(Consistency):
+    NORTH = "    bounds: [rm-kitchen]\n    thickness: 140 mm\n    height: 2.4 m\n    path: [[0 m, 0 m], [4 m, 0 m]]\n"
+
+    def north(self, path, more=""):
+        self.edit("structure.yml", self.NORTH, self.NORTH.replace("[[0 m, 0 m], [4 m, 0 m]]", path) + more)
+
+    def test_a_wall_bounds_only_rooms_it_comes_near(self):
+        self.edit("structure.yml", "bounds: [rm-kitchen]\n", "bounds: [rm-kitchen, rm-bedroom]\n")
+        self.one("wall-n-01 is nowhere near rm-bedroom, which it bounds", "correct `bounds`")
+
+    def test_the_outline_may_follow_the_centreline_or_either_face_or_leave_a_closet_out(self):
+        for y in ("0 m", "-70 mm", "70 mm", "-820 mm"):  # half the thickness and the slack
+            with self.subTest(y=y):
+                self.north(f"[[0 m, {y}], [4 m, {y}]]")
+                self.fine()
+                self.edit("structure.yml", f"path: [[0 m, {y}], [4 m, {y}]]", "path: [[0 m, 0 m], [4 m, 0 m]]")
+        self.north("[[0 m, -821 mm], [4 m, -821 mm]]")
+        self.one("wall-n-01 is nowhere near rm-kitchen")
+
+    def test_a_wall_inside_the_room_bounds_it(self):
+        self.north("[[0.5 m, 1.5 m], [3.5 m, 1.5 m]]")
+        self.fine()
+
+    def test_a_curved_wall_is_judged_by_its_arc(self):
+        self.north("[[0 m, -2 m], [4 m, -2 m]]", "    bulges: [-1.2 m]\n")  # bows down the page, to 0.8 m from the outline
+        self.fine()
+        self.edit("structure.yml", "bulges: [-1.2 m]", "bulges: [1.2 m]")
+        self.one("wall-n-01 is nowhere near rm-kitchen")
+
+    def test_a_misplaced_outline_is_one_problem_however_many_walls_bound_it(self):
+        self.edit("structure.yml", RoomsOverlap.KITCHEN, "outline: [[0 m, 40 m], [4 m, 40 m], [4 m, 43 m], [0 m, 43 m]]")
+        self.one("rm-kitchen is nowhere near wall-i-01, wall-i-03, wall-n-01, wall-w-02, which bound it", "correct the outline")
+
+    def test_a_misplaced_wall_is_one_problem_however_many_rooms_it_bounds(self):
+        self.edit("structure.yml", "path: [[0 m, 3 m], [4 m, 3 m]]", "path: [[0 m, 30 m], [4 m, 30 m]]")
+        self.one("wall-i-03 is nowhere near rm-bedroom, rm-kitchen, which it bounds")
+        self.edit("structure.yml", "bounds: [rm-kitchen, rm-bedroom]", "bounds: [rm-kitchen, rm-kitchen]")
+        self.assertTrue([p for p in self.problems() if "wall-i-03 is nowhere near rm-kitchen, which it bounds" in p])
+
+    def test_a_wall_or_room_with_its_own_problem_is_reported_once(self):
+        far = "[[0 m, -9 m], [4 m, -9 m]"
+        self.north(f"{far}, [4 m, -9 m]]")
+        self.one("wall-n-01.path")
+        self.edit("structure.yml", f"{far}, [4 m, -9 m]]", f"{far}]\n    bulges: [3 m]")
+        self.one("wall-n-01.bulges")
+        self.edit("structure.yml", "    bulges: [3 m]\n", "")
+        self.edit("structure.yml", "[4 m, 3 m], [0 m, 3 m]]", "[4 m, 3 m], [0 m, 9 m]]")
+        self.one("rm-kitchen.area")
+        self.edit("structure.yml", "    area: 12 m2\n", "")
+        self.one("rm-kitchen and rm-bedroom overlap by")
+
+    def test_a_wall_on_another_level_is_reported_once(self):
+        self.edit("structure.yml", "rooms:\n  - id", "  - {id: lv-2, building: bld-main, elevation: 3 m, order: 2}\nrooms:\n  - id")
+        self.edit("structure.yml", "  - id: wall-n-01\n    level: lv-1\n", "  - id: wall-n-01\n    level: lv-2\n")
+        self.north("[[0 m, -9 m], [4 m, -9 m]]")
+        self.one("wall-n-01.bounds: 'rm-kitchen' is on level 'lv-1'")
+
+    def test_a_wall_to_be_demolished_may_be_left_behind_by_the_new_outline(self):
+        self.north("[[0 m, -1 m], [4 m, -1 m]]")
+        self.one("wall-n-01 is nowhere near rm-kitchen")
+        self.edit("structure.yml", "    status: existing\n", "    status: demolish\n")
+        self.fine()
+
+    def test_hostile_bounds_are_a_problem_not_a_traceback(self):
+        for bounds in ("[[rm-kitchen], {a: 1}, null, rm-none, wall-n-02]", "{rm-kitchen: 1}", "rm-kitchen"):
+            with self.subTest(bounds=bounds):
+                self.edit("structure.yml", "    bounds: [rm-kitchen]\n", f"    bounds: {bounds}\n")
+                self.assertFalse([p for p in self.problems() if "stopped" in p or "nowhere" in p])
+                self.assertTrue(self.problems())
+                self.edit("structure.yml", f"    bounds: {bounds}\n", "    bounds: [rm-kitchen]\n")
+
+
+class Near(unittest.TestCase):
+    def test_touching_crossing_inside_and_apart(self):
+        room = box(0, 0, 4, 3)
+        self.assertTrue(geometry.near(pts((1, 1), (3, 2)), room, 0.5))  # inside, every edge farther off
+        for path, expected in ((pts((-1, 1), (5, 1)), True), (pts((1, 1), (2, 1)), True), (pts((-1, -1), (5, -1)), True),
+                               (pts((-2, -2), (6, -2)), False), (pts((5, 4), (6, 3)), False)):
+            self.assertEqual(geometry.near(path, room, 1), expected, path)
+
+    def test_a_path_that_only_crosses_the_room_is_near(self):
+        self.assertTrue(geometry.near(pts((-2, 1), (6, 1)), box(0, 0, 4, 3), 0.3))  # every end and corner is farther off
+
+    def test_a_path_past_a_corner_of_the_room_is_measured_from_the_corner(self):
+        self.assertFalse(geometry.near(pts((-2, 1), (1, -2)), box(0, 0, 4, 3), 0.7))  # 0.707 m from the corner at the origin
+        self.assertTrue(geometry.near(pts((-2, 1), (1, -2)), box(0, 0, 4, 3), 0.71))
+
+
 if __name__ == "__main__":
     unittest.main()
