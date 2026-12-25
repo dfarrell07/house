@@ -2,9 +2,9 @@
 
 Only plain elements are exported (sealed kinds never live in plain files). Every quantity becomes
 `{"text": "8 ft", "si": 2.4384, "unit": "m"}` so a reader needs no unit table; `si` is a float of the exact value. Derived values
-(room area from its outline, wall path length, circuit load and utilisation) sit under `derived`, never mixed into the elements, and
-are shown, not enforced: a circuit above 80 % is information for the owner, not an error. The text is stable (sorted keys, fixed
-indent, no timestamps), so two runs on the same spec are byte-identical and a diff shows only real changes.
+(room area from its outline, wall path length, circuit and panel load and utilisation) sit under `derived`, never mixed into the
+elements, and are shown, not enforced: a circuit above 80 % is information for the owner, not an error. The text is stable (sorted
+keys, fixed indent, no timestamps), so two runs on the same spec are byte-identical and a diff shows only real changes.
 """
 
 import json
@@ -71,6 +71,23 @@ def _json_safe(node):
     return str(node)
 
 
+def _fed(idx, pid):
+    """The panel `pid` and every panel it feeds, directly or through another."""
+    found = [pid]
+    for at in found:
+        found += [e for e, p in idx.items() if p["kind"] == "panels" and p["data"].get("fed_from") == at and e not in found]
+    return found
+
+
+def _carried(idx, circuits, amps, volts):
+    """Connected load of the devices on `circuits`, against what a breaker of `amps` at `volts` carries."""
+    capacity = units.to_si(amps, "current") * units.to_si(volts, "voltage")
+    load = sum((units.to_si(d["data"]["load"], "power") for d in idx.values()
+                if d["kind"] == "devices" and d["data"].get("circuit") in circuits and "load" in d["data"]), Fraction(0))
+    return {"load": {"si": _number(load), "unit": "W"}, "capacity": {"si": _number(capacity), "unit": "VA"},
+            "utilisation": {"si": _number(load / capacity) if capacity else None, "unit": "1"}}
+
+
 def _derive(idx):
     """Values computed from the spec; an element that does not parse is skipped (`check` reports it)."""
     derived = {}
@@ -91,17 +108,17 @@ def _derive(idx):
                     derived[eid] = {"length": {"si": _number(geometry.curved_length(pts, sagittas)), "unit": "m"}}
         except (geometry.GeometryError, units.UnitError, ArithmeticError):
             continue
-    for cid, c in sorted(idx.items()):
-        if c["kind"] != "circuits":
-            continue
+    for eid, e in sorted(idx.items()):
+        data = e["data"]
         try:
-            capacity = units.to_si(c["data"]["breaker"], "current") * units.to_si(c["data"]["voltage"], "voltage")
-            load = sum((units.to_si(d["data"]["load"], "power") for d in idx.values()
-                        if d["kind"] == "devices" and d["data"].get("circuit") == cid and "load" in d["data"]), Fraction(0))
+            if e["kind"] == "circuits":
+                derived[eid] = _carried(idx, [eid], data["breaker"], data["voltage"])
+            elif e["kind"] == "panels":
+                panels = _fed(idx, eid)
+                circuits = [c for c, v in idx.items() if v["kind"] == "circuits" and v["data"].get("panel") in panels]
+                derived[eid] = _carried(idx, circuits, data["main"], data["voltage"])
         except (KeyError, units.UnitError, ArithmeticError):
             continue
-        derived[cid] = {"load": {"si": _number(load), "unit": "W"}, "capacity": {"si": _number(capacity), "unit": "VA"},
-                        "utilisation": {"si": _number(load / capacity) if capacity else None, "unit": "1"}}
     return derived
 
 

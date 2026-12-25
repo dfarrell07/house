@@ -51,7 +51,8 @@ References are ids of the named prefix; they must exist.
 | `openings` | `op` | wall, form, offset, width, head | sill; form: door, window or passage |
 | `media` | `med` | form, sha256, taken | of (any elements, many); form: photo, scan, manual, invoice, permit, drawing |
 | `measurements` | `ms` | of, value, tol, on | method, by, evidence (media, many) |
-| `circuits` | `cir` | breaker, voltage | |
+| `panels` | `pnl` | main (current), voltage | room, spaces (whole number), fed_from (another panel) |
+| `circuits` | `cir` | breaker, voltage | panel, poles (1 to 3) |
 | `devices` | `dev` | room | load (power), circuit |
 | `equipment` | `eq` | room | flow (flow) |
 | `zones` | `zn` | rooms, purpose | purpose: hvac, fire, ha_area or work_area |
@@ -113,6 +114,22 @@ re-measured.
   else either the element or a newer measurement needs to change. A field with no adopted value is not compared.
 - `sha256:` lines are exempt from the advisory "long hex run" warning; any other hex run still warns.
 
+## Panels
+
+A `panels` element (`pnl-`) is a breaker panel: `main` is its main breaker, or for a panel with main lugs only the breaker that
+feeds it; `voltage` is its supply (the full 240 V of a US split-phase service, not the 120 V of one leg) and `fed_from` the panel a
+subpanel hangs on (these never loop). A circuit names its `panel`. Write a US two-pole circuit as 240 V also when it feeds two
+120 V halves, else its utilisation is doubled. `spaces` is how many single-pole breakers the panel can hold, so a slot that takes a
+tandem breaker counts as two; `poles` is how many of those a circuit's breaker takes (1 when left out). `check` refuses circuits
+that take more than `spaces`; a circuit marked `demolish` is not counted, nor is the breaker that feeds a subpanel, since no
+circuit describes it.
+
+The export derives a panel's `load` (the devices on its circuits and on those of every panel it feeds), `capacity` (main x voltage
+in VA, single phase) and `utilisation`. Capacity uses `main` alone, so a smaller breaker that feeds the panel is not seen. This is
+connected load only: every written `load` added up as if all ran at once, and a device without a `load` or a circuit without a
+`panel` adds nothing. It is not a demand-load calculation. Shown, never enforced: whether a panel is large enough is for a
+professional to judge.
+
 ## Systems and export
 
 A `systems` element (`sys-`) groups what serves one purpose: `domain` (electrical, plumbing, hvac, data), `members` (any plain
@@ -123,8 +140,8 @@ domain; parents never loop). Loads stay on the devices and circuits (`circuit`, 
 checks. It lists plain elements by kind (sealed kinds never appear), each quantity as `{"text", "si", "unit"}` (SI base units;
 flow in m3/s), and a `derived` map (each value `{"si", "unit"}`, null beyond float range): room area from its outline, wall path
 length, and per circuit the load of its devices, its capacity (breaker x voltage in VA) and the utilisation (load over capacity,
-a dimensionless `{"si": ratio, "unit": "1"}`; `si` is null when the capacity is 0). Utilisation is shown, never enforced: the
-owner decides what is too much.
+a dimensionless `{"si": ratio, "unit": "1"}`; `si` is null when the capacity is 0); a panel has the same three (see "Panels").
+Utilisation is shown, never enforced: the owner decides what is too much.
 The text is sorted, with fixed indent and no timestamps or paths, so two runs are identical and a diff shows only real changes.
 
 ## Floor plans
