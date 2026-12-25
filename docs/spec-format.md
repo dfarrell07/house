@@ -49,6 +49,7 @@ References are ids of the named prefix; they must exist.
 | `rooms` | `rm` | level | height (length), area (area), outline (polygon), holes (polygons, many) |
 | `walls` | `wall` | level, thickness, height | bounds (rooms, many), path (polyline), bulges (lengths, many), layers (many: material, thickness) |
 | `openings` | `op` | wall, form, offset, width, head | sill; form: door, window or passage; hinge (start, end) and swing (left, right): doors only |
+| `stairs` | `st` | level, to (the level it reaches), path (polyline), width, risers (whole number) | flights (whole numbers, many) |
 | `media` | `med` | form, sha256, taken | of (any elements, many); form: photo, scan, manual, invoice, permit, drawing |
 | `measurements` | `ms` | of, value, tol, on | method, by, evidence (media, many) |
 | `panels` | `pnl` | main (current), voltage | room, spaces (whole number), fed_from (another panel) |
@@ -117,6 +118,40 @@ furniture on its level. Rugs, pieces whose underside is known to be at or above 
 doors, handles and the leaf's thickness are not looked at. It is shown, not enforced: a real door may hit a desk. A state that must not
 have that says so in its `checks:`.
 
+## Stairs
+
+A stair climbs from `level` (its foot) `to` a higher level, of the same building or another (steps from a garage up into the house).
+`path` is the centreline of the walking line, drawn in the foot level's frame: it starts at the first riser and ends at the last one,
+the edge of the upper floor. `risers` counts them all, both ends included. Give both levels one frame, or the stair lands in the wrong
+place upstairs. An outside stair starts on a level for the ground, which needs no rooms or walls.
+
+```yaml
+stairs:
+  - id: st-main
+    level: lv-1
+    to: lv-2
+    path: [[0 m, 0 m], [2 m, 0 m], [2 m, 2.2 m]]
+    width: 0.8 m
+    risers: 17
+    flights: [8, 9]   # one count per segment of the path; leave it out for one straight flight
+```
+
+- Each segment of the path is a straight flight of equal treads, and each vertex between two segments, on a bend or on a straight run,
+  is a landing that runs half the width to either side: a square, for a right angle. The treads are not spread along the whole path,
+  because a tread on a bend would be a winder nobody measured; and the risers of each flight are counted, not worked out from its
+  length, because that would be a guess.
+- `0` in `flights` means no riser between two landings, so they are one: the half landing of a stair that turns back is
+  `[[0 m, 0 m], [2 m, 0 m], [2 m, 0.8 m], [0 m, 0.8 m]]` with `flights: [8, 0, 8]`. A longer landing is written the same way.
+- A landing shorter than the stair is wide, or flights of different widths, are two stairs that meet at a level of their own at the
+  landing's height. Nothing warns of a short landing written as a vertex: it is taken to be as long as the stair is wide, the treads
+  beside it give up the difference, and `going` comes out too small.
+- The check wants a higher level, counts that add up, and room on the path for the landings and treads. It knows no building code:
+  whether a stair is safe or allowed is for a professional.
+- Derived, shown and not enforced: `rise` (the climb between the two elevations over `risers`) and `going` (the depth of a tread, the
+  shallowest when flights differ, without any nosing), so a state may assert them in its `checks:`.
+- Not described: winders, spirals and curved stairs, a stair that passes over itself, open or closed risers, railings and headroom.
+  The floor above is opened with a room's `holes`; nothing compares the two.
+
 ## Evidence and measurements
 
 The adopted value lives on the element (`thickness: 140 mm`); where it came from lives apart, so a doubtful number can be traced and
@@ -157,7 +192,7 @@ domain; parents never loop). Loads stay on the devices and circuits (`circuit`, 
 `make export [HOUSE=h]` (`python3 -m tools.house export`) prints one house as JSON on stdout, only after the spec passes its
 checks. It lists plain elements by kind (sealed kinds never appear), each quantity as `{"text", "si", "unit"}` (SI base units;
 flow in m3/s), and a `derived` map (each value `{"si", "unit"}`, null beyond float range): room area from its outline, wall path
-length, how far a door `opens`, and per circuit the load of its devices, its capacity (breaker x voltage in VA) and the utilisation
+length, a stair's rise and going, how far a door `opens`, and per circuit the load of its devices, its capacity (breaker x voltage in VA) and the utilisation
 (load over capacity, a dimensionless `{"si": ratio, "unit": "1"}`; `si` is null when the capacity is 0); a panel has the same three (see
 "Panels"). Utilisation is shown, never enforced: the owner decides what is too much.
 The text is sorted, with fixed indent and no timestamps or paths, so two runs are identical and a diff shows only real changes.

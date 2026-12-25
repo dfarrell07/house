@@ -9,7 +9,7 @@ import re
 from fractions import Fraction
 from itertools import combinations, pairwise
 
-from . import doors, furnishings, geometry, units
+from . import doors, furnishings, geometry, stairs, units
 from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
@@ -108,6 +108,8 @@ def _checks(elements, err, kinds):
             doors.check(eid, item, f, err)
         elif kind == "furnishings":
             furnishings.check(eid, item, f, elements, err)
+        elif kind == "stairs":
+            stairs.check(eid, item, f, elements, err)
         elif kind == "measurements":
             _measurement(eid, item, f, elements, err, kinds, latest)
     _overlaps(elements, err)
