@@ -93,7 +93,8 @@ here: those are sealed words. Three shapes:
   wall's `height`; with a wall `path`, `offset + width` must not run past the path's length. Walls may bound only rooms of their own level.
 - Fields that say the same thing must agree. Two rooms of a level may not overlap by more than 5 % of the smaller or 0.05 m2, whichever is larger
   (cut a closet out of the outline around it, or make it a hole if it touches no edge; a loft is its own level); a wall passes within half its
-  thickness and 75 cm of each room it bounds, or inside it; its `layers` add up to no more than its `thickness` (5 mm slack). In a building,
+  thickness and 75 cm of each room it bounds, or inside it; its `layers` add up to no more than its `thickness` (5 mm slack), so studs and the
+  insulation between them are one layer. In a building,
   `order` counts the levels upward: the lowest level of a number is not below the lowest of the number before it (wings and half levels may
   share a number). What is marked `demolish` is left out of these, except layers; an opening marked `existing` or `new` may not sit on a wall marked `demolish`.
 

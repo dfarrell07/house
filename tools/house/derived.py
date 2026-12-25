@@ -248,7 +248,7 @@ def _layers(eid, item, f, err):
     each = [_length(row, "thickness", Fraction(1, 10000)) if isinstance(row, dict) else None for row in rows]
     if None not in each and sum(each) > thickness + LAYER_SLACK_M:
         err(f, item, "layers", f"{eid}.layers add up to {_num(sum(each) * 1000)} mm but the wall is {item['thickness'][:60]} thick: "
-                               "correct a layer or the thickness")
+                               "correct a layer or the thickness (studs and the insulation between them are one layer)")
 
 
 def _wall(eid, item, f, elements, err):
