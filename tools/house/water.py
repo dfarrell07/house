@@ -97,6 +97,7 @@ def lines(items, eid):
 
     def valve(vid):
         about = [str(items[vid][1][k]) for k in ("name", "room") if k in items[vid][1]]
+        about += [s for s in ("new", "demolish") if s == items[vid][1].get("status")]
         return vid + (f" ({', '.join(about)})" if about else "")
 
     def fall(pid):
@@ -119,8 +120,8 @@ def lines(items, eid):
 
 
 def check(elements, err):
-    """`branch_of` keeps to one kind of water, hot water has a source, `supply` and `drain` name pipes of their kind, a pipe falls no
-    further than it is long, and no equipment feeds only itself. Loops of `branch_of` are reported by the caller."""
+    """`branch_of` keeps to one kind of water, hot water has a source, `supply` and `drain` name pipes of their kind, and a pipe falls no
+    further than it is long. Loops of `branch_of` are reported by the caller."""
     items = {e: (kind, item) for e, (kind, item, _) in elements.items() if isinstance(item, dict)}
     supply = _toward_street(items)[0]
     for eid, (kind, item) in sorted(items.items()):
@@ -137,10 +138,6 @@ def check(elements, err):
             wrong = drain and _carries(items, drain)
             if wrong and wrong != "drain":
                 say("drain", f"{eid}.drain: {drain} carries {wrong} water: name it in `supply`, or correct what it `carries`")
-            above = _reach(supply, eid) if supply[eid] else []
-            looped = any(eid in supply.get(a, []) for a in above)
-            if looped and not _wet(supply, eid) and eid == min(a for a in above if items[a][0] in FITTED):  # once for a loop of several
-                say("supply", f"{eid} gets water only from itself ({', '.join(above[:8])}): add the pipe that feeds it")
 
 
 def _pipe(eid, item, items, say):

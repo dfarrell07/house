@@ -120,19 +120,9 @@ class Checks(WaterCase):
         for words in ("vlv-x.pipe: no element 'pipe-none'", "pipe-x.branch_of: no element 'pipe-gone'", "pipe-y.source: no element 'eq-gone'"):
             self.has(words)
 
-    def test_hot_water_may_circulate_but_not_come_from_itself(self):
+    def test_hot_water_may_circulate(self):
         self.recirculate("pipe-heater-cold")
         self.fine()
-
-    def test_a_heater_fed_only_by_its_own_water_is_refused(self):
-        self.recirculate()
-        self.one("eq-water-heater gets water only from itself (eq-water-heater, pipe-return, pipe-hot-main)")
-
-    def test_a_loop_through_two_pieces_of_equipment_is_reported_once(self):
-        self.water(HEATER, "    supply: [pipe-soft]\n")
-        self.add("equipment", "id: eq-softener, room: rm-kitchen, supply: [pipe-sink-hot]")
-        self.add("pipes", "id: pipe-soft, carries: cold, source: eq-softener")
-        self.one("eq-softener gets water only from itself")
 
     def test_values_of_the_wrong_shape_are_reported_by_the_schema_only(self):
         self.misshape()
@@ -170,6 +160,15 @@ class Show(WaterCase):
         self.assertEqual(self.shown("vlv-sink-hot"), ["feeds: pipe-sink-hot, eq-sink-kitchen"])
         self.assertEqual(self.shown("vlv-main"), [
             "feeds: pipe-cold-main, pipe-heater-cold, pipe-sink-cold, eq-water-heater, eq-sink-kitchen, pipe-hot-main, pipe-sink-hot"])
+
+    def test_a_sealed_heating_loop_is_fine_and_has_no_known_valve(self):
+        self.recirculate()
+        self.assertEqual(self.shown("eq-water-heater")[0], "shut off pipe-return (hot) at: no valve known")
+
+    def test_a_valve_that_comes_or_goes_says_so(self):
+        self.water("  - id: vlv-sink-hot\n", "  - {id: vlv-new, pipe: pipe-sink-hot, status: new}\n  - id: vlv-sink-hot\n    status: demolish\n")
+        self.assertIn("(hot) at: vlv-new (new), or vlv-sink-hot (Hot stop under the sink, rm-kitchen, demolish), or vlv-heater",
+                      "\n".join(self.shown("eq-sink-kitchen")))
 
     def test_a_drain_names_what_empties_into_it(self):
         self.assertEqual(self.shown("pipe-drain-main"), ["drains: pipe-sink-drain, eq-sink-kitchen",
