@@ -2,6 +2,7 @@
 
 import io
 import math
+import re
 import shutil
 import sys
 import unittest
@@ -193,6 +194,13 @@ class Shapes(Drawing):
         found = entities(self.text())
         self.assertEqual(len(self.lines("FURNITURE")), before - 1)
         self.assertEqual([(got[10], got[20]) for name, on, _, got in found if name == "POINT"], [("-1500.0", "-1200.0")])
+
+    def test_the_name_of_a_long_piece_turns_and_stays_on_it_as_in_the_plan(self):
+        shelves = next(got for _, on, _, got in entities(self.text()) if on == "TEXT" and got.get(1) == "Storage shelves")
+        left, bottom, right, top = box(shelves)
+        self.assertTrue(-2920 < left and right < -2520 and -2500 <= bottom and top <= -1300, box(shelves))
+        size = float(re.search(r'font-size="(\S+)"[^>]*>Storage shelves<', plan.render(self.house, "x", KINDS))[1])
+        self.assertEqual((float(shelves[50]), round(float(shelves[40]) / dxf.CAPITALS, 1)), (90, size))
 
     def test_every_drawn_element_has_its_id_on_the_ids_layer(self):
         ids = self.texts("IDS")
