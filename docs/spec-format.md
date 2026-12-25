@@ -339,7 +339,7 @@ one arm of an L allows, and off stairs and furniture where a step up or down doe
 
 A level that holds anything marked `new` or `demolish` shows it, with a legend; one that holds neither looks as it always did.
 
-- `new`: green, and a wall or a piece of furniture light inside.
+- `new`: green, and a wall or a piece of furniture light inside; furniture and stairs have a thick outline too, to stand out in grey.
 - `demolish`: a dashed red outline, not filled, drawn over what takes its place. The stretch of a standing wall that an opening gives
   back is grey, a name is struck through (that of a piece is left out where another lies), and a stair has no arrow.
 - An element without a `status` takes that of what it is part of: an opening its wall's, a wall, room, stair or roof its level's (a stair
