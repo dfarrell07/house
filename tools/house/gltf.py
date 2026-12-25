@@ -249,7 +249,7 @@ def _model(mesh, item, shape, h):
 
 
 def _wall(mesh, wall, openings):
-    """The wall as the plan draws it (square caps, joined bends) with its openings left out."""
+    """The wall as the plan draws it (square caps, joined bends) with its openings left out, in blocks that overlap at its bends."""
     points = geometry.points(wall["path"], 2, "polyline")
     sagittas = geometry.wall_sagittas(wall, points)
     flat, marks = geometry.flatten_marked(points, sagittas)
@@ -301,6 +301,51 @@ def _wall(mesh, wall, openings):
         for bottom, above in bands:
             if above - bottom > 1e-6:
                 mesh.prism(join, bottom, above)
+
+
+class _Blocks(list):
+    """Stands in for a mesh and keeps the prisms it is given as (owner, convex polygon, underside, top)."""
+
+    owner = None
+
+    def prism(self, poly, low, high):
+        self.append((self.owner, poly if _turn(poly) > 0 else poly[::-1], low, high))
+
+
+def _box(block):
+    return [f(p[k] for p in block[1]) for k in (0, 1) for f in (min, max)]
+
+
+def _part(one, two):
+    """Two blocks as (blocks of the first, blocks of the second) that share no space and fill what they filled, or None when they are
+    apart already. Of all the ways the one that leaves the fewest blocks, then the first whole."""
+    low, high = max(one[2], two[2]), min(one[3], two[3])
+
+    def cut(block, pieces):
+        owner, poly, bottom, top = block
+        if pieces == [poly]:
+            return [block]
+        bands = [(poly, bottom, low), *((piece, low, high) for piece in pieces), (poly, high, top)]
+        return [(owner, *band) for band in bands if band[2] - band[1] > 1e-6]
+    ways = [(cut(one, a), cut(two, b)) for a, b in geometry.partings(one[1], two[1])] if high - low > 1e-6 else []
+    return min(ways, key=lambda way: (len(way[0] + way[1]), way[0] != [one]), default=None)
+
+
+def _apart(blocks):
+    """The blocks with every overlap given to one of the two, so that no two faces lie on each other: at a corner, a T or a bend."""
+    done, todo = [], [(block, 0) for block in blocks[::-1]]  # each still to be held against `done` from there on
+    while todo:
+        block, start = todo.pop()
+        x0, x1, y0, y1 = _box(block)
+        for i, (other, (u0, u1, v0, v1)) in enumerate(done[start:], start):
+            found = _part(other, block) if x0 < u1 and u0 < x1 and y0 < v1 and v0 < y1 else None
+            if found:
+                done[i:i + 1] = [(b, _box(b)) for b in found[0]]
+                todo += [(b, i + len(found[0])) for b in found[1][::-1]]
+                break
+        else:
+            done.append((block, (x0, x1, y0, y1)))
+    return [block for block, _ in done]
 
 
 def _roof(mesh, item):
@@ -489,15 +534,24 @@ def _build(house_dir, kinds, state):
                 fields = {"translation": [poly[0][0], 0.0, poly[0][1]]}
                 _shift(mesh, *poly[0])
             children.append(add(eid, fields, mesh, FLOOR))
+        blocks = _Blocks()
+        for eid, wall in of["walls"]:
+            if wall.get("level") == level and "path" in wall and query.status(wall, found) != "demolish":
+                blocks.owner = eid
+                _wall(blocks, wall, [d for _, d in of["openings"] if d.get("wall") == eid and query.status(d, found) != "demolish"])
+        whole, blocks = {b[0] for b in blocks}, _apart(blocks)
         for eid, wall in of["walls"]:
             if wall.get("level") != level:
                 continue
             fields, mesh, here = {}, None, [(o, d) for o, d in of["openings"] if d.get("wall") == eid]
             if "path" in wall:
                 first = tuple(map(_r, _xy(wall["path"], 2, "polyline")[0]))
-                mesh = _Mesh(eid)
-                _wall(mesh, wall, [d for _, d in here if query.status(d, found) != "demolish"])
-                _shift(mesh, *first)
+                mine = [b[1:] for b in blocks if b[0] == eid]
+                if mine or eid not in whole:  # one that lies wholly inside others has no mesh
+                    mesh = _Mesh(eid)
+                    for block in mine:
+                        mesh.prism(*block)
+                    _shift(mesh, *first)
                 fields = {"translation": [first[0], 0.0, first[1]]}
             children.append(add(eid, fields, mesh, WALL))
             for oid, opening in here:

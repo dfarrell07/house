@@ -9,7 +9,7 @@ The arcs of a curved wall (`curves_cross`, `flatten`) are the exception: they ar
 import math
 from bisect import bisect_left
 from fractions import Fraction
-from itertools import accumulate, combinations
+from itertools import accumulate, combinations, permutations
 
 from . import units
 from .redact import shown_value
@@ -232,6 +232,11 @@ def shared_area(first, second):
     return total / 2
 
 
+# Convex pieces of the 3D model, in floats: lists of corners with a positive shoelace area.
+
+SLIVER_M = 1e-6  # thinner than this is nothing: the model is written to the micrometre
+
+
 def clip(poly, a, b):
     """The part of a polygon to the left of the line a -> b (where `_cross` is positive); a corner within 1 nm of the line is on it."""
     slack = 1e-9 * math.dist(a, b)
@@ -242,6 +247,41 @@ def clip(poly, a, b):
             out.append(p)
         if s > 0 > t or s < 0 < t:
             out.append((p[0] + s / (s - t) * (q[0] - p[0]), p[1] + s / (s - t) * (q[1] - p[1])))
+    return out
+
+
+def convex_area(poly):
+    """Area in m2; from the first corner on, so that it stays exact far from the origin."""
+    return sum(_cross(poly[0], p, q) for p, q in zip(poly[1:], poly[2:], strict=False)) / 2
+
+
+def _solid(poly):
+    return convex_area(poly) > SLIVER_M / 2 * sum(math.dist(p, q) for p, q in zip(poly, poly[1:] + poly[:1], strict=True))
+
+
+def _less(poly, other):
+    """The convex pieces of `poly` outside `other`, cut along the edges of `other` in turn."""
+    out = []
+    for a, b in zip(other, other[1:] + other[:1], strict=True):
+        out.append(clip(poly, b, a))
+        poly = clip(poly, a, b)
+    return [piece for piece in out if _solid(piece)]
+
+
+def partings(one, two):
+    """The ways to part two convex polygons that overlap so that their pieces cover the same ground once: a list of (pieces of `one`,
+    pieces of `two`), empty when they do not overlap. `one` or `two` is whole, or one line through the overlap cuts both."""
+    common = one
+    for a, b in zip(two, two[1:] + two[:1], strict=True):
+        common = clip(common, a, b)
+    if not _solid(common):
+        return []
+    out = [([one], _less(two, one)), (_less(one, two), [two])]
+    ground = convex_area(one) + convex_area(two) - convex_area(common)
+    for a, b in permutations(common, 2):
+        halves = clip(one, a, b), clip(two, b, a)
+        if sum(map(convex_area, halves)) > ground - 1e-9:
+            out.append(tuple([half] if _solid(half) else [] for half in halves))
     return out
 
 
