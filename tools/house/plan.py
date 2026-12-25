@@ -140,15 +140,24 @@ def _opening(eid, item, wall):
     return out + ["</g>"]
 
 
-def _swing(item, wall, thin):
-    """The leaf of a door open at 90 degrees and the quarter circle its end follows; nothing when the spec does not say how it hangs."""
+def door_swing(item, wall):
+    """(hinge, end of the shut leaf, its end when open at 90 degrees, leaf length, 1 when it opens clockwise as drawn or else -1), in mm;
+    None when the spec does not say how the door hangs."""
     hung = doors.hang(item, wall)
     if hung is None:
+        return None
+    (ux, uy), (vx, vy) = hung[1:3]
+    return *((x * 1000, y * 1000) for x, y in (hung[0], *doors.tips(hung))), hung[3] * 1000, 1 if ux * vy > uy * vx else -1
+
+
+def _swing(item, wall, thin):
+    """The open leaf of a door and the quarter circle its end follows."""
+    swing = door_swing(item, wall)
+    if swing is None:
         return []
-    (hx, hy), (sx, sy), (tx, ty) = ((x * 1000, y * 1000) for x, y in (hung[0], *doors.tips(hung)))
-    (ux, uy), (vx, vy), radius = hung[1], hung[2], _n(hung[3] * 1000)
-    turn = 1 if ux * vy > uy * vx else 0  # SVG's sweep flag: 1 is clockwise as drawn
-    arc = f"M{_points([(sx, sy)])} A{radius},{radius} 0 0 {turn} {_points([(tx, ty)])}"
+    (hx, hy), shut, (tx, ty), length, turn = swing
+    radius = _n(length)
+    arc = f"M{_points([shut])} A{radius},{radius} 0 0 {max(turn, 0)} {_points([(tx, ty)])}"
     return [_tag("line", class_="leaf", x1=hx, y1=hy, x2=tx, y2=ty, stroke="#8a4b16", stroke_width=thin),
             _tag("path", class_="swing", d=arc, fill="none", stroke="#8a4b16", stroke_width=thin / 2)]
 

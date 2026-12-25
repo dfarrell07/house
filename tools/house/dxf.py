@@ -253,6 +253,9 @@ def _wall(eid, wall, openings, size):
         layer, sides = OPENING_LAYERS[item["form"]]
         gap = [p for p in _between(pieces, low, high) if p.length() > 1e-6]
         out += [_polyline(layer, _tidy(_face(gap, side * half), False), closed=False) for side in sides if gap]
+        if swing := plan.door_swing(item, wall):  # the open leaf and, from its end, the quarter circle back to where it shuts
+            hinge, shut, opened, _, turn = swing
+            out.append(_polyline(layer, [hinge, (*opened, -turn * math.pi / 2), shut], closed=False))
         x, y, angle = _beside(pieces, (low + high) / 2, -beside)
         out.append(_text("IDS", oid, x, y, size, angle))
     return out
