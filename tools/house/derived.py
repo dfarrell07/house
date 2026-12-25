@@ -7,7 +7,7 @@ mistake is reported once. Every check reads exact values (`geometry`, `units`); 
 import datetime
 import re
 from fractions import Fraction
-from itertools import combinations
+from itertools import combinations, pairwise
 
 from . import furnishings, geometry, units
 from .redact import shown_id, shown_name, shown_value
@@ -113,6 +113,7 @@ def _checks(elements, err, kinds):
     for rid in _rooms_overlap(floors, elements, err):
         del floors[rid]
     _bounds(floors, elements, err)
+    _orders(elements, err)
     _systems(elements, err)
     for (target, field), (_, readings) in sorted(latest.items()):
         kind, item, f = elements[target]
@@ -302,6 +303,24 @@ def _overlaps(elements, err):
                 err(f, item, "offset", f"{eid} overlaps {far_id} on {wall}")
             if far_hi is None or hi > far_hi:
                 far_hi, far_id = hi, eid
+
+
+def _orders(elements, err):
+    """The `order` of the levels of a building counts them upward. Wings and half levels may share a number, so the lowest level of each
+    number is compared with the lowest of the number before it: one wrong elevation or `order` is one problem."""
+    lowest = {}  # (building, order) -> (elevation, level id)
+    for lid, (kind, item, _) in elements.items():
+        if kind != "levels" or not isinstance(item, dict) or type(item.get("order")) is not int or _leaving(item):
+            continue
+        elevation, building = _length(item, "elevation", -100), item.get("building")
+        if elevation is not None and elevation <= 1000 and isinstance(building, str):
+            key = (building, item["order"])
+            lowest[key] = min(lowest.get(key, (elevation, lid)), (elevation, lid))
+    for ((building, _), (under, below)), ((other, _), (elevation, lid)) in pairwise(sorted(lowest.items())):
+        if building == other and elevation < under:
+            _, item, f = elements[lid]
+            err(f, item, "order", f"{lid} has a higher `order` than {below} but a lower elevation ({item['elevation'][:60]}, "
+                                  f"not {elements[below][1]['elevation'][:60]}): correct one of them")
 
 
 def _systems(elements, err):
