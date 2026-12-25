@@ -265,12 +265,12 @@ def _wall(mesh, wall, openings):
     for o in openings:
         at = _si(o["offset"])
         holes.append((min(at, total), min(at + _si(o["width"]), total), _si(o.get("sill", "0 m")), _si(o["head"])))
-    run, marks_at = 0.0, {}  # marks_at: where along the wall each stretch starts, by its start point
+    run, starts = 0.0, []  # starts: where along the wall each stretch starts
     for i, ((a, _, flat_length), (ux, uy), length) in enumerate(zip(stretches, ways, along, strict=True)):
+        starts.append(run)
         if length <= 0:  # a piece too short to count along the wall
             continue
         scale = flat_length / length
-        marks_at.setdefault(a, run)
         start = run - (0.0 if i or closed else half)
         end = run + length + (0.0 if i < len(stretches) - 1 or closed else half)
         cuts = sorted({start, end, *(at for hole in holes for at in hole[:2] if start < at < end)})
@@ -289,10 +289,9 @@ def _wall(mesh, wall, openings):
                 if above - bottom > 1e-6:
                     mesh.prism([(x1 + dx, y1 + dy), (x2 + dx, y2 + dy), (x2 - dx, y2 - dy), (x1 - dx, y1 - dy)], bottom, above)
         run += length
-    for join in furnishings.wall_joins(stretches, ways, closed, half):
-        at = next((marks_at[a] for a, _, _ in stretches if a in join), None)  # inside an opening a bend gets solid bands only
+    for i, join in furnishings.wall_joins(stretches, ways, closed, half):
         bands, low = [], 0.0
-        for sill, head in sorted((sill, head) for x, y, sill, head in holes if at is not None and x < at < y):
+        for sill, head in sorted((sill, head) for x, y, sill, head in holes if x < starts[i] < y):  # in an opening: solid bands only
             bands.append((low, sill))
             low = max(low, head)
         bands.append((low, high))
