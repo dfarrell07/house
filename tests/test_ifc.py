@@ -327,10 +327,13 @@ class Tree(Built):
                 [value] = given[4]
                 self.assertEqual(b.all[value][1][0], "Status")
                 [(_, [status])] = b.all[value][1][2]
-                found |= {(b.all[e][1][7] if b.all[e][0] != "IFCSPACE" else b.all[e][1][2]): (given[2], status) for e in v[4]}
-        self.assertEqual(found, {"wall-n-01": ("Pset_WallCommon", "EXISTING"), "op-i-door": ("Pset_DoorCommon", "DEMOLISH"),
-                                 "op-i-passage": ("Pset_OpeningElementCommon", "DEMOLISH"), "fur-desk": ("Pset_FurnitureTypeCommon", "NEW"),
-                                 "rm-office": ("House_Common", "NEW")})
+                found |= {(b.all[e][0], b.all[e][1][2 if b.all[e][0] == "IFCSPACE" else 7]): (given[2], status) for e in v[4]}
+        void = "Pset_OpeningElementCommon"
+        self.assertEqual(found, {
+            ("IFCWALL", "wall-n-01"): ("Pset_WallCommon", "EXISTING"), ("IFCWINDOW", "op-n-window"): ("Pset_WindowCommon", "EXISTING"),
+            ("IFCOPENINGELEMENT", "op-n-window"): (void, "EXISTING"), ("IFCDOOR", "op-i-door"): ("Pset_DoorCommon", "DEMOLISH"),
+            ("IFCOPENINGELEMENT", "op-i-door"): (void, "DEMOLISH"), ("IFCOPENINGELEMENT", "op-i-passage"): (void, "DEMOLISH"),
+            ("IFCFURNITURE", "fur-desk"): ("Pset_FurnitureTypeCommon", "NEW"), ("IFCSPACE", "rm-office"): ("House_Common", "NEW")})
 
     def test_sizes_and_layers_are_given_as_quantities_and_materials(self):
         b, sizes = self.built(), {}
@@ -507,6 +510,19 @@ class Stairs(Built):
         self.assertEqual(flight[8:10], [10, 9])
         self.close(flight[10:12], [0.28, 3 / 9])
         self.close(sum(b.box(flight), []), [5, -2.4, 0, 8, -1.6, 2.8 - 0.28])
+
+    def test_the_parts_of_a_stair_have_its_status_and_an_element_that_of_its_level(self):
+        for more, wanted in (("    status: demolish\n", {"DEMOLISH"}), ("", {"NEW"})):
+            self.setUp()
+            self.edit("structure.yml", "  - id: lv-1\n", "  - id: lv-1\n    status: new\n")
+            b, _, parts = self.stair("[[0 m, 0 m], [2 m, 0 m], [2 m, 2.2 m]]", 17, "    flights: [8, 9]\n" + more)
+            found = {}
+            for v in b.of("IfcRelDefinesByProperties").values():
+                if b.all[v[5]][0] == "IFCPROPERTYSET":
+                    [(_, [status])] = b.all[b.all[v[5]][1][4][0]][1][2]
+                    found |= {b.all[e][1][0]: status for e in v[4]}
+            self.assertEqual({found.get(v[0]) for _, v in parts}, wanted)
+            self.assertEqual(found.get(b.one("IfcWall", "wall-w-02")[1][0]), "NEW")
 
     def test_flights_and_landings_stand_as_in_the_gltf_model(self):
         for path, risers, flights, wanted in (

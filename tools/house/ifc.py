@@ -23,8 +23,8 @@ MITRE = 3.87  # tan(turn / 2) at the sharpest bend that is still mitred, as in t
 _DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
 _FURNITURE = {"desk": "DESK", "table": "TABLE", "chair": "CHAIR", "seating": "SOFA", "bed": "BED", "shelving": "SHELF"}
 _STATUS_SETS = {"walls": "Pset_WallCommon", "door": "Pset_DoorCommon", "window": "Pset_WindowCommon",
-                "passage": "Pset_OpeningElementCommon", "stairs": "Pset_StairCommon", "roofs": "Pset_RoofCommon",
-                "furnishings": "Pset_FurnitureTypeCommon"}
+                "void": "Pset_OpeningElementCommon", "stairs": "Pset_StairCommon", "IfcStairFlight": "Pset_StairFlightCommon",
+                "IfcSlab": "Pset_SlabCommon", "roofs": "Pset_RoofCommon", "furnishings": "Pset_FurnitureTypeCommon"}
 _OWN_SET = "House_Common"  # for a kind whose standard set has no Status
 _SHARED = {"IfcCartesianPoint", "IfcDirection", "IfcAxis2Placement3D", "IfcMaterial"}  # written once however often they are used
 
@@ -126,8 +126,8 @@ def _gap(pieces, half):
 
 
 class _File:
-    def __init__(self, house):
-        self.house, self.lines, self.seen, self.statuses = house, [], {}, {}
+    def __init__(self, house, found):
+        self.house, self.found, self.lines, self.seen, self.statuses = house, found, [], {}, {}
 
     def add(self, entity, *values):
         text = f"{entity.upper()}{_value(values)}"
@@ -211,8 +211,8 @@ class _File:
                         self.root(f"{eid}#sizes", "IfcElementQuantity", name, None, None, found), [element])
 
     def status(self, kind, item, element):
-        if "status" in item:
-            self.statuses.setdefault((_STATUS_SETS.get(kind, _OWN_SET), item["status"].upper()), []).append(element)
+        if status := query.status(item, self.found):
+            self.statuses.setdefault((_STATUS_SETS.get(kind, _OWN_SET), status.upper()), []).append(element)
 
     def text(self, name):
         header = (f"FILE_DESCRIPTION(('ViewDefinition [DesignTransferView_V1.0]'),'2;1');\n"
@@ -259,8 +259,8 @@ def _opening(out, oid, item, wall, place):
     void = out.root(oid if form == "passage" else f"{oid}#void", "IfcOpeningElement", _name(oid, item), None, None, at, shape, oid,
                     _Raw(".OPENING."))
     out.root(f"{oid}#voids", "IfcRelVoidsElement", None, None, wall, void)
+    out.status("void", item, void)
     if form == "passage":
-        out.status(form, item, void)
         return None
     operation = None
     if "hinge" in item:  # a door opens toward its own +y, and is named for its hinges as seen that way
@@ -338,6 +338,7 @@ def _stair(out, eid, item, elements, storey):
             found.prism(*step)
         shape = out.shape(eid, out.body(frame, found)) if found else None  # a lone riser has no tread
         parts.append(out.root(f"{eid}#{key}", entity, f"{eid} {key}", None, None, out.placement(at), shape, eid, *more))
+        out.status(entity, item, parts[-1])
 
     for n, risers in enumerate(flights, 1):
         if risers:
@@ -390,13 +391,13 @@ def _furnishing(out, eid, item, elements, floor):
 
 def _build(house_dir, kinds, state):
     house = spec.load_yaml(house_dir / "house.yml")
-    elements = {e: (v["kind"], v["data"]) for e, v in sorted(query.index(house_dir).items())
-                if v["kind"] in kinds and not kinds[v["kind"]].get("sealed")}
+    found = {e: v for e, v in sorted(query.index(house_dir).items()) if v["kind"] in kinds and not kinds[v["kind"]].get("sealed")}
+    elements = {e: (v["kind"], v["data"]) for e, v in found.items()}
 
     def of(kind, key=None, ref=None):
         return [(e, d) for e, (k, d) in elements.items() if k == kind and (key is None or d.get(key) == ref)]
 
-    out = _File(house["uuid"])
+    out = _File(house["uuid"], found)
     project, ground = _project(out, house, state), out.placement(None)
     site = out.root("site", "IfcSite", "Site", None, None, ground, None, None, _Raw(".ELEMENT."), *[None] * 5)
     out.relate("project#parts", "IfcRelAggregates", project, [site])
@@ -423,10 +424,10 @@ def _build(house_dir, kinds, state):
         out.relate(f"{bid}#levels", "IfcRelAggregates", buildings[-1], storeys)
         out.status("buildings", building, buildings[-1])
     out.relate("site#parts", "IfcRelAggregates", site, buildings)
-    for (name, status), found in sorted(out.statuses.items()):
+    for (name, status), given_to in sorted(out.statuses.items()):
         value = out.add("IfcPropertyEnumeratedValue", "Status", None, [_Raw(f"IFCLABEL('{status}')")], None)
         given = out.root(f"{name}#{status}#set", "IfcPropertySet", name, None, [value])
-        out.relate(f"{name}#{status}", "IfcRelDefinesByProperties", given, found)
+        out.relate(f"{name}#{status}", "IfcRelDefinesByProperties", given, given_to)
     return out.text(f"{house['id']}{'_' + state if state else ''}.ifc")
 
 
