@@ -235,7 +235,7 @@ Chosen: **text YAML files, SI units written explicitly, stable ids, validated ag
   walls. Enough for generated plans, IFC and glTF/USD solids without storing meshes. Meshes and scans are originals in `private/`,
   referenced by id and hash.
 - **Systems as graphs**: electrical (service, panel, breaker, circuit, device, load in W) and water (supply, valve,
-  pipe with diameter and material, fixture, drain, fall) as nodes and edges, so checks are graph checks.
+  pipe with diameter and material, fixture, drain, fall) as nodes and edges, so checks are graph checks (built; [spec-format.md](spec-format.md)).
 - **Contents** are two levels. Furniture (`furnishings`, with optional `products`) is part of the plain spec: room, position,
   rotation and size, drawn in the plan and checked against walls. What is stored in it (`containers`, `items`) is the sealed
   inventory, where `in` names a room, a piece of furniture or a container ([spec-format.md](spec-format.md)).
