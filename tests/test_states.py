@@ -57,6 +57,9 @@ class States(StateCase):
             "changed\top-i-passage\toffset, width", "changed\top-n-window\tsill, width", "changed\tsys-kitchen-power\tmembers",
             "removed\teq-sink-kitchen\tequipment",
             "touched\tdev-fridge\tsys-kitchen-power.members",
+            "touched\tpipe-sink-cold\teq-sink-kitchen-double.supply, eq-sink-kitchen.supply",
+            "touched\tpipe-sink-drain\tdev-dishwasher.drain, eq-sink-kitchen-double.drain, eq-sink-kitchen.drain",
+            "touched\tpipe-sink-hot\tdev-dishwasher.supply, eq-sink-kitchen-double.supply, eq-sink-kitchen.supply",
             "touched\tpnl-main\tcir-08.panel",
             "touched\trm-kitchen\tdev-dishwasher.room, eq-sink-kitchen-double.room, eq-sink-kitchen.room",
             "touched\tsys-power\tsys-kitchen-power.parent", "touched\twall-i-01\top-i-passage.wall",
@@ -201,7 +204,7 @@ class States(StateCase):
             self.change(LAYOUT, f"width: {wrong}, sill", "width: 1.2 m, sill")
 
     def test_remove_expects_the_whole_element(self):
-        self.change(FITTINGS, "expect: {room: rm-kitchen, flow: 8 L/min}", "expect: {room: rm-kitchen}")
+        self.change(FITTINGS, "drain: pipe-sink-drain, flow: 8 L/min}", "drain: pipe-sink-drain}")
         self.refused("eq-sink-kitchen", "'flow'")
 
     def test_set_may_add_and_drop_a_field(self):
