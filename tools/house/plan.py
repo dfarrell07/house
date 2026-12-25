@@ -15,6 +15,7 @@ from . import furnishings, geometry, query, units
 _NOT_XML = re.compile("[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]")
 NOTE = "Schematic only: not for construction."
 OPENING_STEPS = 8  # pieces of the line across an opening on a curved wall
+LEAST = 0.45  # the smallest label, in font heights
 
 
 class PlanError(ValueError):
@@ -153,33 +154,62 @@ def _lines(form, w, d):
     return []
 
 
+def _text_width(text):
+    """A generous width of a label in font heights: the renderer picks the font, so it is estimated from the wide common ones."""
+    return max(sum(1 if c > "\u2e7f" or c in "MWmw" else 0.75 if c.isupper() else 0.6 for c in text), 1)
+
+
+def _fit(text, size, w, d, turn=0.0, oval=False):
+    """(the largest font height up to `size` at which a label stays on a w by d piece turned by `turn` degrees, whether it then
+    reads up the page). It reads across unless a quarter turn makes it clearly larger."""
+    wide, far, w, d = _text_width(text), math.hypot if oval else max, max(w, 1), max(d, 1)
+
+    def largest(angle):  # two corners of the label in the piece's frame; the other two mirror them
+        cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+        return min(size, 1 / max(far(abs(wide * cos - k * sin) / w, abs(wide * sin + k * cos) / d) for k in (1, -1)))
+
+    across, up = largest(turn), largest(turn + 90)
+    return (up, True) if up > 1.1 * across else (across, False)
+
+
+def _label(text, x, y, size, up, **kw):
+    """A label centred on x, its baseline at y; `up` turns it to read up the page, centred on (x, y)."""
+    if up:
+        kw["transform"] = f"translate({_n(x)} {_n(y)}) rotate(-90)"
+        x, y = 0, size * 0.35
+    return _tag("text", text, x=x, y=y, text_anchor="middle", font_size=size, **kw)
+
+
 def _furnishing(eid, item, found, font):
     elements = {e: (v["kind"], v["data"]) for e, v in found.items()}
     try:
         at = _mm([item["at"]], 1, "point")[0]
     except (KeyError, geometry.GeometryError):
         return []
-    label = str(item.get("name", item["form"]))
+    label, size = str(item.get("name", item["form"])), font * 0.6
     shape = furnishings.local_shape(item, elements)
-    text = _tag("text", label, x=at[0], y=at[1] + font / 4, text_anchor="middle", font_size=font * 0.6, fill="#444")
     group = f"<g{_attrs(id=eid, class_='furnishing ' + item['form'])}>"
     if shape is None:  # a size nobody has measured is not invented: a marker only
         r = font / 3
         mark = [(at[0], at[1] - r), (at[0] + r, at[1]), (at[0], at[1] + r), (at[0] - r, at[1])]
-        return [group, _tag("polygon", points=_points(mark), fill="#777"), text, "</g>"]
+        return [group, _tag("polygon", points=_points(mark), fill="#777"),
+                _label(label, at[0], at[1] + font / 4, size, False, fill="#444"), "</g>"]
     pts = [(x * 1000, y * 1000) for x, y in shape]
     w, d = max(x for x, _ in pts) - min(x for x, _ in pts), max(y for _, y in pts) - min(y for _, y in pts)
     style = {"fill": "none" if item["form"] == "rug" else "#e4ded0", "stroke": "#555", "stroke_width": font / 14}
     if item["form"] == "rug":
         style["stroke_dasharray"] = f"{_n(font / 3)} {_n(font / 4)}"
-    if max(w, d) < 2 * font:  # a label wider than the piece only hides it
-        text = None
     out = [group, f"<g{_attrs(transform=f'translate({_n(at[0])} {_n(at[1])}) rotate({_n(furnishings.degrees(item))})')}>",
            _tag("polygon", points=_points(pts), **style)]
-    if "outline" not in item and item.get("shape") != "round":
+    oval = "outline" not in item and item.get("shape") == "round"
+    if "outline" not in item and not oval:
         out += [_tag("line", x1=a, y1=b, x2=c, y2=e, stroke="#777", stroke_width=font / 20)
                 for a, b, c, e in _lines(item["form"], w, d)]
-    return out + ["</g>", *([text] if text else []), "</g>"]
+    out.append("</g>")
+    size, up = _fit(label, size, w, d, furnishings.degrees(item), oval)
+    if size >= LEAST * font:  # a smaller one is hard to read, a larger one hides the piece and what is beside it
+        out.append(_label(label, at[0], at[1] if up else at[1] + size / 2.4, size, up, fill="#444"))
+    return out + ["</g>"]
 
 
 def _level_in_stack(item, elements):
@@ -194,13 +224,14 @@ def _level_in_stack(item, elements):
         hops, item = hops + 1, elements[below][1]
 
 
-def _clear_of(x, y, font, boxes):
-    """Where a room's name goes: the centre, else the nearest step up or down that no piece covers, else the centre."""
-    for step in (0, 2, -2, 3, -3, 4, -4):
-        at = y + step * font
-        if not any(left - font < x < right + font and top - font / 2 < at < bottom + font for left, top, right, bottom in boxes):
-            return at
-    return y
+def _clear_of(x, y, font, boxes, room, above, below):
+    """Where a room's name goes: the centre, or the nearest step up or down where pieces cover less of it, best none. The name reaches
+    `above` and `below` that point, and a step keeps it between the top and bottom of the `room`."""
+    def covered(at):
+        return round(sum(max(min(at + below, bottom) - max(at - above, top), 0) for left, top, right, bottom in boxes
+                         if left - font < x < right + font))
+
+    return min([y] + [min(max(y + step * font, room[0] + above), room[1] - below) for step in (2, -2, 3, -3, 4, -4)], key=covered)
 
 
 def _bar_length(extent_mm):
@@ -280,7 +311,12 @@ def render(house_dir, house_name, kinds, level=None, state=None):
              for c in corners if c]
     for e, d, pts in rooms:
         x, y = _label_at(pts, _hole_rings(d))
-        out.append(_tag("text", str(d.get("name", e)), x=x, y=_clear_of(x, y, font, boxes), text_anchor="middle"))
+        name, (xs, ys) = str(d.get("name", e)), zip(*pts, strict=True)
+        # the outline may run along the middle of the walls, so half a font height is left for them
+        size, up = _fit(name, font, max(xs) - min(xs) - font / 2, max(ys) - min(ys) - font / 2)
+        size = max(size, LEAST * font)  # a room always keeps its name
+        above, below = (_text_width(name) * size / 2,) * 2 if up else (size, size / 2)
+        out.append(_label(name, x, _clear_of(x, y, font, boxes, (min(ys), max(ys)), above, below), size, up))
     y = bottom + 2 * font
     out.append(f"<g{_attrs(class_='scale-bar', stroke='#222', stroke_width=font / 8)}>")
     out.append(_tag("line", x1=left, y1=y, x2=left + bar, y2=y))

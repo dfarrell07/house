@@ -133,7 +133,9 @@ The text is sorted, with fixed indent and no timestamps or paths, so two runs ar
 (`make -s plan HOUSE=example > build/plan.svg`; `build/` is ignored). `LEVEL` may be left out when there is one level. It draws
 room outlines with their names, walls (`path` stroked at `thickness`), openings (door, window and passage look different), a
 scale bar and a "not for construction" note; x runs right and y down the page. Sealed kinds never appear, and no door swing is
-drawn because the spec holds none. The output depends only on the spec.
+drawn because the spec holds none. The output depends only on the spec. A label is kept on its piece: turned a quarter or drawn a
+little smaller when that makes it fit, else left out (the shape and its id stay). A piece with an `outline` is judged by its
+bounding box. A room always keeps its name.
 
 ## 3D model
 
