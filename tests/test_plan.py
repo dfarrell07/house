@@ -154,7 +154,7 @@ class RoomNames(unittest.TestCase):
     def name(self, text, outline, boxes=(), holes=()):
         """((left, top, right, bottom) that the name of a room covers, by the estimate of its width, its size, whether it is turned)."""
         room = {"holes": [[[f"{x} mm", f"{y} mm"] for x, y in ring] for ring in holes]}
-        x, y, size, up = plan.room_label(text, outline, room, SimpleNamespace(font=150, boxes=list(boxes)))
+        x, y, size, up = plan.room_label(text, outline, room, SimpleNamespace(font=150, boxes=list(boxes)))[:4]
         return plan._label_box(text, x, y, size, up), size, up
 
     def test_a_name_keeps_off_a_stair_beside_its_middle_however_far_it_must_step(self):
@@ -165,6 +165,25 @@ class RoomNames(unittest.TestCase):
             self.assertTrue(0 < top and bottom <= stair[1] or stair[3] <= top and bottom < 7000, (top, bottom))
             self.assertEqual(size, 150)
         self.assertEqual(self.name("Study", ring, [(50, 1500, 950, 5500)]), self.name("Study", ring))  # a short one stays in the middle
+
+    def test_a_name_beside_a_stair_well_is_sized_for_the_floor_left_there(self):
+        well = [(1000, 500), (3200, 500), (3200, 4500), (1000, 4500)]
+        (left, top, right, bottom), size, up = self.name("Upstairs landing", [(0, 0), (4000, 0), (4000, 5000), (0, 5000)], holes=[well])
+        self.assertTrue(up and size == 150 and 0 < left and right < 1000 and 0 < top and bottom < 5000)
+        well = [(500, 200), (2700, 200), (2700, 1400), (500, 1400)]
+        (left, _, right, _), size, _ = self.name("Library and reading corner", [(0, 0), (4000, 0), (4000, 1600), (0, 1600)], holes=[well])
+        self.assertTrue(2700 < left and right < 4000 and size < 150, (left, right, size))
+
+    def test_the_name_of_a_room_with_a_corner_stays_out_of_the_next_room(self):
+        hallway = [(0, 0), (6000, 0), (6000, 1200), (1200, 1200), (1200, 5000), (0, 5000)]
+        for boxes in ((), [(0, 1300, 1200, 4000)]):  # also when it steps off a piece
+            for ring in (hallway, [(x, 5000 - y) for x, y in hallway][::-1]):
+                (left, top, right, bottom), _, _ = self.name("Hallway", ring, boxes)
+                self.assertTrue(0 < left and right < 1200 and 0 <= top and bottom <= 5000, (left, top, right, bottom))
+        for corner in (1600, 1800):  # just beside the middle of the name, on either side
+            ring = [(0, 0), (corner, 0), (corner, 2400), (3400, 2400), (3400, 4200), (0, 4200)]
+            (_, top, right, _), _, _ = self.name("Hall", ring)
+            self.assertTrue(top >= 2400 or right <= corner, (corner, top, right))
 
 
 class Status(Drawn):

@@ -81,19 +81,20 @@ def _hole_rings(room):
     return [[(float(x * 1000), float(y * 1000)) for x, y in hole] for hole in geometry.room_holes(room)]
 
 
-def _label_at(pts, holes):
-    """Where the name of a room goes: its centroid, or when that falls in a hole, the middle of the widest floor on that row."""
-    x, y = _centre(pts)
-    if not holes:
-        return x, y
-    crossings = sorted(
-        x1 + (y - y1) * (x2 - x1) / (y2 - y1)
-        for ring in (pts, *holes) for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1], strict=True) if (y1 > y) != (y2 > y))
-    floor = list(zip(crossings[0::2], crossings[1::2], strict=False))  # even-odd: the stretches between crossings 0-1, 2-3, ...
-    if any(a <= x <= b for a, b in floor) or not floor:
-        return x, y
-    a, b = max(floor, key=lambda s: s[1] - s[0])
-    return (a + b) / 2, y
+def _floor(rings, at):
+    """The (left, right) stretches of floor on the row `at` of an outline and its holes: even-odd, so between crossings 0-1, 2-3, ..."""
+    crossings = sorted(x1 + (at - y1) * (x2 - x1) / (y2 - y1) for ring in rings
+                       for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1], strict=True) if (y1 > at) != (y2 > at))
+    return list(zip(crossings[0::2], crossings[1::2], strict=True))
+
+
+def _label_at(rings):
+    """Where the name of a room goes, and the floor that it has there: the middle of the widest stretch on the row of the centroid, as
+    (y, (left, right), (top, bottom))."""
+    y = _centre(rings[0])[1]
+    across = max(_floor(rings, y), key=lambda s: s[1] - s[0])
+    turned = [[(y, x) for x, y in ring] for ring in rings]
+    return y, across, min(_floor(turned, sum(across) / 2), key=lambda s: max(s[0] - y, y - s[1]))
 
 
 def _wall_line(wall):
@@ -450,16 +451,19 @@ def drawing(house_dir, house_name, kinds, level=None, state=None):
 
 
 def room_label(name, outline, room, view, below=0.5):
-    """(x, y, size, up): where the name of a room goes and how large, on its floor and clear of the furniture when it can be.
-    `below` is how far what is written there reaches under that point when it reads across, in font heights."""
-    x, y = _label_at(outline, _hole_rings(room))
-    font, (xs, ys) = view.font, zip(*outline, strict=True)
+    """(x, y, size, up, (width, depth) of the floor there): where the name of a room goes and how large, on its floor and clear of the
+    furniture when it can be. `below` is how far what is written there reaches under that point when it reads across, in font heights."""
+    rings = [outline, *_hole_rings(room)]
+    y, (left, right), (top, bottom) = _label_at(rings)
+    x, font = (left + right) / 2, view.font
     # the outline may run along the middle of the walls, so half a font height is left for them
-    size, up = _fit(name, font, max(xs) - min(xs) - font / 2, max(ys) - min(ys) - font / 2)
+    size, up = _fit(name, font, right - left - font / 2, bottom - top - font / 2)
     size = max(size, LEAST * font)  # a room always keeps its name
     along = _text_width(name) * size / 2
     above, below, across = (along, along, below * size) if up else (size, below * size, along)
-    return x, _clear_of(x, y, font, view.boxes, (min(ys), max(ys)), above, below, across), size, up
+    # a step past a corner could take half the name into the next room, so the room's upright edges count as pieces
+    edges = [(a, min(b, d), a, max(b, d)) for ring in rings for (a, b), (c, d) in zip(ring, ring[1:] + ring[:1], strict=True) if a == c]
+    return x, _clear_of(x, y, font, view.boxes + edges, (top, bottom), above, below, across), size, up, (right - left, bottom - top)
 
 
 def _walls(walls, status, font):
@@ -545,7 +549,7 @@ def render(house_dir, house_name, kinds, level=None, state=None):
             out += _furnishing(e, d, view.found, font, status[e], [_box(c) for c in corners if c])
     for e, d, pts in sorted(view.rooms, key=lambda r: stays(r[0])):
         name = str(d.get("name", e))
-        x, y, size, up = room_label(name, pts, d, view)
+        x, y, size, up, _ = room_label(name, pts, d, view)
         out.append(_label(name, x, y, size, up, **{"new": {"fill": NEW}, "demolish": STRUCK}.get(status[e], {})))
         if not stays(e):  # the name of the room that takes its place keeps off this one
             view.boxes.append(_label_box(name, x, y, size, up))

@@ -273,7 +273,8 @@ room outlines with their names, walls (`path` stroked at `thickness`), openings 
 scale bar and a "not for construction" note; x runs right and y down the page. A door with `hinge` and `swing` is drawn open at
 90 degrees, with the quarter circle its leaf passes over. Sealed kinds never appear. The output depends only on the spec. A label is
 kept on its piece: turned a quarter or drawn a little smaller when that makes it fit, else left out (the shape and its id stay). A
-piece with an `outline` is judged by its bounding box. A room always keeps its name.
+piece with an `outline` is judged by its bounding box. A room always keeps its name, as large as the floor beside a stair well or in
+one arm of an L allows, and off stairs and furniture where a step up or down does that.
 
 A level that holds anything marked `new` or `demolish` shows it, with a legend; one that holds neither looks as it always did.
 

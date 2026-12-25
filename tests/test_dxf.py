@@ -427,17 +427,19 @@ class Names(Drawing):
 
 
 class RoomNames(Drawing):
-    def closet(self, name, width, depth):
+    def closet(self, name, width, depth, more=""):
         """The groups of the name, the area and the id of a room of that size (metres) whose top left corner is at (-2 m, 6 m)."""
         text = (self.house / "spec" / "structure.yml").read_text()
         ring = ", ".join(f"[{x} m, {y} m]" for x, y in ((-2, 6), (width - 2, 6), (width - 2, 6 + depth), (-2, 6 + depth)))
         self.edit("structure.yml", "rooms:\n  - id: rm-kitchen", f"rooms:\n  - {{id: rm-closet, level: lv-1, name: {name}, "
-                                                                 f"outline: [{ring}]}}\n  - id: rm-kitchen")
+                                                                 f"outline: [{ring}]{more}}}\n  - id: rm-kitchen")
         self.assertEqual([p for p in self.problems() if "states" not in p], [])
         found = [got for kind, _, _, got in entities(self.text()) if kind == "TEXT"]
         (self.house / "spec" / "structure.yml").write_text(text)
         at = next(i for i, got in enumerate(found) if got[1] == "rm-closet")
-        self.assertEqual((found[at - 2][1], found[at - 1][1]), (name, f"{width * depth:.2f} m2"))
+        self.assertEqual(found[at - 2][1], name)
+        if not more:
+            self.assertEqual(found[at - 1][1], f"{width * depth:.2f} m2")
         return found[at - 2:at + 1]
 
     def test_the_name_area_and_id_keep_apart_and_in_the_room(self):
@@ -463,6 +465,11 @@ class RoomNames(Drawing):
                                                      "at: [-1.5 m, 6.3 m], width: 0.8 m, depth: 0.4 m}\n")
         for _, bottom, _, top in map(box, self.closet("Closet", 1.2, 1.2)):
             self.assertTrue(-7200 < bottom and top < -6500, (bottom, top))
+
+    def test_all_three_stay_on_the_floor_beside_a_stair_well(self):
+        well = ", ".join(f"[{x} m, {y} m]" for x, y in ((-1.4, 6.3), (0.8, 6.3), (0.8, 8.7), (-1.4, 8.7)))
+        for left, _, right, _ in map(box, self.closet("Hall", 3, 3, f", holes: [[{well}]]")):
+            self.assertTrue(-2000 < left and right < -1400, (left, right))
 
     def test_letters_are_as_tall_as_in_the_plan(self):
         font = plan.drawing(self.house, "x", KINDS).font
