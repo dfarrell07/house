@@ -317,6 +317,12 @@ def _label_box(text, x, y, size, up):
     return (x - size / 2, y - long, x + size / 2, y + long) if up else (x - long, y - size, x + long, y + size / 4)
 
 
+def piece_label(text, item, shape, font):
+    """(font height, whether it reads up the page): how the name of a piece fits on it, `shape` its corners in its own frame, in metres."""
+    w, d = (1000 * (max(v) - min(v)) for v in zip(*shape, strict=True))
+    return _fit(text, font * 0.6, w, d, furnishings.degrees(item), "outline" not in item and item.get("shape") == "round")
+
+
 def _furnishing(eid, item, found, font, status=None, taken=()):
     """A piece with its name; the name of one to be demolished is left out where it would run over a piece that stays (`taken`)."""
     new, gone = status == "new", status == "demolish"
@@ -349,7 +355,7 @@ def _furnishing(eid, item, found, font, status=None, taken=()):
         out += [_tag("line", x1=a, y1=b, x2=c, y2=e, stroke="#777", stroke_width=font / 20)
                 for a, b, c, e in _lines(item["form"], w, d)]
     out.append("</g>")
-    size, up = _fit(label, size, w, d, furnishings.degrees(item), oval)
+    size, up = piece_label(label, item, shape, font)
     x, y = at[0], at[1] if up else at[1] + size / 2.4
     left, top, right, bottom = _label_box(label, x, y, size, up)
     hidden = any(left < c and a < right and top < d and b < bottom for a, b, c, d in taken)

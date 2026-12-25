@@ -283,15 +283,16 @@ def _furnishing(eid, item, view):
         x, y = plan._mm([item["at"]], 1, "point")[0]
     except (KeyError, geometry.GeometryError):
         return []
-    corners, label = furnishings.footprint(item, view.plain), str(item.get("name", item["form"]))
+    corners, label, up = furnishings.footprint(item, view.plain), str(item.get("name", item["form"])), False
     if corners is None:
         out, size = [_groups((0, "POINT"), (8, "FURNITURE"), (10, _n(x)), (20, _n(-y)), (30, "0.0"))], view.font * 0.3
         y += size
     else:
         out = [_polyline("FURNITURE", [(cx * 1000, cy * 1000) for cx, cy in corners])]
-        across = 1000 * (max(cx for cx, _ in corners) - min(cx for cx, _ in corners))
-        size = max(min(view.font * 0.6 * CAPITALS, across / (0.8 * max(len(label), 3))), 1.0)  # about as wide as the piece at most
-    return [*out, _text("TEXT", label, x, y, size), _text("IDS", eid, x, y + 1.2 * size, size / 2)]
+        size, up = plan.piece_label(label, item, furnishings.local_shape(item, view.plain), view.font)
+        size = max(size * CAPITALS, 1.0)
+    dx, dy, angle = (1, 0, 90.0) if up else (0, 1, 0.0)  # as in _room_name
+    return [*out, _text("TEXT", label, x, y, size, angle), _text("IDS", eid, x + 1.2 * size * dx, y + 1.2 * size * dy, size / 2, angle)]
 
 
 def _room_name(eid, room, outline, area, view):
