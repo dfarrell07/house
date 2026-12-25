@@ -239,7 +239,7 @@ Chosen: **text YAML files, SI units written explicitly, stable ids, validated ag
 - **Contents** are two levels. Furniture (`furnishings`, with optional `products`) is part of the plain spec: room, position,
   rotation and size, drawn in the plan and checked against walls. What is stored in it (`containers`, `items`) is the sealed
   inventory, where `in` names a room, a piece of furniture or a container ([spec-format.md](spec-format.md)).
-- **Exports** (built: JSON, SVG floor plans, a glTF model and CSV quantities; the other formats are not; generated, never edited, git-ignored or in `build/`): IFC4 (ISO 16739-1:2018; 4.3 a later option, via
+- **Exports** (built: JSON, SVG and DXF floor plans, a glTF model and CSV quantities; the other formats are not; generated, never edited, git-ignored or in `build/`): IFC4 (ISO 16739-1:2018; 4.3 a later option, via
   IfcOpenShell as a pinned optional dependency), DXF/SVG plans, glTF and USD for Unreal (its glTF and USD importers; IFC
   only where the engine version supports it, to verify), CSV bills of materials. Exporters live in `tools/house/` and
   are tested on a fixture house.
