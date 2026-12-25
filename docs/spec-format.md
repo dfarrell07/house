@@ -120,12 +120,12 @@ A door may say how it hangs: `hinge` is the jamb it hangs on, `start` (nearer th
 bulge bows; on a path running right across the page, left is up). Give both or neither: left out means unknown, and nothing is
 drawn or derived. Reversing a path swaps both. A window or a passage has neither.
 
-The export derives `opens` for such a door: how far it turns, in `deg` up to 90, before its leaf (a line from the hinge at the wall
-face, as long as the opening is wide; on a curved wall, as the straight line between its jambs) meets the footprint of a piece of
-furniture on its level. For a door that stays or is new, a piece to be demolished is not in the way; for one to be demolished, a new
-piece is not. Rugs, pieces whose underside is known to be at or above the door's head and pieces of unknown size are left out, a touch of up to 1 mm does not count, and walls, other
-doors, handles and the leaf's thickness are not looked at. It is shown, not enforced: a real door may hit a desk. A state that must not
-have that says so in its `checks:`.
+The export derives `opens` for such a door: how far it turns, in `deg` up to 90, before its leaf (a line from the hinge at the
+wall face, as long as the opening is wide; on a curved wall, as the straight line between its jambs) meets the footprint of a
+piece of furniture on its level. For a door that stays or is new, a piece to be demolished is not in the way; for one to be
+demolished, a new piece is not. Rugs, pieces whose underside is known to be at or above the door's head and pieces of unknown
+size are left out, a touch of up to 1 mm does not count, and walls, other doors, handles and the leaf's thickness are not looked
+at. It is shown, not enforced: a real door may hit a desk. A state that must not have that says so in its `checks:`.
 
 ## Stairs
 
@@ -155,8 +155,8 @@ stairs:
   landing's height. Nothing warns of a short landing written as a vertex: it is taken to be as long as the stair is wide, the treads
   beside it give up the difference, and `going` comes out too small.
 - The check wants a higher level, counts that add up, and room on the path for the landings and treads (two landings may overlap by
-  5 mm, so that a 36 in stair fits flights written as 0.91 m apart). It knows no building code:
-  whether a stair is safe or allowed is for a professional.
+  5 mm, so that a 36 in stair fits flights written as 0.91 m apart). It knows no building code: whether a stair is safe or allowed is
+  for a professional.
 - Derived, shown and not enforced: `rise` (the climb between the two elevations over `risers`) and `going` (the depth of a tread, the
   shallowest when flights differ, without any nosing), so a state may assert them in its `checks:`.
 - Not described: winders, spirals and curved stairs, a stair that passes over itself, open or closed risers, railings and headroom.
@@ -183,20 +183,20 @@ re-measured.
 ## Panels
 
 A `panels` element (`pnl-`) is a breaker panel: `main` is its main breaker, or for a panel with main lugs only the breaker that
-feeds it; `voltage` is its supply (the full 240 V of a US split-phase service, not the 120 V of one leg) and `fed_from` the panel a
-subpanel hangs on (these never loop). A circuit names its `panel`. Write a US two-pole circuit as 240 V also when it feeds two
-120 V halves, else its utilisation is doubled. `spaces` is how many single-pole breakers the panel can hold, so a slot that takes a
-tandem breaker counts as two; `poles` is how many of those a circuit's breaker takes (1 when left out, 4 for a
-European three-phase breaker that switches the neutral too). `check` refuses circuits
-that take more than `spaces`; a circuit marked `demolish` is not counted, nor is the breaker that feeds a subpanel, since no
-circuit describes it.
+feeds it; `voltage` is its supply (the full 240 V of a US split-phase service, not the 120 V of one leg) and `fed_from` the
+panel a subpanel hangs on (these never loop). A circuit names its `panel`. Write a US two-pole circuit as 240 V also when it
+feeds two 120 V halves, else its utilisation is doubled. `spaces` is how many single-pole breakers the panel can hold, so a slot
+that takes a tandem breaker counts as two; `poles` is how many of those a circuit's breaker takes (1 when left out, 4 for a
+European three-phase breaker that switches the neutral too). `check` refuses circuits that take more than `spaces`; a circuit
+marked `demolish` is not counted, nor is the breaker that feeds a subpanel, since no circuit describes it.
 
-The export derives a panel's `load` (the devices on its circuits and on those of every panel it feeds), `capacity` (main x voltage
-in VA, single phase) and `utilisation`. Capacity uses `main` alone, so a smaller breaker that feeds the panel is not seen. This is
-connected load only: every written `load` added up as if all ran at once, and a device without a `load` or a circuit without a
-`panel` adds nothing. A device, circuit or subpanel to be demolished adds nothing to a circuit or panel that stays, so an old oven and
-the new one are not both counted. It is not a demand-load calculation. Shown, never enforced: whether a panel is large enough is for a
-professional to judge.
+The export derives a panel's `load` (the devices on its circuits and on those of every panel it feeds), `capacity` (main x
+voltage in VA, single phase) and `utilisation`. Capacity uses `main` alone, so a smaller breaker that feeds the panel is not
+seen. A balanced three-phase panel or circuit, written with the voltage between its phases (400 V), carries 1.73 times the
+`capacity` shown, so its `utilisation` reads that much too high. This is connected load only: every written `load` added up as
+if all ran at once, and a device without a `load` or a circuit without a `panel` adds nothing. A device, circuit or subpanel to
+be demolished adds nothing to a circuit or panel that stays, so an old oven and the new one are not both counted. It is not a
+demand-load calculation. Shown, never enforced: whether a panel is large enough is for a professional to judge.
 
 ## Water
 
