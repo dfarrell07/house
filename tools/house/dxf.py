@@ -382,9 +382,10 @@ def _tables(layers):
 
 def _hidden(item, view):
     """True when the name of a piece to be demolished would run over a piece that stays."""
-    corners, [(x, y)] = furnishings.footprint(item, view.plain), plan._mm([item["at"]], 1, "point")
-    boxes = [plan._label_box(str(item.get("name", item["form"])), x, y, view.font * 0.6, False), *([plan._box(corners)] if corners else [])]
-    left, top, right, bottom = (pick(v) for pick, v in zip((max, max, min, min), zip(*boxes, strict=True), strict=True))
+    label, [(x, y)] = str(item.get("name", item["form"])), plan._mm([item["at"]], 1, "point")
+    shape = furnishings.local_shape(item, view.plain)
+    size, up = plan.piece_label(label, item, shape, view.font) if shape else (view.font * 0.6, False)
+    left, top, right, bottom = plan._label_box(label, x, y if up else y + size / 2.4, size, up)
     others = (furnishings.footprint(d, view.plain) for e, d in view.pieces if view.status[e] != "demolish" and d["form"] != "rug")
     return any(left < c and a < right and top < d and b < bottom for a, b, c, d in (plan._box(o) for o in others if o))
 
