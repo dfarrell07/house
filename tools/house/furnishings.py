@@ -210,13 +210,14 @@ def check(eid, item, f, elements, err):
         err(f, item, "device", f"{eid}.device: {shown_id(item['device'])} is in {where} but the piece is in {item['room']}: "
                                "correct the room of one of them, or leave `device` off this piece")
         return  # the room is in doubt, so nothing is measured against it
-    if not _disputed(item, elements, "height"):
+    gone = item.get("status") == "demolish"  # it may be left behind by the new outline or ceiling of its room, as a wall may
+    if not gone and not _disputed(item, elements, "height"):
         _check_height(eid, item, f, room[1], elements, err)
     try:
         centre = tuple(float(v) for v in geometry.point(item["at"]))
     except (KeyError, geometry.GeometryError):
         return
-    if "outline" in room[1]:
+    if "outline" in room[1] and not gone:
         try:
             outline = [(float(x), float(y)) for x, y in geometry.points(room[1]["outline"], 3, "polygon")]
         except geometry.GeometryError:
