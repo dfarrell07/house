@@ -1,7 +1,7 @@
 """`python3 -m tools.house gltf`: the plain spec as a self-contained, deterministic glTF 2.0 binary (.glb).
 
 Plan `(x, y, height)` becomes glTF `(x, height, y)` in metres (Y up). The plan's y runs down the page, so this keeps the
-model the way it is drawn, not mirrored. Each level is a node at its elevation; under it one node per room, wall, opening and
+model the way it is drawn, not mirrored. Each level is a node at its elevation; under it one node per room, wall, opening, stair and
 furnishing, named by element id, so a renderer can swap a better model in: a piece's mesh is in its own frame (origin at the
 centre of its footprint at the underside, front toward +Z), an opening's node runs +X along its wall from the middle of its
 sill. Names, notes and other free text stay out. A size nobody has measured is not invented. The caller checks the spec first.
@@ -14,7 +14,7 @@ import struct
 import tempfile
 from pathlib import Path
 
-from . import furnishings, geometry, query, units
+from . import furnishings, geometry, query, stairs, units
 
 MATERIALS = ("wall", "floor", "furniture")
 _COLOURS = ((0.85, 0.83, 0.79), (0.55, 0.45, 0.33), (0.30, 0.42, 0.55))
@@ -442,7 +442,7 @@ def _build(house_dir, kinds, state):
     found = {e: v for e, v in query.index(house_dir).items() if v["kind"] in kinds and not kinds[v["kind"]].get("sealed")}
     elements = {e: (v["kind"], v["data"]) for e, v in found.items()}
     of = {k: [(e, d) for e, (kind, d) in sorted(elements.items()) if kind == k]
-          for k in ("levels", "rooms", "walls", "openings", "furnishings")}
+          for k in ("levels", "rooms", "walls", "openings", "stairs", "furnishings")}
     out, roots = _Document(), []
     for level, data in of["levels"]:
         children = []
@@ -474,6 +474,14 @@ def _build(house_dir, kinds, state):
                 node = _opening_node(opening, wall) if "path" in wall else nowhere
                 node["extras"]["kind"] = "openings"
                 children.append(out.node(oid, node))
+        for eid, item in of["stairs"]:
+            if item.get("level") != level:
+                continue
+            first, mesh = tuple(map(_r, _xy(item["path"], 2, "polyline")[0])), _Mesh(eid)
+            for step in stairs.steps(item, elements):
+                mesh.prism(*step)
+            _shift(mesh, *first)
+            children.append(out.node(eid, {"translation": [first[0], 0.0, first[1]], "extras": {"kind": "stairs"}}, mesh, FLOOR))
         rooms = {e for e, d in of["rooms"] if d.get("level") == level}
         for eid, item in of["furnishings"]:
             if item.get("room") not in rooms:
