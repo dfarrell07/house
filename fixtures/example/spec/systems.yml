@@ -3,6 +3,13 @@ circuits:
   - id: cir-07
     breaker: 20 A
     voltage: 120 V
+    panel: pnl-main
+panels:
+  - id: pnl-main
+    name: Main panel
+    main: 100 A
+    voltage: 240 V
+    spaces: 20
 devices:
   - id: dev-fridge
     circuit: cir-07

@@ -10,7 +10,7 @@ operations:
     element: {id: eq-sink-kitchen-double, name: Double sink, status: new, room: rm-kitchen, flow: 8 L/min}
   - op: add
     kind: circuits
-    element: {id: cir-08, status: new, breaker: 20 A, voltage: 120 V}
+    element: {id: cir-08, status: new, breaker: 20 A, voltage: 120 V, panel: pnl-main}
   - op: add
     kind: devices
     element: {id: dev-dishwasher, name: Dishwasher, status: new, room: rm-kitchen, circuit: cir-08, load: 1200 W}

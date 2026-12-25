@@ -125,12 +125,26 @@ height = { dim = "length", min = "1 mm" }
 source = { type = "text" }
 checked = { type = "date" }
 
+# A breaker panel: `main` is its main breaker, `fed_from` the panel a subpanel hangs on (no loops), `spaces` how many single-pole
+# breakers it can hold.
+[panels]
+prefix = "pnl"
+required = ["main", "voltage"]
+[panels.fields]
+main = { dim = "current", min = "1 A" }
+voltage = { dim = "voltage", min = "1 V" }
+room = { ref = "rm" }
+spaces = { type = "int", min = 1 }
+fed_from = { ref = "pnl" }
+
 [circuits]
 prefix = "cir"
 required = ["breaker", "voltage"]
 [circuits.fields]
 breaker = { dim = "current", min = "1 A" }
 voltage = { dim = "voltage", min = "1 V" }
+panel = { ref = "pnl" }
+poles = { type = "int", min = 1, max = 3 }  # panel spaces its breaker takes; 1 when left out
 
 [devices]
 prefix = "dev"

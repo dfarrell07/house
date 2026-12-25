@@ -116,6 +116,7 @@ def _checks(elements, err, kinds):
     _bounds(floors, elements, err)
     _orders(elements, err)
     _systems(elements, err)
+    _panels(elements, err)
     for (target, field), (_, readings) in sorted(latest.items()):
         kind, item, f = elements[target]
         try:
@@ -336,13 +337,34 @@ def _systems(elements, err):
         known = domains and all(isinstance(d, str) and d in DOMAINS for d in domains)  # a bad domain is the schema's to report
         if known and domains[0] != domains[1]:
             err(f, item, "parent", f"{sid} is {item.get('domain')} but its parent {parent} is {systems[parent][0].get('domain')}")
+    _loops(systems, "parent", err)
+
+
+def _panels(elements, err):
+    """`fed_from` never loops back, and the circuits of a panel take no more spaces than it has. A feeder breaker is not counted, nor
+    a circuit to be demolished: what replaces it may already be written."""
+    panels = {e: (item, f) for e, (kind, item, f) in elements.items() if kind == "panels" and isinstance(item, dict)}
+    _loops(panels, "fed_from", err)
+    taken = {}
+    for kind, item, _ in elements.values():
+        if kind == "circuits" and isinstance(item, dict) and isinstance(item.get("panel"), str) and item.get("status") != "demolish":
+            poles = item.get("poles")
+            taken[item["panel"]] = taken.get(item["panel"], 0) + (poles if type(poles) is int and 1 <= poles <= 3 else 1)
+    for pid, (item, f) in sorted(panels.items()):
+        spaces = item.get("spaces")
+        if type(spaces) is int and 1 <= spaces < taken.get(pid, 0):
+            err(f, item, "spaces", f"{pid} has {spaces} spaces but its circuits take {taken[pid]} (a tandem slot counts as two)")
+
+
+def _loops(items, key, err):
+    """Report each loop that the reference field `key` makes among `items` (id -> (item, file)), once."""
     done = set()
-    for sid in sorted(systems):
-        walk, seen, at = [], set(), sid
-        while at in systems and at not in done and at not in seen:
+    for start in sorted(items):
+        walk, seen, at = [], set(), start
+        while at in items and at not in done and at not in seen:
             walk.append(at)
             seen.add(at)
-            at = systems[at][0].get("parent")
+            at = items[at][0].get(key)
             at = at if isinstance(at, str) else None
         if at in walk:
             loop = walk[walk.index(at):]
@@ -350,7 +372,7 @@ def _systems(elements, err):
             i = loop.index(first)
             loop = loop[i:] + loop[:i]  # start the path at the id it is reported on
             shown = loop if len(loop) <= 8 else loop[:8] + ["..."]
-            err(systems[first][1], systems[first][0], "parent", f"{first}.parent loops back through " + " -> ".join(shown + [first]))
+            err(items[first][1], items[first][0], key, f"{first}.{key} loops back through " + " -> ".join(shown + [first]))
         done.update(walk)
 
 
