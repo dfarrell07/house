@@ -353,7 +353,7 @@ def _panels(elements, err):
     for kind, item, _ in elements.values():
         if kind == "circuits" and isinstance(item, dict) and isinstance(item.get("panel"), str) and item.get("status") != "demolish":
             poles = item.get("poles")
-            taken[item["panel"]] = taken.get(item["panel"], 0) + (poles if type(poles) is int and 1 <= poles <= 3 else 1)
+            taken[item["panel"]] = taken.get(item["panel"], 0) + (poles if type(poles) is int and 1 <= poles <= 4 else 1)
     for pid, (item, f) in sorted(panels.items()):
         spaces = item.get("spaces")
         if type(spaces) is int and 1 <= spaces < taken.get(pid, 0):
