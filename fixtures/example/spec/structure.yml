@@ -19,7 +19,9 @@ rooms:
     level: lv-1
     name: Living room
     height: 8 ft
-    outline: [[4 m, 0 m], [8.5 m, 0 m], [8.5 m, 5 m], [4 m, 5 m]]
+    # the curved bay in its north wall is written point by point: an outline has straight edges only
+    outline: [[4 m, 0 m], [5 m, 0 m], [5.4 m, -0.233 m], [5.8 m, -0.36 m], [6.2 m, -0.4 m], [6.6 m, -0.36 m],
+              [7 m, -0.233 m], [7.4 m, 0 m], [8.5 m, 0 m], [8.5 m, 5 m], [4 m, 5 m]]
   - id: rm-bedroom
     level: lv-1
     name: Bedroom
@@ -43,7 +45,8 @@ walls:
     bounds: [rm-living]
     thickness: 140 mm
     height: 2.4 m
-    path: [[4 m, 0 m], [8.5 m, 0 m]]
+    path: [[4 m, 0 m], [5 m, 0 m], [7.4 m, 0 m], [8.5 m, 0 m]]
+    bulges: [0 m, 0.4 m, 0 m]  # a shallow bay, 2 m in radius
   - id: wall-e-01
     level: lv-1
     bounds: [rm-living]
@@ -124,6 +127,14 @@ openings:
     form: door
     offset: 1.1 m
     width: 0.9 m
+    head: 2.1 m
+  - id: op-bay-window
+    wall: wall-n-02
+    name: Bay window
+    form: window
+    offset: 1.49 m
+    width: 1.6 m
+    sill: 0.6 m
     head: 2.1 m
   - id: op-e-window
     wall: wall-e-01
