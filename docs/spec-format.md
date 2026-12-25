@@ -50,6 +50,7 @@ References are ids of the named prefix; they must exist.
 | `walls` | `wall` | level, thickness, height | bounds (rooms, many), path (polyline), bulges (lengths, many), layers (many: material, thickness) |
 | `openings` | `op` | wall, form, offset, width, head | sill; form: door, window or passage; hinge (start, end) and swing (left, right): doors only |
 | `stairs` | `st` | level, to (the level it reaches), path (polyline), width, risers (whole number) | flights (whole numbers, many) |
+| `roofs` | `roof` | level, form | outline (polygon), low_side (whole number), eaves, ridge, overhang, thickness (lengths), pitch (angle); form: gable, hip, shed or flat |
 | `media` | `med` | form, sha256, taken | of (any elements, many); form: photo, scan, manual, invoice, permit, drawing |
 | `measurements` | `ms` | of, value, tol, on | method, by, evidence (media, many) |
 | `panels` | `pnl` | main (current), voltage | room, spaces (whole number), fed_from (another panel) |
@@ -164,6 +165,42 @@ stairs:
 - The plan draws the outline and every riser on both levels, with an arrow the way one walks and a word on the first steps: "up" from
   the foot, "down" from the top. The glTF model has a solid block one riser high for each tread and landing, nothing below them, and
   the top one lies a riser below the upper floor.
+
+## Roofs
+
+A roof is planes of one pitch over an `outline` on the plan of its `level`, usually the top one. Write one element per simple shape, and
+as many as the house needs.
+
+```yaml
+roofs:
+  - id: roof-main
+    level: lv-2
+    form: gable
+    outline: [[0 m, 0 m], [9 m, 0 m], [9 m, 6 m], [0 m, 6 m]]   # the outer faces of the walls below
+    low_side: 1       # from the first point to the second; the side opposite is low too
+    eaves: 2.4 m      # over the low side: usually the top of the wall
+    pitch: 35 deg     # or `ridge`, the height at the ridge
+    overhang: 0.4 m   # past the outline, all round
+    thickness: 0.3 m  # square to the slope, rafters and all
+```
+
+- `form` and `outline`: a `gable` has four corners, near enough a rectangle, and its ridge runs midway between the low sides. A `hip`
+  rises from every side of an outline that turns the same way at every corner (four sides, or the eight of a turret). A `shed` is one
+  plane over any outline, highest where it lies farthest from its low side. A `flat` roof is level; one that falls even a little is a shed.
+- `low_side` counts the sides from 1, for a gable and a shed only. Listing the outline from another point moves it.
+- `eaves` and `ridge` are heights of the underside above the level's floor, over the lowest and the highest part of the outline; from
+  outside, take the thickness off. Either `pitch` or `ridge` gives the slope. With both, they must agree within 1 degree or 5 cm, and the
+  ridge is used. A pitch of 4 in 12 is 18.4 deg, 6 in 12 26.6, 8 in 12 33.7, 10 in 12 39.8 and 12 in 12 45.
+- An `overhang` carries the planes on past the outline, so they end below `eaves`. When it differs from side to side, draw the outline at
+  the roof's own edge instead, give `eaves` there and leave `overhang` out.
+- An L-shaped house is a roof per wing, and a dormer or a porch one of its own. Roofs may run into each other: nothing trims them. For a
+  true valley, a ridge off the middle (a saltbox) or two pitches on one side (a gambrel), write each plane as a shed that ends where
+  the next begins.
+- `check` refuses only what cannot be: an outline that does not fit its form, a ridge not above the eaves, a pitch on a flat roof, a
+  roof wholly below its own floor, an overhang wider than the outline. Leave out what nobody measured. Whether a roof carries its load
+  is for a professional.
+- Not described: rafters, gutters, ridge vents, skylights and chimneys through a roof, curved roofs. Walls are as high as their
+  `height`, so the triangle of a gable end above them stays open. Nothing compares a roof with the walls or rooms under it.
 
 ## Evidence and measurements
 

@@ -76,6 +76,22 @@ width = { dim = "length", min = "1 cm" }
 risers = { type = "int", min = 2, max = 1000 }
 flights = { type = "int", min = 0, many = true }
 
+# A roof is one set of planes of one pitch over `outline` (docs/spec-format.md "Roofs"). `eaves` and `ridge` are heights of the underside
+# above the level's floor, over the lowest and the highest part of the outline; `pitch` or `ridge` gives the slope.
+[roofs]
+prefix = "roof"
+required = ["level", "form"]
+[roofs.fields]
+level = { ref = "lv" }
+form = { enum = ["gable", "hip", "shed", "flat"] }
+outline = { type = "polygon2" }
+low_side = { type = "int", min = 1, max = 500 }  # gable and shed only: the side of the outline the roof rises from, 1 from its first point to its second
+eaves = { dim = "length", min = "-100 m", max = "1000 m" }
+ridge = { dim = "length", min = "-100 m", max = "1000 m" }
+pitch = { dim = "angle", min = "0.1 deg", max = "89 deg" }
+overhang = { dim = "length", min = "0 mm", max = "100 m" }  # past the outline on every side, level
+thickness = { dim = "length", min = "1 mm" }  # square to the slope
+
 # Provenance (docs/spec-format.md "Evidence and measurements"): a measurement keeps what was read, how well and when, apart from
 # the adopted value on the element; a media element is a fingerprint of a photo, scan or document, never its path or contents.
 [media]
