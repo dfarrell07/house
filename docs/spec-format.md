@@ -153,7 +153,8 @@ stairs:
 - A landing shorter than the stair is wide, or flights of different widths, are two stairs that meet at a level of their own at the
   landing's height. Nothing warns of a short landing written as a vertex: it is taken to be as long as the stair is wide, the treads
   beside it give up the difference, and `going` comes out too small.
-- The check wants a higher level, counts that add up, and room on the path for the landings and treads. It knows no building code:
+- The check wants a higher level, counts that add up, and room on the path for the landings and treads (two landings may overlap by
+  5 mm, so that a 36 in stair fits flights written as 0.91 m apart). It knows no building code:
   whether a stair is safe or allowed is for a professional.
 - Derived, shown and not enforced: `rise` (the climb between the two elevations over `risers`) and `going` (the depth of a tread, the
   shallowest when flights differ, without any nosing), so a state may assert them in its `checks:`.

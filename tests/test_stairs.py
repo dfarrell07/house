@@ -98,6 +98,12 @@ class Layout(unittest.TestCase):
     def test_a_lone_riser_at_the_end_is_there_when_the_landing_before_it_is_a_little_short(self):
         self.assertAlmostEqual(self.blocks("[[0 m, 0 m], [2 m, 0 m], [2 m, 0.3995 m]]", 9, flights=[8, 1])[-1], 0.8 * 0.7995, places=3)
 
+    def test_landings_that_overlap_by_rounding_keep_plain_blocks_of_the_size_drawn(self):
+        blocks = self.blocks("[[0 m, 0 m], [2 m, 0 m], [2 m, 0.91 m], [0 m, 0.91 m]]", 16, "36 in", flights=[8, 0, 8])
+        self.assertAlmostEqual(sum(blocks), 2 * 2.4572 * 0.9144 - 0.9144 * 0.0044, places=2)
+        self.blocks("[[0 m, 0 m], [0.3956 m, 0 m], [0.3956 m, 0.3956 m]]", 2, flights=[1, 1])  # short both ways: corners 6 mm apart
+        self.assertEqual(len(self.blocks("[[0 m, 0 m], [0.1 m, 0 m]]", 11)), 10)  # the least tread is still one
+
     def test_a_landing_that_winds_round_is_cut_between_the_inner_corners_of_its_turns(self):
         path = "[[0 m, 0 m], [0.4 m, 0 m], [0.4 m, -1.1 m], [-0.552628 m, -0.55 m], [-0.227628 m, 0.012917 m]]"  # 90, 120 and 90 degrees
         self.assertEqual(len(self.blocks(path, 3, flights=[1, 0, 0, 2])), 4)
@@ -137,6 +143,9 @@ class Checks(StairCase):
         self.has("st-main.path", "segment 2 is 0.700 m long, but its landings take 0.800 m")
         self.stair("[[0 m, 0 m], [2 m, 0 m], [2 m, 0.7995 m], [0 m, 0.7995 m]]", 16, "    flights: [8, 0, 8]\n")
         self.assertEqual(self.problems(), [])  # rounding
+        for gap, fits in (("0.91 m", True), ("0.9094 m", True), ("0.909 m", False)):  # 36 in is 0.9144 m
+            self.stair(f"[[0 m, 0 m], [2 m, 0 m], [2 m, {gap}], [0 m, {gap}]]", 16, "    flights: [8, 0, 8]\n", "36 in")
+            self.assertEqual(self.problems() == [], fits, gap)
         self.stair("[[0 m, 0 m], [0.4 m, 0 m], [0.4 m, 3 m]]", 16, "    flights: [2, 14]\n")
         self.has("st-main.path", "segment 1 has 0.000 m", "for 1 treads")
 

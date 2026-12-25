@@ -11,7 +11,7 @@ from itertools import pairwise
 from . import geometry, units
 from .redact import shown_id
 
-SLACK_M = 0.001  # landings may overlap by rounding
+SLACK_M = 0.005  # landings may overlap by this much: a width in inches beside a path in centimetres
 LEAST_GOING_M = 0.01  # a shallower tread is a mistake in the path or the counts
 MAX_RISERS = 1000  # mirrors kinds.toml (a test checks it): no more are laid out
 
@@ -95,11 +95,12 @@ def sections(path, width, low, high):
 
 
 def strip(path, width, low, high):
-    """The plan polygon of the stair between two places along its path; corners that fall together (within 2 mm) are one."""
+    """The plan polygon of the stair between two places along its path; corners nearer than the least tread is deep are one, as
+    those of two landings that overlap are."""
     sides = [], []
     for ends in sections(path, width, low, high):
         for side, p in zip(sides, ends, strict=True):
-            if not side or math.dist(side[-1], p) > 2 * SLACK_M:
+            if not side or math.dist(side[-1], p) > LEAST_GOING_M - 1e-6:
                 side.append(p)
     return sides[0] + sides[1][::-1]
 
