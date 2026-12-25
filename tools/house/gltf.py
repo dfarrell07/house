@@ -1,7 +1,7 @@
 """`python3 -m tools.house gltf`: the plain spec as a self-contained, deterministic glTF 2.0 binary (.glb).
 
 Plan `(x, y, height)` becomes glTF `(x, height, y)` in metres (Y up). The plan's y runs down the page, so this keeps the
-model the way it is drawn, not mirrored. Each level is a node at its elevation; under it one node per room, wall, opening, stair and
+model the way it is drawn, not mirrored. Each level is a node at its elevation; under it one node per room, wall, opening, stair, roof and
 furnishing, named by element id, so a renderer can swap a better model in: a piece's mesh is in its own frame (origin at the
 centre of its footprint at the underside, front toward +Z), an opening's node runs +X along its wall from the middle of its
 sill. Names, notes and other free text stay out. The model is the house as it will stand: what is to be demolished keeps its node
@@ -15,11 +15,11 @@ import struct
 import tempfile
 from pathlib import Path
 
-from . import furnishings, geometry, query, stairs, units
+from . import furnishings, geometry, query, roofs, stairs, units
 
-MATERIALS = ("wall", "floor", "furniture")
-_COLOURS = ((0.85, 0.83, 0.79), (0.55, 0.45, 0.33), (0.30, 0.42, 0.55))
-WALL, FLOOR, FURNITURE = range(3)
+MATERIALS = ("wall", "floor", "furniture", "roof")
+_COLOURS = ((0.85, 0.83, 0.79), (0.55, 0.45, 0.33), (0.30, 0.42, 0.55), (0.36, 0.22, 0.19))
+WALL, FLOOR, FURNITURE, ROOF = range(4)
 FOOTPRINT_LIFT = 0.001  # a piece of unknown height is its footprint only, just above what it stands on
 _FLOAT, _TRIANGLES, _ARRAY_BUFFER = 5126, 4, 34962
 
@@ -303,6 +303,25 @@ def _wall(mesh, wall, openings):
                 mesh.prism(join, bottom, above)
 
 
+def _roof(mesh, item):
+    """The planes of a roof, plumb at the edge; without a thickness only their upper faces."""
+    under, rim, up = roofs.solid(item)
+
+    def at(p, lift):
+        return p[0], _r(p[2] + (lift or 0.0)), p[1]
+    for ring in under:
+        found = _triangulate([p[:2] for p in ring])
+        if found is None:
+            raise GltfError(f"{mesh.name}: its outline is too fine to model")
+        for a, b, c in ([ring[n] for n in ear] for ear in found):
+            mesh.triangle(at(a, up), at(c, up), at(b, up))
+            if up:
+                mesh.triangle(at(a, 0), at(b, 0), at(c, 0))
+    for p, q in rim if up else ():
+        mesh.triangle(at(p, 0), at(p, up), at(q, up))
+        mesh.triangle(at(p, 0), at(q, up), at(q, 0))
+
+
 def _shift(mesh, x, y):
     mesh.positions = [(_r(px - x), h, _r(py - y)) for px, h, py in mesh.positions]
 
@@ -383,11 +402,12 @@ class _Document:
         return len(self.nodes) - 1
 
     def glb(self, roots, extras):
+        shown = 1 + max(FURNITURE, *(m["primitives"][0]["material"] for m in self.meshes))  # `roof` only where there is one
         doc = {"asset": {"version": "2.0", "generator": "tools.house gltf"}, "scene": 0,
                "scenes": [{"nodes": roots, "extras": extras}], "nodes": self.nodes, "meshes": self.meshes,
                "materials": [{"name": n, "pbrMetallicRoughness": {"baseColorFactor": [*c, 1.0], "metallicFactor": 0.0,
                                                                   "roughnessFactor": 0.9}}
-                             for n, c in zip(MATERIALS, _COLOURS, strict=True)],
+                             for n, c in zip(MATERIALS[:shown], _COLOURS[:shown], strict=True)],
                "accessors": self.accessors, "bufferViews": self.views, "buffers": [{"byteLength": len(self.data)}]}
         text = json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("ascii")
         text += b" " * (-len(text) % 4)
@@ -445,7 +465,7 @@ def _build(house_dir, kinds, state):
     found = {e: v for e, v in query.index(house_dir).items() if v["kind"] in kinds and not kinds[v["kind"]].get("sealed")}
     elements = {e: (v["kind"], v["data"]) for e, v in found.items()}
     of = {k: [(e, d) for e, (kind, d) in sorted(elements.items()) if kind == k]
-          for k in ("levels", "rooms", "walls", "openings", "stairs", "furnishings")}
+          for k in ("levels", "rooms", "walls", "openings", "stairs", "roofs", "furnishings")}
     out, roots = _Document(), []
 
     def add(eid, node, mesh=None, material=None):
@@ -493,6 +513,20 @@ def _build(house_dir, kinds, state):
                 mesh.prism(*step)
             _shift(mesh, *first)
             children.append(add(eid, {"translation": [first[0], 0.0, first[1]]}, mesh, FLOOR))
+        for eid, item in of["roofs"]:
+            if item.get("level") != level:
+                continue
+            missing, fields, mesh = roofs.unmeasured(item), {"extras": {"form": item["form"]}}, None
+            if missing:
+                fields["extras"]["unmeasured"] = missing
+            if "outline" in item:
+                first = tuple(map(_r, _xy(item["outline"], 3, "polygon")[0]))
+                fields["translation"] = [first[0], 0.0, first[1]]
+                if missing in ([], ["thickness"]):
+                    mesh = _Mesh(eid)
+                    _roof(mesh, item)
+                    _shift(mesh, *first)
+            children.append(add(eid, fields, mesh, ROOF))
         rooms = {e for e, d in of["rooms"] if d.get("level") == level}
         for eid, item in of["furnishings"]:
             if item.get("room") not in rooms:
