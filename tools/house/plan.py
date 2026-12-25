@@ -349,14 +349,15 @@ def drawing(house_dir, house_name, kinds, level=None, state=None):
                            font=max(max(right - left, bottom - top) / 45, 100.0))
 
 
-def room_label(name, outline, room, view):
-    """(x, y, size, up): where the name of a room goes and how large, on its floor and clear of the furniture when it can be."""
+def room_label(name, outline, room, view, below=0.5):
+    """(x, y, size, up): where the name of a room goes and how large, on its floor and clear of the furniture when it can be.
+    `below` is how far what is written there reaches under that point when it reads across, in font heights."""
     x, y = _label_at(outline, _hole_rings(room))
     font, (xs, ys) = view.font, zip(*outline, strict=True)
     # the outline may run along the middle of the walls, so half a font height is left for them
     size, up = _fit(name, font, max(xs) - min(xs) - font / 2, max(ys) - min(ys) - font / 2)
     size = max(size, LEAST * font)  # a room always keeps its name
-    above, below = (_text_width(name) * size / 2,) * 2 if up else (size, size / 2)
+    above, below = (_text_width(name) * size / 2,) * 2 if up else (size, below * size)
     return x, _clear_of(x, y, font, view.boxes, (min(ys), max(ys)), above, below), size, up
 
 

@@ -21,6 +21,7 @@ LAYERS = (("ROOMS", 8, "CONTINUOUS"), ("WALLS", 7, "CONTINUOUS"), ("DOORS", 30, 
 # the layer of each form and its lines across the gap, in half thicknesses off the centreline
 OPENING_LAYERS = {"door": ("DOORS", (0,)), "window": ("WINDOWS", (-1, 0, 1)), "passage": ("PASSAGES", (-1, 1))}
 DASH = 100  # mm
+CAPITALS = 0.72  # the height of a capital, which is the size of a text here, over the font height, which it is in the plan
 MAX_TEXT = 255  # characters of one text in release 12, escapes included
 NOTE = f"1 unit = 1 mm. {plan.NOTE} Element ids: layer IDS (off)."
 _SAME = 1e-7  # metres: points closer than this are one point
@@ -274,8 +275,22 @@ def _furnishing(eid, item, view):
     else:
         out = [_polyline("FURNITURE", [(cx * 1000, cy * 1000) for cx, cy in corners])]
         across = 1000 * (max(cx for cx, _ in corners) - min(cx for cx, _ in corners))
-        size = max(min(view.font * 0.6, across / (0.8 * max(len(label), 3))), 1.0)  # about as wide as the piece at most
+        size = max(min(view.font * 0.6 * CAPITALS, across / (0.8 * max(len(label), 3))), 1.0)  # about as wide as the piece at most
     return [*out, _text("TEXT", label, x, y, size), _text("IDS", eid, x, y + 1.2 * size, size / 2)]
+
+
+def _room_name(eid, room, outline, area, view):
+    """The name of a room with its area on the line below and its id above, as large as the room can hold all three."""
+    name = str(room.get("name", eid))
+    x, y, size, up = plan.room_label(name, outline, room, view, below=1.4)
+    spans = [max(v) - min(v) for v in zip(*outline, strict=True)]
+    along, across = (span - min(view.font, span) / 2 for span in (spans[::-1] if up else spans))  # half the walls lie in the outline
+    size, out = min(size * CAPITALS, across / 3), []
+    dx, dy, angle = (1, 0, 90.0) if up else (0, 1, 0.0)  # what is below a name that reads up the page is to its right
+    for layer, text, down, height in (("TEXT", name, 0, size), ("TEXT", area, 1.2 * size, 0.6 * size), ("IDS", eid, -size, 0.3 * size)):
+        height = min(height, along * CAPITALS / plan._text_width(text))
+        out.append(_text(layer, text, x + dx * down, y + dy * down, height, angle))
+    return out
 
 
 def _tables():
@@ -294,12 +309,7 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     for eid, room, pts in view.rooms:
         out += [_polyline("ROOMS", ring) for ring in (pts, *plan._hole_rings(room))]
         area = geometry.net_area(geometry.points(room["outline"], 3, "polygon"), geometry.room_holes(room))
-        name = str(room.get("name", eid))
-        x, y, size, up = plan.room_label(name, pts, room, view)
-        across, down, angle = (1, 0, 90.0) if up else (0, 1, 0.0)  # a name that reads up the page has its other lines beside it
-        out += [_text("TEXT", name, x, y, size, angle),
-                _text("TEXT", f"{float(area):.2f} m2", x + across * size * 1.2, y + down * size * 1.2, size * 0.6, angle),
-                _text("IDS", eid, x - across * size, y - down * size, size * 0.3, angle)]
+        out += _room_name(eid, room, pts, f"{float(area):.2f} m2", view)
     for eid, wall in view.walls.items():
         out += _wall(eid, wall, [(e, d) for e, d in view.openings if d["wall"] == eid], font * 0.3)
     for eid, item in view.pieces:
