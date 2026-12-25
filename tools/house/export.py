@@ -2,16 +2,17 @@
 
 Only plain elements are exported (sealed kinds never live in plain files). Every quantity becomes
 `{"text": "8 ft", "si": 2.4384, "unit": "m"}` so a reader needs no unit table; `si` is a float of the exact value. Derived values
-(room area from its outline, wall path length, circuit load and utilisation) sit under `derived`, never mixed into the elements, and
-are shown, not enforced: a circuit above 80 % is information for the owner, not an error. The text is stable (sorted keys, fixed
-indent, no timestamps), so two runs on the same spec are byte-identical and a diff shows only real changes.
+(room area from its outline, wall path length, how far a door opens, circuit load and utilisation) sit under `derived`, never mixed
+into the elements, and are shown, not enforced: a circuit above 80 % or a door that hits a desk is information for the owner, not
+an error. The text is stable (sorted keys, fixed indent, no timestamps), so two runs on the same spec are byte-identical and a
+diff shows only real changes.
 """
 
 import json
 import math
 from fractions import Fraction
 
-from . import geometry, query, spec, units
+from . import doors, geometry, query, spec, units
 
 SCHEMA_VERSION = 1
 _SI_UNIT = {"length": "m", "area": "m2", "current": "A", "voltage": "V", "power": "W", "flow": "m3/s", "apparent_power": "VA",
@@ -74,6 +75,7 @@ def _json_safe(node):
 def _derive(idx):
     """Values computed from the spec; an element that does not parse is skipped (`check` reports it)."""
     derived = {}
+    elements = {e: (v["kind"], v["data"]) for e, v in idx.items()}
     for eid, e in sorted(idx.items()):
         data = e["data"]
         try:
@@ -89,7 +91,9 @@ def _derive(idx):
                 if (not geometry.polyline_problem(pts) and not geometry.curve_problem(pts, sagittas)
                         and not geometry.curve_clash(pts, sagittas)):  # else `check` reports it
                     derived[eid] = {"length": {"si": _number(geometry.curved_length(pts, sagittas)), "unit": "m"}}
-        except (geometry.GeometryError, units.UnitError, ArithmeticError):
+            elif e["kind"] == "openings" and (opens := doors.opens(data, elements)) is not None:
+                derived[eid] = {"opens": {"si": opens, "unit": "deg"}}
+        except (KeyError, geometry.GeometryError, units.UnitError, ArithmeticError):
             continue
     for cid, c in sorted(idx.items()):
         if c["kind"] != "circuits":
