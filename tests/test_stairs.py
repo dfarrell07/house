@@ -134,6 +134,7 @@ class Checks(StairCase):
         self.stair(ELL, 17)
         self.has("st-main.flights is missing", "each of the 2 segments")
         for flights, why in (("[17]", "one count per segment of the path (2), got 1"), ("[8, 8]", "adds up to 16 risers, but `risers` is 17"),
+                             ("[5551234567, 8]", "adds up to far more, but `risers` is 17"),
                              ("[17, 0]", "a riser in the first and the last flight")):
             self.stair(ELL, 17, f"    flights: {flights}\n")
             self.has("st-main.flights", why)
