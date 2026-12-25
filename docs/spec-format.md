@@ -275,14 +275,15 @@ shut off pipe-sink-hot (hot) at: vlv-sink-hot (Hot stop under the sink, rm-kitch
 runs out through: pipe-sink-drain (slope 2.5%), then pipe-drain-main (slope unknown)
 ```
 
-It knows only what is written: turn a tap on to test a valve before relying on it. The export derives `slope` (`fall` over `length`,
+It knows only what is written: turn a tap on to test a valve before relying on it. A pressure tank or cistern runs on until it is
+empty, and a return pipe without a check valve can feed taps backwards. A valve that is `new` or to be demolished says so. The export derives `slope` (`fall` over `length`,
 a ratio) for any pipe that has both, so a state may assert it in its `checks:`. A quarter inch per foot is 0.0208 (2.1%), an eighth
 0.0104; what a drain needs depends on its size and the local code, which is for a professional.
 
 `check` refuses only what cannot be: pipes that loop, a branch that carries something else than the pipe it is on, hot water with neither
 a `source` nor a hot pipe before it (when it comes from outside the house, write the equipment where it enters), a drain among the
-`supply` or a supply as the `drain`, a drain that runs uphill (leave `fall` out for a pumped one), a `fall` greater than the `length`,
-and equipment whose only water is its own (a return pipe that circulates hot water is fine beside the cold one).
+`supply` or a supply as the `drain`, a drain that runs uphill (leave `fall` out for a pumped one), and a `fall` greater than the
+`length`. Water may go round: hot water that circulates, or a sealed heating loop, which has no valve that stops it.
 
 Not described: vents, traps, pumps on a drain, two pipes that join to feed one, and where pipes run. A valve outside the house has no
 `room`; do not say in its name or notes where it is, since that helps a stranger more than you: it belongs in the human bundle.
