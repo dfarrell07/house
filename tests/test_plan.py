@@ -185,6 +185,14 @@ class RoomNames(unittest.TestCase):
             (_, top, right, _), _, _ = self.name("Hall", ring)
             self.assertTrue(top >= 2400 or right <= corner, (corner, top, right))
 
+    def test_a_wall_a_little_off_square_holds_a_name_back_too(self):
+        ring = [(0, 0), (3000, 0), (3000, 3100), (1400, 3100), (1402, 1400), (0, 1400)]
+        (_, _, _, bottom), _, _ = self.name("Living room", ring, [(1900, 800, 2900, 1700)])
+        self.assertLess(bottom, 1400)
+        turned = [(12000, 0), (14719, 1268), (13029, 4893), (10310, 3625)]  # but a slanted wall is not a piece as wide as its slant
+        (_, top, _, bottom), _, _ = self.name("Hobby room", turned)
+        self.assertTrue(2200 < top and bottom < 2700, (top, bottom))
+
 
 class Status(Drawn):
     """What is new and what is to be demolished, told apart from what is there and stays."""
