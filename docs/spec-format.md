@@ -334,7 +334,7 @@ A level that holds anything marked `new` or `demolish` shows it, with a legend; 
 - `new`: green, and a wall or a piece of furniture light inside.
 - `demolish`: a dashed red outline, not filled, drawn over what takes its place. The stretch of a standing wall that an opening gives
   back is grey, a name is struck through (that of a piece is left out where another lies), and a stair has no arrow.
-- An element without a `status` takes that of what it is part of: an opening its wall's, a wall, room or stair its level's (a stair
+- An element without a `status` takes that of what it is part of: an opening its wall's, a wall, room, stair or roof its level's (a stair
   the level of its foot), a level its building's. Furniture takes none: that a room goes does not say what happens to the sofa.
 
 ## CAD drawing
@@ -374,7 +374,7 @@ smaller than a `.gltf` with its buffer in a `data:` URI. Units are metres, Y up,
 One node per element, named by its id, so a renderer can swap in a better model: a level (at its `elevation`, all levels in one
 shared frame) holds its rooms (the floor, a face of no thickness), walls (as the plan draws them, openings cut out), openings
 (no mesh: the middle of the sill, +X along the wall; a door's `hinge` and `swing` are in `extras`: `start` is its -X end,
-`left` its -Z side), stairs (on the level of the foot, origin at the first riser) and furnishings (origin at the centre of the footprint at the underside,
+`left` its -Z side), stairs (on the level of the foot, origin at the first riser), roofs and furnishings (origin at the centre of the footprint at the underside,
 front toward +Z). A form is a few boxes: a desk or table is a top and legs, shelving is uprights and `shelves` boards (top and
 bottom when left out), an unknown one a box. With `outline` or `shape: round`, only desks, tables and lamps have parts and the
 rest is the shape filled. `hand` is not modelled. Nothing unmeasured is invented: without a height a piece is its footprint,
@@ -387,6 +387,10 @@ The model is the house as it will stand. What is marked `demolish`, or is part o
 node so that its id is still found, but has no mesh and cuts nothing: a wall is whole where its old window was, and cut where the
 new one is. `extras.status` is `new` or `demolish` on such nodes, so a script that puts its own window at each opening must skip the
 ones to be demolished; no other node has it.
+
+A roof is one node with a material `roof` of its own, cut plumb at its edge; without a `thickness` it is a face seen from above only.
+From above it hides the rooms: to look inside, hide the nodes whose `extras.kind` is `roofs` in the viewer, or remove what has the
+material `roof`. The gable ends of the walls stay open under it (see "Roofs").
 
 ## Building model
 

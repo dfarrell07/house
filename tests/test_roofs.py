@@ -3,14 +3,16 @@
 import math
 import sys
 import unittest
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from test_gltf import Model  # noqa: E402
 from test_schema import KINDS, SEALED, HouseCase  # noqa: E402
 
-from tools.house import export, geometry, query, roofs, states  # noqa: E402
+from tools.house import export, geometry, gltf, query, roofs, states  # noqa: E402
 
 RECT = "[[0 m, 0 m], [8 m, 0 m], [8 m, 6 m], [0 m, 6 m]]"  # side 1 is 8 m long: a gable over it has a run of 3 m
 ELL = "[[0 m, 0 m], [8 m, 0 m], [8 m, 3 m], [4 m, 3 m], [4 m, 6 m], [0 m, 6 m]]"
@@ -210,6 +212,70 @@ class Shown(RoofCase):
                                               "  - {id: roof-test, derived: pitch, is: eq, value: 30 deg}\n")
             found = states.validate_states(self.house, KINDS, SEALED)
             self.assertEqual(len(found), problems, found)
+
+
+class Solid(RoofCase):
+    def model(self, **fields):
+        self.fine(**fields)
+        return Model(gltf.render(self.house, KINDS))
+
+    def close(self, got, wanted):
+        for a, b in zip(got, wanted, strict=True):
+            self.assertAlmostEqual(a, b, delta=1e-5, msg=f"{got} != {wanted}")
+
+    def test_the_solid_is_closed_and_as_thick_as_said(self):
+        for fields, plan in (({}, 48), ({"low_side": 2}, 48), ({"overhang": "0.5 m"}, 63), ({"form": "hip", "low_side": None}, 48),
+                             ({"form": "hip", "low_side": None, "outline": SIX, "overhang": "0.4 m"}, None),
+                             ({"form": "hip", "low_side": None, "outline": "[[0 m, 0 m], [6 m, 0 m], [6 m, 6 m], [0 m, 6 m]]"}, 36),
+                             ({"form": "shed", "outline": ELL}, 36), ({"form": "shed", "outline": ELL, "low_side": 3, "overhang": "0.5 m"}, 51),
+                             ({"outline": "[[1 m, 1 m], [7 m, 3 m], [6 m, 6 m], [0 m, 4 m]]"}, 20),
+                             ({"outline": "[[0 m, 0 m], [8 m, 0.03 m], [8.02 m, 6 m], [0 m, 5.98 m]]"}, None)):
+            m = self.model(thickness="0.3 m", **fields)
+            if plan:
+                self.assertAlmostEqual(m.volume("roof-test"), plan * 0.3 * math.sqrt(2), delta=1e-3, msg=fields)
+            edges = Counter()
+            for corners, normal in m.triangles("roof-test"):
+                a, b, c = (tuple(round(v, 4) for v in p) for p in corners)
+                edges.update(((a, b), (b, c), (c, a)))
+                self.assertAlmostEqual(math.hypot(*normal), 1, places=5)
+            self.assertEqual({e: n for e, n in edges.items() if edges[e[::-1]] != n}, {}, fields)
+
+    def test_where_a_gable_stands(self):
+        m = self.model(thickness="0.3 m", overhang="0.5 m")
+        up = 0.3 * math.sqrt(2)
+        self.close([*m.box("roof-test")[0], *m.box("roof-test")[1]], [-0.5, 1.9, -0.5, 8.5, 5.4 + up, 6.5])
+        ridge = {round(p[2], 4) for corners, _ in m.triangles("roof-test") for p in corners if p[1] > 5.4 + up - 1e-4}
+        self.assertEqual(ridge, {3.0})  # along the middle, parallel to side 1
+        self.assertEqual((m.parent["roof-test"], m.nodes["roof-test"]["extras"]), ("lv-1", {"form": "gable", "kind": "roofs"}))
+
+    def test_a_shed_is_low_at_its_low_side(self):
+        for side, at in ((1, 0), (2, 8), (3, 6), (4, 0)):
+            m = self.model(form="shed", low_side=side, thickness="0.3 m")
+            low = {round(p[0 if side in (2, 4) else 2], 4) for corners, _ in m.triangles("roof-test") for p in corners if p[1] < 2.4001}
+            self.assertEqual(low, {at}, side)
+
+    def test_a_roof_has_its_own_material_and_a_house_without_one_has_none(self):
+        m = self.model()
+        prim, = m.doc["meshes"][m.nodes["roof-test"]["mesh"]]["primitives"]
+        self.assertEqual(m.doc["materials"][prim["material"]]["name"], "roof")
+        for path in (self.path, self.house / "spec" / "roofs.yml"):
+            path.unlink(missing_ok=True)
+        self.assertEqual([x["name"] for x in Model(gltf.render(self.house, KINDS)).doc["materials"]], ["wall", "floor", "furniture"])
+
+    def test_what_is_missing_is_named_and_not_made_up(self):
+        m = self.model()
+        self.assertEqual(m.nodes["roof-test"]["extras"]["unmeasured"], ["thickness"])
+        self.assertTrue(all(normal[1] > 0 for _, normal in m.triangles("roof-test")))  # one face, seen from above
+        for fields, missing in (({"outline": None}, ["outline", "thickness"]), ({"eaves": None, "thickness": "0.3 m"}, ["eaves"]),
+                                ({"pitch": None, "thickness": "0.3 m"}, ["pitch"])):
+            m = self.model(**fields)
+            self.assertNotIn("mesh", m.nodes["roof-test"])
+            self.assertEqual(m.nodes["roof-test"]["extras"]["unmeasured"], missing)
+
+    def test_a_roof_to_be_demolished_has_no_mesh(self):
+        m = self.model(status="demolish", thickness="0.3 m")
+        self.assertNotIn("mesh", m.nodes["roof-test"])
+        self.assertEqual(m.nodes["roof-test"]["extras"]["status"], "demolish")
 
 
 if __name__ == "__main__":

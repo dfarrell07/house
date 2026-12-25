@@ -137,6 +137,28 @@ def derived(item):
     return {k: round(v, 9) for k, v in found.items() if v is not None}
 
 
+def unmeasured(item):
+    """The fields without which the roof has no solid (only a face, for want of a `thickness` alone)."""
+    sloped = item["form"] != "flat" and "pitch" not in item and "ridge" not in item
+    return [k for k in ("outline", "eaves", "pitch", "thickness") if (sloped if k == "pitch" else k not in item)]
+
+
+def solid(item):
+    """(the underside of each plane, a ring of (x, y, height) that a plan polygon with a positive shoelace area lists; the outer edges of
+    them all as pairs of points; how much higher the top is, None without a thickness), in metres to the micrometre."""
+    planes, wide = layout(item)
+    slope, eaves, thick = _slope(item, planes)[0], _size(item, "eaves"), _size(item, "thickness")
+    under = []
+    for ring, side in wide:
+        points = [tuple(round(v, 6) + 0.0 for v in (*p, eaves + (slope * _depth(p, side) if side else 0.0))) for p in ring]
+        points = [p for before, p in zip(points[-1:] + points[:-1], points, strict=True) if p != before]
+        if len(points) > 2:
+            under.append(points)
+    edges = [e for ring in under for e in zip(ring, ring[1:] + ring[:1], strict=True)]
+    inner = {(q, p) for p, q in edges}
+    return under, [e for e in edges if e not in inner], None if thick is None else thick * math.hypot(1.0, slope)
+
+
 def lines(item):
     """What `show` adds for a roof."""
     try:
