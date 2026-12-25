@@ -232,6 +232,19 @@ def shared_area(first, second):
     return total / 2
 
 
+def clip(poly, a, b):
+    """The part of a polygon to the left of the line a -> b (where `_cross` is positive); a corner within 1 nm of the line is on it."""
+    slack = 1e-9 * math.dist(a, b)
+    sides = [0.0 if abs(s) <= slack else s for s in (_cross(a, b, p) for p in poly)]
+    out = []
+    for p, q, s, t in zip(poly, poly[1:] + poly[:1], sides, sides[1:] + sides[:1], strict=True):
+        if s >= 0:
+            out.append(p)
+        if s > 0 > t or s < 0 < t:
+            out.append((p[0] + s / (s - t) * (q[0] - p[0]), p[1] + s / (s - t) * (q[1] - p[1])))
+    return out
+
+
 def point_gap(p, a, b):
     """The distance in metres from p to the segment a-b (floats)."""
     dx, dy = b[0] - a[0], b[1] - a[1]

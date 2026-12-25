@@ -78,21 +78,8 @@ def footprint(item, elements):
 def _overlap_area(shape, box):
     """The area of any simple polygon that lies within a convex one (Sutherland-Hodgman clipping)."""
     turn = 1 if sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(box, box[1:] + box[:1], strict=True)) > 0 else -1
-    for (ax, ay), (bx, by) in zip(box, box[1:] + box[:1], strict=True):
-        def side(p, ax=ax, ay=ay, bx=bx, by=by):
-            return turn * ((bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax))
-
-        kept = []
-        for p, q in zip(shape, shape[1:] + shape[:1], strict=True):
-            sp, sq = side(p), side(q)
-            if sp >= 0:
-                kept.append(p)
-            if (sp > 0 > sq) or (sp < 0 < sq):
-                t = sp / (sp - sq)
-                kept.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
-        shape = kept
-        if len(shape) < 3:
-            return 0.0
+    for a, b in zip(box, box[1:] + box[:1], strict=True):
+        shape = geometry.clip(shape, a, b) if turn > 0 else geometry.clip(shape, b, a)
     return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(shape, shape[1:] + shape[:1], strict=True))) / 2
 
 
