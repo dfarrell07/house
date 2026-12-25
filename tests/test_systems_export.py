@@ -105,6 +105,20 @@ class Panels(HouseCase):
                  "id: pnl-deep, main: 40 A, voltage: 240 V, fed_from: pnl-sub")
         self.assertEqual([self.derived()[p]["load"]["si"] for p in ("pnl-main", "pnl-sub", "pnl-deep")], [3700.0, 3000.0, 3000.0])
 
+    def test_what_goes_and_what_replaces_it_are_not_both_a_load(self):
+        self.edit("systems.yml", "    load: 700 W\n", "    load: 700 W\n    status: demolish\n")
+        self.add("devices", "id: dev-new, room: rm-kitchen, circuit: cir-07, load: 200 W, status: new",
+                 "id: dev-kept, room: rm-kitchen, circuit: cir-07, load: 50 W")
+        self.assertEqual([self.derived()[e]["load"]["si"] for e in ("cir-07", "pnl-main")], [250.0, 250.0])
+        self.edit("systems.yml", "    breaker: 20 A\n", "    breaker: 20 A\n    status: demolish\n")
+        self.assertEqual([self.derived()[e]["load"]["si"] for e in ("cir-07", "pnl-main")], [750.0, 0.0])  # the circuit as it is until then
+
+    def test_a_panel_to_be_demolished_carries_nothing_for_the_one_that_feeds_it(self):
+        self.subpanel()
+        path = self.house / "spec" / "panels-more.yml"
+        path.write_text(path.read_text().replace("fed_from: pnl-main}", "fed_from: pnl-main, status: demolish}"))
+        self.assertEqual([self.derived()[e]["load"]["si"] for e in ("pnl-main", "pnl-sub")], [700.0, 3000.0])
+
     def test_an_overloaded_panel_is_shown_not_refused(self):
         self.edit("systems.yml", "load: 700 W", "load: 30 kW")
         self.assertEqual(self.derived()["pnl-main"]["utilisation"]["si"], 1.25)
