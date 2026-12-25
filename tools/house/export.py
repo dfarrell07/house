@@ -12,7 +12,7 @@ import json
 import math
 from fractions import Fraction
 
-from . import doors, geometry, query, spec, stairs, units, water
+from . import doors, geometry, phase, query, spec, stairs, units, water
 
 SCHEMA_VERSION = 1
 _SI_UNIT = {"length": "m", "area": "m2", "current": "A", "voltage": "V", "power": "W", "flow": "m3/s", "apparent_power": "VA",
@@ -73,15 +73,20 @@ def _json_safe(node):
 
 
 def _fed(idx, pid):
-    """The panel `pid` and every panel it feeds, directly or through another."""
+    """The panel `pid` and every panel it feeds, directly or through another, of an `idx` from `_beside`."""
     found = [pid]
     for at in found:
         found += [e for e, p in idx.items() if p["kind"] == "panels" and p["data"].get("fed_from") == at and e not in found]
     return found
 
 
+def _beside(idx, own):
+    """The electrical elements that are in the house together with one of status `own`: an old oven and the new one are not two loads."""
+    return {e: v for e, v in idx.items() if v["kind"] in ("panels", "circuits", "devices") and phase.meets(own, v["data"].get("status"))}
+
+
 def _carried(idx, circuits, amps, volts):
-    """Connected load of the devices on `circuits`, against what a breaker of `amps` at `volts` carries."""
+    """Connected load of the devices of `idx` on `circuits`, against what a breaker of `amps` at `volts` carries."""
     capacity = units.to_si(amps, "current") * units.to_si(volts, "voltage")
     load = sum((units.to_si(d["data"]["load"], "power") for d in idx.values()
                 if d["kind"] == "devices" and d["data"].get("circuit") in circuits and "load" in d["data"]), Fraction(0))
@@ -121,11 +126,12 @@ def _derive(idx):
         data = e["data"]
         try:
             if e["kind"] == "circuits":
-                derived[eid] = _carried(idx, [eid], data["breaker"], data["voltage"])
+                derived[eid] = _carried(_beside(idx, data.get("status")), [eid], data["breaker"], data["voltage"])
             elif e["kind"] == "panels":
-                panels = _fed(idx, eid)
-                circuits = [c for c, v in idx.items() if v["kind"] == "circuits" and v["data"].get("panel") in panels]
-                derived[eid] = _carried(idx, circuits, data["main"], data["voltage"])
+                beside = _beside(idx, data.get("status"))
+                panels = _fed(beside, eid)
+                circuits = [c for c, v in beside.items() if v["kind"] == "circuits" and v["data"].get("panel") in panels]
+                derived[eid] = _carried(beside, circuits, data["main"], data["voltage"])
         except (KeyError, units.UnitError, ArithmeticError):
             continue
     return derived

@@ -193,7 +193,8 @@ circuit describes it.
 The export derives a panel's `load` (the devices on its circuits and on those of every panel it feeds), `capacity` (main x voltage
 in VA, single phase) and `utilisation`. Capacity uses `main` alone, so a smaller breaker that feeds the panel is not seen. This is
 connected load only: every written `load` added up as if all ran at once, and a device without a `load` or a circuit without a
-`panel` adds nothing. It is not a demand-load calculation. Shown, never enforced: whether a panel is large enough is for a
+`panel` adds nothing. A device, circuit or subpanel to be demolished adds nothing to a circuit or panel that stays, so an old oven and
+the new one are not both counted. It is not a demand-load calculation. Shown, never enforced: whether a panel is large enough is for a
 professional to judge.
 
 ## Water
