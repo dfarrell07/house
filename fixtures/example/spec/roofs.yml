@@ -1,0 +1,23 @@
+schema_version: 1
+roofs:
+  - id: roof-main
+    name: Main roof
+    level: lv-1
+    form: gable
+    outline: [[-0.07 m, -0.07 m], [8.57 m, -0.07 m], [8.57 m, 5.07 m], [-0.07 m, 5.07 m]]  # the outer faces of the walls
+    low_side: 1
+    eaves: 2.4 m
+    pitch: 30 deg
+    overhang: 0.4 m
+    thickness: 250 mm
+  - id: roof-office
+    name: Office roof
+    level: lv-1
+    form: gable
+    # its own edge, so no overhang to add: it ends against the gable wall of the main house and runs 0.3 m past the other walls
+    outline: [[-3.37 m, -0.37 m], [-0.07 m, -0.37 m], [-0.07 m, 3.37 m], [-3.37 m, 3.37 m]]
+    low_side: 1
+    eaves: 2.27 m
+    ridge: 3.1 m
+    overhang: 0 m
+    thickness: 200 mm
