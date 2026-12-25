@@ -204,6 +204,12 @@ def check(eid, item, f, elements, err):
     room = elements.get(item.get("room")) if isinstance(item.get("room"), str) else None
     if not room or room[0] != "rooms":
         return
+    where = linked[1].get("room") if linked and linked[0] in ("devices", "equipment") else None
+    known = isinstance(where, str) and elements.get(where, ("",))[0] == "rooms"
+    if known and where != item["room"] and "demolish" not in (item.get("status"), linked[1].get("status")):
+        err(f, item, "device", f"{eid}.device: {shown_id(item['device'])} is in {where} but the piece is in {item['room']}: "
+                               "correct the room of one of them, or leave `device` off this piece")
+        return  # the room is in doubt, so nothing is measured against it
     if not _disputed(item, elements, "height"):
         _check_height(eid, item, f, room[1], elements, err)
     try:
