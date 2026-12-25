@@ -190,7 +190,9 @@ class Gltf(Built):
             self.assertEqual(m.hits("wall-s-01", (x, 1.0, 6.0), (0.0, 0.0, -1.0)) == 0, hole, x)
         self.assertGreaterEqual(m.hits("wall-s-01", (7.0, 2.2, 6.0), (0.0, 0.0, -1.0)), 2)
         self.close(m.nodes["op-front-door"]["translation"], (6.95, 0, 5))
-        self.assertEqual(m.nodes["op-front-door"]["extras"], {"form": "door", "height": 2.1, "kind": "openings", "width": 0.9})
+        self.assertEqual(m.nodes["op-front-door"]["extras"], {"form": "door", "height": 2.1, "hinge": "start", "kind": "openings",
+                                                               "swing": "right", "width": 0.9})
+        self.assertEqual(m.nodes["op-i-passage"]["extras"], {"form": "passage", "height": 2.1, "kind": "openings", "width": 1.0})
 
     def test_an_opening_across_a_straight_vertex_and_a_bent_wall(self):
         self.edit("structure.yml", "path: [[0 m, 0 m], [4 m, 0 m]]", "path: [[0 m, 0 m], [1.6 m, 0 m], [4 m, 0 m], [4 m, -1 m]]")
