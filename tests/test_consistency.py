@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from test_schema import HouseCase  # noqa: E402
+from test_states import StateCase  # noqa: E402
 
 from tools.house import derived, geometry  # noqa: E402
 
@@ -412,6 +413,42 @@ class DeviceRoom(Consistency):
                 self.edit("systems.yml", "circuit: cir-07\n    room: rm-kitchen", f"circuit: cir-07\n    room: {room}")
                 self.one("dev-fridge.room")
                 self.edit("systems.yml", f"circuit: cir-07\n    room: {room}", "circuit: cir-07\n    room: rm-kitchen")
+
+
+class OpeningStatus(Consistency):
+    def statuses(self, wall, opening):
+        self.edit("structure.yml", "    status: existing\n", f"    status: {wall}\n")
+        self.edit("structure.yml", "    name: Kitchen window\n", f"    name: Kitchen window\n    status: {opening}\n")
+
+    def test_an_opening_that_stays_needs_a_wall_that_stays(self):
+        self.statuses("demolish", "existing")
+        self.one("op-n-window.status is existing but wall-n-01 is to be demolished", "mark the opening `demolish` too")
+        self.edit("structure.yml", "window\n    status: existing", "window\n    status: new")
+        self.one("op-n-window.status is new")
+
+    def test_an_opening_that_goes_or_says_nothing_is_fine(self):
+        self.statuses("demolish", "demolish")
+        self.fine()
+        self.edit("structure.yml", "window\n    status: demolish\n", "window\n")
+        self.fine()
+
+    def test_an_opening_may_go_while_its_wall_stays(self):
+        self.statuses("existing", "demolish")
+        self.fine()
+
+    def test_a_bad_status_is_reported_once(self):
+        self.statuses("demolish", "[existing]")
+        self.one("op-n-window.status")
+        self.edit("structure.yml", "status: [existing]", "status: existing")
+        self.edit("structure.yml", "status: demolish", "status: gone")
+        self.one("wall-n-01.status")
+
+
+class FutureState(StateCase):
+    def test_a_future_state_runs_the_same_checks(self):
+        self.make("no-north-wall", "  - {op: set, id: wall-n-01, expect: {status: existing}, to: {status: demolish}}\n"
+                                   "  - {op: set, id: op-n-window, expect: {status: null}, to: {status: existing}}\n")
+        self.refused("op-n-window.status is existing but wall-n-01 is to be demolished")
 
 
 if __name__ == "__main__":
