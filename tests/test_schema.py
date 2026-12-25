@@ -76,8 +76,8 @@ class ClosedSchema(HouseCase):
         self.has("rm-kitchen.level", "lv-9")
 
     def test_nested_bad_quantity_and_unknown_nested_field(self):
-        self.edit("structure.yml", "    height: 2.4 m\n",
-                  "    height: 2.4 m\n    layers:\n      - {material: drywall, thickness: banana}\n"
+        self.edit("structure.yml", "    path: [[0 m, 0 m], [4 m, 0 m]]\n",
+                  "    path: [[0 m, 0 m], [4 m, 0 m]]\n    layers:\n      - {material: drywall, thickness: banana}\n"
                   "      - {material: brick, thickness: 90 mm, colour: red}\n      - {thickness: 12 mm}\n")
         self.has("wall-n-01.layers[0].thickness", "not a quantity")
         self.has("wall-n-01.layers[1]", "unknown field 'colour'")

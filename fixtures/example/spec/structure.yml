@@ -47,12 +47,22 @@ walls:
     height: 2.4 m
     path: [[4 m, 0 m], [5 m, 0 m], [7.4 m, 0 m], [8.5 m, 0 m]]
     bulges: [0 m, 0.4 m, 0 m]  # a shallow bay, 2 m in radius
+    layers:
+      - {material: wood siding, thickness: 20 mm}
+      - {material: sheathing board, thickness: 12.5 mm}
+      - {material: insulated timber frame, thickness: 95 mm}
+      - {material: drywall, thickness: 12.5 mm}
   - id: wall-e-01
     level: lv-1
     bounds: [rm-living]
     thickness: 140 mm
     height: 2.4 m
     path: [[8.5 m, 0 m], [8.5 m, 5 m]]
+    layers:
+      - {material: wood siding, thickness: 20 mm}
+      - {material: sheathing board, thickness: 12.5 mm}
+      - {material: insulated timber frame, thickness: 95 mm}
+      - {material: drywall, thickness: 12.5 mm}
   - id: wall-s-01
     level: lv-1
     bounds: [rm-living]
@@ -101,6 +111,10 @@ walls:
     thickness: 100 mm
     height: 2.4 m
     path: [[4 m, 0 m], [4 m, 3 m]]
+    layers:
+      - {material: drywall, thickness: 12.5 mm}
+      - {material: timber frame, thickness: 75 mm}
+      - {material: drywall, thickness: 12.5 mm}
   - id: wall-i-02
     level: lv-1
     bounds: [rm-bedroom, rm-living]
