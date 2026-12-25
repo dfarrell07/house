@@ -4,16 +4,18 @@ rationale: The dishwasher must not share the fridge circuit.
 operations:
   - op: remove
     id: eq-sink-kitchen
-    expect: {room: rm-kitchen, flow: 8 L/min}
+    expect: {room: rm-kitchen, supply: [pipe-sink-cold, pipe-sink-hot], drain: pipe-sink-drain, flow: 8 L/min}
   - op: add
     kind: equipment
-    element: {id: eq-sink-kitchen-double, name: Double sink, status: new, room: rm-kitchen, flow: 8 L/min}
+    element: {id: eq-sink-kitchen-double, name: Double sink, status: new, room: rm-kitchen,
+              supply: [pipe-sink-cold, pipe-sink-hot], drain: pipe-sink-drain, flow: 8 L/min}
   - op: add
     kind: circuits
     element: {id: cir-08, status: new, breaker: 20 A, voltage: 120 V, panel: pnl-main}
   - op: add
     kind: devices
-    element: {id: dev-dishwasher, name: Dishwasher, status: new, room: rm-kitchen, circuit: cir-08, load: 1200 W}
+    element: {id: dev-dishwasher, name: Dishwasher, status: new, room: rm-kitchen, circuit: cir-08, load: 1200 W,
+              supply: [pipe-sink-hot], drain: pipe-sink-drain}
   - op: set
     id: sys-kitchen-power
     expect: {members: [dev-fridge]}

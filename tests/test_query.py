@@ -34,7 +34,8 @@ class Query(unittest.TestCase):
 
     def test_refs_cover_lists_and_single_fields(self):
         got = query.refs(self.house, KINDS, "rm-kitchen")
-        self.assertEqual(got, [("dev-fridge", "room"), ("eq-sink-kitchen", "room"), ("med-kitchen-wall", "of[1]"), ("wall-i-01", "bounds[0]"),
+        self.assertEqual(got, [("dev-fridge", "room"), ("eq-sink-kitchen", "room"), ("eq-water-heater", "room"), ("med-kitchen-wall", "of[1]"),
+                               ("vlv-main", "room"), ("vlv-sink-cold", "room"), ("vlv-sink-hot", "room"), ("wall-i-01", "bounds[0]"),
                                ("wall-i-03", "bounds[0]"), ("wall-n-01", "bounds[0]"), ("wall-w-02", "bounds[0]"), ("zn-kitchen-reno", "rooms[0]")])
 
     def test_refs_and_show_find_the_measurements_of_an_element(self):

@@ -19,6 +19,60 @@ equipment:
   - id: eq-sink-kitchen
     room: rm-kitchen
     flow: 8 L/min
+    supply: [pipe-sink-cold, pipe-sink-hot]
+    drain: pipe-sink-drain
+  - id: eq-water-heater
+    name: Water heater
+    room: rm-kitchen
+    supply: [pipe-heater-cold]
+pipes:
+  - id: pipe-cold-main
+    carries: cold
+    diameter: 3/4 in
+    material: copper
+  - id: pipe-heater-cold
+    carries: cold
+    branch_of: pipe-cold-main
+    diameter: 3/4 in
+  - id: pipe-hot-main
+    carries: hot
+    source: eq-water-heater
+    diameter: 3/4 in
+    material: copper
+  - id: pipe-sink-cold
+    carries: cold
+    branch_of: pipe-cold-main
+    diameter: 1/2 in
+  - id: pipe-sink-hot
+    carries: hot
+    branch_of: pipe-hot-main
+    diameter: 1/2 in
+  - id: pipe-drain-main
+    carries: drain
+    diameter: 3 in
+    material: PVC
+  - id: pipe-sink-drain
+    carries: drain
+    branch_of: pipe-drain-main
+    diameter: 1 1/2 in
+    material: PVC
+    length: 2 m
+    fall: 50 mm
+valves:
+  - id: vlv-main
+    name: Main shut-off
+    pipe: pipe-cold-main
+    room: rm-kitchen
+  - id: vlv-heater
+    pipe: pipe-heater-cold
+  - id: vlv-sink-cold
+    name: Cold stop under the sink
+    pipe: pipe-sink-cold
+    room: rm-kitchen
+  - id: vlv-sink-hot
+    name: Hot stop under the sink
+    pipe: pipe-sink-hot
+    room: rm-kitchen
 systems:
   - id: sys-power
     name: Electrical service
