@@ -1,4 +1,5 @@
-"""`python3 -m tools.house quantities --table T`: rooms, walls, openings or materials of one house as one CSV table, to plan and buy from.
+"""`python3 -m tools.house quantities --table T`: rooms, walls, openings, materials or roofs of one house as one CSV
+table, to plan and buy from.
 
 Values are exact until the one rounding to three decimals (a millimetre, a litre) when a cell is written, in the unit its column
 names. A cell is empty where the spec does not say. A wall's face is its centreline length times its height, less its openings: those the
@@ -10,7 +11,7 @@ import io
 import re
 from fractions import Fraction
 
-from . import geometry, phase, query, units
+from . import geometry, phase, query, roofs, units
 
 FORMULA = re.compile(r"[\s\x00]*[=+\-@\uff1d\uff0b\uff0d\uff20]|[\t\r\n]")  # text a spreadsheet may run, = + - @ also in full width
 
@@ -89,12 +90,20 @@ def _materials(found, kinds):
         yield material, thickness * 1000, status, area, _times(area, thickness), " ".join(counted), " ".join(unknown)
 
 
+def _roofs(found, kinds):
+    for rid, r, status in _of_kind(found, kinds, "roofs"):
+        pitch, ridge, area = (_exact(v) if v is not None else None for v in map(roofs.derived(r).get, ("pitch", "ridge", "area")))
+        eaves, over, thick = (_size(r, k) for k in ("eaves", "overhang", "thickness"))
+        yield rid, r.get("name"), r["level"], r["form"], status, pitch, eaves, ridge, over, thick, area
+
+
 TABLES = {
     "rooms": (_rooms, ("id", "name", "level", "status", "floor_area_m2", "perimeter_m", "height_m", "volume_m3")),
     "walls": (_walls, ("id", "name", "level", "rooms", "status", "length_m", "height_m", "thickness_m", "gross_area_m2",
                        "openings_area_m2", "net_area_m2")),
     "openings": (_openings, ("id", "name", "wall", "form", "status", "width_m", "height_m", "area_m2", "sill_m")),
     "materials": (_materials, ("material", "thickness_mm", "status", "net_area_m2", "volume_m3", "walls", "walls_without_area")),
+    "roofs": (_roofs, ("id", "name", "level", "form", "status", "pitch_deg", "eaves_m", "ridge_m", "overhang_m", "thickness_m", "area_m2")),
 }
 
 

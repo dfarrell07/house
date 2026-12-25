@@ -63,7 +63,7 @@ gltf: ## a 3D model in build/: make gltf [HOUSE=example] [STATE=kitchen-reno] [O
 ifc: ## a building model for architects' programs in build/: make ifc [HOUSE=example] [STATE=kitchen-reno] [OUT=file.ifc]
 	@$(PY) -m tools.house ifc $(if $(HOUSE),--house $(HOUSE)) $(if $(STATE),--state $(STATE)) $(if $(OUT),--out "$(OUT)")
 
-quantities: ## one CSV table on stdout: make quantities TABLE=rooms|walls|openings|materials [HOUSE=example] [STATE=kitchen-reno]
+quantities: ## one CSV table on stdout: make quantities TABLE=rooms|walls|openings|materials|roofs [HOUSE=example] [STATE=kitchen-reno]
 	@$(PY) -m tools.house quantities $(if $(HOUSE),--house $(HOUSE)) $(if $(STATE),--state $(STATE)) --table "$(TABLE)"
 
 state-diff: ## ids a future state adds, changes, removes and touches: make state-diff STATE=kitchen-reno [HOUSE=example]

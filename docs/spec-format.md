@@ -297,7 +297,7 @@ The text is sorted, with fixed indent and no timestamps or paths, so two runs ar
 
 ## Quantities
 
-`make quantities TABLE=rooms|walls|openings|materials [HOUSE=h] [STATE=id]` prints one CSV table on stdout, only after the spec
+`make quantities TABLE=rooms|walls|openings|materials|roofs [HOUSE=h] [STATE=id]` prints one CSV table on stdout, only after the spec
 passes its checks (`make -s quantities HOUSE=example TABLE=walls > build/walls.csv`), sorted by id (`materials` by material, thickness and status). Each size is in the unit its
 header names, computed from exact values and rounded once to three decimals, so a product of two rounded cells may differ in the
 last digits. A cell is empty where the spec does not say. A `status` left out is that of what the element is part of (see "Floor
@@ -314,6 +314,8 @@ plans"). Sealed kinds never appear.
   `walls.layers` counts the net area of its wall, so drywall on both sides counts twice, and its volume is that area times its
   thickness, with no allowance for waste. `walls` lists the walls in a total, `walls_without_area` those left out of it for want of a
   `path`.
+- `roofs`: the derived `pitch`, `ridge` and `area` of "Roofs" beside the sizes as written. `area_m2` is along the slope with the overhang;
+  one roofing square is 100 ft2, or 9.29 m2.
 
 Text that a spreadsheet could run as a formula (it starts with `=`, `+`, `-` or `@`, full-width ones too, a tab or a line break) gets
 a `'` in front, and a line break in a text becomes a space.

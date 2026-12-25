@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 from test_gltf import Model  # noqa: E402
 from test_schema import KINDS, SEALED, HouseCase  # noqa: E402
 
-from tools.house import export, geometry, gltf, query, roofs, states  # noqa: E402
+from tools.house import export, geometry, gltf, quantities, query, roofs, states  # noqa: E402
 
 RECT = "[[0 m, 0 m], [8 m, 0 m], [8 m, 6 m], [0 m, 6 m]]"  # side 1 is 8 m long: a gable over it has a run of 3 m
 ELL = "[[0 m, 0 m], [8 m, 0 m], [8 m, 3 m], [4 m, 3 m], [4 m, 6 m], [0 m, 6 m]]"
@@ -198,6 +198,14 @@ class Shown(RoofCase):
         for fields in ({"outline": None}, {"outline": ELL}, {"form": None}, {"pitch": "steep"}):
             self.roof(**fields)
             self.assertEqual(query.show(self.house, KINDS, "roof-test").splitlines()[-1], "referenced by: nothing", fields)
+
+    def test_the_table_of_roofs(self):
+        self.fine(overhang="0.5 m", thickness="300 mm", name="=Main", status="new")
+        header, *rows = quantities.render(self.house, KINDS, "roofs").splitlines()
+        self.assertEqual(header, "id,name,level,form,status,pitch_deg,eaves_m,ridge_m,overhang_m,thickness_m,area_m2")
+        self.assertIn("roof-test,'=Main,lv-1,gable,new,45.000,2.400,5.400,0.500,0.300,89.095", rows)
+        self.fine(pitch=None)
+        self.assertIn("roof-test,,lv-1,gable,,,2.400,,,,", quantities.render(self.house, KINDS, "roofs").splitlines())
 
     def test_a_state_may_assert_the_height_and_the_pitch(self):
         self.fine()
