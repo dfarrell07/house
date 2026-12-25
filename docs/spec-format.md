@@ -139,8 +139,8 @@ The text is sorted, with fixed indent and no timestamps or paths, so two runs ar
 `make plan [HOUSE=h] [LEVEL=lv-1] [STATE=id]` prints one level as SVG on stdout, only after the spec passes its checks
 (`make -s plan HOUSE=example > build/plan.svg`; `build/` is ignored). `LEVEL` may be left out when there is one level. It draws
 room outlines with their names, walls (`path` stroked at `thickness`), openings (door, window and passage look different), a
-scale bar and a "not for construction" note; x runs right and y down the page. Sealed kinds never appear, and no door swing is
-drawn because the spec holds none. The output depends only on the spec.
+scale bar and a "not for construction" note; x runs right and y down the page. A door with `hinge` and `swing` is drawn open at
+90 degrees, with the quarter circle its leaf passes over. Sealed kinds never appear. The output depends only on the spec.
 
 ## 3D model
 
@@ -151,7 +151,8 @@ smaller than a `.gltf` with its buffer in a `data:` URI. Units are metres, Y up,
 
 One node per element, named by its id, so a renderer can swap in a better model: a level (at its `elevation`, all levels in one
 shared frame) holds its rooms (the floor, a face of no thickness), walls (as the plan draws them, openings cut out), openings
-(no mesh: the middle of the sill, +X along the wall) and furnishings (origin at the centre of the footprint at the underside,
+(no mesh: the middle of the sill, +X along the wall; a door's `hinge` and `swing` are in `extras`: `start` is its -X end,
+`left` its -Z side) and furnishings (origin at the centre of the footprint at the underside,
 front toward +Z). A form is a few boxes: a desk or table is a top and legs, shelving is uprights and `shelves` boards (top and
 bottom when left out), an unknown one a box. With `outline` or `shape: round`, only desks, tables and lamps have parts and the
 rest is the shape filled. `hand` is not modelled. Nothing unmeasured is invented: without a height a piece is its footprint,

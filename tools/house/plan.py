@@ -1,15 +1,15 @@
 """`python3 -m tools.house plan`: one level as a deterministic SVG floor plan on stdout.
 
 Only plain elements are drawn (sealed kinds never are): room outlines and names, walls as their centreline stroked at their
-thickness, and openings placed by `offset` along the wall. Coordinates are millimetres of the level's local frame, x to the
-right and y down the page. The spec holds no door swing, so none is drawn. The caller checks the spec first.
+thickness, and openings placed by `offset` along the wall, a door with its swing when the spec says how it hangs. Coordinates are
+millimetres of the level's local frame, x to the right and y down the page. The caller checks the spec first.
 """
 
 import math
 import re
 from xml.sax.saxutils import escape, quoteattr
 
-from . import furnishings, geometry, query, units
+from . import doors, furnishings, geometry, query, units
 
 # characters XML 1.0 cannot hold at all, escaped or not
 _NOT_XML = re.compile("[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]")
@@ -129,11 +129,25 @@ def _opening(eid, item, wall):
         out.append(_tag("line", x1=x - dx, y1=y - dy, x2=x + dx, y2=y + dy, stroke="#222", stroke_width=thin))
     if item["form"] == "door":
         out.append(line(0, stroke="#8a4b16", stroke_width=thick / 2))
+        out += _swing(item, wall, thin)
     elif item["form"] == "window":
         out += [line(side, stroke="#1668b0", stroke_width=thin) for side in (-0.5, 0, 0.5)]
     else:
         out += [line(side, stroke="#666", stroke_width=thin, stroke_dasharray=f"{_n(thick)} {_n(thick)}") for side in (-0.5, 0.5)]
     return out + ["</g>"]
+
+
+def _swing(item, wall, thin):
+    """The leaf of a door open at 90 degrees and the quarter circle its end follows; nothing when the spec does not say how it hangs."""
+    hung = doors.hang(item, wall)
+    if hung is None:
+        return []
+    (hx, hy), (sx, sy), (tx, ty) = ((x * 1000, y * 1000) for x, y in (hung[0], *doors.tips(hung)))
+    (ux, uy), (vx, vy), radius = hung[1], hung[2], _n(hung[3] * 1000)
+    turn = 1 if ux * vy > uy * vx else 0  # SVG's sweep flag: 1 is clockwise as drawn
+    arc = f"M{_points([(sx, sy)])} A{radius},{radius} 0 0 {turn} {_points([(tx, ty)])}"
+    return [_tag("line", class_="leaf", x1=hx, y1=hy, x2=tx, y2=ty, stroke="#8a4b16", stroke_width=thin),
+            _tag("path", class_="swing", d=arc, fill="none", stroke="#8a4b16", stroke_width=thin / 2)]
 
 
 def _lines(form, w, d):
@@ -238,6 +252,9 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     for d in walls.values():
         half = _length_mm(d["thickness"]) / 2
         extent += [(x + s * half, y + s * half) for x, y in _wall_line(d) for s in (-1, 1)]
+    for _, d in openings:
+        hung = doors.hang(d, walls[d["wall"]])
+        extent += [(x * 1000, y * 1000) for x, y in doors.reach(hung)] if hung else []
     left, top = min(x for x, _ in extent), min(y for _, y in extent)
     right, bottom = max(x for x, _ in extent), max(y for _, y in extent)
     span = max(right - left, bottom - top)
