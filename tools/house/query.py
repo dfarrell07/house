@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from . import derived, spec
+from . import derived, spec, water
 
 
 class QueryError(Exception):
@@ -109,6 +109,7 @@ def show(house_dir, kinds, eid):
     out = [f"# {e['file']}:{e['line']} ({e['kind']})", yaml.safe_dump(plain(e["data"]), sort_keys=False).rstrip()]
     pointing = refs(house_dir, kinds, eid)
     out.append("referenced by: " + (", ".join(f"{o}.{w}" for o, w in pointing) if pointing else "nothing"))
+    out += water.lines({i: (v["kind"], v["data"]) for i, v in idx.items()}, eid)
     return "\n".join(out)
 
 

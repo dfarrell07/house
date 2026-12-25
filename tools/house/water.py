@@ -1,7 +1,8 @@
 """Water pipes as a graph: what feeds what, which valve shuts it off, where a drain runs (docs/spec-format.md "Water").
 
 Every pipe names the next one toward the street (`branch_of`), a drain the pipe it empties into, or for supply the device or
-equipment it comes out of (`source`). Only contradictions are refused; no plumbing code is checked."""
+equipment it comes out of (`source`). Only contradictions are refused; no plumbing code is checked. The answers are for `show`,
+which also reads a spec that fails its checks, so a value of the wrong shape is a missing link here, never a traceback."""
 
 from fractions import Fraction
 
@@ -49,9 +50,28 @@ def _reach(links, start, closed=None):
     return queue
 
 
+def _turned(links):
+    back = {}
+    for eid, near in sorted(links.items()):
+        for to in near:
+            back.setdefault(to, []).append(eid)
+    return back
+
+
 def _wet(supply, start, closed=None):
     """Whether water still gets to `start`: some way up ends at a pipe that comes in from outside, or where the spec stops."""
     return any(not supply.get(at) for at in _reach(supply, start, closed))
+
+
+def shut_offs(items, supply, pid):
+    """The valves that each stop the water to the pipe `pid` on their own, nearest first."""
+    if not _wet(supply, pid):
+        return []
+    at = {p: [] for p in _reach(supply, pid) if items[p][0] == "pipes"}
+    for vid, (kind, data) in sorted(items.items()):
+        if kind == "valves" and isinstance(data.get("pipe"), str) and data["pipe"] in at:
+            at[data["pipe"]].append(vid)
+    return [v for p, valves in at.items() if valves and not _wet(supply, pid, p) for v in valves]
 
 
 def slope(data):
@@ -61,6 +81,41 @@ def slope(data):
         return units.to_si(data["fall"], "length") / length if length > 0 else None
     except (KeyError, units.UnitError):
         return None
+
+
+def lines(items, eid):
+    """What `show` says about the water at `eid` (`items`: id -> (kind, data)): its valves, what it feeds, where it drains."""
+    kind, data = items[eid]
+    if kind not in ("pipes", "valves", *FITTED):
+        return []
+    supply, drains = _toward_street(items)
+    out = []
+
+    def among(links, start):
+        rest = [e for e in _reach(links, start) if e != eid]
+        return ", ".join(rest) or "nothing"
+
+    def valve(vid):
+        about = [str(items[vid][1][k]) for k in ("name", "room") if k in items[vid][1]]
+        return vid + (f" ({', '.join(about)})" if about else "")
+
+    def fall(pid):
+        known = slope(items[pid][1])
+        return f"{pid} (slope {'unknown' if known is None or not 0 <= known <= FALL_SLACK else f'{float(known):.1%}'})"
+
+    start = _target(items, data.get("pipe"), "pipes") if kind == "valves" else eid
+    for pid in supply.get(eid, []) if kind in FITTED else [eid] if kind == "pipes" and eid in supply else []:
+        found = shut_offs(items, supply, pid)
+        out.append(f"shut off {pid}{f' ({c})' if (c := _carries(items, pid)) else ''} at: "
+                   + (", or ".join(map(valve, found)) or "no valve known"))
+    if start in supply and (kind not in FITTED or start in _turned(supply)):
+        out.append(f"feeds: {among(_turned(supply), start)}")
+    if start in drains and kind != "valves":
+        if kind == "pipes":
+            out.append(f"drains: {among(_turned(drains), start)}")
+        run = [p for p in _reach(drains, start) if items[p][0] == "pipes"]
+        out += [f"runs out through: {', then '.join(map(fall, run))}"] if run else []
+    return out
 
 
 def check(elements, err):

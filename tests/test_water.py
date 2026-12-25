@@ -1,5 +1,6 @@
-"""Water: pipes that name the next one toward the street, valves, and what is refused."""
+"""Water: pipes that name the next one toward the street, valves, what feeds a fixture, where it drains, and what is refused."""
 
+import json
 import sys
 import tomllib
 import unittest
@@ -8,17 +9,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from test_schema import KINDS, HouseCase  # noqa: E402
+from test_schema import KINDS  # noqa: E402
+from test_states import SEALED, StateCase  # noqa: E402
 
-
-from tools.house import spec, water  # noqa: E402
+from tools.house import export, query, spec, water  # noqa: E402
 
 SINK_HOT = "  - id: pipe-sink-hot\n    carries: hot\n    branch_of: pipe-hot-main\n"
 HOT_MAIN = "  - id: pipe-hot-main\n    carries: hot\n    source: eq-water-heater\n"
 HEATER = "    supply: [pipe-heater-cold]\n"
 
 
-class WaterCase(HouseCase):
+class WaterCase(StateCase):
     """The kitchen of the example house: a cold main, a heater, a sink with a stop on each pipe, and its drain."""
 
     def add(self, kind, *items):
@@ -146,6 +147,79 @@ class Checks(WaterCase):
         sealed = tomllib.loads((ROOT / "policy.toml").read_text())["spec"]["sealed_fields"]
         self.assertEqual(spec.sealed_word_fields(KINDS, sealed), [])
         self.assertEqual(spec.validate_house(self.house, KINDS, sealed), [])
+
+
+class Show(WaterCase):
+    MAIN = "vlv-main (Main shut-off, rm-kitchen)"
+
+    def shown(self, eid):
+        self.fine()
+        return query.show(self.house, KINDS, eid).split("referenced by: ")[1].splitlines()[1:]
+
+    def test_a_sink_names_its_valves_nearest_first_and_the_way_its_water_leaves(self):
+        self.assertEqual(self.shown("eq-sink-kitchen"), [
+            f"shut off pipe-sink-cold (cold) at: vlv-sink-cold (Cold stop under the sink, rm-kitchen), or {self.MAIN}",
+            f"shut off pipe-sink-hot (hot) at: vlv-sink-hot (Hot stop under the sink, rm-kitchen), or vlv-heater, or {self.MAIN}",
+            "runs out through: pipe-sink-drain (slope 2.5%), then pipe-drain-main (slope unknown)"])
+
+    def test_a_heater_names_all_it_feeds(self):
+        self.assertEqual(self.shown("eq-water-heater"), [
+            f"shut off pipe-heater-cold (cold) at: vlv-heater, or {self.MAIN}", "feeds: pipe-hot-main, pipe-sink-hot, eq-sink-kitchen"])
+
+    def test_a_valve_names_all_it_feeds(self):
+        self.assertEqual(self.shown("vlv-sink-hot"), ["feeds: pipe-sink-hot, eq-sink-kitchen"])
+        self.assertEqual(self.shown("vlv-main"), [
+            "feeds: pipe-cold-main, pipe-heater-cold, pipe-sink-cold, eq-water-heater, eq-sink-kitchen, pipe-hot-main, pipe-sink-hot"])
+
+    def test_a_drain_names_what_empties_into_it(self):
+        self.assertEqual(self.shown("pipe-drain-main"), ["drains: pipe-sink-drain, eq-sink-kitchen",
+                                                         "runs out through: pipe-drain-main (slope unknown)"])
+
+    def test_a_device_with_water_is_answered_like_equipment(self):
+        self.add("devices", "id: dev-dishwasher, room: rm-kitchen, supply: [pipe-sink-hot], drain: pipe-sink-drain")
+        self.assertIn("shut off pipe-sink-hot (hot) at: vlv-sink-hot", "\n".join(self.shown("dev-dishwasher")))
+        self.assertIn("feeds: dev-dishwasher, eq-sink-kitchen", self.shown("pipe-sink-hot"))
+
+    def test_a_valve_on_one_of_two_ways_in_does_not_shut_the_water_off(self):
+        self.add("equipment", "id: eq-mixer, room: rm-kitchen, supply: [pipe-sink-cold, pipe-sink-hot]")
+        self.add("pipes", "id: pipe-warm, carries: hot, source: eq-mixer")
+        self.assertEqual(self.shown("pipe-warm")[0], f"shut off pipe-warm (hot) at: {self.MAIN}")
+
+    def test_a_pipe_without_a_valve_says_so(self):
+        self.add("pipes", "id: pipe-well, carries: cold", "id: pipe-hose, carries: cold, branch_of: pipe-well")
+        self.assertEqual(self.shown("pipe-hose"), ["shut off pipe-hose (cold) at: no valve known", "feeds: nothing"])
+
+    def test_circulating_water_does_not_hide_the_valves_before_the_heater(self):
+        self.recirculate("pipe-heater-cold")
+        self.assertEqual(self.shown("pipe-hot-main"), [f"shut off pipe-hot-main (hot) at: vlv-heater, or {self.MAIN}",
+                                                       "feeds: pipe-return, pipe-sink-hot, eq-water-heater, eq-sink-kitchen"])
+
+    def test_a_spec_that_fails_its_checks_is_shown_too(self):
+        self.recirculate()
+        self.assertIn("(hot) at: no valve known", query.show(self.house, KINDS, "pipe-hot-main"))
+        self.water("    supply: [pipe-return]\n", HEATER)
+        self.misshape()
+        for eid in query.index(self.house):
+            self.assertIn("referenced by", query.show(self.house, KINDS, eid))
+
+    def test_what_has_no_water_shows_as_before(self):
+        for eid in ("dev-fridge", "rm-kitchen", "cir-07"):
+            self.assertEqual(self.shown(eid), [], eid)
+
+
+class Slope(WaterCase):
+    def test_the_export_derives_the_slope_of_a_pipe_with_a_length_and_a_fall(self):
+        derived = json.loads(export.render(self.house, KINDS))["derived"]
+        self.assertEqual(derived["pipe-sink-drain"], {"slope": {"si": 0.025, "unit": "1"}})
+        self.assertNotIn("pipe-drain-main", derived)
+
+    def test_a_state_may_ask_for_a_slope(self):
+        self.make("flat", "  - {op: set, id: pipe-sink-drain, expect: {fall: 50 mm}, to: {fall: 10 mm}}\n")
+        self.assertEqual(self.found(), [])
+        path = self.house / "states" / "flat" / "state.yml"
+        path.write_text(path.read_text() + "checks:\n  - {id: pipe-sink-drain, derived: slope, is: ge, value: 0.02}\n")
+        self.refused("states/flat:", "check failed", "pipe-sink-drain", "slope")
+        self.assertEqual(spec.validate_house(self.house, KINDS, SEALED), [])
 
 
 if __name__ == "__main__":
