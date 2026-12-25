@@ -7,6 +7,7 @@ The arcs of a curved wall (`curves_cross`, `flatten`) are the exception: they ar
 """
 
 import math
+from bisect import bisect_left
 from fractions import Fraction
 from itertools import accumulate, combinations
 
@@ -195,6 +196,40 @@ def usable_holes(item, outline):
 def net_area(outline, holes):
     """Area in m2 of the outline less its holes (exact); the holes are taken to be valid."""
     return area(outline) - sum(area(h) for h in holes)
+
+
+def _strips(rings):
+    """The sloping edges of an outline and its holes as (left x, right x, left y, right y, sign): the area is the signed sum of the
+    strips under them. The signs follow the turn of each ring, which a hole reverses."""
+    out = []
+    for i, ring in enumerate(rings):
+        edges = list(zip(ring, ring[1:] + ring[:1], strict=True))
+        turn = 1 if (sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in edges) > 0) == (i == 0) else -1
+        out += [(x1, x2, y1, y2, turn) if x1 < x2 else (x2, x1, y2, y1, -turn) for (x1, y1), (x2, y2) in edges if x1 != x2]
+    return out
+
+
+def shared_area(first, second):
+    """Area in m2 that two shapes share (exact for `Fraction`s); each is `[outline, *holes]`, simple polygons, convex or not.
+
+    What two strips share is the strip under the lower of their edges, so the shared area is a signed sum over pairs of edges."""
+    total = 0
+    others = sorted(_strips(second))
+    lefts, widest = [strip[0] for strip in others], max(strip[1] - strip[0] for strip in others)
+    for a0, a1, ay0, ay1, sign in _strips(first):
+        slope = (ay1 - ay0) / (a1 - a0)
+        for b0, b1, by0, by1, other in others[bisect_left(lefts, a0 - widest):bisect_left(lefts, a1)]:
+            lo, hi = max(a0, b0), min(a1, b1)
+            if lo >= hi:
+                continue
+            tilt = (by1 - by0) / (b1 - b0)
+            left, right = ay0 + slope * (lo - a0), ay0 + slope * (hi - a0)
+            over_l, over_r = left - by0 - tilt * (lo - b0), right - by0 - tilt * (hi - b0)  # how far the first lies above the second
+            above = max(over_l, 0) + max(over_r, 0)
+            if over_l * over_r < 0:  # they cross: only a triangle lies above
+                above = above * above / (abs(over_l) + abs(over_r))
+            total += sign * other * (hi - lo) * (left + right - above)
+    return total / 2
 
 
 # Curved walls. A wall's `bulges` has one entry per segment of its path: the sagitta of that segment, the distance from the middle of

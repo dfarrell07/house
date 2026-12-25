@@ -7,6 +7,7 @@ mistake is reported once. Every check reads exact values (`geometry`, `units`); 
 import datetime
 import re
 from fractions import Fraction
+from itertools import combinations
 
 from . import furnishings, geometry, units
 from .redact import shown_id, shown_name, shown_value
@@ -15,6 +16,9 @@ AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outl
 AREA_SLACK_M2 = Fraction(5, 100)  # ... or 0.05 m2, whichever is larger (rounded tape-measure figures)
 DOMAINS = {"electrical", "plumbing", "hvac", "data"}  # mirrors the `domain` enum of kinds.toml (a test checks it)
 FIT_SLACK_M = Fraction(1, 1000)  # an opening may overhang a wall's path by 1 mm of rounding
+# Two rooms may share 5 % of the smaller one, or AREA_SLACK_M2: more than a stated area may be off, because each outline rounds the
+# shared wall on its own (an inch along a corridor) and cuts the corners of a curved one with its own points.
+OVERLAP_TOLERANCE = Fraction(5, 100)
 LAYER_SLACK_M = Fraction(5, 1000)  # layers, each rounded by its maker, may add up to 5 mm more than the wall read off a tape
 
 OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
@@ -88,11 +92,14 @@ def _run(elements, err, kinds):
 
 def _checks(elements, err, kinds):
     latest = {}  # (element id, field) -> (date, [(measurement id, value in SI, tolerance in SI)])
+    floors = {}  # room id -> [outline, *holes], only of rooms that stay and have no problem of their own
     for eid, (kind, item, f) in sorted(elements.items()):
         if not isinstance(item, dict):
             continue
         if kind == "rooms":
-            _room(eid, item, f, elements, err)
+            floor = _room(eid, item, f, elements, err)
+            if floor and not _leaving(item):
+                floors[eid] = floor
         elif kind == "walls":
             _wall(eid, item, f, elements, err)
         elif kind == "openings":
@@ -102,6 +109,7 @@ def _checks(elements, err, kinds):
         elif kind == "measurements":
             _measurement(eid, item, f, elements, err, kinds, latest)
     _overlaps(elements, err)
+    _rooms_overlap(floors, elements, err)
     _systems(elements, err)
     for (target, field), (_, readings) in sorted(latest.items()):
         kind, item, f = elements[target]
@@ -120,7 +128,13 @@ def _level_of(elements, ref):
     return entry[1].get("level") if entry and entry[0] == "rooms" and isinstance(entry[1], dict) else None
 
 
+def _leaving(item):
+    """True for what is to be demolished: what replaces it may already be in the spec, in the same place."""
+    return item.get("status") == "demolish"
+
+
 def _room(eid, item, f, elements, err):
+    """Report what is wrong within one room; returns its `[outline, *holes]`, or None when it has none or a problem was found."""
     outline = _shape(item, "outline", 3, "polygon")
     stated = None
     try:
@@ -141,6 +155,32 @@ def _room(eid, item, f, elements, err):
             what = "its outline less its holes encloses" if holes else "its outline encloses"
             err(f, item, "area", f"{eid}.area is {_num(stated)} m2 but {what} {_num(real)} m2 "
                                  f"(drop `area` to derive it, or fix the outline{' or its holes' if holes else ''})")
+            return None
+    return [outline, *holes] if sound and holes is not None else None
+
+
+def _rooms_overlap(floors, elements, err):
+    """Two rooms of a level may not cover the same floor. Once a pair is reported neither is compared again: one of them is wrong.
+    Returns the rooms reported."""
+    levels, rings, areas, done = {}, {}, {}, set()
+    for rid, floor in floors.items():
+        level = elements[rid][1].get("level")
+        if isinstance(level, str):
+            rings[rid] = [[(float(x), float(y)) for x, y in ring] for ring in floor]  # exact sums over two 500-point outlines take 8 s
+            areas[rid] = geometry.net_area(floor[0], floor[1:])
+            xs, ys = zip(*rings[rid][0], strict=True)
+            levels.setdefault(level, []).append((rid, min(xs), max(xs), min(ys), max(ys)))
+    for _, boxes in sorted(levels.items()):
+        for (first, left, right, low, high), (second, left2, right2, low2, high2) in combinations(boxes, 2):
+            if first in done or second in done or left >= right2 or left2 >= right or low >= high2 or low2 >= high:
+                continue
+            shared = geometry.shared_area(rings[first], rings[second])
+            if shared > max(OVERLAP_TOLERANCE * min(areas[first], areas[second]), AREA_SLACK_M2) + 1e-6:
+                _, item, f = elements[second]
+                err(f, item, "outline", f"{second} and {first} overlap by {_num(shared)} m2: correct an outline, cut the "
+                                        "smaller out of the larger (a hole only if it touches no edge), or give it its own level")
+                done |= {first, second}
+    return done
 
 
 def holes_checked(eid, item, outline, f, err):
