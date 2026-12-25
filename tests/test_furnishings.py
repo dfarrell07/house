@@ -131,6 +131,38 @@ class Drawing(HouseCase):
         office = next(t for t in self.parsed().iter(f"{SVG}text") if t.text == "Office")
         self.assertGreater(float(office.get("y")), 1500)  # below the chair, not on it
 
+    def label(self, turn, name="Storage shelves", size=("1.2 m", "0.4 m"), more=""):
+        """The label of one piece in the middle of the living room, or None."""
+        text = (self.house / "spec" / "structure.yml").read_text()
+        piece = (f"  - {{id: fur-test, room: rm-living, form: table, name: {name}, at: [6.2 m, 2.5 m], width: {size[0]}, "
+                 f"depth: {size[1]}, rotation: {turn} deg{more}}}\n")
+        self.edit("structure.yml", "furnishings:\n", "furnishings:\n" + piece)
+        self.assertEqual(self.problems(), [])
+        found = next(g for g in self.groups() if g.get("id") == "fur-test").find(f"{SVG}text")
+        (self.house / "spec" / "structure.yml").write_text(text)
+        return found
+
+    def test_a_label_turns_and_shrinks_to_stay_on_its_piece(self):
+        shelves = next(t for t in self.parsed().iter(f"{SVG}text") if t.text == "Storage shelves")  # 0.4 m wide, 1.2 m tall
+        self.assertEqual(shelves.get("transform"), "translate(-2720 1900) rotate(-90)")
+        size = float(shelves.get("font-size"))
+        self.assertLess(size * len("Storage shelves") * 0.55, 1200)
+        self.assertGreater(size, 110)
+        for turn, up in ((0, False), (90, True), (180, False), (270, True)):
+            self.assertEqual("rotate(-90)" in (self.label(turn).get("transform") or ""), up, turn)
+            self.assertEqual(self.label(turn).get("font-size"), shelves.get("font-size"))
+
+    def test_a_label_that_cannot_stay_on_its_piece_is_left_out(self):
+        self.assertIsNone(self.label(45))
+        self.assertIsNone(self.label(0, size=("0.6 m", "0.6 m")))
+        self.assertIsNotNone(self.label(0, name="Desk", size=("0.6 m", "0.6 m")))
+        self.assertIsNotNone(self.label(45, size=("2.5 m", "1.6 m")))
+
+    def test_a_round_piece_takes_the_same_label_at_every_turn(self):
+        sizes = {self.label(turn, "Round table", ("0.9 m", "0.9 m"), ", shape: round").get("font-size") for turn in (0, 30, 45, 90)}
+        self.assertEqual(len(sizes), 1)
+        self.assertLess(float(sizes.pop()) * len("Round table") * 0.55, 900)
+
     def test_a_piece_is_drawn_over_the_one_it_stands_on_even_without_its_height(self):
         self.edit("structure.yml", "    height: 1.8 m\n    shelves: 4\n",
                   "    shelves: 4\n  - id: fur-appliance\n    room: rm-office\n    form: appliance\n"
@@ -142,6 +174,9 @@ class Drawing(HouseCase):
         self.edit("structure.yml", "    width: 0.6 m\n    depth: 0.6 m\n", "")
         chair = next(g for g in self.groups() if g.get("id") == "fur-chair")
         self.assertEqual([c.tag for c in chair], [f"{SVG}polygon", f"{SVG}text"])
+        self.edit("structure.yml", "    form: chair\n", "    form: chair\n    name: A chair with a very long name\n")
+        chair = next(g for g in self.groups() if g.get("id") == "fur-chair")
+        self.assertEqual(chair[1].text, "A chair with a very long name")
 
 
 class Switch(unittest.TestCase):
