@@ -11,6 +11,7 @@ from . import geometry, units
 
 SLACK_M = 0.05  # a stated ridge and pitch agree when the ridge is off by this or less ...
 SLACK_DEG = 1.0  # ... or the pitch is
+SAME_M = 3e-6  # corners of two planes this near are one corner
 
 
 class RoofError(geometry.GeometryError):
@@ -148,9 +149,13 @@ def solid(item):
     them all as pairs of points; how much higher the top is, None without a thickness), in metres to the micrometre."""
     planes, wide = layout(item)
     slope, eaves, thick = _slope(item, planes)[0], _size(item, "eaves"), _size(item, "thickness")
-    under = []
+    under, met = [], []
     for ring, side in wide:
-        points = [tuple(round(v, 6) + 0.0 for v in (*p, eaves + (slope * _depth(p, side) if side else 0.0))) for p in ring]
+        points = []
+        for p in ring:
+            at = tuple(round(v, 6) + 0.0 for v in (*p, eaves + (slope * _depth(p, side) if side else 0.0)))
+            points.append(next((m for m in met if math.dist(m, at) < SAME_M), at))  # each plane works out a shared corner on its own
+            met.append(points[-1])
         points = [p for before, p in zip(points[-1:] + points[:-1], points, strict=True) if p != before]
         if len(points) > 2:
             under.append(points)
@@ -176,7 +181,7 @@ def check(eid, item, f, err):
     def wrong(key, why):
         err(f, item, key, f"{eid}.{key} {why}")
     form, known = item.get("form"), {}
-    for key, dim in (("eaves", "length"), ("ridge", "length"), ("pitch", "angle"), ("overhang", "length")):
+    for key, dim in (("eaves", "length"), ("ridge", "length"), ("pitch", "angle"), ("overhang", "length"), ("thickness", "length")):
         try:
             known[key] = _size(item, key, dim)
         except (units.UnitError, OverflowError):
@@ -203,7 +208,8 @@ def check(eid, item, f, err):
     except (KeyError, geometry.GeometryError, units.UnitError):
         found = {}
     top = found.get("ridge", ridge)
-    if top is not None and top <= 0:
+    lift = (known["thickness"] or 0.0) / math.cos(math.radians(found.get("pitch", 0.0)))
+    if top is not None and top + lift < 0:
         wrong("eaves" if ridge is None else "ridge", "leaves the whole roof below the floor of its own level")
     if form != "flat" and "ridge" in found and ridge is not None and pitch is not None:
         by_pitch = eaves + (ridge - eaves) * math.tan(math.radians(pitch)) / math.tan(math.radians(found["pitch"]))

@@ -188,7 +188,7 @@ roofs:
   rises from every side of an outline that turns the same way at every corner (four sides, or the eight of a turret). A `shed` is one
   plane over any outline, highest where it lies farthest from its low side. A `flat` roof is level; one that falls even a little is a shed.
 - `low_side` counts the sides from 1, for a gable and a shed only. Listing the outline from another point moves it.
-- `eaves` and `ridge` are heights of the underside above the level's floor, over the lowest and the highest part of the outline; from
+- `eaves` and `ridge` are heights of the underside above the level's floor, over the low side and the highest part of the outline; from
   outside, take the thickness off. Either `pitch` or `ridge` gives the slope. With both, they must agree within 1 degree or 5 cm, and the
   ridge is used. A pitch of 4 in 12 is 18.4 deg, 6 in 12 26.6, 8 in 12 33.7, 10 in 12 39.8 and 12 in 12 45.
 - An `overhang` carries the planes on past the outline, so they end below `eaves`. When it differs from side to side, draw the outline at
