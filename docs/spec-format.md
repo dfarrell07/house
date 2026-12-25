@@ -92,7 +92,7 @@ Conventions (decided so every house reads the same; change them with a new decis
   along the arc; the curved path may not cross, touch or fold back on itself; a vertex next to a curved segment is a bend. Derived `length` is
   along the arc. The check is conservative by up to 0.12 % of the radius (a few mm). The plan draws the arc as short straight pieces and puts an opening on it; furniture is checked against that drawn wall. The glTF model builds the wall along the arc, with its openings cut at their offsets along it.
 - An opening's `offset` is to its near edge (the edge closer to the path's start); `width` is the rough opening in the wall.
-  `sill` and `head` are heights above the level's floor, which is its `elevation`. Openings on one wall may touch but not overlap.
+  `sill` and `head` are heights above the level's floor, which is its `elevation`. Openings on one wall may touch but not overlap (one marked `demolish` does not count).
 - Limits: at most 500 points per shape, and no coordinate farther than 100 km from the level's origin.
 
 The geometry checks (areas, crossings, touching) use exact fractions of metres, so they do not depend on rounding; only a path's
