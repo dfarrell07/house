@@ -303,6 +303,11 @@ point `[x, y]` of the spec is at `(x, -y)`.
 - `ROOMS`: outlines and holes as written in the spec, usually along the middle of the walls. The area on layer `TEXT` is that of
   the outline less its holes. In a narrow room the name, area and id are drawn smaller, or turned a quarter, to stay in it.
 - `IDS`: the id beside each element. The layer is off; switch it on in the layer list.
+- `NEW` (dark green) and `DEMOLISH` (dashed red): all of what is new or to be demolished, names too, instead of the layers above; only
+  the ids stay on `IDS`. The rules are those of the floor plan: a wall that stays is whole where an opening is to be demolished, whose
+  outline is on `DEMOLISH`, and cut at a new one. With `DEMOLISH` off the drawing is the house as it will be; with `NEW` off it shows
+  what goes, but a new opening still leaves its gap. A layer that would be empty is not in the file; a line under the drawing names
+  those that are.
 
 Names go in as text only, at most 255 characters with escapes; a character outside Unicode's basic plane (an emoji) becomes `?`.
 

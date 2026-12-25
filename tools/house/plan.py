@@ -451,8 +451,9 @@ def drawing(house_dir, house_name, kinds, level=None, state=None):
     corners = [furnishings.footprint(d, plain) for _, d in pieces if d.get("form") != "rug"]
     boxes = [_box(c) for c in corners + wells if c]
     title = [house_name, str(found[level]["data"].get("name", level))] + ([f"future state {state}"] if state else [])
+    status = {e: query.status(d, found) for e, d in (*((e, d) for e, d, _ in rooms), *flights, *walls.items(), *openings, *pieces)}
     return SimpleNamespace(title=" - ".join(title), level=level, found=found, plain=plain, rooms=rooms, walls=walls,
-                           openings=openings, pieces=pieces, flights=flights, boxes=boxes, extent=(left, top, right, bottom),
+                           openings=openings, pieces=pieces, flights=flights, status=status, boxes=boxes, extent=(left, top, right, bottom),
                            font=max(max(right - left, bottom - top) / 45, 100.0))
 
 
@@ -508,8 +509,7 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     bar = _bar_length(max(right - left, bottom - top))
     x0, y0 = left - 2 * font, top - 4 * font
     width, height = max(right - left + 4 * font, 28 * font), bottom - y0 + 7 * font
-    status = {e: query.status(d, view.found) for e, d in (
-        *((e, d) for e, d, _ in view.rooms), *view.flights, *view.walls.items(), *view.openings, *view.pieces)}
+    status = view.status
     key = _legend(status.values(), left, bottom + 7 * font, font)
     height += 2 * font if key else 0
     out = [f"<svg{_attrs(xmlns='http://www.w3.org/2000/svg', width=width / 10, height=height / 10)}"
