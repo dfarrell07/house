@@ -1,0 +1,176 @@
+"""Roofs: which outlines, heights and overhangs fit a form, what is derived from them, and the solid."""
+
+import math
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from test_schema import HouseCase  # noqa: E402
+
+from tools.house import geometry, roofs  # noqa: E402
+
+RECT = "[[0 m, 0 m], [8 m, 0 m], [8 m, 6 m], [0 m, 6 m]]"  # side 1 is 8 m long: a gable over it has a run of 3 m
+ELL = "[[0 m, 0 m], [8 m, 0 m], [8 m, 3 m], [4 m, 3 m], [4 m, 6 m], [0 m, 6 m]]"
+SIX = "[[2 m, 0 m], [6 m, 0 m], [8 m, 3 m], [6 m, 6 m], [2 m, 6 m], [0 m, 3 m]]"
+GABLE = {"form": "gable", "low_side": 1, "outline": RECT, "eaves": "2.4 m", "pitch": "45 deg"}
+
+
+def roof(**fields):
+    """A gable of 45 degrees over 8 m x 6 m; a field given as None is left out."""
+    item = {k: v for k, v in {**GABLE, **fields}.items() if v is not None}
+    return {**item, "outline": [p.split(", ") for p in item["outline"][2:-2].split("], [")]} if "outline" in item else item
+
+
+class RoofCase(HouseCase):
+    """The example house with one more roof, in the copy only."""
+
+    def roof(self, **fields):
+        given = {k: v for k, v in {**GABLE, **fields}.items() if v is not None}
+        self.path = self.house / "spec" / "roof.yml"
+        self.path.write_text("schema_version: 1\nroofs:\n  - id: roof-test\n    level: lv-1\n"
+                             + "".join(f"    {k}: {v}\n" for k, v in given.items()))
+
+    def fine(self, **fields):
+        self.roof(**fields)
+        self.assertEqual(self.problems(), [], fields)
+
+    def one(self, field, why, **fields):
+        self.roof(**fields)
+        found = self.problems()
+        self.assertEqual(len(found), 1, (fields, found))
+        self.assertIn(f"roof-test.{field} ", found[0])
+        self.assertIn(why, found[0])
+
+
+class Layout(unittest.TestCase):
+    def test_the_planes_of_each_form_share_out_the_outline(self):
+        for fields, areas in (({}, [24, 24]), ({"low_side": 2}, [24, 24]), ({"form": "shed"}, [48]), ({"form": "shed", "outline": ELL}, [36]),
+                              ({"form": "hip"}, [15, 9, 15, 9]), ({"form": "flat", "outline": ELL}, [36])):
+            for turned in (False, True):  # the same roof listed the other way round
+                item = roof(**fields)
+                if turned:
+                    item["outline"] = item["outline"][1::-1] + item["outline"][:1:-1]
+                planes = roofs.layout(item)[0]
+                self.assertEqual(sorted(round(float(geometry.area(ring)), 9) for ring, _ in planes), sorted(areas), fields)
+                for ring, side in planes:
+                    self.assertGreater(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(ring, ring[1:] + ring[:1], strict=True)), 0)
+                    self.assertTrue(side is None or all(roofs._depth(p, side) >= -1e-9 for p in ring))
+
+    def test_a_shed_rises_from_the_side_it_names(self):
+        for side, high in ((1, (8, 6)), (2, (0, 0)), (3, (0, 0)), (4, (8, 6))):
+            (_, low), = roofs.layout(roof(form="shed", low_side=side))[0]
+            self.assertAlmostEqual(roofs._depth(high, low), 6 if side % 2 else 8)
+
+    def test_the_overhang_widens_every_side_and_keeps_the_ridge(self):
+        inner, outer = roofs.layout(roof(form="hip", overhang="0.5 m"))
+        self.assertAlmostEqual(sum(float(geometry.area(ring)) for ring, _ in outer), 9 * 7)
+        self.assertAlmostEqual(max(roofs._depth(p, s) for ring, s in outer for p in ring), 3)
+        self.assertAlmostEqual(min(roofs._depth(p, s) for ring, s in outer for p in ring), -0.5)
+        self.assertAlmostEqual(sum(float(geometry.area(ring)) for ring, _ in inner), 48)
+        ring = roofs.layout(roof(form="flat", outline=ELL, overhang="0.5 m"))[1][0][0]
+        self.assertAlmostEqual(float(geometry.area(ring)), 9 * 4 + 5 * 3)  # the inner corner moves out with its sides
+
+
+class Derived(unittest.TestCase):
+    def close(self, item, **wanted):
+        found = roofs.derived(item)
+        self.assertEqual(set(found), set(wanted))
+        for key, value in wanted.items():
+            self.assertAlmostEqual(found[key], value, places=6, msg=key)
+
+    def test_pitch_ridge_and_area(self):
+        root = math.sqrt(2)
+        self.close(roof(), pitch=45, ridge=5.4, area=48 * root)
+        self.close(roof(low_side=2), pitch=45, ridge=6.4, area=48 * root)
+        self.close(roof(form="hip", low_side=None), pitch=45, ridge=5.4, area=48 * root)
+        self.close(roof(form="shed"), pitch=45, ridge=8.4, area=48 * root)
+        self.close(roof(form="flat", low_side=None, pitch=None), pitch=0, ridge=2.4, area=48)
+        self.close(roof(overhang="0.5 m"), pitch=45, ridge=5.4, area=63 * root)  # the overhang adds area, not height
+        self.close(roof(form="hip", low_side=None, outline=SIX), pitch=45, ridge=2.4 + 3, area=36 * root)
+
+    def test_a_stated_ridge_gives_the_pitch_and_outranks_a_stated_one(self):
+        self.close(roof(pitch=None, ridge="5.4 m"), pitch=45, ridge=5.4, area=48 * math.sqrt(2))
+        self.close(roof(pitch="44.5 deg", ridge="5.4 m"), pitch=45, ridge=5.4, area=48 * math.sqrt(2))
+
+    def test_nothing_is_made_of_what_nobody_measured(self):
+        self.close(roof(outline=None))
+        self.close(roof(pitch=None))
+        self.close(roof(pitch=None, eaves=None, ridge="5 m"))
+        self.close(roof(eaves=None), pitch=45, area=48 * math.sqrt(2))
+
+
+class Checks(RoofCase):
+    def test_every_form_passes_whole_or_with_things_left_out(self):
+        for fields in ({}, {"low_side": 4}, {"form": "hip", "low_side": None}, {"form": "hip", "low_side": None, "outline": SIX},
+                       {"form": "shed", "outline": ELL}, {"form": "flat", "low_side": None, "pitch": None, "outline": ELL},
+                       {"outline": None}, {"eaves": None}, {"pitch": None}, {"overhang": "0.5 m", "thickness": "0.3 m"},
+                       {"outline": "[[0 m, 0 m], [8 m, 0.03 m], [8.02 m, 6 m], [0 m, 5.98 m]]"},  # no house is quite square
+                       {"eaves": "-0.4 m", "pitch": "60 deg"},  # the roof of an A-frame, down past a raised floor
+                       {"form": "hip", "low_side": None, "outline": "[[0 m, 0 m], [6 m, 0 m], [6 m, 6 m], [0 m, 6 m]]"}):
+            self.fine(**fields)
+
+    def test_roofs_may_run_into_each_other(self):
+        self.fine()
+        self.path.write_text(self.path.read_text() + "  - id: roof-wing\n    level: lv-1\n    form: gable\n    low_side: 2\n"
+                             "    outline: [[2 m, 3 m], [6 m, 3 m], [6 m, 9 m], [2 m, 9 m]]\n    eaves: 2.4 m\n    pitch: 45 deg\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_the_outline_fits_the_form(self):
+        self.one("outline", "four corners: write one roof per wing", outline=ELL)
+        self.one("outline", "four corners", outline="[[0 m, 0 m], [8 m, 0 m], [3 m, 2 m], [0 m, 6 m]]")
+        self.one("outline", "turns the same way at every corner", form="hip", low_side=None, outline=ELL)
+        self.one("outline", "turns the same way", form="hip", low_side=None, outline="[[0 m, 0 m], [4 m, 0 m], [8 m, 0 m], [8 m, 6 m]]")
+        self.one("outline", "shorter than 1 mm", form="shed", outline="[[0 m, 0 m], [8 m, 0 m], [8 m, 6 m], [8 m, 6.00000000000000001 m]]")
+        self.one("outline", "less than 1 mm wide", form="shed", outline="[[0 m, 0 m], [8 m, 0 m], [4 m, 0.00000000000000000001 m]]")
+
+    def test_which_side_is_low_is_said_for_a_gable_and_a_shed_only(self):
+        for form in ("gable", "shed"):
+            self.one("low_side", f"is missing: a {form} roof", form=form, low_side=None)
+            self.one("low_side", "is 5, but the outline has 4 sides", form=form, low_side=5)
+        self.one("low_side", "does not go with a hip roof", form="hip")
+        self.one("low_side", "does not go with a flat roof", form="flat", pitch=None)
+
+    def test_a_flat_roof_has_no_pitch(self):
+        self.one("pitch", "is a shed roof", form="flat", low_side=None)
+        self.one("ridge", "is a shed roof", form="flat", low_side=None, pitch=None, ridge="3 m")
+
+    def test_the_ridge_is_above_the_eaves(self):
+        for outline in (RECT, None):
+            self.one("ridge", "is not above `eaves`", ridge="2.4 m", outline=outline)
+
+    def test_a_roof_is_not_wholly_below_its_own_floor(self):
+        self.one("eaves", "below the floor of its own level", eaves="-3.1 m")
+        self.fine(eaves="-2.9 m")
+        self.one("eaves", "below the floor", form="flat", low_side=None, pitch=None, eaves="0 m")
+        self.one("ridge", "below the floor", outline=None, eaves=None, ridge="-1 m")
+
+    def test_the_overhang_fits_the_outline(self):
+        self.one("overhang", "is wider than the roof's outline", overhang="6.1 m")
+        self.fine(overhang="5.9 m")
+        notched = "[[0 m, 0 m], [8 m, 0 m], [8 m, 6 m], [5 m, 6 m], [5 m, 5 m], [4.5 m, 5 m], [4.5 m, 6 m], [0 m, 6 m]]"
+        self.fine(form="shed", outline=notched, overhang="0.2 m")
+        self.one("overhang", "closes a notch", form="shed", outline=notched, overhang="0.3 m")
+
+    def test_a_stated_ridge_and_pitch_agree_within_what_a_tape_and_a_level_can_tell(self):
+        self.fine(ridge="5.4 m")
+        self.fine(ridge="5.44 m")  # 5 cm
+        self.fine(ridge="5.4 m", pitch="44.1 deg")  # 9 cm, but within a degree
+        self.one("pitch", "from `eaves` to `ridge` over this outline is 45.0 deg", ridge="5.4 m", pitch="43.5 deg")
+        self.fine(ridge="5.4 m", eaves=None, pitch="10 deg")  # nothing to hold it against
+
+    def test_a_malformed_field_is_reported_once(self):
+        for fields in ({"pitch": "95 deg"}, {"pitch": "0 deg"}, {"pitch": "6 in"}, {"eaves": "high"}, {"overhang": "-1 m"}, {"form": "dome"},
+                       {"low_side": "0"}, {"low_side": "north"}, {"outline": "[[0 m, 0 m], [8 m, 0 m]]"}, {"thickness": "0 m"},
+                       {"eaves": f"1{'0' * 400} m"}, {"overhang": f"1{'0' * 400} m"},
+                       {"outline": "[[0 m, 0 m], [8 m, 6 m], [8 m, 0 m], [0 m, 6 m]]"}, {"outline": "[[0 m, 0 m], [4 m, 0 m], [8 m, 0 m]]"},
+                       {"form": None}):
+            self.roof(**fields)
+            found = self.problems()
+            self.assertEqual(len(found), 1, (fields, found))
+
+
+if __name__ == "__main__":
+    unittest.main()
