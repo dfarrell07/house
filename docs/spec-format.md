@@ -244,7 +244,7 @@ point `[x, y]` of the spec is at `(x, -y)`.
 - `DOORS`: one line in the gap and, for a door with `hinge` and `swing`, the leaf open at 90 degrees with a true quarter circle.
   `WINDOWS`: three lines in the gap. `PASSAGES`: two dashed ones. `FURNITURE`: footprints; a point when the size is unknown.
 - `ROOMS`: outlines and holes as written in the spec, usually along the middle of the walls. The area on layer `TEXT` is that of
-  the outline less its holes.
+  the outline less its holes. In a narrow room the name, area and id are drawn smaller, or turned a quarter, to stay in it.
 - `IDS`: the id beside each element. The layer is off; switch it on in the layer list.
 
 Names go in as text only, at most 255 characters with escapes; a character outside Unicode's basic plane (an emoji) becomes `?`.

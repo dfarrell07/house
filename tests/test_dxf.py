@@ -66,6 +66,19 @@ def circle(p, q):
     return (x1 + x2) / 2 - uy * away, (y1 + y2) / 2 + ux * away, radius
 
 
+def box(got):
+    """(left, bottom, right, top) of a centred text that reads across or up the page, by the plan's generous estimate of its width."""
+    x, y, height = (float(got[code]) for code in (10, 20, 40))
+    long, up = plan._text_width(got[1]) * height / dxf.CAPITALS / 2, float(got[50]) == 90
+    assert up or float(got[50]) == 0
+    tail = 0.8 * height  # to the bottom of a g
+    return (x - height / 2, y - long, x + tail, y + long) if up else (x - long, y - tail, x + long, y + height / 2)
+
+
+def apart(a, b):
+    return a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1]
+
+
 class Drawing(HouseCase):
     def text(self, **kw):
         return dxf.render(self.house, "Example cottage", KINDS, **kw)
@@ -349,6 +362,51 @@ class Names(Drawing):
         self.edit("structure.yml", "name: Bedroom", 'name: "\\x01"')
         self.assertEqual(self.problems(), [])
         self.assertNotIn("", self.texts())
+
+
+class RoomNames(Drawing):
+    def closet(self, name, width, depth):
+        """The groups of the name, the area and the id of a room of that size (metres) whose top left corner is at (-2 m, 6 m)."""
+        text = (self.house / "spec" / "structure.yml").read_text()
+        ring = ", ".join(f"[{x} m, {y} m]" for x, y in ((-2, 6), (width - 2, 6), (width - 2, 6 + depth), (-2, 6 + depth)))
+        self.edit("structure.yml", "rooms:\n  - id: rm-kitchen", f"rooms:\n  - {{id: rm-closet, level: lv-1, name: {name}, "
+                                                                 f"outline: [{ring}]}}\n  - id: rm-kitchen")
+        self.assertEqual([p for p in self.problems() if "states" not in p], [])
+        found = [got for kind, _, _, got in entities(self.text()) if kind == "TEXT"]
+        (self.house / "spec" / "structure.yml").write_text(text)
+        at = next(i for i, got in enumerate(found) if got[1] == "rm-closet")
+        self.assertEqual((found[at - 2][1], found[at - 1][1]), (name, f"{width * depth:.2f} m2"))
+        return found[at - 2:at + 1]
+
+    def test_the_name_area_and_id_keep_apart_and_in_the_room(self):
+        for name, width, depth, angle in (
+                ("Walk-in closet", 1, 2, 90), ("Walk-in closet", 0.6, 2.4, 90), ("Laundry", 0.4, 1.5, 90), ("WC", 0.4, 1.5, 90),
+                ("WC", 0.6, 2.4, 0), ("WC", 1, 1, 0), ("Walk-in closet", 1, 1, 0), ("Laundry", 3, 0.5, 0), ("Pantry", 4, 3, 0)):
+            with self.subTest(name=name, width=width, depth=depth):
+                found = self.closet(name, width, depth)
+                self.assertEqual({float(got[50]) for got in found}, {angle})
+                named, area, eid = boxes = [box(got) for got in found]
+                self.assertTrue(apart(named, area) and apart(named, eid) and apart(area, eid), boxes)
+                for left, bottom, right, top in boxes:
+                    self.assertTrue(-2000 < left and right < width * 1000 - 2000 and -6000 - depth * 1000 < bottom and top < -6000, boxes)
+
+    def test_the_area_is_under_the_name_as_one_reads_it(self):
+        named, area, eid = (tuple(float(got[c]) for c in (10, 20)) for got in self.closet("Walk-in closet", 1, 2))
+        self.assertTrue(eid[0] < named[0] < area[0] and eid[1] == named[1] == area[1])  # the page turned: down is to the right
+        named, area, eid = (tuple(float(got[c]) for c in (10, 20)) for got in self.closet("WC", 1, 1))
+        self.assertTrue(eid[1] > named[1] > area[1] and eid[0] == named[0] == area[0])
+
+    def test_all_three_step_off_a_piece_but_not_out_of_the_room(self):
+        self.edit("structure.yml", "furnishings:\n", "furnishings:\n  - {id: fur-rail, room: rm-closet, form: wardrobe, "
+                                                     "at: [-1.5 m, 6.3 m], width: 0.8 m, depth: 0.4 m}\n")
+        for _, bottom, _, top in map(box, self.closet("Closet", 1.2, 1.2)):
+            self.assertTrue(-7200 < bottom and top < -6500, (bottom, top))
+
+    def test_letters_are_as_tall_as_in_the_plan(self):
+        font = plan.drawing(self.house, "x", KINDS).font
+        tall = {got[1]: float(got[40]) for kind, _, _, got in entities(self.text()) if kind == "TEXT"}
+        self.assertAlmostEqual(tall["Kitchen"], 0.72 * font, places=3)  # the SVG gives the font height, a DXF text that of a capital
+        self.assertAlmostEqual(tall["chair"], 0.72 * 0.6 * font, places=3)
 
 
 class Command(Drawing):
