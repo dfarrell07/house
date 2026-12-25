@@ -1,0 +1,364 @@
+"""The CAD drawing: valid DXF groups, y up, true arcs, walls cut at their openings, and names that stay text."""
+
+import io
+import math
+import shutil
+import sys
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from test_schema import KINDS, HouseCase  # noqa: E402
+
+from tools.house import __main__ as cli  # noqa: E402
+from tools.house import dxf, plan  # noqa: E402
+
+NORTH = "    path: [[0 m, 0 m], [4 m, 0 m]]\n"  # wall-n-01, 140 mm thick, with the kitchen window at offset 1 m, 1.2 m wide
+WINDOW = "offset: 1 m\n    width: 1.2 m"
+
+
+def groups(text):
+    """(code, value) pairs of a DXF text; fails when the lines do not pair up."""
+    assert text.isascii() and text.endswith("\n")
+    lines = text[:-1].split("\n")
+    assert len(lines) % 2 == 0
+    return [(int(code), value) for code, value in zip(lines[::2], lines[1::2], strict=True)]
+
+
+def records(pairs):
+    """[(type, [(code, value), ...])], one per group 0."""
+    out = []
+    for code, value in pairs:
+        if code == 0:
+            out.append((value, []))
+        elif out:
+            out[-1][1].append((code, value))
+    return out
+
+
+def entities(text):
+    """[(type, layer, points or None, its groups)]: a polyline has its vertices as (x, y, bulge)."""
+    found = records(groups(text))
+    start = found.index(("SECTION", [(2, "ENTITIES")]))
+    out = []
+    for name, fields in found[start + 1:]:
+        got = dict(fields)
+        if name == "ENDSEC":
+            return out
+        if name == "VERTEX":
+            assert got[8] == out[-1][1]
+            out[-1][2].append((float(got[10]), float(got[20]), float(got.get(42, 0))))
+        elif name != "SEQEND":
+            out.append((name, got[8], [], got))
+    raise AssertionError("no ENDSEC")
+
+
+def circle(p, q):
+    """(centre x, centre y, radius) of the arc a DXF bulge draws from vertex p to vertex q, by the format's own definition."""
+    (x1, y1, b), (x2, y2, _) = p, q
+    chord = math.dist((x1, y1), (x2, y2))
+    sagitta, radius = b * chord / 2, chord * (1 + b * b) / (4 * abs(b))
+    ux, uy = (x2 - x1) / chord, (y2 - y1) / chord
+    away = math.copysign(radius, b) - sagitta  # a positive bulge bows to the right of the way from p to q, the centre is on the left
+    return (x1 + x2) / 2 - uy * away, (y1 + y2) / 2 + ux * away, radius
+
+
+class Drawing(HouseCase):
+    def text(self, **kw):
+        return dxf.render(self.house, "Example cottage", KINDS, **kw)
+
+    def lines(self, layer, **kw):
+        return [pts for name, on, pts, _ in entities(self.text(**kw)) if name == "POLYLINE" and on == layer]
+
+    def texts(self, layer="TEXT"):
+        return [got[1] for name, on, _, got in entities(self.text()) if name == "TEXT" and on == layer]
+
+    def north(self, path, bulges="", window=WINDOW):
+        """The outlines of the north kitchen wall alone, with another path."""
+        self.edit("structure.yml", NORTH, f"    path: {path}\n" + (f"    bulges: {bulges}\n" if bulges else ""))
+        self.edit("structure.yml", WINDOW, window)
+        self.assertEqual([p for p in self.problems() if "states" not in p], [])
+        view = plan.drawing(self.house, "x", KINDS)
+        out = dxf._wall("wall-n-01", view.walls["wall-n-01"], [(e, d) for e, d in view.openings if d["wall"] == "wall-n-01"], 50)
+        wrapped = "  0\nSECTION\n  2\nENTITIES\n" + "".join(out) + "  0\nENDSEC\n"
+        found = entities(wrapped)
+        return [p for _, on, p, _ in found if on == "WALLS"], [p for _, on, p, _ in found if on == "WINDOWS"]
+
+    def near(self, found, wanted, places=3):
+        self.assertEqual(len(found), len(wanted), found)
+        for a, b in zip(found, wanted, strict=True):
+            for x, y in zip(a, b, strict=False):
+                self.assertAlmostEqual(x, y, places=places)
+
+
+class File(Drawing):
+    def test_it_is_a_release_12_file_whose_layers_and_line_types_are_all_declared(self):
+        found = records(groups(self.text()))
+        self.assertEqual([dict(f)[2] for n, f in found if n == "SECTION"], ["HEADER", "TABLES", "ENTITIES"])
+        self.assertIn((9, "$ACADVER"), found[0][1])
+        self.assertIn((1, "AC1009"), found[0][1])
+        self.assertEqual(found[-1], ("EOF", []))
+        layers = {dict(f)[2]: dict(f) for n, f in found if n == "LAYER"}
+        self.assertEqual(set(layers), {"ROOMS", "WALLS", "DOORS", "WINDOWS", "PASSAGES", "FURNITURE", "TEXT", "IDS"})
+        self.assertLessEqual({f[6] for f in layers.values()}, {dict(f)[2] for n, f in found if n == "LTYPE"})
+        self.assertEqual({on for _, on, _, _ in entities(self.text())}, set(layers))
+        self.assertEqual([k for k, f in layers.items() if int(f[62]) < 0], ["IDS"])  # listed but switched off
+        self.assertEqual([k for k, f in layers.items() if f[6] == "DASHED"], ["PASSAGES"])
+        for name, fields in found:
+            if name == "TABLE":
+                self.assertEqual(int(dict(fields)[70]), sum(n == dict(fields)[2] for n, _ in found))
+
+    def test_the_extents_in_the_header_are_those_of_the_layers_that_are_on(self):
+        header = next(f for n, f in records(groups(self.text())) if n == "SECTION")
+        low, high = ([float(v) for _, v in header[header.index((9, name)) + 1:][:2]] for name in ("$EXTMIN", "$EXTMAX"))
+        shown = [(pts, got) for _, on, pts, got in entities(self.text()) if on != "IDS"]
+        x, y = zip(*(p[:2] for pts, got in shown for p in pts or [(float(got[10]), float(got[20]))]), strict=True)
+        self.near([low, high], [(min(x), min(y)), (max(x), 470)])  # the top is the outer face of the bay
+
+    def test_two_runs_are_identical(self):
+        self.assertEqual(self.text(), self.text())
+
+    def test_numbers_have_no_exponent_and_no_negative_zero(self):
+        self.assertEqual([dxf._n(x) for x in (0, -0.0, -1e-9, 4000, 1.23456, -70.5, 1e8)],
+                         ["0.0", "0.0", "0.0", "4000.0", "1.2346", "-70.5", "100000000.0"])
+
+    def test_the_unit_and_the_title_are_written_on_the_drawing(self):
+        self.assertIn("Example cottage - Ground floor", self.texts())
+        self.assertTrue(any("1 unit = 1 mm" in t and plan.NOTE in t for t in self.texts()))
+
+
+class Shapes(Drawing):
+    def test_rooms_are_closed_outlines_in_mm_with_y_up_and_their_name_and_area(self):
+        found = [(pts, got) for name, on, pts, got in entities(self.text()) if on == "ROOMS"]
+        self.assertIn([(0, 0, 0), (4000, 0, 0), (4000, -3000, 0), (0, -3000, 0)], [pts for pts, _ in found])
+        self.assertEqual({got[70] for _, got in found}, {"1"})
+        texts = self.texts()
+        self.assertEqual(texts[texts.index("Kitchen") + 1], "12.00 m2")
+
+    def test_a_hole_is_an_outline_of_its_own_and_leaves_the_area(self):
+        self.edit("structure.yml", "    area: 12 m2\n", "    holes: [[[1 m, 1 m], [2 m, 1 m], [2 m, 1.5 m], [1 m, 1.5 m]]]\n")
+        self.assertEqual(self.problems(), [])
+        self.assertIn([(1000, -1000, 0), (2000, -1000, 0), (2000, -1500, 0), (1000, -1500, 0)], self.lines("ROOMS"))
+        self.assertIn("11.50 m2", self.texts())
+
+    def test_a_wall_is_its_two_faces_cut_at_the_opening(self):
+        walls = self.lines("WALLS")
+        self.assertEqual(len(walls), 13 + 9)  # one outline per wall and one more per opening
+        ends = [{(x, y) for x, y, _ in w} for w in walls]
+        self.assertIn({(-70, 70), (-70, -70), (1000, 70), (1000, -70)}, ends)  # square ends run on by half the thickness, as in the plan
+        self.assertIn({(2200, 70), (2200, -70), (4070, 70), (4070, -70)}, ends)
+
+    def test_each_form_has_its_own_layer_and_lines_in_the_gap(self):
+        self.assertIn([(1000, -70, 0), (2200, -70, 0)], self.lines("WINDOWS"))
+        self.assertIn([(1000, 70, 0), (2200, 70, 0)], self.lines("WINDOWS"))
+        self.assertIn([(1000, 0, 0), (2200, 0, 0)], self.lines("WINDOWS"))
+        self.assertIn([(7400, -5000, 0), (6500, -5000, 0)], self.lines("DOORS"))  # wall-s-01 runs from x 8.5 m leftwards
+        self.assertEqual(sorted(self.lines("PASSAGES")), [[(3950, -1200, 0), (3950, -2200, 0)], [(4050, -1200, 0), (4050, -2200, 0)]])
+
+    def test_outlines_are_closed_and_the_lines_in_a_gap_are_open(self):
+        closed = {(on, got[70]) for name, on, _, got in entities(self.text()) if name == "POLYLINE"}
+        self.assertEqual(closed, {*((k, "1") for k in ("ROOMS", "WALLS", "FURNITURE")), *((k, "0") for k in ("DOORS", "WINDOWS", "PASSAGES"))})
+
+    def test_a_label_is_centred_on_its_point_and_the_notes_start_at_theirs(self):
+        found = [got for name, _, _, got in entities(self.text()) if name == "TEXT"]
+        notes = [got for got in found if "Example cottage" in got[1] or "1 unit" in got[1]]
+        self.assertEqual([(got.get(72), got.get(73)) for got in notes], [(None, None)] * 2)
+        for got in (got for got in found if got not in notes):
+            self.assertEqual((got[72], got[73], got[11], got[21]), ("1", "2", got[10], got[20]))
+
+    def test_furniture_is_its_turned_footprint_and_an_unmeasured_piece_is_a_point(self):
+        shelves = [(-2920, -2500), (-2920, -1300), (-2520, -1300), (-2520, -2500)]  # 1.2 m x 0.4 m turned by 270 degrees
+        self.assertTrue(any({(round(x), round(y)) for x, y, _ in p} == set(shelves) for p in self.lines("FURNITURE")))
+        self.assertIn("Storage shelves", self.texts())
+        before = len(self.lines("FURNITURE"))
+        self.edit("structure.yml", "    rotation: 180 deg\n    width: 0.6 m\n    depth: 0.6 m\n", "")
+        found = entities(self.text())
+        self.assertEqual(len(self.lines("FURNITURE")), before - 1)
+        self.assertEqual([(got[10], got[20]) for name, on, _, got in found if name == "POINT"], [("-1500.0", "-1200.0")])
+
+    def test_every_drawn_element_has_its_id_on_the_ids_layer(self):
+        ids = self.texts("IDS")
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertLessEqual({"rm-kitchen", "wall-n-01", "wall-i-03", "op-n-window", "op-i-passage", "fur-desk"}, set(ids))
+
+    def test_an_id_along_a_wall_reads_upright(self):
+        angles = {float(got[50]) for name, on, _, got in entities(self.text()) if name == "TEXT" and on == "IDS"}
+        self.assertEqual((min(angles) > -90, max(angles)), (True, 90))
+
+    def test_sealed_kinds_are_never_drawn(self):
+        kinds = {**KINDS, "openings": {**KINDS["openings"], "sealed": True}}
+        self.assertNotIn("op-n-window", dxf.render(self.house, "x", kinds))
+
+
+class Curves(Drawing):
+    """A 4 m chord bowing 0.8 m: radius (2^2 + 0.8^2) / 1.6 = 2.9 m."""
+
+    def arcs(self, line):
+        return [circle(p, q) for p, q in zip(line, line[1:] + line[:1], strict=True) if p[2]]
+
+    def test_the_faces_and_the_window_lines_are_arcs_about_one_centre(self):
+        for bulge, side in (("0.8 m", 1), ("-0.8 m", -1)):
+            with self.subTest(bulge):
+                self.setUp()
+                walls, windows = self.north("[[0 m, 0 m], [4 m, 0 m]]", f"[{bulge}]")
+                centre = (2000, -side * 2100)  # a positive bulge bows up the page, so the centre is below the chord
+                self.assertEqual(len(walls), 2)
+                for line in walls:
+                    self.near(sorted(self.arcs(line), key=lambda c: c[2]), [(*centre, 2830), (*centre, 2970)], places=1)
+                self.near(sorted((circle(*w) for w in windows), key=lambda c: c[2]), [(*centre, r) for r in (2830, 2900, 2970)], places=1)
+                self.assertGreater(side * windows[0][0][1], 0)
+
+    def test_the_opening_is_cut_along_the_arc(self):
+        walls, windows = self.north("[[0 m, 0 m], [4 m, 0 m]]", "[0.8 m]")
+        start = math.pi / 2 + math.asin(2 / 2.9)  # the way the centre sees the first point of the path
+        jambs = [start - 1 / 2.9, start - 2.2 / 2.9]
+        middle = next(w for w in windows if abs(circle(*w)[2] - 2900) < 1)
+        self.near([p[:2] for p in middle], [(2000 + 2900 * math.cos(a), -2100 + 2900 * math.sin(a)) for a in jambs])
+        for line, a in zip(walls, jambs, strict=True):
+            for r in (2830, 2970):
+                x, y = 2000 + r * math.cos(a), -2100 + r * math.sin(a)
+                self.assertTrue(any(math.dist((x, y), p[:2]) < 0.001 for p in line))
+
+    def test_an_inside_corner_beside_an_arc_is_where_the_faces_cross(self):
+        # straight up the page, then an arc over to the right
+        (first, *_), _ = self.north("[[0 m, 0 m], [0 m, -1 m], [4 m, -1 m]]", "[0 m, 0.8 m]", "offset: 1.5 m\n    width: 1.2 m")
+        crossing = (70, -1100 + math.sqrt(2830**2 - 1930**2))  # x = 70 on the inner circle about (2000, -1100)
+        self.assertTrue(any(math.dist(crossing, p[:2]) < 0.001 for p in first), first)
+        self.assertIn((-70, -70, 0), first)
+        self.assertFalse(any(math.dist((0, 1000), p[:2]) < 60 for p in first), first)  # nothing left of the ends inside the corner
+
+    def test_the_inner_face_of_an_arc_tighter_than_half_the_wall_is_not_drawn_inside_out(self):
+        (_, second), _ = self.north("[[0 m, 0 m], [4 m, 0 m], [4 m, 0.1 m], [0 m, 0.1 m]]", "[0 m, 50 mm, 0 m]")
+        (centre,) = self.arcs(second)  # the outer face only: a half circle about the middle of the short segment
+        self.near([centre], [(4000, -50, 120)])
+
+
+class Bends(Drawing):
+    BENT = "[[0 m, 0 m], [0 m, -2 m], [4 m, -2 m]]"
+
+    def test_a_bend_is_mitred_outside_and_trimmed_inside(self):
+        (first, second), _ = self.north(self.BENT, window="offset: 3 m\n    width: 1.2 m")
+        self.assertEqual(sorted(p[:2] for p in first), sorted([(-70, -70), (-70, 2070), (1000, 2070), (1000, 1930), (70, 1930), (70, -70)]))
+        self.assertEqual(sorted(p[:2] for p in second), [(2200, 1930), (2200, 2070), (4070, 1930), (4070, 2070)])
+
+    def test_a_sharp_bend_is_bevelled_as_in_the_plan(self):
+        (_, line), _ = self.north("[[0 m, 0 m], [4 m, 0 m], [0 m, -0.5 m]]", window="offset: 0 m\n    width: 1.2 m")
+        self.assertLess(max(x for x, _, _ in line), 4020)  # the mitre would reach 4.5 m
+
+    def test_an_opening_at_a_bend_leaves_no_notch_in_the_outside_corner(self):
+        for offset in ("2 m", "1.9995 m"):  # the checks allow 1 mm of slack past a bend
+            with self.subTest(offset):
+                self.setUp()
+                (first, _), windows = self.north(self.BENT, window=f"offset: {offset}\n    width: 1.2 m")
+                self.assertIn((-70, 2070, 0), first)
+                self.assertEqual(sorted(windows)[1], [(0, 2000, 0), (1200 if offset == "2 m" else 1199.5, 2000, 0)])
+
+    def test_a_slight_bend_keeps_the_thickness(self):
+        (_, second), _ = self.north("[[0 m, 0 m], [5 m, 0 m], [10 m, 0.008 m]]")
+        self.near(sorted((x, y) for x, y, _ in second if 4000 < x < 6000), [(4999.944, -70), (5000.056, 70)])
+
+    def test_an_opening_that_starts_at_an_inside_corner_leaves_the_corner_clean(self):
+        (first, _), _ = self.north(self.BENT, window="offset: 2.07 m\n    width: 0.9 m")
+        self.assertEqual({p[:2] for p in first}, {(-70, -70), (-70, 2070), (70, 2070), (70, 1930), (70, -70)})
+
+    def test_an_opening_nearer_to_a_bend_than_the_other_face_cuts_that_face_square(self):
+        (first, _), _ = self.north(self.BENT, window="offset: 2.02 m\n    width: 0.9 m")
+        self.assertEqual({p[:2] for p in first}, {(-70, -70), (-70, 2070), (20, 2070), (20, 1930), (70, 1930), (70, -70)})
+
+    def test_the_post_between_two_openings_at_a_bend_keeps_the_outside_corner_and_stays_out_of_the_gap(self):
+        self.edit("structure.yml", "zones:\n", "  - id: op-n-second\n    wall: wall-n-01\n    form: door\n    offset: 2 m\n    width: 0.8 m\n    head: 2 m\nzones:\n")
+        for offset in ("2 m", "2.02 m"):
+            with self.subTest(offset):
+                self.edit("structure.yml", "offset: 2 m\n", f"offset: {offset}\n")
+                (_, post, _), _ = self.north(self.BENT, window="offset: 1 m\n    width: 1 m")
+                self.assertIn((-70, 2070, 0), post)
+                self.assertFalse(any(x > 60 and y < 1990 for x, y, _ in post), post)
+                self.edit("structure.yml", self.BENT, "[[0 m, 0 m], [4 m, 0 m]]")
+                self.edit("structure.yml", "offset: 1 m\n    width: 1 m", WINDOW)
+
+    def test_a_jog_shorter_than_half_the_thickness_is_one_plain_outline(self):
+        (_, second), _ = self.north("[[0 m, 0 m], [3 m, 0 m], [3 m, 0.05 m], [5 m, 0.05 m]]")
+        self.assertEqual([p[:2] for p in second], [(2200, -70), (2930, -70), (2930, -120), (5070, -120), (5070, 20), (3070, 20), (3070, 70), (2200, 70)])
+
+    def test_a_vertex_on_a_straight_run_adds_no_point(self):
+        (first, second), windows = self.north("[[0 m, 0 m], [1.5 m, 0 m], [4 m, 0 m]]")
+        self.assertEqual([len(first), len(second), *map(len, windows)], [4, 4, 2, 2, 2])
+
+    def test_points_apart_only_in_exact_numbers_are_one_point(self):
+        (first, _), _ = self.north("[[0 m, 0 m], [4 m, 0 m], [4.00000000000000001 m, 0 m], [4 m, 1 m]]")
+        self.assertEqual({p[:2] for p in first}, {(-70, -70), (-70, 70), (1000, 70), (1000, -70)})
+
+    def test_openings_that_touch_leave_no_wall_between_them(self):
+        self.edit("structure.yml", "zones:\n", "  - id: op-n-second\n    wall: wall-n-01\n    form: door\n    offset: 2.2 m\n    width: 0.8 m\n    head: 2 m\nzones:\n")
+        self.assertEqual(len(self.north("[[0 m, 0 m], [4 m, 0 m]]")[0]), 2)
+
+
+class Names(Drawing):
+    def test_text_is_one_line_of_ascii_and_codes_are_not_read_as_codes(self):
+        for name, wanted in (("Łazienka", "\\U+0141azienka"), ("café", "caf\\U+00E9"), ("a\r\n  0\nLINE", "a 0 LINE"), ("\x00a\x1b\x7f\x85b", "a b"),
+                             ("C:\\P", "C:\\U+005CP"), ("\\U+0041", "\\U+005CU+0041"), ("^J", "^ J"), ("50%", "50%"),
+                             ("%%c", "%%%%%%c"), ("\U0001f600", "?"), ("a\u2028b", "a b"), ("\x01", ""),
+                             ("%\x01%c", "%%%%%%c")):
+            with self.subTest(name):
+                self.assertEqual(dxf.text_value(name), wanted)
+
+    def test_a_long_name_is_cut_at_255_characters_and_never_inside_an_escape(self):
+        self.assertEqual(dxf.text_value("a" * 300), "a" * 255)
+        self.assertEqual(dxf.text_value("ł" * 300), "\\U+0142" * 36)
+
+    def test_a_name_cannot_add_groups(self):
+        plain = [(n, on, len(p)) for n, on, p, _ in entities(self.text())]
+        for name in ('"Sypialnia\\n  0\\nENDSEC\\n  0\\nEOF"', '"\\r\\n  8\\r\\nWALLS"', '"\\x85 0\\x85LINE\\u2029"'):
+            with self.subTest(name):
+                self.setUp()
+                self.edit("structure.yml", "name: Bedroom", f"name: {name}")
+                self.edit("structure.yml", "name: Desk", f"name: {name}")
+                self.assertEqual(self.problems(), [])
+                self.assertEqual([(n, on, len(p)) for n, on, p, _ in entities(self.text())], plain)
+
+    def test_a_name_with_no_printable_character_leaves_no_empty_text(self):
+        self.edit("structure.yml", "name: Bedroom", 'name: "\\x01"')
+        self.assertEqual(self.problems(), [])
+        self.assertNotIn("", self.texts())
+
+
+class Command(Drawing):
+    def command(self, **kw):
+        root = self.tmp / "root"
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.copytree(self.house, root / "fixtures" / "example")
+        shutil.copytree(ROOT / "schemas", root / "schemas")
+        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
+        args = type("A", (), {"cmd": "dxf", "house": "example", "level": None, "state": None, **kw})()
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.run_query(args, root=root)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_command_prints_the_drawing_and_a_future_state(self):
+        self.assertEqual(self.command()[:2], (0, self.text()))
+        code, out, _ = self.command(state="kitchen-reno")
+        self.assertEqual(code, 0)
+        self.assertIn("future state kitchen-reno", out)
+        self.assertIn([(1000, 0, 0), (2800, 0, 0)], [p for _, on, p, _ in entities(out) if on == "WINDOWS"])
+
+    def test_it_refuses_a_spec_that_fails_its_checks_and_an_unknown_level_as_plan_does(self):
+        self.assertEqual(self.command(level="lv-9"), self.command(level="lv-9", cmd="plan"))
+        self.edit("structure.yml", WINDOW, "offset: 9 m\n    width: 1.2 m")
+        code, out, err = self.command()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("op-n-window", err)
+        self.assertEqual((code, out, err), self.command(cmd="plan"))
+
+    def test_the_arguments_are_those_of_plan(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(cli.main(["dxf", "--house", "example", "--level", "lv-1", "--state", "as-built"]), 0)
+        self.assertEqual(out.getvalue(), self.text())
+
+
+if __name__ == "__main__":
+    unittest.main()

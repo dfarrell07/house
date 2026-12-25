@@ -230,6 +230,25 @@ scale bar and a "not for construction" note; x runs right and y down the page. A
 kept on its piece: turned a quarter or drawn a little smaller when that makes it fit, else left out (the shape and its id stay). A
 piece with an `outline` is judged by its bounding box. A room always keeps its name.
 
+## CAD drawing
+
+`make dxf [HOUSE=h] [LEVEL=lv-1] [STATE=id]` (`python3 -m tools.house dxf`) prints the same level as an ASCII DXF, release 12, the
+version most CAD programs open (`make -s dxf HOUSE=example > build/plan.dxf`). It is full size: 1 unit is 1 mm. Release 12 has no
+field for the unit, so when a program asks on import, answer millimetres. y runs up, so the drawing looks like the plan and a
+point `[x, y]` of the spec is at `(x, -y)`.
+
+- `WALLS`: the two faces and ends of each solid stretch of a wall, cut at its openings. A curved wall is made of true arcs. Each
+  wall is an outline of its own, so outlines overlap where two walls meet, as the plan draws them. An outline can cross itself at a
+  bend sharper than 90 degrees, by a curve, at a bend with less wall beside it than the thickness (a short return, a post between
+  two openings), or where the wall passes closer to itself than its thickness.
+- `DOORS` (one line in the gap), `WINDOWS` (three) and `PASSAGES` (two dashed). `FURNITURE`: footprints; a point when the size is
+  unknown.
+- `ROOMS`: outlines and holes as written in the spec, usually along the middle of the walls. The area on layer `TEXT` is that of
+  the outline less its holes.
+- `IDS`: the id beside each element. The layer is off; switch it on in the layer list.
+
+Names go in as text only, at most 255 characters with escapes; a character outside Unicode's basic plane (an emoji) becomes `?`.
+
 ## 3D model
 
 `make gltf [HOUSE=h] [STATE=id] [OUT=file.glb]` (`python3 -m tools.house gltf`) writes a glTF 2.0 binary, by default
@@ -350,7 +369,7 @@ A reference counts whether it held before the change, after it or both, so a dev
 Direct ties only: a changed opening touches its wall, not the room behind it (`make show ID=wall-n-01` goes on from there).
 Levels and buildings are left out on both sides, since everything stands in them: a changed level lists none of what is on it.
 
-`make export`, `make plan`, `make gltf` and `make quantities` take `STATE=id`; the export then carries `"state"`.
+`make export`, `make plan`, `make dxf`, `make gltf` and `make quantities` take `STATE=id`; the export then carries `"state"`.
 A change set may end with `checks:`, assertions that must hold on the stored fields after its operations (and the earlier ones):
 
 ```yaml
