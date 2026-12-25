@@ -230,6 +230,14 @@ scale bar and a "not for construction" note; x runs right and y down the page. A
 kept on its piece: turned a quarter or drawn a little smaller when that makes it fit, else left out (the shape and its id stay). A
 piece with an `outline` is judged by its bounding box. A room always keeps its name.
 
+A level that holds anything marked `new` or `demolish` shows it, with a legend; one that holds neither looks as it always did.
+
+- `new`: green, and a wall or a piece of furniture light inside.
+- `demolish`: a dashed red outline, not filled, drawn over what takes its place. The stretch of a standing wall that an opening gives
+  back is grey, a name is struck through (that of a piece is left out where another lies), and a stair has no arrow.
+- An element without a `status` takes that of what it is part of: an opening its wall's, a wall, room or stair its level's (a stair
+  the level of its foot), a level its building's. Furniture takes none: that a room goes does not say what happens to the sofa.
+
 ## CAD drawing
 
 `make dxf [HOUSE=h] [LEVEL=lv-1] [STATE=id]` (`python3 -m tools.house dxf`) prints the same level as an ASCII DXF, release 12, the

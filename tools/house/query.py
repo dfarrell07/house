@@ -58,6 +58,15 @@ def index(house_dir):
     return found
 
 
+def status(item, found):
+    """An element's `status`, else that of what it is part of: an opening of its wall, a wall, room or stair of its level, a level of its
+    building. Furniture only stands in a room, so nothing is taken from the room. None when nobody says."""
+    while item and "status" not in item:
+        holder = next((item[k] for k in ("wall", "level", "building") if k in item), None)
+        item = found[holder]["data"] if holder in found else None
+    return item["status"] if item else None
+
+
 def _refs_in(item, schema, path=""):
     """(field path, referenced id) for every reference field of an element, nested items and lists included."""
     for key, fs in schema.get("fields", {}).items():
