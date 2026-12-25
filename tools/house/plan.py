@@ -369,14 +369,18 @@ def _level_in_stack(item, elements):
         hops, item = hops + 1, elements[below][1]
 
 
-def _clear_of(x, y, font, boxes, room, above, below):
+def _clear_of(x, y, font, boxes, floor, above, below, across):
     """Where a room's name goes: the centre, or the nearest step up or down where pieces cover less of it, best none. The name reaches
-    `above` and `below` that point, and a step keeps it between the top and bottom of the `room`."""
+    `above` and `below` that point and `across` to either side, and a step keeps it between the top and bottom of the `floor`."""
     def covered(at):
         return round(sum(max(min(at + below, bottom) - max(at - above, top), 0) for left, top, right, bottom in boxes
-                         if left - font < x < right + font))
+                         if left - across < x < right + across))
 
-    return min([y] + [min(max(y + step * font, room[0] + above), room[1] - below) for step in (2, -2, 3, -3, 4, -4)], key=covered)
+    first, last = floor[0] + above, floor[1] - below
+    if first > last:  # it fits nowhere
+        return y
+    steps = [0, *(step for k in range(2, int((last - first) / font) + 2) for step in (k, -k))]
+    return min((min(max(y + step * font, first), last) for step in steps), key=covered)
 
 
 def _bar_length(extent_mm):
@@ -453,8 +457,9 @@ def room_label(name, outline, room, view, below=0.5):
     # the outline may run along the middle of the walls, so half a font height is left for them
     size, up = _fit(name, font, max(xs) - min(xs) - font / 2, max(ys) - min(ys) - font / 2)
     size = max(size, LEAST * font)  # a room always keeps its name
-    above, below = (_text_width(name) * size / 2,) * 2 if up else (size, below * size)
-    return x, _clear_of(x, y, font, view.boxes, (min(ys), max(ys)), above, below), size, up
+    along = _text_width(name) * size / 2
+    above, below, across = (along, along, below * size) if up else (size, below * size, along)
+    return x, _clear_of(x, y, font, view.boxes, (min(ys), max(ys)), above, below, across), size, up
 
 
 def _walls(walls, status, font):
@@ -542,9 +547,8 @@ def render(house_dir, house_name, kinds, level=None, state=None):
         name = str(d.get("name", e))
         x, y, size, up = room_label(name, pts, d, view)
         out.append(_label(name, x, y, size, up, **{"new": {"fill": NEW}, "demolish": STRUCK}.get(status[e], {})))
-        if not stays(e):  # the name of the room that takes its place keeps off this one; it looks only at its own middle, so wider
-            a, b, c, g = _label_box(name, x, y, size, up)
-            view.boxes.append((a - (c - a) / 2, b, c + (c - a) / 2, g))
+        if not stays(e):  # the name of the room that takes its place keeps off this one
+            view.boxes.append(_label_box(name, x, y, size, up))
     y = bottom + 2 * font
     out.append(f"<g{_attrs(class_='scale-bar', stroke='#222', stroke_width=font / 8)}>")
     out.append(_tag("line", x1=left, y1=y, x2=left + bar, y2=y))

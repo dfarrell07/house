@@ -8,6 +8,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -147,6 +148,23 @@ class Plan(Drawn):
         code, out, err = self.command()
         self.assertEqual((code, out), (1, ""))
         self.assertIn("nothing to draw", err)
+
+
+class RoomNames(unittest.TestCase):
+    def name(self, text, outline, boxes=(), holes=()):
+        """((left, top, right, bottom) that the name of a room covers, by the estimate of its width, its size, whether it is turned)."""
+        room = {"holes": [[[f"{x} mm", f"{y} mm"] for x, y in ring] for ring in holes]}
+        x, y, size, up = plan.room_label(text, outline, room, SimpleNamespace(font=150, boxes=list(boxes)))
+        return plan._label_box(text, x, y, size, up), size, up
+
+    def test_a_name_keeps_off_a_stair_beside_its_middle_however_far_it_must_step(self):
+        ring = [(0, 0), (3400, 0), (3400, 7000), (0, 7000)]
+        for stair in ((50, 1500, 950, 5500), (2450, 2500, 3350, 6900)):
+            (left, top, right, bottom), size, _ = self.name("Living and dining room", ring, [stair])
+            self.assertTrue(left < stair[2] and right > stair[0])  # it is long enough to reach the stair
+            self.assertTrue(0 < top and bottom <= stair[1] or stair[3] <= top and bottom < 7000, (top, bottom))
+            self.assertEqual(size, 150)
+        self.assertEqual(self.name("Study", ring, [(50, 1500, 950, 5500)]), self.name("Study", ring))  # a short one stays in the middle
 
 
 class Status(Drawn):
