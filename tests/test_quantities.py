@@ -101,9 +101,37 @@ class Walls(QuantityCase):
         self.structure(WALL, "")
         self.assertEqual(list(self.table("walls")["wall-n-01"].values())[5:], ["", "2.400", "0.140", "", "1.440", ""])
 
-    def test_an_opening_marked_demolish_still_cuts_its_wall(self):
+    def replaced(self):
+        """The kitchen window (1.44 m2) is to be demolished for one of 2.4 m2 in the same place."""
         self.structure("    name: Kitchen window\n", "    status: demolish\n")
-        self.assertEqual(self.table("walls")["wall-n-01"]["net_area_m2"], "8.160")
+        self.structure("openings:\n", "openings:\n  - {id: op-n-new, wall: wall-n-01, form: window, status: new, offset: 1 m, "
+                                      "width: 2 m, sill: 0.9 m, head: 2.1 m}\n")
+
+    def cuts(self):
+        return list(self.table("walls")["wall-n-01"].values())[-2:]
+
+    def test_an_opening_to_be_demolished_cuts_nothing_from_a_wall_that_stays(self):
+        self.structure("    name: Kitchen window\n", "    status: demolish\n")
+        self.assertEqual(self.cuts(), ["0.000", "9.600"])
+
+    def test_a_window_and_the_one_that_replaces_it_are_not_both_cut(self):
+        self.replaced()
+        self.assertEqual(self.cuts(), ["2.400", "7.200"])
+        self.structure(WALL, WALL + LAYERS)
+        self.assertEqual(list(self.table("materials")["cork", "10.000", "existing"].values())[3:5], ["7.200", "0.072"])
+
+    def test_a_wall_to_be_demolished_has_the_openings_it_has_until_then(self):
+        self.structure("    status: existing\n", "    status: demolish\n")
+        self.assertEqual(self.cuts(), ["1.440", "8.160"])
+        self.structure("    name: Kitchen window\n", "    status: demolish\n")
+        self.assertEqual(self.cuts(), ["1.440", "8.160"])
+
+    def test_the_status_is_that_of_what_the_element_is_part_of(self):
+        self.structure("    building: bld-main\n", "    building: bld-main\n    status: new\n")
+        self.assertEqual({k: r["status"] for k, r in self.table("walls").items() if r["status"] != "new"}, {"wall-n-01": "existing"})
+        self.assertEqual({k: r["status"] for k, r in self.table("openings").items() if r["status"] != "new"}, {"op-n-window": "existing"})
+        self.assertEqual({r["status"] for r in self.table("rooms").values()}, {"new"})
+        self.assertEqual({r["status"] for r in self.table("materials").values()}, {"new"})
 
     def test_an_opening_a_millimetre_over_its_wall_leaves_no_negative_area(self):
         self.structure("    offset: 1 m\n    width: 1.2 m\n    sill: 0.9 m\n    head: 2.1 m\n",
@@ -120,7 +148,7 @@ class Openings(QuantityCase):
         openings = self.table("openings")
         self.assertEqual(len(openings), 9)
         self.assertEqual(list(openings["op-n-window"].values()),
-                         ["op-n-window", "Kitchen window", "wall-n-01", "window", "", "1.200", "1.200", "1.440", "0.900"])
+                         ["op-n-window", "Kitchen window", "wall-n-01", "window", "existing", "1.200", "1.200", "1.440", "0.900"])
         self.assertEqual(list(openings["op-front-door"].values()),
                          ["op-front-door", "", "wall-s-01", "door", "", "0.900", "2.100", "1.890", "0.000"])
 
