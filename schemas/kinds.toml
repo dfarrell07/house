@@ -62,6 +62,18 @@ width = { dim = "length", min = "1 mm" }
 sill = { dim = "length", min = "0 mm" }
 head = { dim = "length", min = "1 mm" }
 
+# A stair climbs from `level` to `to` along `path` (docs/spec-format.md "Stairs"); `flights` splits `risers` over the path's segments.
+[stairs]
+prefix = "st"
+required = ["level", "to", "path", "width", "risers"]
+[stairs.fields]
+level = { ref = "lv" }
+to = { ref = "lv" }
+path = { type = "polyline2" }
+width = { dim = "length", min = "1 cm" }
+risers = { type = "int", min = 2, max = 1000 }
+flights = { type = "int", min = 0, many = true }
+
 # Provenance (docs/spec-format.md "Evidence and measurements"): a measurement keeps what was read, how well and when, apart from
 # the adopted value on the element; a media element is a fingerprint of a photo, scan or document, never its path or contents.
 [media]

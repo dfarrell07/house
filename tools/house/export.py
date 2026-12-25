@@ -2,16 +2,16 @@
 
 Only plain elements are exported (sealed kinds never live in plain files). Every quantity becomes
 `{"text": "8 ft", "si": 2.4384, "unit": "m"}` so a reader needs no unit table; `si` is a float of the exact value. Derived values
-(room area from its outline, wall path length, circuit load and utilisation) sit under `derived`, never mixed into the elements, and
-are shown, not enforced: a circuit above 80 % is information for the owner, not an error. The text is stable (sorted keys, fixed
-indent, no timestamps), so two runs on the same spec are byte-identical and a diff shows only real changes.
+(room area from its outline, wall path length, a stair's rise and going, circuit load and utilisation) sit under `derived`, never
+mixed into the elements, and are shown, not enforced: a circuit above 80 % is information for the owner, not an error. The text is
+stable (sorted keys, fixed indent, no timestamps), so two runs on the same spec are byte-identical and a diff shows only real changes.
 """
 
 import json
 import math
 from fractions import Fraction
 
-from . import geometry, query, spec, units
+from . import geometry, query, spec, stairs, units
 
 SCHEMA_VERSION = 1
 _SI_UNIT = {"length": "m", "area": "m2", "current": "A", "voltage": "V", "power": "W", "flow": "m3/s", "apparent_power": "VA",
@@ -89,6 +89,9 @@ def _derive(idx):
                 if (not geometry.polyline_problem(pts) and not geometry.curve_problem(pts, sagittas)
                         and not geometry.curve_clash(pts, sagittas)):  # else `check` reports it
                     derived[eid] = {"length": {"si": _number(geometry.curved_length(pts, sagittas)), "unit": "m"}}
+            elif e["kind"] == "stairs":
+                found = stairs.derived(data, {i: (v["kind"], v["data"]) for i, v in idx.items()})
+                derived[eid] = {k: {"si": _number(v), "unit": "m"} for k, v in found.items()}
         except (geometry.GeometryError, units.UnitError, ArithmeticError):
             continue
     for cid, c in sorted(idx.items()):
