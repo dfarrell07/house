@@ -5,6 +5,7 @@ import math
 import shutil
 import sys
 import unittest
+import xml.etree.ElementTree as ET
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -12,9 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from test_schema import KINDS, HouseCase  # noqa: E402
+from test_stairs import DOGLEG, ELL, StairCase  # noqa: E402
 
 from tools.house import __main__ as cli  # noqa: E402
-from tools.house import dxf, plan  # noqa: E402
+from tools.house import dxf, geometry, plan  # noqa: E402
 
 NORTH = "    path: [[0 m, 0 m], [4 m, 0 m]]\n"  # wall-n-01, 140 mm thick, with the kitchen window at offset 1 m, 1.2 m wide
 WINDOW = "offset: 1 m\n    width: 1.2 m"
@@ -115,9 +117,9 @@ class File(Drawing):
         self.assertIn((1, "AC1009"), found[0][1])
         self.assertEqual(found[-1], ("EOF", []))
         layers = {dict(f)[2]: dict(f) for n, f in found if n == "LAYER"}
-        self.assertEqual(set(layers), {"ROOMS", "WALLS", "DOORS", "WINDOWS", "PASSAGES", "FURNITURE", "TEXT", "IDS"})
+        self.assertEqual(set(layers), {"ROOMS", "WALLS", "DOORS", "WINDOWS", "PASSAGES", "STAIRS", "FURNITURE", "TEXT", "IDS"})
         self.assertLessEqual({f[6] for f in layers.values()}, {dict(f)[2] for n, f in found if n == "LTYPE"})
-        self.assertEqual({on for _, on, _, _ in entities(self.text())}, set(layers))
+        self.assertEqual({on for _, on, _, _ in entities(self.text())}, set(layers) - {"STAIRS"})  # the example has one level
         self.assertEqual([k for k, f in layers.items() if int(f[62]) < 0], ["IDS"])  # listed but switched off
         self.assertEqual([k for k, f in layers.items() if f[6] == "DASHED"], ["PASSAGES"])
         for name, fields in found:
@@ -273,6 +275,66 @@ class Swings(Drawing):
 
     def test_a_door_that_does_not_say_how_it_hangs_is_its_line_in_the_gap_alone(self):
         self.assertEqual((len(self.lines("DOORS")), self.swings("")), (6, []))
+
+
+class Stairs(StairCase):
+    """A house of two levels and one stair, whose upper level has a room of its own."""
+
+    CASES = (("[[5 m, 2 m], [8 m, 2 m]]", 16, None, "0.8 m"), ("[[8 m, 2 m], [5 m, 2 m]]", 16, None, "1.2 m"),
+             ("[[2.5 m, 0 m], [2.5 m, -3.5 m]]", 16, None, "0.6 m"), ("[[2.5 m, -3.5 m], [2.5 m, 0 m]]", 16, None, "0.3 m"),
+             ("[[1 m, 1 m], [1.5 m, 1 m]]", 3, None, "0.8 m"), (ELL, 17, "[8, 9]", "0.8 m"), (DOGLEG, 16, "[8, 0, 8]", "0.8 m"),
+             ("[[8 m, 1 m], [7 m, 3.2 m], [5.4 m, 4.2 m]]", 15, "[8, 7]", "0.5 m"))
+
+    def setUp(self):
+        super().setUp()
+        self.edit("structure.yml", "rooms:\n", "rooms:\n  - id: rm-up\n    level: lv-2\n    name: Upstairs\n"
+                                               "    outline: [[0 m, 0 m], [8.5 m, 0 m], [8.5 m, 5 m], [0 m, 5 m]]\n")
+
+    def each(self):
+        for path, risers, flights, width in self.CASES:
+            self.stair(path, risers, f"    flights: {flights}\n" if flights else "", width)
+            self.assertEqual(self.problems(), [])
+            for level in ("lv-1", "lv-2"):
+                yield level, entities(dxf.render(self.house, "x", KINDS, level=level)), {"path": path, "width": width, "level": level}
+
+    def test_on_both_levels_its_lines_are_those_of_the_plan(self):
+        for level, found, case in self.each():
+            with self.subTest(**case):
+                drawn = [(got[70], [(x, -y) for x, y, _ in pts]) for _, on, pts, got in found if on == "STAIRS"]
+                svg = ET.fromstring(plan.render(self.house, "x", KINDS, level=level))
+                wanted = []
+                for e in next(e for e in svg.iter() if e.get("id") == "st-main"):
+                    if e.get("points"):
+                        line = [tuple(map(float, p.split(","))) for p in e.get("points").split()]
+                        wanted.append(("1" if e.tag.endswith("polygon") else "0", line))
+                    elif e.get("x1"):
+                        wanted.append(("0", [(float(e.get("x1")), float(e.get("y1"))), (float(e.get("x2")), float(e.get("y2")))]))
+                self.assertEqual([(closed, len(pts)) for closed, pts in drawn], [(closed, len(pts)) for closed, pts in wanted])
+                for (_, ours), (_, theirs) in zip(drawn, wanted, strict=True):
+                    self.assertLess(max(map(math.dist, ours, theirs)), 0.1)  # the SVG has one decimal
+
+    def test_the_word_and_the_id_stand_upright_on_either_side_of_the_arrow_inside_the_outline(self):
+        for level, found, case in self.each():
+            with self.subTest(**case):
+                lines = [[(x, y) for x, y, _ in pts] for _, on, pts, _ in found if on == "STAIRS"]
+                outline, (a, b) = lines[0], lines[-2][:2]
+                sides = []
+                for text, layer in (("up" if level == "lv-1" else "down", "TEXT"), ("st-main", "IDS")):
+                    got = next(got for kind, on, _, got in found if kind == "TEXT" and on == layer and got[1] == text)
+                    x, y, height, angle = (float(got[c]) for c in (10, 20, 40, 50))
+                    self.assertTrue(-90 < angle <= 90, angle)
+                    c, s, long = math.cos(math.radians(angle)), math.sin(math.radians(angle)), plan._text_width(text) * height / dxf.CAPITALS / 2
+                    corners = [(x + p * c - q * s, y + p * s + q * c) for p in (-long, long) for q in (-height / 2, height / 2)]
+                    self.assertEqual({geometry.locate(p, outline) for p in corners}, {"in"}, (text, corners))
+                    sides.append({(b[0] - a[0]) * (q - a[1]) - (b[1] - a[1]) * (p - a[0]) > 0 for p, q in corners})
+                self.assertEqual(sorted(map(len, sides)), [1, 1])  # the arrow runs through neither
+                self.assertNotEqual(*sides)
+
+    def test_the_arrow_points_the_way_one_walks(self):
+        self.stair("[[5 m, 2 m], [8 m, 2 m]]")
+        for level, way in (("lv-1", [(5000, -2000), (8000, -2000)]), ("lv-2", [(8000, -2000), (5000, -2000)])):
+            lines = [[p[:2] for p in pts] for _, on, pts, _ in entities(dxf.render(self.house, "x", KINDS, level=level)) if on == "STAIRS"]
+            self.assertEqual((lines[-2], lines[-1][1], len(lines)), (way, way[1], 1 + 14 + 2))  # outline, 16 risers less the ends, arrow
 
 
 class Bends(Drawing):
