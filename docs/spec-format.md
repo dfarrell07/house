@@ -283,6 +283,28 @@ node so that its id is still found, but has no mesh and cuts nothing: a wall is 
 new one is. `extras.status` is `new` or `demolish` on such nodes, so a script that puts its own window at each opening must skip the
 ones to be demolished; no other node has it.
 
+## Building model
+
+`make ifc [HOUSE=h] [STATE=id] [OUT=file.ifc]` (`python3 -m tools.house ifc`) writes an IFC4 file (ISO 16739-1:2018), by default
+`build/<house>[_<state>].ifc`, for programs that work with walls and rooms rather than meshes (Revit, ArchiCAD, FreeCAD, Bonsai). The
+rules for `OUT` are those of the 3D model. Units are metres, z up, and a plan point `[x, y]` is at `(x, -y)`.
+
+- The building, its levels and rooms carry their id as `Name` and their name as `LongName`; everything else has its id as `Tag`.
+  GlobalIds derive from the house's `uuid` and the id, so they stay the same in every export and state; a state is the project's `Phase`.
+- A wall is its plan outline pulled up, with true arcs, its sizes and its `layers` as a material set (the spec does not say which side
+  comes first). With a very sharp bend, a stretch too short for its corners or an arc tighter than half the wall, one outline would be
+  wrong, and the wall is the blocks of the 3D model.
+- Each opening is a void in its wall, filled by a door or a window with its rough size as overall size; a passage stays a void. A door
+  and a window have no shape of their own, because their frame and leaf are not measured. `hinge` and `swing` give the way a door opens.
+  A void has its full width even so near a bend that the wall beyond the bend is in the way; there the other exports leave that wall whole.
+- A room is a solid as high as its `height`, or its outline without one, with its net floor area. A stair is its flights and landings,
+  furniture the few boxes of the 3D model, and a piece without a height its footprint. What has no known size or place has no shape.
+- `status` is the `Status` of the element's standard property set, or of a set `House_Common` for a building, level or room. What is
+  to be demolished is there with its shape, and still cuts its wall, until a state removes it: filter on `Status`.
+
+The site has no coordinates, address or north. Sealed kinds, the inventory, notes, products, systems, devices and equipment are not
+written. The same spec gives the same bytes.
+
 ## Furniture
 
 `furnishings` are what stands in a room; `products` are exact models whose published size was looked up (`source`, `checked`).
@@ -384,7 +406,7 @@ A reference counts whether it held before the change, after it or both, so a dev
 Direct ties only: a changed opening touches its wall, not the room behind it (`make show ID=wall-n-01` goes on from there).
 Levels and buildings are left out on both sides, since everything stands in them: a changed level lists none of what is on it.
 
-`make export`, `make plan`, `make dxf`, `make gltf` and `make quantities` take `STATE=id`; the export then carries `"state"`.
+`make export`, `make plan`, `make dxf`, `make gltf`, `make ifc` and `make quantities` take `STATE=id`; the export then carries `"state"`.
 A change set may end with `checks:`, assertions that must hold on the stored fields after its operations (and the earlier ones):
 
 ```yaml

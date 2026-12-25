@@ -1,11 +1,14 @@
 """The IFC4 building model: sound STEP text, stable GlobalIds, and walls, rooms and doors where the plan and the glTF model have them."""
 
+import io
 import math
 import re
+import shutil
 import sys
 import unittest
 import uuid
 from collections import Counter
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 from test_gltf import Model  # noqa: E402
 from test_schema import KINDS, HouseCase  # noqa: E402
 
+from tools.house import __main__ as cli  # noqa: E402
 from tools.house import doors, gltf, ifc, query, spec, states  # noqa: E402
 
 UUID = "d17955e1-e678-4893-8514-a10b849594e3"  # of the example house
@@ -521,6 +525,51 @@ class Stairs(Built):
             low, high = ([side(p[k][i] for p in boxes) for i in range(3)] for k, side in ((0, min), (1, max)))
             a, z = m.box("st-main")
             self.close(low + high, [a[0], -z[2], a[1], z[0], -a[2], z[1]], 1e-5)
+
+
+class Command(HouseCase):
+    def command(self, *args):
+        root = self.tmp / "root"
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.copytree(self.house, root / "fixtures" / "example")
+        shutil.copytree(ROOT / "schemas", root / "schemas")
+        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
+        out, err = io.StringIO(), io.StringIO()
+        real, cli.run_query.__defaults__ = cli.run_query.__defaults__, (root,)
+        try:
+            with redirect_stdout(out), redirect_stderr(err):
+                code = cli.main(["ifc", "--house", "example", *args])
+        finally:
+            cli.run_query.__defaults__ = real
+        return code, out.getvalue(), err.getvalue(), root
+
+    def test_writes_under_build_by_default_or_to_the_named_file(self):
+        code, out, _, root = self.command()
+        path = root / "build" / "example.ifc"
+        self.assertEqual((code, out), (0, f"{path}\n"))
+        self.assertEqual(path.read_bytes(), ifc.render(self.house, KINDS))
+        code, _, _, root = self.command("--state", "kitchen-reno")
+        self.assertIn(b"'kitchen-reno'", (root / "build" / "example_kitchen-reno.ifc").read_bytes())
+        target = self.tmp / "x.ifc"
+        for _ in range(2):  # and over an older one
+            self.assertEqual(self.command("--out", str(target))[0], 0)
+            self.assertEqual(target.read_bytes(), ifc.render(self.house, KINDS))
+
+    def test_replaces_only_an_ifc_file_and_writes_no_other(self):
+        other = self.tmp / "other.ifc"
+        other.write_text("notes")
+        for out, word in ((other, "not an IFC model"), (self.tmp / "x.glb", "must end in .ifc"), (self.tmp / "root" / "x.ifc", "under build/")):
+            code, _, err, _ = self.command("--out", str(out))
+            self.assertEqual(code, 1)
+            self.assertIn(word, err)
+        self.assertEqual(other.read_text(), "notes")
+
+    def test_refuses_a_spec_that_fails_its_checks(self):
+        self.edit("structure.yml", WINDOW, WINDOW.replace("1 m", "9 m"))
+        code, out, err, root = self.command()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("op-n-window", err)
+        self.assertFalse((root / "build").exists())
 
 
 if __name__ == "__main__":
