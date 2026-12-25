@@ -2,10 +2,10 @@
 
 Only plain elements are exported (sealed kinds never live in plain files). Every quantity becomes
 `{"text": "8 ft", "si": 2.4384, "unit": "m"}` so a reader needs no unit table; `si` is a float of the exact value. Derived values
-(room area from its outline, wall path length, a stair's rise and going, how far a door opens, circuit and panel load and utilisation) sit
-under `derived`, never mixed into the elements, and are shown, not enforced: a circuit above 80 % or a door that hits a desk is information for the owner, not
-an error. The text is stable (sorted keys, fixed indent, no timestamps), so two runs on the same spec are byte-identical and a
-diff shows only real changes.
+(room area from its outline, wall path length, a stair's rise and going, how far a door opens, circuit and panel load and
+utilisation) sit under `derived`, never mixed into the elements, and are shown, not enforced: a circuit above 80 % or a door that
+hits a desk is information for the owner, not an error. The text is stable (sorted keys, fixed indent, no timestamps), so two runs
+on the same spec are byte-identical and a diff shows only real changes.
 """
 
 import json

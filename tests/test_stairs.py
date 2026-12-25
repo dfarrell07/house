@@ -1,8 +1,10 @@
 """Stairs: the fit of flights and landings to the path, the checks between levels, the derived rise and going."""
 
 import math
+import re
 import sys
 import unittest
+import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
 from unittest import mock
@@ -12,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 from test_schema import KINDS, SEALED, HouseCase  # noqa: E402
 
-from tools.house import export, geometry, stairs, states  # noqa: E402
+from tools.house import export, geometry, plan, stairs, states  # noqa: E402
 
 UPPER = "  - id: lv-2\n    name: Upper floor\n    building: bld-main\n    elevation: 2.8 m\n"
 STRAIGHT = "[[0 m, 0 m], [3 m, 0 m]]"
@@ -172,6 +174,73 @@ class Derived(StairCase):
             found = states.validate_states(self.house, KINDS, SEALED)
             self.assertEqual(len(found), problems, found)
         self.assertIn("check 1: check failed: 'st-main'", found[0])
+
+
+class Drawing(StairCase):
+    def drawn(self, level):
+        """(class, outline points, how many riser lines, arrow points, the word, its turn and the corners it covers) of the stair."""
+        root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS, level=level))
+        group = next(e for e in root.iter() if e.get("id") == "st-main")
+        shapes = {tag: [e for e in group.iter() if e.tag.endswith("}" + tag)] for tag in ("polygon", "line", "polyline", "text")}
+
+        def pts(e):
+            return [tuple(map(float, p.split(","))) for p in e.get("points").split()]
+
+        word = shapes["text"][0]
+        x, y, size = (float(word.get(k)) for k in ("x", "y", "font-size"))
+        ox, oy, turn = map(float, re.fullmatch(r"translate\((\S+) (\S+)\) rotate\((\S+)\)", group.find("{*}g").get("transform")).groups())
+        c, s, long = math.cos(math.radians(turn)), math.sin(math.radians(turn)), 0.7 * size * len(word.text)
+        ends = (x, x + long) if word.get("text-anchor") == "start" else (x - long, x)
+        corners = [(ox + a * c - b * s, oy + a * s + b * c) for a in ends for b in (y - 0.75 * size, y + 0.22 * size)]
+        return (group.get("class"), pts(shapes["polygon"][0]), len(shapes["line"]), pts(shapes["polyline"][0]), word.text, turn, corners)
+
+    def test_up_from_the_foot_and_down_from_the_top(self):
+        self.stair("[[5 m, 2 m], [8 m, 2 m]]")
+        up, down = self.drawn("lv-1"), self.drawn("lv-2")  # the upper level has nothing else to draw
+        self.assertEqual((up[0], down[0], up[4], down[4]), ("stairs up", "stairs down", "up", "down"))
+        self.assertEqual(sorted(up[1]), [(5000, 1600), (5000, 2400), (8000, 1600), (8000, 2400)])
+        self.assertEqual((up[1], up[2]), (down[1], down[2]))
+        self.assertEqual(up[2], 14)  # 16 risers, two of them the ends of the outline
+        self.assertEqual((up[3], down[3]), ([(5000, 2000), (8000, 2000)], [(8000, 2000), (5000, 2000)]))
+        self.assertLess(max(x for x, _ in up[6]), 6000)  # each word stands on the first steps one takes
+        self.assertGreater(min(x for x, _ in down[6]), 7000)
+
+    def test_the_word_stands_inside_the_outline_upright_and_beside_the_arrow(self):
+        for path, risers, flights, width in (
+                ("[[5 m, 2 m], [8 m, 2 m]]", 16, None, "0.8 m"), ("[[2.5 m, 0 m], [2.5 m, -3.5 m]]", 16, None, "0.6 m"),
+                ("[[2.5 m, -3.5 m], [2.5 m, 0 m]]", 16, None, "0.3 m"), ("[[12 m, 2 m], [8.5 m, 2 m]]", 16, None, "1.2 m"),
+                ("[[1 m, 1 m], [1.5 m, 1 m]]", 3, None, "0.8 m"), (ELL, 17, "[8, 9]", "0.8 m"), (DOGLEG, 16, "[8, 0, 8]", "0.8 m"),
+                ("[[8 m, 1 m], [7 m, 3.2 m], [5.4 m, 4.2 m]]", 15, "[8, 7]", "0.5 m"),
+                ("[[0 m, 0 m], [0 m, 0.4 m], [3 m, 0.4 m]]", 10, "[1, 9]", "0.8 m")):
+            self.stair(path, risers, f"    flights: {flights}\n" if flights else "", width)
+            self.assertEqual(self.problems(), [])
+            for level in ("lv-1", "lv-2"):
+                with self.subTest(path=path, width=width, level=level):
+                    _, outline, _, arrow, _, turn, corners = self.drawn(level)
+                    self.assertTrue(-90 <= turn < 90, turn)
+                    outline = [(Fraction(x), Fraction(y)) for x, y in outline]
+                    self.assertEqual({geometry.locate((Fraction(x), Fraction(y)), outline) for x, y in corners}, {"in"})
+                    (ax, ay), (bx, by) = arrow[:2]
+                    sides = {(bx - ax) * (y - ay) - (by - ay) * (x - ax) > 0 for x, y in corners}
+                    self.assertEqual(len(sides), 1)  # the arrow does not run through it
+
+    def test_the_name_of_a_room_keeps_off_the_stair(self):
+        self.stair("[[0.5 m, 1.5 m], [3.5 m, 1.5 m]]")  # across the middle of the kitchen
+        root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS, level="lv-1"))
+        y = next(float(e.get("y")) for e in root.iter() if e.text == "Kitchen")
+        self.assertFalse(1100 < y < 1900 + float(root.get("font-size")), y)
+
+    def test_a_landing_has_no_line_across_it(self):
+        self.stair(DOGLEG, 16, "    flights: [8, 0, 8]\n")
+        _, outline, lines, arrow, *_ = self.drawn("lv-1")
+        self.assertEqual((lines, len(arrow)), (14, 4))
+        self.assertEqual((max(x for x, _ in outline), min(y for _, y in outline), max(y for _, y in outline)), (2400, -400, 1200))
+
+    def test_a_stair_is_drawn_only_on_the_levels_it_joins(self):
+        self.edit("structure.yml", "rooms:\n", UPPER.replace("lv-2", "lv-3") + "rooms:\n")
+        self.stair()
+        with self.assertRaisesRegex(plan.PlanError, "nothing to draw"):
+            plan.render(self.house, "Example cottage", KINDS, level="lv-3")
 
 
 if __name__ == "__main__":

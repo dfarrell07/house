@@ -1,15 +1,16 @@
 """`python3 -m tools.house plan`: one level as a deterministic SVG floor plan on stdout.
 
 Only plain elements are drawn (sealed kinds never are): room outlines and names, walls as their centreline stroked at their
-thickness, and openings placed by `offset` along the wall, a door with its swing when the spec says how it hangs. Coordinates are
-millimetres of the level's local frame, x to the right and y down the page. The caller checks the spec first.
+thickness, openings placed by `offset` along the wall, a door with its swing when the spec says how it hangs, and stairs on both
+levels they join. Coordinates are millimetres of the level's local frame, x to the right and y down the page. The caller checks
+the spec first.
 """
 
 import math
 import re
 from xml.sax.saxutils import escape, quoteattr
 
-from . import doors, furnishings, geometry, query, units
+from . import doors, furnishings, geometry, query, stairs, units
 
 # characters XML 1.0 cannot hold at all, escaped or not
 _NOT_XML = re.compile("[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]")
@@ -151,6 +152,35 @@ def _swing(item, wall, thin):
             _tag("path", class_="swing", d=arc, fill="none", stroke="#8a4b16", stroke_width=thin / 2)]
 
 
+def _stair(eid, item, up, font):
+    """The outline, a line at every riser and an arrow the way one walks: `up` from the foot, else `down` from the top."""
+    path, width, risers, _ = stairs.layout(item)
+    thin = {"stroke": "#555", "stroke_width": font / 20}
+
+    def mm(pts):
+        return [(x * 1000, y * 1000) for x, y in pts]
+
+    out = [f"<g{_attrs(id=eid, class_='stairs ' + ('up' if up else 'down'))}>",
+           _tag("polygon", points=_points(mm(stairs.strip(path, width, risers[0], risers[-1]))), fill="none", **thin)]
+    for at in risers[1:-1]:
+        (x1, y1), (x2, y2) = mm(stairs.sections(path, width, at, at)[0])
+        out.append(_tag("line", x1=x1, y1=y1, x2=x2, y2=y2, **thin))
+    way = mm(path if up else path[::-1])
+    (ax, ay), (bx, by), (cx, cy), (dx, dy) = *way[:2], *way[-2:]
+    size = math.dist((cx, cy), (dx, dy))
+    wing = min(font / 2, width * 250, size / 2)
+    ux, uy = (dx - cx) / size * wing, (dy - cy) / size * wing
+    head = [(dx - ux - uy / 2, dy - uy + ux / 2), (dx, dy), (dx - ux + uy / 2, dy - uy - ux / 2)]
+    out += [_tag("polyline", points=_points(pts), fill="none", stroke="#222", stroke_width=font / 12) for pts in (way, head)]
+    word, turn = "up" if up else "down", math.degrees(math.atan2(by - ay, bx - ax))
+    flip = -1 if turn >= 90 or turn < -90 else 1  # never upside down
+    room = math.dist((ax, ay), (bx, by)) - wing  # the word stands on the first steps, along the arrow and clear of its head
+    size = min(font * 0.8, width * 400, room / (1 + 0.7 * len(word)))
+    return out + [f"<g{_attrs(transform=f'translate({_n(ax)} {_n(ay)}) rotate({_n(turn if flip > 0 else turn - 180)})')}>",
+                  _tag("text", word, x=flip * size, y=-0.3 * size, text_anchor="start" if flip > 0 else "end", font_size=size,
+                       fill="#222"), "</g>", "</g>"]
+
+
 def _lines(form, w, d):
     """A few strokes that tell the forms apart, in the piece's own frame (front toward +y), as (x1, y1, x2, y2)."""
     x, y = w / 2, d / 2
@@ -275,8 +305,10 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     here = sorted((e, v["kind"], v["data"]) for e, v in found.items() if v["data"].get("level") == level)
     rooms = [(e, d, _mm(d["outline"], 3, "polygon")) for e, k, d in here if k == "rooms" and "outline" in d]
     walls = {e: d for e, k, d in here if k == "walls" and "path" in d}
-    if not rooms and not walls:
-        raise PlanError(f"level {level} has nothing to draw: no wall has a `path` and no room an `outline`")
+    flights = [(e, v["data"]) for e, v in sorted(found.items())
+               if v["kind"] == "stairs" and level in (v["data"].get("level"), v["data"].get("to"))]
+    if not rooms and not walls and not flights:
+        raise PlanError(f"level {level} has nothing to draw: no wall has a `path`, no room an `outline` and no stair meets it")
     openings = sorted((e, v["data"]) for e, v in found.items() if v["kind"] == "openings" and v["data"]["wall"] in walls)
 
     extent = [p for _, _, pts in rooms for p in pts]
@@ -286,6 +318,11 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     for _, d in openings:
         hung = doors.hang(d, walls[d["wall"]])
         extent += [(x * 1000, y * 1000) for x, y in doors.reach(hung)] if hung else []
+    wells = []
+    for _, d in flights:
+        path, width, risers, _ = stairs.layout(d)
+        wells.append([(x * 1000, y * 1000) for x, y in stairs.strip(path, width, risers[0], risers[-1])])
+        extent += wells[-1]
     left, top = min(x for x, _ in extent), min(y for _, y in extent)
     right, bottom = max(x for x, _ in extent), max(y for _, y in extent)
     span = max(right - left, bottom - top)
@@ -310,6 +347,8 @@ def render(house_dir, house_name, kinds, level=None, state=None):
                             fill_rule="evenodd", **look))
         else:
             out.append(_tag("polygon", id=e, class_="room", points=_points(pts), **look))
+    for e, d in flights:
+        out += _stair(e, d, d["level"] == level, font)
     for e, d in walls.items():
         pts = _wall_line(d)
         closed = len(pts) > 3 and pts[0] == pts[-1]  # drawn as closed, so its first corner is joined like the others
@@ -324,8 +363,8 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     for e, d in sorted(pieces, key=lambda p: (p[1].get("form") != "rug", _level_in_stack(p[1], plain), p[0])):
         out += _furnishing(e, d, found, font)
     corners = [furnishings.footprint(d, plain) for _, d in pieces if d.get("form") != "rug"]
-    boxes = [(min(x for x, _ in c) * 1000, min(y for _, y in c) * 1000, max(x for x, _ in c) * 1000, max(y for _, y in c) * 1000)
-             for c in corners if c]
+    boxes = [(min(x for x, _ in c), min(y for _, y in c), max(x for x, _ in c), max(y for _, y in c))
+             for c in [[(x * 1000, y * 1000) for x, y in c] for c in corners if c] + wells]
     for e, d, pts in rooms:
         x, y = _label_at(pts, _hole_rings(d))
         name, (xs, ys) = str(d.get("name", e)), zip(*pts, strict=True)
