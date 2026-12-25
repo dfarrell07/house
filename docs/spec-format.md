@@ -199,6 +199,9 @@ roofs:
 - `check` refuses only what cannot be: an outline that does not fit its form, a ridge not above the eaves, a pitch on a flat roof, a
   roof wholly below its own floor, an overhang wider than the outline. Leave out what nobody measured. Whether a roof carries its load
   is for a professional.
+- Derived, shown and not enforced: `pitch`, `ridge` (as above, without the overhang) and `area`, what a roofer covers: along the slope,
+  with the `overhang`, without anything for waste or cut out for a chimney; where two roofs run into each other, both count in full.
+  `make show` says the same.
 - Not described: rafters, gutters, ridge vents, skylights and chimneys through a roof, curved roofs. Walls are as high as their
   `height`, so the triangle of a gable end above them stays open. Nothing compares a roof with the walls or rooms under it.
 
@@ -287,7 +290,7 @@ domain; parents never loop). Loads stay on the devices and circuits (`circuit`, 
 `make export [HOUSE=h]` (`python3 -m tools.house export`) prints one house as JSON on stdout, only after the spec passes its
 checks. It lists plain elements by kind (sealed kinds never appear), each quantity as `{"text", "si", "unit"}` (SI base units;
 flow in m3/s), and a `derived` map (each value `{"si", "unit"}`, null beyond float range): room area from its outline, wall path
-length, a stair's rise and going, how far a door `opens`, a pipe's `slope`, and per circuit the load of its devices, its capacity (breaker x voltage in VA) and the utilisation
+length, a stair's rise and going, a roof's `pitch`, `ridge` and `area`, how far a door `opens`, a pipe's `slope`, and per circuit the load of its devices, its capacity (breaker x voltage in VA) and the utilisation
 (load over capacity, a dimensionless `{"si": ratio, "unit": "1"}`; `si` is null when the capacity is 0); a panel has the same three (see
 "Panels"). Utilisation is shown, never enforced: the owner decides what is too much.
 The text is sorted, with fixed indent and no timestamps or paths, so two runs are identical and a diff shows only real changes.

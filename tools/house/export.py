@@ -2,17 +2,17 @@
 
 Only plain elements are exported (sealed kinds never live in plain files). Every quantity becomes
 `{"text": "8 ft", "si": 2.4384, "unit": "m"}` so a reader needs no unit table; `si` is a float of the exact value. Derived values
-(room area from its outline, wall path length, a stair's rise and going, how far a door opens, a pipe's slope, circuit and panel
-load and utilisation) sit under `derived`, never mixed into the elements, and are shown, not enforced: a circuit above 80 % or a door that
-hits a desk is information for the owner, not an error. The text is stable (sorted keys, fixed indent, no timestamps), so two runs
-on the same spec are byte-identical and a diff shows only real changes.
+(room area from its outline, wall path length, a stair's rise and going, a roof's pitch, ridge and area, how far a door opens, a
+pipe's slope, circuit and panel load and utilisation) sit under `derived`, never mixed into the elements, and are shown, not enforced: a
+circuit above 80 % or a door that hits a desk is information for the owner, not an error. The text is stable (sorted keys, fixed indent,
+no timestamps), so two runs on the same spec are byte-identical and a diff shows only real changes.
 """
 
 import json
 import math
 from fractions import Fraction
 
-from . import doors, geometry, phase, query, spec, stairs, units, water
+from . import doors, geometry, phase, query, roofs, spec, stairs, units, water
 
 SCHEMA_VERSION = 1
 _SI_UNIT = {"length": "m", "area": "m2", "current": "A", "voltage": "V", "power": "W", "flow": "m3/s", "apparent_power": "VA",
@@ -118,6 +118,9 @@ def _derive(idx):
             elif e["kind"] == "stairs":
                 found = stairs.derived(data, elements)
                 derived[eid] = {k: {"si": _number(v), "unit": "m"} for k, v in found.items()}
+            elif e["kind"] == "roofs":
+                unit = {"pitch": "deg", "ridge": "m", "area": "m2"}
+                derived[eid] = {k: {"si": v, "unit": unit[k]} for k, v in roofs.derived(data).items()}
             elif e["kind"] == "pipes" and (slope := water.slope(data)) is not None:
                 derived[eid] = {"slope": {"si": _number(slope), "unit": "1"}}
         except (KeyError, geometry.GeometryError, units.UnitError, ArithmeticError):

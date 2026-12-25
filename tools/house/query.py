@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from . import derived, phase, spec, water
+from . import derived, phase, roofs, spec, water
 
 
 class QueryError(Exception):
@@ -106,6 +106,7 @@ def show(house_dir, kinds, eid):
     pointing = refs(house_dir, kinds, eid)
     out.append("referenced by: " + (", ".join(f"{o}.{w}" for o, w in pointing) if pointing else "nothing"))
     out += water.lines({i: (v["kind"], v["data"]) for i, v in idx.items()}, eid)
+    out += roofs.lines(e["data"]) if e["kind"] == "roofs" else []
     return "\n".join(out)
 
 
