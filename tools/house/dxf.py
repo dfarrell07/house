@@ -6,7 +6,8 @@ y up and the plan y down the page, so every y is negated and the drawing looks l
 
 A wall is its drawn faces, a closed outline per solid stretch, not a centreline with a width: CAD snaps to and measures lines,
 and many programs drop a polyline's width. An arc stays an arc (a polyline bulge factor), an opening is a real gap. What is drawn
-is what the SVG plan draws, square wall ends and mitred bends included. The caller checks the spec first.
+is what the SVG plan draws, square wall ends and mitred bends included. What is new, and what is to be demolished, is each on one
+layer of its own, so that one switch gives the house as it is or as it will be. The caller checks the spec first.
 """
 
 import math
@@ -19,6 +20,8 @@ from . import furnishings, geometry, plan
 LAYERS = (("ROOMS", 8, "CONTINUOUS"), ("WALLS", 7, "CONTINUOUS"), ("DOORS", 30, "CONTINUOUS"), ("WINDOWS", 5, "CONTINUOUS"),
           ("PASSAGES", 9, "DASHED"), ("STAIRS", 4, "CONTINUOUS"), ("FURNITURE", 3, "CONTINUOUS"), ("TEXT", 7, "CONTINUOUS"),
           ("IDS", -6, "CONTINUOUS"))
+# the layers of what has one of these statuses, written only when something has
+STATUS_LAYERS = {"new": ("NEW", 94, "CONTINUOUS"), "demolish": ("DEMOLISH", 1, "DASHED")}
 # the layer of each form and its lines across the gap, in half thicknesses off the centreline
 OPENING_LAYERS = {"door": ("DOORS", (0,)), "window": ("WINDOWS", (-1, 0, 1)), "passage": ("PASSAGES", (-1, 1))}
 DASH = 100  # mm
@@ -77,6 +80,14 @@ def _text(layer, text, x, y, height, angle=0.0, centred=True):
     if centred:
         fields += [(72, 1), (11, at[0]), (21, at[1]), (31, "0.0"), (73, 2)]
     return _groups(*fields)
+
+
+def _marked(drawn, status):
+    """What is drawn of an element, moved to the layer of its status when that has one: all but its id, and dashed lines stay dashed."""
+    if status not in STATUS_LAYERS:
+        return drawn
+    dashed = (re.sub(r"(?m)^(POLYLINE\n  8\nPASSAGES)$", r"\1\n  6\nDASHED", text) for text in drawn)
+    return [re.sub(r"(?m)^  8\n(?!IDS$).*$", f"  8\n{STATUS_LAYERS[status][0]}", text) for text in dashed]
 
 
 class _Piece(NamedTuple):
@@ -277,7 +288,7 @@ def _solids(pieces, spans):
         found = _between(pieces, at, low) if low > at - 1e-9 else []
         if low - at > 1e-6 or (found and math.dist(found[0].u, found[-1].v) > 1e-6):
             out.append(found)
-        at = high
+        at = max(at, high)  # openings to be demolished may overlap
     return out
 
 
@@ -289,34 +300,41 @@ def _beside(pieces, at, side):
     return (x - uy * side) * 1000, (y + ux * side) * 1000, 90.0 if angle == -90 else angle
 
 
-def _wall(eid, wall, openings, size):
+def _wall(eid, wall, openings, size, statuses=None):
+    """A wall and its openings. One to be demolished in a wall that stays is its outline, dashed, over the wall, which is whole there."""
     pieces, half = _pieces(wall)
-    spans = _spans(openings, pieces, half)
-    out = [_polyline("WALLS", _outline(solid, half)) for solid in _solids(pieces, spans)]
+    status, spans = statuses or {}, _spans(openings, pieces, half)
+    closes = [status.get(oid) == "demolish" != status.get(eid) for oid, _ in openings]
+    solids = _solids(pieces, [span for span, closed in zip(spans, closes, strict=True) if not closed])
+    out = [_polyline("WALLS", _outline(solid, half)) for solid in solids]
     beside = half + size / 1000
     x, y, angle = _beside(pieces, sum(p.length() for p in pieces) / 2, beside)
-    out.append(_text("IDS", eid, x, y, size, angle))
-    for (oid, item), (low, high) in zip(openings, spans, strict=True):
+    out = _marked([*out, _text("IDS", eid, x, y, size, angle)], status.get(eid))
+    for (oid, item), (low, high), closed in zip(openings, spans, closes, strict=True):
         layer, sides = OPENING_LAYERS[item["form"]]
         gap = [p for p in _between(pieces, low, high) if p.length() > 1e-6]
-        out += [_polyline(layer, _tidy(_face(gap, side * half), False), closed=False) for side in sides if gap]
+        drawn = [_polyline(layer, _outline(gap, half))] if closed and gap else []
+        drawn += [_polyline(layer, _tidy(_face(gap, side * half), False), closed=False) for side in sides if gap and not (closed and side)]
         if swing := plan.door_swing(item, wall):  # the open leaf and, from its end, the quarter circle back to where it shuts
             hinge, shut, opened, _, turn = swing
-            out.append(_polyline(layer, [hinge, (*opened, -turn * math.pi / 2), shut], closed=False))
+            drawn.append(_polyline(layer, [hinge, (*opened, -turn * math.pi / 2), shut], closed=False))
         x, y, angle = _beside(pieces, (low + high) / 2, -beside)
-        out.append(_text("IDS", oid, x, y, size, angle))
+        out += _marked([*drawn, _text("IDS", oid, x, y, size, angle)], status.get(oid))
     return out
 
 
-def _stair(eid, item, up, font):
-    """Its outline, treads and arrow, with the word on one side of the arrow's first stretch and the id on the other."""
+def _stair(eid, item, up, font, gone=False):
+    """Its outline, treads and arrow, with the word on one side of the arrow's first stretch and the id on the other. One to be
+    demolished has neither arrow nor word, as in the plan."""
     outline, treads, way, head, (word, turn, flip, size) = plan.stair_lines(item, up, font)
     (ax, ay), long, width = way[0], math.dist(*way[:2]), plan._length_mm(item["width"])
     cos, sin = math.cos(math.radians(turn)), math.sin(math.radians(turn))
     small = min(font * 0.3, width / 5, long / (0.8 * len(eid)))
-    out = [_polyline("STAIRS", outline), *(_polyline("STAIRS", line, closed=False) for line in (*treads, way, head))]
+    out = [_polyline("STAIRS", outline), *(_polyline("STAIRS", line, closed=False) for line in (treads if gone else (*treads, way, head)))]
     for layer, text, along, down, height in (("TEXT", word, size * (1 + 0.35 * len(word)), -0.66 * size, size * CAPITALS),
                                              ("IDS", eid, long / 2, width / 4, small)):
+        if gone and layer == "TEXT":
+            continue
         x, y = ax + flip * along * cos - down * sin, ay + flip * along * sin + down * cos
         out.append(_text(layer, text, x, y, height, -turn))
     return out
@@ -353,31 +371,58 @@ def _room_name(eid, room, outline, area, view):
     return out
 
 
-def _tables():
+def _tables(layers):
     dashed = [(0, "LTYPE"), (2, "DASHED"), (70, 0), (3, "Dashed __ __ __"), (72, 65), (73, 2), (40, 2 * DASH), (49, DASH), (49, -DASH)]
     types = [(0, "LTYPE"), (2, "CONTINUOUS"), (70, 0), (3, "Solid line"), (72, 65), (73, 0), (40, 0), *dashed]
-    layers = [g for name, colour, line in LAYERS for g in ((0, "LAYER"), (2, name), (70, 0), (62, colour), (6, line))]
+    entries = [g for name, colour, line in layers for g in ((0, "LAYER"), (2, name), (70, 0), (62, colour), (6, line))]
     style = [(0, "STYLE"), (2, "STANDARD"), (70, 0), (40, 0), (41, 1), (50, 0), (71, 0), (42, 100), (3, "arial.ttf"), (4, "")]
-    tables = (("LTYPE", 2, types), ("LAYER", len(LAYERS), layers), ("STYLE", 1, style))
+    tables = (("LTYPE", 2, types), ("LAYER", len(layers), entries), ("STYLE", 1, style))
     return "".join(_groups((0, "TABLE"), (2, name), (70, count), *entries, (0, "ENDTAB")) for name, count, entries in tables)
+
+
+def _hidden(item, view):
+    """True when the name of a piece to be demolished would run over a piece that stays."""
+    corners, [(x, y)] = furnishings.footprint(item, view.plain), plan._mm([item["at"]], 1, "point")
+    boxes = [plan._label_box(str(item.get("name", item["form"])), x, y, view.font * 0.6, False), *([plan._box(corners)] if corners else [])]
+    left, top, right, bottom = (pick(v) for pick, v in zip((max, max, min, min), zip(*boxes, strict=True), strict=True))
+    others = (furnishings.footprint(d, view.plain) for e, d in view.pieces if view.status[e] != "demolish" and d["form"] != "rug")
+    return any(left < c and a < right and top < d and b < bottom for a, b, c, d in (plan._box(o) for o in others if o))
 
 
 def render(house_dir, house_name, kinds, level=None, state=None):
     view = plan.drawing(house_dir, house_name, kinds, level, state)
     (left, top, right, bottom), font = view.extent, view.font
+    status = view.status
+
+    def stays(e):
+        return status[e] != "demolish"
+
     out = []
-    for eid, room, pts in view.rooms:
-        out += [_polyline("ROOMS", ring) for ring in (pts, *plan._hole_rings(room))]
+    for eid, room, pts in sorted(view.rooms, key=lambda r: stays(r[0])):
         area = geometry.net_area(geometry.points(room["outline"], 3, "polygon"), geometry.room_holes(room))
-        out += _room_name(eid, room, pts, f"{float(area):.2f} m2", view)
+        drawn = [_polyline("ROOMS", ring) for ring in (pts, *plan._hole_rings(room))]
+        drawn += _room_name(eid, room, pts, f"{float(area):.2f} m2", view)
+        out += _marked(drawn, status[eid])
+        if not stays(eid):  # the name of the room that takes its place keeps off this one, its area and its id
+            name = str(room.get("name", eid))
+            x, y, size, up, _ = plan.room_label(name, pts, room, view, below=1.4)
+            a, b, c, d = plan._label_box(name, x, y, size, up)
+            view.boxes.append((a - (c - a) / 2, b, c + (c - a) / 2, max(d, y + 1.4 * size)))
     for eid, item in view.flights:
-        out += _stair(eid, item, item["level"] == view.level, font)
+        out += _marked(_stair(eid, item, item["level"] == view.level, font, not stays(eid)), status[eid])
     for eid, wall in view.walls.items():
-        out += _wall(eid, wall, [(e, d) for e, d in view.openings if d["wall"] == eid], font * 0.3)
+        out += _wall(eid, wall, [(e, d) for e, d in view.openings if d["wall"] == eid], font * 0.3, status)
     for eid, item in view.pieces:
-        out += _furnishing(eid, item, view)
-    out += [_text("TEXT", line, left, bottom + k * font, font * 0.6, centred=False) for k, line in ((2, view.title), (3, NOTE))]
-    header = _groups((9, "$ACADVER"), (1, "AC1009"), (9, "$EXTMIN"), (10, _n(left)), (20, _n(-bottom - 3 * font)), (30, "0.0"),
+        drawn = _furnishing(eid, item, view)
+        if drawn and not stays(eid) and _hidden(item, view):
+            drawn = [text for text in drawn if "  8\nTEXT\n" not in text]
+        out += _marked(drawn, status[eid])
+    found = [s for s in STATUS_LAYERS if s in status.values()]
+    legend = " ".join(f"Layer {STATUS_LAYERS[s][0]}: {'to be demolished' if s == 'demolish' else s}." for s in found)
+    lines = [line for line in (view.title, NOTE, legend) if line]
+    out += [_text("TEXT", line, left, bottom + k * font, font * 0.6, centred=False) for k, line in enumerate(lines, 2)]
+    low = -bottom - (1 + len(lines)) * font
+    header = _groups((9, "$ACADVER"), (1, "AC1009"), (9, "$EXTMIN"), (10, _n(left)), (20, _n(low)), (30, "0.0"),
                      (9, "$EXTMAX"), (10, _n(right)), (20, _n(-top)), (30, "0.0"))
-    sections = (("HEADER", header), ("TABLES", _tables()), ("ENTITIES", "".join(out)))
+    sections = (("HEADER", header), ("TABLES", _tables((*LAYERS, *(STATUS_LAYERS[s] for s in found)))), ("ENTITIES", "".join(out)))
     return "".join(_groups((0, "SECTION"), (2, name)) + body + _groups((0, "ENDSEC")) for name, body in sections) + _groups((0, "EOF"))
