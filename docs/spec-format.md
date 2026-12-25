@@ -96,7 +96,8 @@ here: those are sealed words. Three shapes:
   thickness and 75 cm of each room it bounds, or inside it; its `layers` add up to no more than its `thickness` (5 mm slack), so studs and the
   insulation between them are one layer. In a building,
   `order` counts the levels upward: the lowest level of a number is not below the lowest of the number before it (wings and half levels may
-  share a number). What is marked `demolish` is left out of these, except layers; an opening marked `existing` or `new` may not sit on a wall marked `demolish`.
+  share a number). What is marked `demolish` is left out of these, except layers; an opening marked `existing` or `new` may not sit on a wall marked `demolish`, nor
+  a piece that stays stand `on` one that goes.
 
 Conventions (decided so every house reads the same; change them with a new decision, not silently):
 
