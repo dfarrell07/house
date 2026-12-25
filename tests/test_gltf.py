@@ -208,6 +208,18 @@ class Gltf(Built):
             self.assertGreater(m.hits("wall-n-01", (1.465, y, -0.02), (0.0, 0.0, 1.0)), 0, y)
         self.assertEqual(m.hits("wall-n-01", (1.2, 1.5, -0.02), (0.0, 0.0, 1.0)), 0)
 
+    def test_an_opening_that_ends_at_a_corner_or_a_hair_past_it_leaves_the_corner_whole(self):
+        self.edit("structure.yml", "path: [[0 m, 0 m], [4 m, 0 m]]", "path: [[0 m, 0 m], [1.4 m, 0 m], [1.4 m, -1 m]]")
+        was = "    offset: 1 m\n    width: 1.2 m"
+        for width in ("1.1 m", "1.1009 m"):  # 0.3 + 1.1 is over 1.4 in floats; the check allows 1 mm past the corner
+            now = f"    offset: 0.3 m\n    width: {width}"
+            self.edit("structure.yml", was, now)
+            was = now
+            self.assertEqual(self.problems(), [])
+            m = self.model()
+            self.assertEqual(m.hits("wall-n-01", (1.435, 1.5, 0.035), (0.0, 0.0, 1.0)), 1, width)
+            self.assertEqual(m.hits("wall-n-01", (1.3, 1.5, 1.0), (0.0, 0.0, -1.0)), 0, width)
+
     def test_bounding_boxes_follow_size_place_and_turn(self):
         self.piece("other", "    width: 1.2 m\n    depth: 0.4 m\n    height: 0.9 m\n    base: 0.25 m\n    rotation: 0 deg\n")
         for form in FORMS:
@@ -472,6 +484,12 @@ class Curved(Built):
         for k in range(21, 27):  # each bend between two flat pieces in the window, from the first (4.12 m) to the last (5.11 m)
             along = 2 * math.pi * k / geometry.ARC_STEPS
             self.assertEqual(self.ray(m, along + 0.001, 1.5), 0, along)
+
+    def test_a_window_that_ends_a_hair_past_a_bend_inside_the_arc_cuts_that_bend_too(self):
+        self.edit("structure.yml", "    offset: 4 m\n    width: 1.2 m", "    offset: 4 m\n    width: 1.3033 m")
+        self.assertEqual(self.problems(), [])
+        bend = 2 * math.pi * 27 / geometry.ARC_STEPS  # 5.3014 m along
+        self.assertEqual(self.ray(self.model(), bend - 0.002, 1.5), 0)
 
     def test_a_repeated_point_in_a_curved_wall_does_not_crash_the_model(self):
         self.edit("structure.yml", "path: [[0 m, 0 m], [4 m, 0 m]]\n    bulges: [2 m]", "path: [[0 m, 0 m], [4 m, 0 m], [4 m, 0 m]]\n    bulges: [2 m, 0 m]")
