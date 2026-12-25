@@ -401,10 +401,11 @@ def _inside(root, path):
     return next((p for p in (path, *path.parents) if p.exists() and os.path.samefile(p, root)), None)
 
 
-def write(root, target, data):
-    """Put a model at `target`: a .glb that replaces only a model, through no link, and in the checkout `root` only under build/."""
-    if Path(target).suffix != ".glb":
-        raise GltfError(f"{target}: the output must end in .glb")
+def write(root, target, data, suffix=".glb", magic=b"glTF", kind="a glTF"):
+    """Put a model at `target`: a file of that suffix that replaces only one that starts with `magic`, through no link, and in the
+    checkout `root` only under build/."""
+    if Path(target).suffix != suffix:
+        raise GltfError(f"{target}: the output must end in {suffix}")
     parts = Path(os.getcwd(), target).parts
     real = Path(parts[0])
     for number, part in enumerate(parts[1:], 2):
@@ -425,9 +426,9 @@ def write(root, target, data):
     if real.exists():
         if real.is_file():
             with real.open("rb") as f:
-                magic = f.read(4)
-        if not real.is_file() or magic != b"glTF":
-            raise GltfError(f"{target} exists and is not a glTF model; refusing to replace it")
+                start = f.read(len(magic))
+        if not real.is_file() or start != magic:
+            raise GltfError(f"{target} exists and is not {kind} model; refusing to replace it")
     real.parent.mkdir(parents=True, exist_ok=True)
     handle, temp = tempfile.mkstemp(prefix=f".{real.name}.", suffix=".new", dir=real.parent)  # O_CREAT | O_EXCL
     try:
