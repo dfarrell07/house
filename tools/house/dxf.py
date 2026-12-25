@@ -1,0 +1,306 @@
+"""`python3 -m tools.house dxf`: one level as a deterministic CAD drawing (ASCII DXF, release 12) on stdout.
+
+Release 12 is the version most programs read and the only one that needs no handles, subclass markers or
+OBJECTS section. Its header has no field for the unit, so a text under the drawing states it: 1 unit is 1 mm, full size. DXF has
+y up and the plan y down the page, so every y is negated and the drawing looks like the plan, not its mirror image.
+
+A wall is its drawn faces, a closed outline per solid stretch, not a centreline with a width: CAD snaps to and measures lines,
+and many programs drop a polyline's width. An arc stays an arc (a polyline bulge factor), an opening is a real gap. What is drawn
+is what the SVG plan draws, square wall ends and mitred bends included. The caller checks the spec first.
+"""
+
+import math
+import re
+from typing import NamedTuple
+
+from . import furnishings, geometry, plan
+
+# name, AutoCAD colour index (negative: the layer is off), line type
+LAYERS = (("ROOMS", 8, "CONTINUOUS"), ("WALLS", 7, "CONTINUOUS"), ("DOORS", 30, "CONTINUOUS"), ("WINDOWS", 5, "CONTINUOUS"),
+          ("PASSAGES", 9, "DASHED"), ("FURNITURE", 3, "CONTINUOUS"), ("TEXT", 7, "CONTINUOUS"), ("IDS", -6, "CONTINUOUS"))
+# the layer of each form and its lines across the gap, in half thicknesses off the centreline
+OPENING_LAYERS = {"door": ("DOORS", (0,)), "window": ("WINDOWS", (-1, 0, 1)), "passage": ("PASSAGES", (-1, 1))}
+DASH = 100  # mm
+MAX_TEXT = 255  # characters of one text in release 12, escapes included
+NOTE = f"1 unit = 1 mm. {plan.NOTE} Element ids: layer IDS (off)."
+_SAME = 1e-7  # metres: points closer than this are one point
+
+
+def _n(x, places=4):
+    """A number as DXF text, never `-0.0` and never with an exponent."""
+    text = f"{x:.{places}f}".rstrip("0")
+    text += "0" if text.endswith(".") else ""
+    return "0.0" if text == "-0.0" else text
+
+
+def text_value(text):
+    """Any text as one line of printable ASCII that a CAD program shows as it was written.
+
+    White space (line ends too) becomes a space and other control characters go, so a name cannot start a group of its own. The
+    backslash, the caret and a run of percent signs start codes in DXF text, so they are written as codes themselves."""
+    out, size = [], 0
+    for part in re.findall(r"%%+|.", re.sub(r"[\x00-\x1f\x7f-\x9f]", "", " ".join(str(text).split()))):
+        if part == "^":
+            part = "^ "
+        elif len(part) > 1:
+            part = "%%%" * len(part)
+        elif part == "\\" or part > "~":  # the escape has four digits, so nothing beyond them can be written
+            part = "?" if part > "\uffff" or "\ud800" <= part <= "\udfff" else f"\\U+{ord(part):04X}"
+        size += len(part)
+        if size > MAX_TEXT:
+            break
+        out.append(part)
+    return "".join(out)
+
+
+def _groups(*pairs):
+    return "".join(f"{code:>3}\n{value}\n" for code, value in pairs)
+
+
+def _polyline(layer, pts, closed=True):
+    """A polyline through plan points in mm, `(x, y)` or `(x, y, sweep)`: the angle of the arc to the next point, as on the plan."""
+    out = [_groups((0, "POLYLINE"), (8, layer), (66, 1), (10, "0.0"), (20, "0.0"), (30, "0.0"), (70, int(closed)))]
+    for x, y, *sweep in pts:
+        bulge = [(42, _n(-math.tan(sweep[0] / 4), 10))] if sweep and sweep[0] else []  # positive is counterclockwise with y up
+        out.append(_groups((0, "VERTEX"), (8, layer), (10, _n(x)), (20, _n(-y)), (30, "0.0"), *bulge))
+    return "".join(out) + _groups((0, "SEQEND"), (8, layer))
+
+
+def _text(layer, text, x, y, height, angle=0.0, centred=True):
+    """One line of text at a plan point in mm: centred on it, or starting there. Nothing when no character is left."""
+    value, at = text_value(text), (_n(x), _n(-y))
+    if not value:
+        return ""
+    fields = [(0, "TEXT"), (8, layer), (10, at[0]), (20, at[1]), (30, "0.0"), (40, _n(height)), (1, value), (50, _n(angle))]
+    if centred:
+        fields += [(72, 1), (11, at[0]), (21, at[1]), (31, "0.0"), (73, 2)]
+    return _groups(*fields)
+
+
+class _Piece(NamedTuple):
+    """A stretch of a wall in metres on the plan: its ends, its unit direction at each, and its circle (None when it is straight)."""
+
+    a: tuple
+    b: tuple
+    u: tuple
+    v: tuple
+    arc: tuple | None = None
+
+    def length(self):
+        return abs(self.arc[2] * self.arc[4]) if self.arc else math.dist(self.a, self.b)
+
+    def sweep(self):
+        """The angle of its arc as drawn: 0 when straight, and for the inner face of an arc tighter than half the wall."""
+        return self.arc[4] if self.arc and self.arc[2] > _SAME else 0.0
+
+    def cut(self, start, end):
+        """The part from `start` to `end` metres along it."""
+        if self.arc is None:
+            (x, y), (ux, uy) = self.a, self.u
+            return self._replace(a=(x + ux * start, y + uy * start), b=(x + ux * end, y + uy * end))
+        cx, cy, radius, first, sweep = self.arc
+        turn = math.copysign(1, sweep)
+        return _on_circle(cx, cy, radius, first + turn * start / radius, turn * (end - start) / radius)
+
+    def shifted(self, side):
+        """The line `side` metres to its side (toward +y for a wall that runs toward +x)."""
+        (ax, ay), (bx, by), (ux, uy), (vx, vy) = self[:4]
+        arc = self.arc and (*self.arc[:2], self.arc[2] - side * math.copysign(1, self.arc[4]), *self.arc[3:])
+        return self._replace(a=(ax - uy * side, ay + ux * side), b=(bx - vy * side, by + vx * side), arc=arc)
+
+
+def _on_circle(cx, cy, radius, first, sweep):
+    turn, last = math.copysign(1, sweep), first + sweep
+    ends = [(cx + radius * math.cos(t), cy + radius * math.sin(t)) for t in (first, last)]
+    return _Piece(*ends, *((-math.sin(t) * turn, math.cos(t) * turn) for t in (first, last)), (cx, cy, radius, first, sweep))
+
+
+def _pieces(wall):
+    """A wall's path as pieces, a straight one of half the thickness (the plan's square cap) before and after it."""
+    pts, half = geometry.points(wall["path"], 2, "polyline"), plan._length_mm(wall["thickness"]) / 2000
+    out = []
+    for a, b, s in zip(pts, pts[1:], geometry.wall_sagittas(wall, pts) or [0] * (len(pts) - 1), strict=False):
+        ends = tuple(tuple(map(float, p)) for p in (a, b))
+        if ends[0] == ends[1]:  # apart only in exact numbers
+            continue
+        segment = (*ends, geometry._circle(a, b, s) if s else None)
+        out.append(_Piece(*ends, geometry._heading(segment, False), geometry._heading(segment, True), segment[2]))
+    (ax, ay), (ux, uy), (bx, by), (vx, vy) = out[0].a, out[0].u, out[-1].b, out[-1].v
+    return [_Piece((ax - ux * half, ay - uy * half), out[0].a, out[0].u, out[0].u), *out,
+            _Piece(out[-1].b, (bx + vx * half, by + vy * half), out[-1].v, out[-1].v)], half
+
+
+def _between(pieces, start, end):
+    """The pieces from `start` to `end` metres along; one that only touches an edge comes too, with no length, for its direction."""
+    out, run = [], 0.0
+    for piece in pieces:
+        step = piece.length()
+        low, high = max(start - run, 0.0), min(end - run, step)
+        if high > low - 1e-9:
+            out.append(piece.cut(min(low, high), high))
+        run += step
+    return out
+
+
+def _meeting(one, two, vertex, tip, half):
+    """Where two faces cross on the inside of a bend, or None when one is too short to get there.
+
+    One of two straight faces may be short of it by half the thickness, as in a small jog or at an opening just past the bend."""
+    if one.arc is None and two.arc is None:
+        ahead = sum((t - a) * u for t, a, u in zip(tip, one.a, one.u, strict=True))
+        left = sum((b - t) * u for b, t, u in zip(two.b, tip, two.u, strict=True))
+        return tip if max(ahead, left) > -_SAME and min(ahead, left) > -half - _SAME else None
+    if one.arc and two.arc:
+        found = geometry._arc_arc_points(one.arc, two.arc)
+    else:
+        straight, curved = (two, one) if one.arc else (one, two)
+        found = geometry._line_arc_points(straight.a, straight.b, curved.arc)
+    return min((p for p in found if math.dist(p, vertex) < 8 * half), key=lambda p: math.dist(p, vertex), default=None)
+
+
+def _part(piece, start=None, end=None):
+    """The piece from point `start` or up to point `end`, a point on it (or in line with it when it is straight)."""
+    if piece.arc is None:
+        return piece._replace(a=start or piece.a, b=end or piece.b)
+    cx, cy, radius, first, sweep = piece.arc
+    x, y = start or end
+    turned = math.remainder(math.atan2(y - cy, x - cx) - first - sweep / 2, 2 * math.pi) + sweep / 2
+    return _on_circle(cx, cy, radius, first + turned, sweep - turned) if start else _on_circle(cx, cy, radius, first, turned)
+
+
+def _face(pieces, side):
+    """The line `side` metres beside the pieces, as [x, y, sweep to the next point]: mitred outside a bend (a bevel when the
+    mitre is over 4 wall widths, as in the plan) and cut where the two faces cross inside it."""
+    now, out = pieces[0].shifted(side), []
+    for before, after in zip(pieces, pieces[1:], strict=False):
+        following, corner = after.shifted(side), []
+        (ux, uy), (vx, vy), vertex = before.v, after.u, before.b
+        cross, dot = ux * vy - uy * vx, ux * vx + uy * vy
+        if not (before.arc or after.arc) and math.dist(before.v, after.u) < _SAME:  # a straight run goes on
+            now = following._replace(a=now.a)
+            continue
+        if side and math.dist(now.b, following.a) > _SAME:
+            far = side / max(1 + dot, 1e-9)
+            tip = vertex[0] - (uy + vy) * far, vertex[1] + (ux + vx) * far  # where the two faces, taken as straight, cross
+            if cross * side < 0:
+                if (1 + dot) / 2 >= 1 / 16:
+                    corner = [tip]
+                    now = now if now.arc else _part(now, end=tip)
+                    following = following if following.arc else _part(following, start=tip)
+            elif at := _meeting(now, following, vertex, tip, abs(side)):
+                now, following = _part(now, end=at), _part(following, start=at)
+            else:
+                corner = [vertex]
+        out += [(*now.a, now.sweep()), (*now.b, 0.0), *((*p, 0.0) for p in corner)]
+        now = following
+    return out + [(*now.a, now.sweep()), (*now.b, 0.0)]
+
+
+def _tidy(line, closed):
+    """The line in mm without repeated points."""
+    last = len(line) if closed else len(line) - 1
+    return [(x * 1000, y * 1000, sweep) for i, (x, y, sweep) in enumerate(line)
+            if i == last or math.dist((x, y), line[(i + 1) % len(line)][:2]) > _SAME]
+
+
+def _outline(pieces, half):
+    """A solid stretch of wall as one closed line: one face, the end, the other face back, the first end."""
+    there, back = _face(pieces, half), _face(pieces, -half)
+    return _tidy(there + [(x, y, -before[2]) for (x, y, _), before in zip(back[::-1], back[-2::-1] + [(0, 0, 0.0)], strict=True)], True)
+
+
+def _spans(openings, pieces, half):
+    """Where each opening runs along the pieces. An edge within the 1 mm that the checks allow past a bend or an end is put on it."""
+    marks = [half]
+    for piece in pieces[1:-1]:
+        marks.append(marks[-1] + piece.length())
+
+    def edge(at):
+        near = min(marks, key=lambda m: abs(m - at))
+        return near if abs(near - at) <= 0.001 else at
+
+    found = [(half + plan._length_mm(o["offset"]) / 1000, plan._length_mm(o["width"]) / 1000) for _, o in openings]
+    return [(edge(at), edge(at + width)) for at, width in found]
+
+
+def _solids(pieces, spans):
+    """The stretches of the wall between its openings; one with no length is left out, unless it is the post at a bend."""
+    out, at = [], 0.0
+    for low, high in [*sorted(spans), (sum(p.length() for p in pieces), 0.0)]:
+        found = _between(pieces, at, low) if low > at - 1e-9 else []
+        if low - at > 1e-6 or (found and math.dist(found[0].u, found[-1].v) > 1e-6):
+            out.append(found)
+        at = high
+    return out
+
+
+def _beside(pieces, at, side):
+    """A point `side` metres beside the wall at `at` metres along it, in mm, and the angle of a text along it that reads upright."""
+    piece = _between(pieces, at, at)[0]
+    (x, y), (ux, uy) = piece.a, piece.u
+    angle = math.remainder(round(-math.degrees(math.atan2(uy, ux)), 4), 180)
+    return (x - uy * side) * 1000, (y + ux * side) * 1000, 90.0 if angle == -90 else angle
+
+
+def _wall(eid, wall, openings, size):
+    pieces, half = _pieces(wall)
+    spans = _spans(openings, pieces, half)
+    out = [_polyline("WALLS", _outline(solid, half)) for solid in _solids(pieces, spans)]
+    beside = half + size / 1000
+    x, y, angle = _beside(pieces, sum(p.length() for p in pieces) / 2, beside)
+    out.append(_text("IDS", eid, x, y, size, angle))
+    for (oid, item), (low, high) in zip(openings, spans, strict=True):
+        layer, sides = OPENING_LAYERS[item["form"]]
+        gap = [p for p in _between(pieces, low, high) if p.length() > 1e-6]
+        out += [_polyline(layer, _tidy(_face(gap, side * half), False), closed=False) for side in sides if gap]
+        x, y, angle = _beside(pieces, (low + high) / 2, -beside)
+        out.append(_text("IDS", oid, x, y, size, angle))
+    return out
+
+
+def _furnishing(eid, item, view):
+    """The footprint and what it is; a piece of unknown size is a point, since a size nobody has measured is not invented."""
+    try:
+        x, y = plan._mm([item["at"]], 1, "point")[0]
+    except (KeyError, geometry.GeometryError):
+        return []
+    corners, label = furnishings.footprint(item, view.plain), str(item.get("name", item["form"]))
+    if corners is None:
+        out, size = [_groups((0, "POINT"), (8, "FURNITURE"), (10, _n(x)), (20, _n(-y)), (30, "0.0"))], view.font * 0.3
+        y += size
+    else:
+        out = [_polyline("FURNITURE", [(cx * 1000, cy * 1000) for cx, cy in corners])]
+        across = 1000 * (max(cx for cx, _ in corners) - min(cx for cx, _ in corners))
+        size = max(min(view.font * 0.6, across / (0.8 * max(len(label), 3))), 1.0)  # about as wide as the piece at most
+    return [*out, _text("TEXT", label, x, y, size), _text("IDS", eid, x, y + 1.2 * size, size / 2)]
+
+
+def _tables():
+    dashed = [(0, "LTYPE"), (2, "DASHED"), (70, 0), (3, "Dashed __ __ __"), (72, 65), (73, 2), (40, 2 * DASH), (49, DASH), (49, -DASH)]
+    types = [(0, "LTYPE"), (2, "CONTINUOUS"), (70, 0), (3, "Solid line"), (72, 65), (73, 0), (40, 0), *dashed]
+    layers = [g for name, colour, line in LAYERS for g in ((0, "LAYER"), (2, name), (70, 0), (62, colour), (6, line))]
+    style = [(0, "STYLE"), (2, "STANDARD"), (70, 0), (40, 0), (41, 1), (50, 0), (71, 0), (42, 100), (3, "arial.ttf"), (4, "")]
+    tables = (("LTYPE", 2, types), ("LAYER", len(LAYERS), layers), ("STYLE", 1, style))
+    return "".join(_groups((0, "TABLE"), (2, name), (70, count), *entries, (0, "ENDTAB")) for name, count, entries in tables)
+
+
+def render(house_dir, house_name, kinds, level=None, state=None):
+    view = plan.drawing(house_dir, house_name, kinds, level, state)
+    (left, top, right, bottom), font = view.extent, view.font
+    out = []
+    for eid, room, pts in view.rooms:
+        out += [_polyline("ROOMS", ring) for ring in (pts, *plan._hole_rings(room))]
+        area = geometry.net_area(geometry.points(room["outline"], 3, "polygon"), geometry.room_holes(room))
+        x, y = plan.room_label(pts, room, view)
+        out += [_text("TEXT", str(room.get("name", eid)), x, y, font),
+                _text("TEXT", f"{float(area):.2f} m2", x, y + font * 1.2, font * 0.6),
+                _text("IDS", eid, x, y - font, font * 0.3)]
+    for eid, wall in view.walls.items():
+        out += _wall(eid, wall, [(e, d) for e, d in view.openings if d["wall"] == eid], font * 0.3)
+    for eid, item in view.pieces:
+        out += _furnishing(eid, item, view)
+    out += [_text("TEXT", line, left, bottom + k * font, font * 0.6, centred=False) for k, line in ((2, view.title), (3, NOTE))]
+    header = _groups((9, "$ACADVER"), (1, "AC1009"), (9, "$EXTMIN"), (10, _n(left)), (20, _n(-bottom - 3 * font)), (30, "0.0"),
+                     (9, "$EXTMAX"), (10, _n(right)), (20, _n(-top)), (30, "0.0"))
+    sections = (("HEADER", header), ("TABLES", _tables()), ("ENTITIES", "".join(out)))
+    return "".join(_groups((0, "SECTION"), (2, name)) + body + _groups((0, "ENDSEC")) for name, body in sections) + _groups((0, "EOF"))
