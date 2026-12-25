@@ -80,13 +80,15 @@ def _text(layer, text, x, y, height, angle=0.0, centred=True):
 
 
 class _Piece(NamedTuple):
-    """A stretch of a wall in metres on the plan: its ends, its unit direction at each, and its circle (None when it is straight)."""
+    """A stretch of a wall in metres on the plan: its ends, its unit direction at each, its circle (None when it is straight), and how
+    far it went on before and after it was cut."""
 
     a: tuple
     b: tuple
     u: tuple
     v: tuple
     arc: tuple | None = None
+    past: tuple = (0.0, 0.0)
 
     def length(self):
         return abs(self.arc[2] * self.arc[4]) if self.arc else math.dist(self.a, self.b)
@@ -95,14 +97,32 @@ class _Piece(NamedTuple):
         """The angle of its arc as drawn: 0 when straight, and for the inner face of an arc tighter than half the wall."""
         return self.arc[4] if self.arc and self.arc[2] > _SAME else 0.0
 
+    def faceless(self):
+        """True for the inner side of an arc tighter than half the wall."""
+        return self.arc is not None and self.arc[2] <= _SAME
+
+    def line(self):
+        """Its points as [x, y, sweep to the next point]; the inner side of an arc with no face there goes by its centre."""
+        middle = [(*self.arc[:2], 0.0)] if self.faceless() else []
+        return [(*self.a, self.sweep()), *middle, (*self.b, 0.0)]
+
     def cut(self, start, end):
         """The part from `start` to `end` metres along it."""
+        past = start, self.length() - end
         if self.arc is None:
             (x, y), (ux, uy) = self.a, self.u
-            return self._replace(a=(x + ux * start, y + uy * start), b=(x + ux * end, y + uy * end))
+            return self._replace(a=(x + ux * start, y + uy * start), b=(x + ux * end, y + uy * end), past=past)
         cx, cy, radius, first, sweep = self.arc
         turn = math.copysign(1, sweep)
-        return _on_circle(cx, cy, radius, first + turn * start / radius, turn * (end - start) / radius)
+        return _on_circle(cx, cy, radius, first + turn * start / radius, turn * (end - start) / radius)._replace(past=past)
+
+    def along(self, p):
+        """How far along it a point beside it is, in metres; below 0 before its start."""
+        if self.arc is None:
+            return (p[0] - self.a[0]) * self.u[0] + (p[1] - self.a[1]) * self.u[1]
+        cx, cy, radius, first, sweep = self.arc
+        turned = math.remainder(math.atan2(p[1] - cy, p[0] - cx) - first - sweep / 2, 2 * math.pi) + sweep / 2
+        return turned * math.copysign(radius, sweep)
 
     def shifted(self, side):
         """The line `side` metres to its side (toward +y for a wall that runs toward +x)."""
@@ -152,6 +172,8 @@ def _meeting(one, two, vertex, tip, half):
         ahead = sum((t - a) * u for t, a, u in zip(tip, one.a, one.u, strict=True))
         left = sum((b - t) * u for b, t, u in zip(two.b, tip, two.u, strict=True))
         return tip if max(ahead, left) > -_SAME and min(ahead, left) > -half - _SAME else None
+    if one.faceless() or two.faceless():
+        return None
     if one.arc and two.arc:
         found = geometry._arc_arc_points(one.arc, two.arc)
     else:
@@ -165,16 +187,38 @@ def _part(piece, start=None, end=None):
     if piece.arc is None:
         return piece._replace(a=start or piece.a, b=end or piece.b)
     cx, cy, radius, first, sweep = piece.arc
-    x, y = start or end
-    turned = math.remainder(math.atan2(y - cy, x - cx) - first - sweep / 2, 2 * math.pi) + sweep / 2
+    turned = piece.along(start or end) / math.copysign(radius, sweep)
     return _on_circle(cx, cy, radius, first + turned, sweep - turned) if start else _on_circle(cx, cy, radius, first, turned)
+
+
+def _run_on(one, two, side, other):
+    """How far the wall on that side of one of two neighbours runs on into the `other`: to its end when they are in line, up to the
+    mitre's tip when their bend is outside there. 0 when there is no other."""
+    if other is None:
+        return 0.0
+    (ux, uy), (vx, vy) = one.v, two.u
+    cross, dot = ux * vy - uy * vx, ux * vx + uy * vy
+    if math.dist(one.v, two.u) < _SAME:
+        return other.length()
+    mitred = cross * side < 0 and (1 + dot) / 2 >= 1 / 16
+    return min(abs(side * cross) / (1 + dot), other.length()) if mitred else 0.0
+
+
+def _holds(earlier, before, after, later, side, corner):
+    """True when both pieces at a bend reach over all of the inside corner that their faces share, so that nothing of the wall is lost
+    where it is cut off. `corner` is where the faces cross and where each ends at the bend: that of the piece before, and after."""
+    at, ending, starting = corner
+    back = before.past[0] + _run_on(earlier, before, side, earlier)
+    on = after.length() + after.past[1] + _run_on(after, later, side, later)
+    return min(before.along(at), before.along(starting)) > -back - _SAME and max(after.along(at), after.along(ending)) < on + _SAME
 
 
 def _face(pieces, side):
     """The line `side` metres beside the pieces, as [x, y, sweep to the next point]: mitred outside a bend (a bevel when the
-    mitre is over 4 wall widths, as in the plan) and cut where the two faces cross inside it."""
+    mitre is over 4 wall widths, as in the plan) and cut where the two faces cross inside it, when the wall runs that far both ways.
+    Else the line goes by the vertex: it crosses itself, but nothing of the wall is outside it."""
     now, out = pieces[0].shifted(side), []
-    for before, after in zip(pieces, pieces[1:], strict=False):
+    for earlier, before, after, later in zip([None, *pieces], pieces, pieces[1:], [*pieces[2:], None], strict=False):
         following, corner = after.shifted(side), []
         (ux, uy), (vx, vy), vertex = before.v, after.u, before.b
         cross, dot = ux * vy - uy * vx, ux * vx + uy * vy
@@ -189,13 +233,14 @@ def _face(pieces, side):
                     corner = [tip]
                     now = now if now.arc else _part(now, end=tip)
                     following = following if following.arc else _part(following, start=tip)
-            elif at := _meeting(now, following, vertex, tip, abs(side)):
+            elif ((at := _meeting(now, following, vertex, tip, abs(side)))
+                  and _holds(earlier, before, after, later, side, (at, now.b, following.a))):
                 now, following = _part(now, end=at), _part(following, start=at)
             else:
                 corner = [vertex]
-        out += [(*now.a, now.sweep()), (*now.b, 0.0), *((*p, 0.0) for p in corner)]
+        out += now.line() + [(*p, 0.0) for p in corner]
         now = following
-    return out + [(*now.a, now.sweep()), (*now.b, 0.0)]
+    return out + now.line()
 
 
 def _tidy(line, closed):
