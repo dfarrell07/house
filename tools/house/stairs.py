@@ -33,7 +33,9 @@ def _counts(item, segments):
     if len(flights) != segments:
         raise StairError("flights", f"has one count per segment of the path ({segments}), got {len(flights)}")
     if sum(flights) != risers:
-        raise StairError("flights", f"adds up to {sum(flights)} risers, but `risers` is {risers}")
+        # a number typed here by mistake is not repeated
+        total = f"adds up to {sum(flights)} risers" if sum(flights) <= 1000 else "adds up to far more"
+        raise StairError("flights", f"{total}, but `risers` is {risers}")
     if not flights[0] or not flights[-1]:
         raise StairError("flights", "needs a riser in the first and the last flight: the path starts and ends at one")
     return flights
