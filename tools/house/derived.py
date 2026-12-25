@@ -9,7 +9,7 @@ import re
 from fractions import Fraction
 from itertools import combinations, pairwise
 
-from . import doors, furnishings, geometry, stairs, units
+from . import doors, furnishings, geometry, stairs, units, water
 from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
@@ -119,6 +119,8 @@ def _checks(elements, err, kinds):
     _orders(elements, err)
     _systems(elements, err)
     _panels(elements, err)
+    _loops({e: (item, f) for e, (kind, item, f) in elements.items() if kind == "pipes" and isinstance(item, dict)}, "branch_of", err)
+    water.check(elements, err)
     for (target, field), (_, readings) in sorted(latest.items()):
         kind, item, f = elements[target]
         try:
