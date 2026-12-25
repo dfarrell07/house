@@ -3,6 +3,7 @@
 import io
 import json
 import math
+import random
 import shutil
 import struct
 import sys
@@ -116,6 +117,11 @@ class Built(HouseCase):
     def piece(self, form, extra="", at="[2 m, 1.5 m]", room="rm-kitchen"):
         self.edit("structure.yml", "products:", f"  - id: fur-test\n    room: {room}\n    form: {form}\n    at: {at}\n{extra}products:")
 
+    def clear(self, *walls):
+        """Take walls out of the model, so that the one under test keeps the ground they share."""
+        for eid in walls:
+            self.edit("structure.yml", f"  - id: {eid}\n", f"  - id: {eid}\n    status: demolish\n")
+
     def close(self, got, wanted):
         for a, b in zip(got, wanted, strict=True):
             self.assertAlmostEqual(a, b, delta=1e-5, msg=f"{got} != {wanted}")
@@ -196,6 +202,7 @@ class Gltf(Built):
 
     def test_an_opening_across_a_straight_vertex_and_a_bent_wall(self):
         self.edit("structure.yml", "path: [[0 m, 0 m], [4 m, 0 m]]", "path: [[0 m, 0 m], [1.6 m, 0 m], [4 m, 0 m], [4 m, -1 m]]")
+        self.clear("wall-i-01", "wall-n-02")  # they would share the corner
         m = self.model()
         for x in (1.55, 1.65):
             self.assertEqual(m.hits("wall-n-01", (x, 1.5, -0.5), (0.0, 0.0, 1.0)), 0)
@@ -374,7 +381,6 @@ class Gltf(Built):
             self.assert_tiled(outline, [[(1.1, 0.7), (2.1, 0.7), (2.1, 0.5), (1.1, 0.5)], [(1.7, 4.4), (3.7, 2.4), (1.7, 2.4)]])
 
     def test_many_shapes_of_holes_in_flat_and_concave_outlines(self):
-        import random
         rng = random.Random(7)
         for outline in ([(0, 0), (20, 0), (20, 20), (0, 20)], [(0, 0), (20, 0), (20, 8), (8, 8), (8, 20), (0, 20)]):
             for _ in range(40):
@@ -515,6 +521,146 @@ class Status(Built):
         (self.house / "spec" / "structure.yml").write_text(text[:text.index("furnishings:")])
         with self.assertRaisesRegex(gltf.GltfError, "nothing that stays"):
             self.blob()
+
+
+def overlaid(m):
+    """The pairs of wall nodes with faces that look the same way and lie on each other, over more than 1 mm2."""
+    planes, found = {}, set()
+    for name in sorted(n for n, v in m.nodes.items() if n.startswith("wall-") and "mesh" in v):
+        for corners, normal in m.triangles(name):
+            axis = max(range(3), key=lambda i: abs(normal[i]))
+            flat = [tuple(p[i] for i in range(3) if i != axis) for p in corners]
+            if geometry.area(flat) > 1e-6:
+                planes.setdefault((axis, normal[axis] > 0), []).append((name, flat, normal, dot(corners[0], normal)))
+    for faces in planes.values():
+        faces.sort(key=lambda f: f[3])
+        for i, (name, flat, normal, at) in enumerate(faces):
+            for other, more, way, there in faces[i + 1:]:
+                if there - at > 1e-5:
+                    break
+                if dot(normal, way) > 1 - 1e-9 and geometry.shared_area([flat], [more]) > 1e-6:
+                    found.add((name, other))
+    return found
+
+
+class Corners(Built):
+    """Where walls meet, the ground they share belongs to one of them. The walls under test stand on their own, up the page."""
+
+    def stand(self, *walls):
+        """wall-t-0, wall-t-1 and so on, each (path, thickness, height, more); the model, and the sum of their volumes."""
+        text = (ROOT / "fixtures" / "example" / "spec" / "structure.yml").read_text()
+        written = "".join(f"  - {{id: wall-t-{i}, level: lv-1, thickness: {thickness} m, height: {high} m, path: "
+                          f"[{', '.join(f'[{x} m, {y - 20} m]' for x, y in path)}]{more}}}\n"
+                          for i, (path, thickness, high, more) in enumerate(walls))
+        (self.house / "spec" / "structure.yml").write_text(text.replace("\nopenings:\n", f"\n{written}openings:\n"))
+        self.assertEqual(self.problems(), [])
+        m = self.model()
+        return m, sum(m.volume(f"wall-t-{i}") for i in range(len(walls)) if "mesh" in m.nodes[f"wall-t-{i}"])
+
+    def test_no_faces_of_the_example_lie_on_each_other(self):
+        self.assertEqual(overlaid(self.model()), set())
+
+    def test_no_faces_lie_on_each_other_where_two_walls_meet_and_no_space_is_lost(self):
+        along, half = [(0, 0), (4, 0)], 0.07
+        for name, first, second, shared in (  # shared: the ground both cover, in m2
+                ("L", (along, 0.14, 2.4), ([(0, 0), (0, 3)], 0.14, 2.4), 0.14 ** 2),
+                ("L, not as thick", (along, 0.14, 2.4), ([(0, 3), (0, 0)], 0.3, 2.4), 0.14 * 0.22),
+                ("L, not as high", (along, 0.14, 2.4), ([(0, 0), (0, 3)], 0.14, 1.1), 0.14 ** 2),
+                ("T", (along, 0.14, 2.4), ([(2, 0), (2, 3)], 0.14, 2.4), 0.14 ** 2),
+                ("T, the end first", ([(2, 3), (2, 0)], 0.1, 2.4), (along, 0.14, 3), 0.1 * 0.12),
+                ("T, the end through", (along, 0.1, 2.4), ([(2, 0), (2, 3)], 0.3, 2.4), 0.03),
+                ("X", (along, 0.14, 2.4), ([(2, -1), (2, 3)], 0.14, 2.4), 0.14 ** 2),
+                ("in line", (along, 0.14, 2.4), ([(4, 0), (6, 0)], 0.14, 2.4), 0.14 ** 2),
+                ("slanted T", (along, 0.14, 2.4), ([(2, 0), (3, 1)], 0.14, 2.4), None),
+                ("slanted L", (along, 0.14, 2.4), ([(0, 0), (-2, 3)], 0.14, 3), None),
+                ("sharp L", (along, 0.14, 2.4), ([(0, 0), (4, 1)], 0.2, 2.4), None)):
+            with self.subTest(name):
+                m, volume = self.stand((*first, ""), (*second, ""))
+                self.assertEqual(overlaid(m), set())
+                boxes = []
+                for path, thickness, _ in (first, second):
+                    (ax, ay), (bx, by) = path
+                    size = math.dist(*path)
+                    ux, uy, half = (bx - ax) / size * thickness / 2, (by - ay) / size * thickness / 2, thickness / 2
+                    ends = [(ax - ux - uy, ay - uy + ux), (bx + ux - uy, by + uy + ux), (bx + ux + uy, by + uy - ux), (ax - ux + uy, ay - uy - ux)]
+                    boxes.append((ends, (size + 2 * half) * thickness))
+                both = geometry.shared_area([boxes[0][0]], [boxes[1][0]])
+                if shared is not None:
+                    self.assertAlmostEqual(both, shared, places=9)
+                whole = boxes[0][1] * first[2] + boxes[1][1] * second[2] - both * min(first[2], second[2])
+                self.assertAlmostEqual(volume, whole, delta=2e-5)
+
+    def test_a_wall_ends_on_a_curved_one_and_a_curve_on_a_wall(self):
+        bay = ([(0, 0), (1, 0), (3.4, 0), (4.5, 0)], 0.14, 2.4, ", bulges: [0 m, 0.4 m, 0 m]")
+        for x, y in ((1, 0), (2.2, -0.4), (3.4, 0)):
+            m, _ = self.stand(bay, ([(x, y), (x, 3)], 0.1, 2.4, ""))
+            self.assertEqual(overlaid(m), set(), x)
+            self.assertAlmostEqual(m.box("wall-t-1")[1][2], 3.05 - 20, places=4)
+        m, _ = self.stand(([(0, 0), (4, 0)], 0.14, 2.4, ", bulges: [1 m]"), ([(4, -2), (4, 2)], 0.2, 3, ""))
+        self.assertEqual(overlaid(m), set())
+
+    def test_the_end_stops_at_the_face_and_the_higher_wall_goes_on_above(self):
+        m, _ = self.stand(([(2, 0), (2, 3)], 0.14, 2.4, ""), ([(0, 0), (4, 0)], 0.14, 2.4, ""))
+        self.close(m.box("wall-t-0")[0], (1.93, 0, 0.07 - 20))  # not at the outer face, though it is the first
+        self.assertEqual(len(m.triangles("wall-t-1")), 12)
+        m, _ = self.stand(([(0, 0), (4, 0)], 0.14, 1.1, ""), ([(2, 0), (2, 3)], 0.14, 2.4, ""))
+        down = (0.0, -1.0, 0.0)
+        self.assertEqual([m.hits(e, (1.98, 3.0, 0.01 - 20), down) for e in ("wall-t-0", "wall-t-1")], [2, 2])
+        self.close(m.box("wall-t-1")[0], (1.93, 0, -0.07 - 20))
+
+    def test_a_closed_loop_with_openings_at_its_corners(self):
+        ring = [(0, 0), (4, 0), (4, 3), (0, 3), (0, 0)]
+        for walls, more in (([ring[i:i + 2] for i in range(4)], 0), ([ring[:3], ring[2:]], 0.07 ** 2), ([ring[:4], ring[3:]], 0.07 ** 2)):
+            m, volume = self.stand(*((path, 0.14, 2.4, "") for path in walls))
+            self.assertEqual(overlaid(m), set())
+            self.assertAlmostEqual(volume, (4.14 * 3.14 - 3.86 * 2.86) * 2.4, delta=2e-5)
+            self.edit("structure.yml", "\nopenings:\n",
+                      "\nopenings:\n  - {id: op-t, wall: wall-t-0, form: door, offset: 0 m, width: 1 m, head: 2 m}\n"
+                      "  - {id: op-u, wall: wall-t-0, form: window, offset: 3 m, width: 1 m, sill: 1 m, head: 2 m}\n")
+            self.assertEqual(self.problems(), [])
+            m = self.model()
+            self.assertEqual(overlaid(m), set())
+            filled = lambda x: sum(m.hits(f"wall-t-{i}", (x, 1.5, -21), (0.0, 0.0, 1.0)) for i in range(len(walls)))  # noqa: E731, B023
+            self.assertEqual([filled(x) for x in (0.1, 0.9, 1.1, 2.9, 3.1, 3.9)], [2, 2, 4, 4, 2, 2])  # 2: the wall across the room
+            left = sum(m.volume(f"wall-t-{i}") for i in range(len(walls)))
+            self.assertAlmostEqual(left, volume - (0.93 * 2 + 0.93) * 0.14 - more, delta=2e-5)  # `more`: a bend has no square end
+
+    def test_one_to_be_demolished_takes_no_part_and_one_wholly_inside_another_has_no_mesh(self):
+        ell = ([(0, 0), (4, 0)], 0.14, 2.4, ""), ([(0, 0), (0, 3)], 0.14, 2.4, "")
+        for gone, stays, long in ((0, 1, 3), (1, 0, 4)):
+            marked = [(*w[:3], ", status: demolish" if i == gone else ", status: new") for i, w in enumerate(ell)]
+            m, _ = self.stand(*marked)
+            self.assertNotIn("mesh", m.nodes[f"wall-t-{gone}"])
+            self.assertAlmostEqual(m.volume(f"wall-t-{stays}"), (long + 0.14) * 0.14 * 2.4, places=5)
+        m, volume = self.stand(ell[0], ([(1, 0), (3, 0)], 0.1, 2, ""))
+        self.assertNotIn("mesh", m.nodes["wall-t-1"])
+        self.close(m.nodes["wall-t-1"]["translation"], (1, 0, -20))
+        self.assertAlmostEqual(volume, 4.14 * 0.14 * 2.4, places=5)
+
+    def test_a_thickness_typed_with_too_many_zeros_does_not_hang_the_model(self):
+        blocks, rng = gltf._Blocks(), random.Random(1)
+        for zeros in (12, 15, 30):
+            path = [[f"{rng.uniform(-9, 9):.3f} m", f"{rng.uniform(-9, 9):.3f} m"] for _ in range(3)]
+            gltf._wall(blocks, {"path": path, "thickness": f"14{'0' * zeros} m", "height": "2.4 m"}, [])
+        self.assertTrue(gltf._apart(blocks))
+
+    def test_what_any_walls_fill_is_filled_once_and_nothing_else(self):
+        rng = random.Random(3)
+        for _ in range(60):
+            blocks = gltf._Blocks()
+            for owner in range(rng.randint(1, 4)):
+                path, blocks.owner = [(0.0, 0.0)], owner
+                for _ in range(rng.randint(1, 3)):
+                    path.append(tuple(c + rng.uniform(-2, 2) for c in path[-1]))
+                wall = {"path": [[f"{x:.3f} m", f"{y:.3f} m"] for x, y in path], "thickness": f"{rng.choice((0.1, 0.14, 0.3))} m",
+                        "height": f"{rng.choice((1.1, 2.4))} m", "bulges": [rng.choice(("0 m", "0.05 m"))] * (len(path) - 1)}
+                gltf._wall(blocks, wall, [{"offset": f"{rng.choice((0, 0.2))} m", "width": "0.4 m", "sill": "0.5 m", "head": "2 m"}])
+            after = gltf._apart(blocks)
+            for _ in range(300):
+                x, y = (c + rng.uniform(-0.3, 0.3) for c in rng.choice(rng.choice(blocks)[1]))
+                z = rng.uniform(0, 2.4)
+                before, now = ([b for b in some if b[2] < z < b[3] and gltf._within((x, y), b[1])] for some in (blocks, after))
+                self.assertEqual(len(now), min(len(before), 1), (x, y, z))
 
 
 class Curved(Built):

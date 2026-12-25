@@ -99,6 +99,7 @@ class TwoArcs(Built):
 
     def test_the_model_is_open_at_each_window_and_solid_beside_it(self):
         def check(path, bulges, windows):
+            self.clear("wall-i-01", "wall-n-02", "wall-n-03", "wall-w-02")  # each shares ground with it
             m = self.model()
             spans = [([(min(axis), max(axis)) for axis in zip(*t[0], strict=True)], t) for t in m.triangles("wall-n-01")]
             total = LONG + SHORT + 1.5 * (len(path) - 3)

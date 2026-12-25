@@ -394,6 +394,12 @@ without a width and depth, or a known height underneath, an empty node, as is an
 level's origin or floor only for want of one. A desk or table too narrow for legs is its shape filled. Sealed kinds, the inventory,
 names, notes and other free text are never written. The same spec gives the same bytes.
 
+Where walls of one level meet, the ground they share is in one of them only, so that no two faces that look the same way lie on each
+other: at a T the end stops at the face of the other wall (unless that wall has a point
+or a jamb there, or is so thin that the end sticks out behind it), at a corner one wall runs through (as a rule the thicker or higher one, else the first by id), and where
+neither can, as at many slanted corners, one straight cut parts them. A higher wall goes on above a lower one. Together they fill what
+they would each fill whole; a wall wholly inside others has no mesh.
+
 The model is the house as it will stand. What is marked `demolish`, or is part of something that is (see "Floor plans"), keeps its
 node so that its id is still found, but has no mesh and cuts nothing: a wall is whole where its old window was, and cut where the
 new one is. `extras.status` is `new` or `demolish` on such nodes, so a script that puts its own window at each opening must skip the
@@ -413,7 +419,7 @@ rules for `OUT` are those of the 3D model. Units are metres, z up, and a plan po
   GlobalIds derive from the house's `uuid` and the id, so they stay the same in every export and state; a state is the project's `Phase`.
 - A wall is its plan outline pulled up, with true arcs, its sizes and its `layers` as a material set (the spec does not say which side
   comes first). With a very sharp bend, a stretch too short for its corners or an arc tighter than half the wall, one outline would be
-  wrong, and the wall is the blocks of the 3D model.
+  wrong, and the wall is the blocks of the 3D model, uncut. Walls that meet overlap here, each with its whole outline.
 - Each opening is a void in its wall, filled by a door or a window with its rough size as overall size; a passage stays a void. A door
   and a window have no shape of their own, because their frame and leaf are not measured. `hinge` and `swing` give the way a door opens.
   A void has its full width even so near a bend that the wall beyond the bend is in the way; there the other exports leave that wall whole.

@@ -10,6 +10,7 @@ import uuid
 from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -365,7 +366,8 @@ class Shape(Built):
     def test_everything_stands_where_the_gltf_model_has_it(self):
         self.edit("structure.yml", "    elevation: 0 m\n", "    elevation: 0.3 m\n")
         self.edit("structure.yml", "    rotation: 180 deg\n", "    rotation: 30 deg\n")
-        b, m, count = self.built(), Model(gltf.render(self.house, KINDS)), 0
+        with mock.patch.object(gltf, "_apart", list):  # each wall whole, as in the IFC file
+            b, m, count = self.built(), Model(gltf.render(self.house, KINDS)), 0
         for kind in ("IfcWall", "IfcFurniture", "IfcSpace"):
             for v in b.of(kind).values():
                 eid, count = v[7] if kind != "IfcSpace" else v[2], count + 1
@@ -447,7 +449,8 @@ class Shape(Built):
                            ("[[0 m, -3 m], [3 m, -3 m], [3.1 m, -3 m]]", "    bulges: [0 m, 0.05 m]\n")):  # a tight arc
             self.setUp()
             b, wall, _ = self.north(path, more=more)
-            blocks, m = b.solids(wall), Model(gltf.render(self.house, KINDS))
+            with mock.patch.object(gltf, "_apart", list):  # blocks that overlap at the bends
+                blocks, m = b.solids(wall), Model(gltf.render(self.house, KINDS))
             self.assertGreater(len(blocks), 1)
             low, high = m.box("wall-n-01")
             self.close(sum(b.box(wall), []), [low[0], -high[2], low[1], high[0], -low[2], high[1]])
