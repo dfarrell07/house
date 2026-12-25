@@ -61,6 +61,8 @@ offset = { dim = "length", min = "0 mm" }
 width = { dim = "length", min = "1 mm" }
 sill = { dim = "length", min = "0 mm" }
 head = { dim = "length", min = "1 mm" }
+hinge = { enum = ["start", "end"] }  # doors only, with `swing`: the jamb nearer the first point of the wall's path, or the farther
+swing = { enum = ["left", "right"] }  # the side of the wall it opens to, looking along the path as drawn (left is where a positive bulge bows)
 
 # Provenance (docs/spec-format.md "Evidence and measurements"): a measurement keeps what was read, how well and when, apart from
 # the adopted value on the element; a media element is a fingerprint of a photo, scan or document, never its path or contents.

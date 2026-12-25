@@ -48,7 +48,7 @@ References are ids of the named prefix; they must exist.
 | `levels` | `lv` | building, elevation | order (whole number) |
 | `rooms` | `rm` | level | height (length), area (area), outline (polygon), holes (polygons, many) |
 | `walls` | `wall` | level, thickness, height | bounds (rooms, many), path (polyline), bulges (lengths, many), layers (many: material, thickness) |
-| `openings` | `op` | wall, form, offset, width, head | sill; form: door, window or passage |
+| `openings` | `op` | wall, form, offset, width, head | sill; form: door, window or passage; hinge (start, end) and swing (left, right): doors only |
 | `media` | `med` | form, sha256, taken | of (any elements, many); form: photo, scan, manual, invoice, permit, drawing |
 | `measurements` | `ms` | of, value, tol, on | method, by, evidence (media, many) |
 | `circuits` | `cir` | breaker, voltage | |
@@ -97,6 +97,13 @@ Conventions (decided so every house reads the same; change them with a new decis
 
 The geometry checks (areas, crossings, touching) use exact fractions of metres, so they do not depend on rounding; only a path's
 length for a diagonal wall is a float, compared with a 1 mm slack.
+
+## Doors
+
+A door may say how it hangs: `hinge` is the jamb it hangs on, `start` (nearer the first point of the wall's `path`) or `end`, and
+`swing` the side of the wall it opens to, `left` or `right` looking along the path as drawn on the page (left is where a positive
+bulge bows; on a path running right across the page, left is up). Give both or neither: left out means unknown, and nothing is
+drawn or derived. Reversing a path swaps both. A window or a passage has neither.
 
 ## Evidence and measurements
 
