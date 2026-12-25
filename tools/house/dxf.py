@@ -27,7 +27,7 @@ OPENING_LAYERS = {"door": ("DOORS", (0,)), "window": ("WINDOWS", (-1, 0, 1)), "p
 DASH = 100  # mm
 CAPITALS = 0.72  # the height of a capital, which is the size of a text here, over the font height, which it is in the plan
 MAX_TEXT = 255  # characters of one text in release 12, escapes included
-NOTE = f"1 unit = 1 mm. {plan.NOTE} Element ids: layer IDS (off)."
+NOTE = f"1 unit = 1 mm. {plan.NOTE} Element ids: layer IDS (off and frozen)."
 _SAME = 1e-7  # metres: points closer than this are one point
 
 
@@ -374,7 +374,8 @@ def _room_name(eid, room, outline, area, view):
 def _tables(layers):
     dashed = [(0, "LTYPE"), (2, "DASHED"), (70, 0), (3, "Dashed __ __ __"), (72, 65), (73, 2), (40, 2 * DASH), (49, DASH), (49, -DASH)]
     types = [(0, "LTYPE"), (2, "CONTINUOUS"), (70, 0), (3, "Solid line"), (72, 65), (73, 0), (40, 0), *dashed]
-    entries = [g for name, colour, line in layers for g in ((0, "LAYER"), (2, name), (70, 0), (62, colour), (6, line))]
+    entries = [g for name, colour, line in layers for g in ((0, "LAYER"), (2, name), (70, int(colour < 0)), (62, colour), (6, line))]
+    # what is off is frozen too, since some programs print what is only off
     style = [(0, "STYLE"), (2, "STANDARD"), (70, 0), (40, 0), (41, 1), (50, 0), (71, 0), (42, 100), (3, "arial.ttf"), (4, "")]
     tables = (("LTYPE", 2, types), ("LAYER", len(layers), entries), ("STYLE", 1, style))
     return "".join(_groups((0, "TABLE"), (2, name), (70, count), *entries, (0, "ENDTAB")) for name, count, entries in tables)

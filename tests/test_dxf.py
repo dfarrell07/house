@@ -487,6 +487,11 @@ class Status(Drawing):
             self.mark(eid, "existing")
         self.assertEqual(self.text(), before)
 
+    def test_only_the_ids_are_off_and_frozen(self):
+        layers = [dict(f) for n, f in records(groups(self.text())) if n == "LAYER"]
+        self.assertEqual([f[2] for f in layers if f[70] == "1" or f[62].startswith("-")], ["IDS"])
+        self.assertEqual([f[2] for f in layers if f[70] == "1"], ["IDS"])
+
     def test_a_layer_is_declared_and_explained_only_when_something_is_on_it(self):
         for eid, status, wanted, words in (("op-front-door", "new", [("NEW", "94", "CONTINUOUS")], "Layer NEW: new."),
                                            ("fur-lamp", "demolish", [("NEW", "94", "CONTINUOUS"), ("DEMOLISH", "1", "DASHED")],
@@ -557,6 +562,7 @@ class Status(Drawing):
             self.assertLessEqual({"st-new", "st-old"}, set(self.on("IDS", level=level)[1]))
 
     def test_the_name_of_a_piece_that_goes_is_left_out_where_another_lies(self):
+        self.edit("structure.yml", "    on: fur-desk\n", "")  # the lamp stays
         self.mark("fur-desk", "demolish")
         self.assertEqual(self.on("DEMOLISH")[1], ["Desk"])
         self.add("furnishings", "id: fur-bench, room: rm-office, form: table, status: new, at: [-1.5 m, 0.5 m], width: 1.4 m, depth: 0.7 m")
