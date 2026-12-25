@@ -2,13 +2,16 @@
 
 import io
 import math
+import random
 import re
 import shutil
 import sys
 import unittest
 import xml.etree.ElementTree as ET
 from contextlib import redirect_stderr, redirect_stdout
+from fractions import Fraction
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -17,7 +20,7 @@ from test_schema import KINDS, HouseCase  # noqa: E402
 from test_stairs import DOGLEG, ELL, StairCase  # noqa: E402
 
 from tools.house import __main__ as cli  # noqa: E402
-from tools.house import dxf, geometry, plan  # noqa: E402
+from tools.house import dxf, geometry, gltf, ifc, plan  # noqa: E402
 
 NORTH = "    path: [[0 m, 0 m], [4 m, 0 m]]\n"  # wall-n-01, 140 mm thick, with the kitchen window at offset 1 m, 1.2 m wide
 WINDOW = "offset: 1 m\n    width: 1.2 m"
@@ -396,6 +399,13 @@ class Bends(Drawing):
         (first, second), windows = self.north("[[0 m, 0 m], [1.5 m, 0 m], [4 m, 0 m]]")
         self.assertEqual([len(first), len(second), *map(len, windows)], [4, 4, 2, 2, 2])
 
+    def test_a_vertex_just_past_a_bend_leaves_the_bend_as_it_is(self):
+        plain, _ = self.north(self.BENT, window="offset: 3 m\n    width: 1.2 m")
+        self.edit("structure.yml", "[4 m, -2 m]]", "[0.05 m, -2 m], [4 m, -2 m]]")
+        self.edit("structure.yml", "offset: 3 m\n    width: 1.2 m", WINDOW)
+        self.edit("structure.yml", self.BENT.replace("[4 m", "[0.05 m, -2 m], [4 m"), "[[0 m, 0 m], [4 m, 0 m]]")
+        self.assertEqual(self.north(self.BENT.replace("[4 m", "[0.05 m, -2 m], [4 m"), window="offset: 3 m\n    width: 1.2 m")[0], plain)
+
     def test_points_apart_only_in_exact_numbers_are_one_point(self):
         (first, _), _ = self.north("[[0 m, 0 m], [4 m, 0 m], [4.00000000000000001 m, 0 m], [4 m, 1 m]]")
         self.assertEqual({p[:2] for p in first}, {(-70, -70), (-70, 70), (1000, 70), (1000, -70)})
@@ -403,6 +413,54 @@ class Bends(Drawing):
     def test_openings_that_touch_leave_no_wall_between_them(self):
         self.edit("structure.yml", "zones:\n", "  - id: op-n-second\n    wall: wall-n-01\n    form: door\n    offset: 2.2 m\n    width: 0.8 m\n    head: 2 m\nzones:\n")
         self.assertEqual(len(self.north("[[0 m, 0 m], [4 m, 0 m]]")[0]), 2)
+
+
+class Whole(unittest.TestCase):
+    """An outline may cross itself, but every block of the 3D model's wall is inside it."""
+
+    def lost(self, path, thickness, bulges=None):
+        """Points of the wall's blocks, 3 mm or less within their edges, that its outline does not go round."""
+        wall = {"path": [[f"{x} m", f"{y} m"] for x, y in path], "thickness": f"{thickness} m", "height": "2.4 m"}
+        wall |= {"bulges": [f"{b} m" for b in bulges]} if bulges else {}
+        line, blocks, found = dxf._outline(*dxf._pieces(wall)), ifc._Blocks(), []
+        flat = [(x / 1000, y / 1000) for a, b in zip(line, line[1:] + line[:1], strict=True)
+                for x, y in (a[:2], *(ifc._on_arc(a, b, a[2], k / 200) for k in range(1, 200) if a[2]))]
+        gltf._wall(blocks, wall, [])
+        for ring, _, _ in blocks:
+            mx, my = (sum(p[i] for p in ring) / len(ring) for i in (0, 1))
+            part = [max(1 - 0.003 / math.dist((mx, my), p[:2]), 0) for p in ring]
+            corners = [(mx + (x - mx) * k, my + (y - my) * k) for (x, y, _), k in zip(ring, part, strict=True)]
+            found += [(a + (c - a) * k / 8, b + (d - b) * k / 8) for (a, b), (c, d) in zip(corners, corners[1:] + corners[:1], strict=True)
+                      for k in range(8)]
+        return [p for p in found if not self.turns(p, flat)]
+
+    def turns(self, p, line):
+        ways = [math.atan2(y - p[1], x - p[0]) for x, y in line]
+        return round(sum(math.remainder(b - a, 2 * math.pi) for a, b in zip(ways, ways[1:] + ways[:1], strict=True)) / (2 * math.pi))
+
+    def test_a_thick_wall_with_very_short_stretches_loses_nothing(self):
+        for case in (([(0, 0), (1.077, -1.077), (0.846, -1.119), (1.217, -1.119), (-0.049, -2.385)], 0.5),
+                     ([(0, 0), (0.027, 1.636), (0.027, 1.604), (1.578, 1.604)], 0.5),
+                     ([(3.7, -4.835), (1.66, -2.633), (1.63, -2.633), (1.63, -2.433), (1.601, -2.439)], 0.3),
+                     ([(0, 0), (-0.193, 0), (-0.27, 0.033), (-0.111, -0.126)], 0.5),  # a slight bend, whose corner is wider than deep
+                     ([(0, 0), (-1.428, 0.53), (-1.353, 0.482), (-1.353, -0.692)], 0.3),
+                     ([(0, 0), (0.023, -0.022), (0.02, -0.019), (0.02, 0.098), (0.002, 0.098)], 0.3),
+                     ([(0, 0), (0, 0.1), (0, 0.2)], 0.3, [-0.03, -0.05])):  # two arcs tighter than half the wall
+            with self.subTest(case), patch.object(geometry, "ARC_STEPS", 300):  # else the model's flat pieces stick out of its arcs
+                self.assertEqual(self.lost(*case), [])
+
+    def test_no_random_wall_loses_anything(self):
+        rng, count = random.Random(1), 0
+        while count < 400:
+            path = [(0.0, 0.0)]
+            for _ in range(rng.randint(2, 6)):
+                way, step = math.radians(rng.choice((0, 45, 90, 180, 270, rng.uniform(0, 360)))), rng.choice((rng.uniform(0.02, 0.4), 2))
+                path.append((round(path[-1][0] + step * math.cos(way), 3), round(path[-1][1] + step * math.sin(way), 3)))
+            if geometry.polyline_problem([tuple(Fraction(str(v)) for v in p) for p in path]):
+                continue
+            count += 1
+            thickness = rng.choice((0.1, 0.3, 0.5))
+            self.assertEqual(self.lost(path, thickness), [], (path, thickness))
 
 
 class Names(Drawing):

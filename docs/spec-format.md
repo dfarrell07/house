@@ -294,7 +294,7 @@ point `[x, y]` of the spec is at `(x, -y)`.
 - `WALLS`: the two faces and ends of each solid stretch of a wall, cut at its openings. A curved wall is made of true arcs. Each
   wall is an outline of its own, so outlines overlap where two walls meet, as the plan draws them. An outline can cross itself at a
   bend sharper than 90 degrees, by a curve, at a bend with less wall beside it than the thickness (a short return, a post between
-  two openings), or where the wall passes closer to itself than its thickness.
+  two openings), or where the wall passes closer to itself than its thickness; all of the wall is still inside it.
 - `DOORS`: one line in the gap and, for a door with `hinge` and `swing`, the leaf open at 90 degrees with a true quarter circle.
   `WINDOWS`: three lines in the gap. `PASSAGES`: two dashed ones. `FURNITURE`: footprints; a point when the size is unknown.
   The name on `TEXT` turns or shrinks to fit the piece as in the plan, but is never left out.
