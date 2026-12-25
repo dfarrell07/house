@@ -1,6 +1,7 @@
 """The SVG floor plan: deterministic, plain only, escaped, drawn from walls, openings and room outlines."""
 
 import io
+import re
 import shutil
 import sys
 import unittest
@@ -59,6 +60,47 @@ class Plan(HouseCase):
     def test_a_reversed_wall_counts_offsets_from_its_first_point(self):
         gap = next(e for e in self.parsed().iter(f"{SVG}g") if e.get("id") == "op-front-door")[0]
         self.assertEqual((gap.get("x1"), gap.get("x2")), ("7400", "6500"))  # wall-s-01 runs from x 8.5 m leftwards
+
+    def closet(self, name, width, depth):
+        """The name drawn for a room of that size (metres) south of the office."""
+        text = (self.house / "spec" / "structure.yml").read_text()
+        ring = ", ".join(f"[{x} m, {y} m]" for x, y in ((-2, 4), (width - 2, 4), (width - 2, 4 + depth), (-2, 4 + depth)))
+        self.edit("structure.yml", "rooms:\n  - id: rm-kitchen", f"rooms:\n  - {{id: rm-closet, level: lv-1, name: {name}, "
+                                                                 f"outline: [{ring}]}}\n  - id: rm-kitchen")
+        found = next(t for t in self.parsed().iter(f"{SVG}text") if t.text == name)
+        (self.house / "spec" / "structure.yml").write_text(text)
+        return found
+
+    def test_the_name_of_a_small_room_turns_or_shrinks_to_stay_in_it(self):
+        full = next(t for t in self.parsed().iter(f"{SVG}text") if t.text == "Kitchen").get("font-size")
+        tall = self.closet("Walk-in closet", 1, 2)
+        self.assertEqual(tall.get("transform"), "translate(-1500 5000) rotate(-90)")
+        self.assertLess(float(tall.get("font-size")) * len("Walk-in closet") * 0.55, 2000)
+        small = self.closet("Utility", 1, 1)
+        self.assertIsNone(small.get("transform"))
+        self.assertLess(float(small.get("font-size")) * len("Utility") * 0.55, 1000)
+        self.assertEqual(self.closet("WC", 1, 1).get("font-size"), full)
+        for size in (1, 0.1):  # too small for any size: the name stays readable
+            self.assertGreater(float(self.closet("Corridor to the garage", size, size).get("font-size")), 100)
+        self.assertGreater(plan._fit("WC", 100, 0, 0)[0], 0)  # a room as wide as its walls
+
+    def test_the_name_of_a_small_room_steps_off_a_piece_but_not_out_of_the_room(self):
+        self.edit("structure.yml", "furnishings:\n", "furnishings:\n  - {id: fur-rail, room: rm-closet, form: wardrobe, "
+                                                     "at: [-1.5 m, 4.3 m], width: 0.8 m, depth: 0.4 m}\n")
+        self.assertTrue(4600 < float(self.closet("Closet", 1, 1).get("y")) < 4950)
+
+    def test_a_turned_name_steps_off_a_piece_along_its_whole_length(self):
+        self.edit("structure.yml", "furnishings:\n", "furnishings:\n  - {id: fur-rail, room: rm-closet, form: shelving, "
+                                                     "at: [-1.55 m, 4.2 m], width: 0.9 m, depth: 0.4 m}\n")
+        name = self.closet("Storage room", 0.9, 2.4)
+        middle = float(re.fullmatch(r"translate\(-1550 (\S+)\) rotate\(-90\)", name.get("transform"))[1])
+        half = float(name.get("font-size")) * len("Storage room") * 0.55 / 2
+        self.assertGreater(middle - half, 4400)  # below the shelf
+        self.assertLess(middle + half, 6400)  # and in the room
+
+    def test_wide_letters_count_as_wide(self):
+        self.assertEqual([plan._text_width(c * 4) for c in "MWmw"], [4] * 4)
+        self.assertLessEqual(float(self.closet("WWW MMM", 1, 1).get("font-size")) * 6, 1000)
 
     def test_two_runs_are_identical(self):
         self.assertEqual(self.svg(), self.svg())
