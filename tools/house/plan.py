@@ -2,8 +2,8 @@
 
 Only plain elements are drawn (sealed kinds never are): room outlines and names, walls as their centreline stroked at their
 thickness, openings placed by `offset` along the wall, a door with its swing when the spec says how it hangs, and stairs on both
-levels they join. Coordinates are millimetres of the level's local frame, x to the right and y down the page. The caller checks
-the spec first.
+levels they join. What is new is green, what is to be demolished a dashed red outline over the rest. Coordinates are millimetres of
+the level's local frame, x to the right and y down the page. The caller checks the spec first.
 """
 
 import math
@@ -18,6 +18,8 @@ _NOT_XML = re.compile("[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]")
 NOTE = "Schematic only: not for construction."
 OPENING_STEPS = 8  # pieces of the line across an opening on a curved wall
 LEAST = 0.45  # the smallest label, in font heights
+NEW, NEW_FILL, GONE = "#1e8a3c", "#cfe8d4", "#c0392b"  # what is new, and what is to be demolished
+STRUCK = {"fill": GONE, "text_decoration": "line-through"}
 
 
 class PlanError(ValueError):
@@ -101,7 +103,39 @@ def _wall_line(wall):
     return [(float(x * 1000), float(y * 1000)) for x, y in geometry.flatten(pts, sagittas)]
 
 
-def _opening(eid, item, wall):
+def _faces(pts, half):
+    """The outline of a line `half` wide to either side, as rings: one round an open line with square ends, two along a closed one."""
+    pts = [p for p, q in zip(pts, [None, *pts], strict=False) if p != q]
+    closed = len(pts) > 3 and pts[0] == pts[-1]
+    ways = [((x2 - x1) / math.dist((x1, y1), (x2, y2)), (y2 - y1) / math.dist((x1, y1), (x2, y2)))
+            for (x1, y1), (x2, y2) in zip(pts, pts[1:], strict=False)]
+    before = [ways[-1] if closed else ways[0], *ways]
+    after = [*ways, ways[0] if closed else ways[-1]]
+    sides = []
+    for side in (half, -half):
+        ring = []
+        for (x, y), (ux, uy), (vx, vy) in zip(pts, before, after, strict=True):
+            k = side / max(1 + ux * vx + uy * vy, 0.25)  # the corner where the two faces meet, held back at a very sharp bend
+            ring.append((x - (uy + vy) * k, y + (ux + vx) * k))
+        sides.append(ring)
+    if closed:
+        return [ring[:-1] for ring in sides]
+    for ring in sides:
+        for end, (ux, uy), way in ((0, ways[0], -half), (-1, ways[-1], half)):
+            ring[end] = (ring[end][0] + ux * way, ring[end][1] + uy * way)
+    return [sides[0] + sides[1][::-1]]
+
+
+def _dashed(font):
+    return {"fill": "none", "stroke": GONE, "stroke_width": font / 14, "stroke_dasharray": f"{_n(font / 3)} {_n(font / 5)}"}
+
+
+def _class(name, status):
+    return f"{name} {status}" if status in ("new", "demolish") else name
+
+
+def _across(item, wall):
+    """((x, y, ux, uy) from one jamb of an opening to the other: points of the wall's line and its direction there, its thickness)."""
     path, thick = _mm(wall["path"], 2, "polyline"), _length_mm(wall["thickness"])
     offset, width = _length_mm(item["offset"]), _length_mm(item["width"])
     sagittas = geometry.wall_sagittas(wall, geometry.points(wall["path"], 2, "polyline"))
@@ -118,26 +152,55 @@ def _opening(eid, item, wall):
             (x, y), (x1, y1), (x2, y2) = (geometry.point_along(pts, sagittas, at + d) for d in (0, -0.001, 0.001))
             way = math.hypot(x2 - x1, y2 - y1) or 1.0
             frames.append((x * 1000, y * 1000, (x2 - x1) / way, (y2 - y1) / way))
-    thin = max(thick / 10, 8.0)
+    return frames, thick
+
+
+def _beside(frames, side):
+    return [(x - uy * side, y + ux * side) for x, y, ux, uy in frames]
+
+
+def _line(pts, **kw):
+    if len(pts) == 2:
+        return _tag("line", x1=pts[0][0], y1=pts[0][1], x2=pts[1][0], y2=pts[1][1], **kw)
+    return _tag("polyline", points=_points(pts), fill="none", **kw)
+
+
+def _opening(eid, item, wall, status=None, gap="#fff"):
+    frames, thick = _across(item, wall)
+    thin, new = max(thick / 10, 8.0), status == "new"
 
     def line(side, **kw):  # a line across the gap, `side` thicknesses off the centreline
-        pts = [(x - uy * thick * side, y + ux * thick * side) for x, y, ux, uy in frames]
-        if len(pts) == 2:
-            return _tag("line", x1=pts[0][0], y1=pts[0][1], x2=pts[1][0], y2=pts[1][1], **kw)
-        return _tag("polyline", points=_points(pts), fill="none", **kw)
+        return _line(_beside(frames, thick * side), **kw)
 
-    out = [f"<g{_attrs(id=eid, class_='opening ' + item['form'])}>", line(0, stroke="#fff", stroke_width=thick + 2)]
+    out = [f"<g{_attrs(id=eid, class_=_class('opening ' + item['form'], status))}>",
+           line(0, stroke=gap, stroke_width=thick + 2)]
     for x, y, ux, uy in (frames[0], frames[-1]):  # jambs
         dx, dy = -uy * thick / 2, ux * thick / 2
-        out.append(_tag("line", x1=x - dx, y1=y - dy, x2=x + dx, y2=y + dy, stroke="#222", stroke_width=thin))
+        out.append(_tag("line", x1=x - dx, y1=y - dy, x2=x + dx, y2=y + dy, stroke=NEW if new else "#222", stroke_width=thin))
     if item["form"] == "door":
-        out.append(line(0, stroke="#8a4b16", stroke_width=thick / 2))
-        out += _swing(item, wall, thin)
+        out.append(line(0, stroke=NEW if new else "#8a4b16", stroke_width=thick / 2))
+        out += _swing(item, wall, thin, NEW if new else "#8a4b16")
     elif item["form"] == "window":
-        out += [line(side, stroke="#1668b0", stroke_width=thin) for side in (-0.5, 0, 0.5)]
+        out += [line(side, stroke=NEW if new else "#1668b0", stroke_width=thin) for side in (-0.5, 0, 0.5)]
     else:
-        out += [line(side, stroke="#666", stroke_width=thin, stroke_dasharray=f"{_n(thick)} {_n(thick)}") for side in (-0.5, 0.5)]
+        out += [line(side, stroke=NEW if new else "#666", stroke_width=thin, stroke_dasharray=f"{_n(thick)} {_n(thick)}")
+                for side in (-0.5, 0.5)]
     return out + ["</g>"]
+
+
+def _opening_gone(eid, item, wall, font, closes):
+    """An opening to be demolished: its outline where the wall `closes`, else only its jambs, since the faces of the wall are dashed
+    too; with the middle line of a window or the leaf and swing of a door."""
+    frames, thick = _across(item, wall)
+    look, (left, right) = _dashed(font), (_beside(frames, side * thick) for side in (-0.5, 0.5))
+    out = [f"<g{_attrs(id=eid, class_=_class('opening ' + item['form'], 'demolish'))}>"]
+    if closes:
+        out.append(_tag("polygon", points=_points(left + right[::-1]), **look))
+    else:
+        out += [_tag("polyline", points=_points([left[end], right[end]]), **look) for end in (0, -1)]
+    if item["form"] == "window":
+        out.append(_tag("polyline", points=_points(_beside(frames, 0)), **look))
+    return out + _swing(item, wall, font / 14, GONE, stroke_dasharray=look["stroke_dasharray"]) + ["</g>"]
 
 
 def door_swing(item, wall):
@@ -150,16 +213,16 @@ def door_swing(item, wall):
     return *((x * 1000, y * 1000) for x, y in (hung[0], *doors.tips(hung))), hung[3] * 1000, 1 if ux * vy > uy * vx else -1
 
 
-def _swing(item, wall, thin):
-    """The open leaf of a door and the quarter circle its end follows."""
+def _swing(item, wall, thin, ink, **more):
+    """The open leaf of a door and the quarter circle its end follows; nothing when the spec does not say how it hangs."""
     swing = door_swing(item, wall)
     if swing is None:
         return []
     (hx, hy), shut, (tx, ty), length, turn = swing
     radius = _n(length)
     arc = f"M{_points([shut])} A{radius},{radius} 0 0 {max(turn, 0)} {_points([(tx, ty)])}"
-    return [_tag("line", class_="leaf", x1=hx, y1=hy, x2=tx, y2=ty, stroke="#8a4b16", stroke_width=thin),
-            _tag("path", class_="swing", d=arc, fill="none", stroke="#8a4b16", stroke_width=thin / 2)]
+    return [_tag("line", class_="leaf", x1=hx, y1=hy, x2=tx, y2=ty, stroke=ink, stroke_width=thin, **more),
+            _tag("path", class_="swing", d=arc, fill="none", stroke=ink, stroke_width=thin / 2, **more)]
 
 
 def stair_lines(item, up, font):
@@ -186,15 +249,22 @@ def stair_lines(item, up, font):
     return outline, treads, way, head, (word, turn if flip > 0 else turn - 180, flip, size)
 
 
-def _stair(eid, item, up, font):
+def _stair(eid, item, up, font, status=None):
+    """The outline, a line at every riser and the arrow with its word. One to be demolished has no arrow, since what replaces it may
+    lie in the same place."""
     outline, treads, way, head, (word, turn, flip, size) = stair_lines(item, up, font)
-    thin = {"stroke": "#555", "stroke_width": font / 20}
-    out = [f"<g{_attrs(id=eid, class_='stairs ' + word)}>", _tag("polygon", points=_points(outline), fill="none", **thin)]
+    new, gone = status == "new", status == "demolish"
+    thin = _dashed(font) if gone else {"fill": "none", "stroke": NEW if new else "#555", "stroke_width": font / 20}
+    out = [f"<g{_attrs(id=eid, class_=_class('stairs ' + word, status))}>", _tag("polygon", points=_points(outline), **thin)]
+    del thin["fill"]
     out += [_tag("line", x1=x1, y1=y1, x2=x2, y2=y2, **thin) for (x1, y1), (x2, y2) in treads]
-    out += [_tag("polyline", points=_points(pts), fill="none", stroke="#222", stroke_width=font / 12) for pts in (way, head)]
+    if gone:
+        return out + ["</g>"]
+    ink = NEW if new else "#222"
+    out += [_tag("polyline", points=_points(pts), fill="none", stroke=ink, stroke_width=font / 12) for pts in (way, head)]
     return out + [f"<g{_attrs(transform=f'translate({_n(way[0][0])} {_n(way[0][1])}) rotate({_n(turn)})')}>",
                   _tag("text", word, x=flip * size, y=-0.3 * size, text_anchor="start" if flip > 0 else "end", font_size=size,
-                       fill="#222"), "</g>", "</g>"]
+                       fill=ink), "</g>", "</g>"]
 
 
 def _lines(form, w, d):
@@ -240,7 +310,16 @@ def _label(text, x, y, size, up, **kw):
     return _tag("text", text, x=x, y=y, text_anchor="middle", font_size=size, **kw)
 
 
-def _furnishing(eid, item, found, font):
+def _label_box(text, x, y, size, up):
+    """The (left, top, right, bottom) a label covers."""
+    long = _text_width(text) * size / 2
+    return (x - size / 2, y - long, x + size / 2, y + long) if up else (x - long, y - size, x + long, y + size / 4)
+
+
+def _furnishing(eid, item, found, font, status=None, taken=()):
+    """A piece with its name; the name of one to be demolished is left out where it would run over a piece that stays (`taken`)."""
+    new, gone = status == "new", status == "demolish"
+    ink = STRUCK if gone else {"fill": "#444"}
     elements = {e: (v["kind"], v["data"]) for e, v in found.items()}
     try:
         at = _mm([item["at"]], 1, "point")[0]
@@ -248,27 +327,33 @@ def _furnishing(eid, item, found, font):
         return []
     label, size = str(item.get("name", item["form"])), font * 0.6
     shape = furnishings.local_shape(item, elements)
-    group = f"<g{_attrs(id=eid, class_='furnishing ' + item['form'])}>"
+    group = f"<g{_attrs(id=eid, class_=_class('furnishing ' + item['form'], status))}>"
     if shape is None:  # a size nobody has measured is not invented: a marker only
         r = font / 3
         mark = [(at[0], at[1] - r), (at[0] + r, at[1]), (at[0], at[1] + r), (at[0] - r, at[1])]
-        return [group, _tag("polygon", points=_points(mark), fill="#777"),
-                _label(label, at[0], at[1] + font / 4, size, False, fill="#444"), "</g>"]
+        return [group, _tag("polygon", points=_points(mark), **(_dashed(font) if gone else {"fill": NEW if new else "#777"})),
+                _label(label, at[0], at[1] + font / 4, size, False, **ink), "</g>"]
     pts = [(x * 1000, y * 1000) for x, y in shape]
     w, d = max(x for x, _ in pts) - min(x for x, _ in pts), max(y for _, y in pts) - min(y for _, y in pts)
-    style = {"fill": "none" if item["form"] == "rug" else "#e4ded0", "stroke": "#555", "stroke_width": font / 14}
-    if item["form"] == "rug":
+    style = {"fill": NEW_FILL if new else "none" if item["form"] == "rug" else "#e4ded0", "stroke": NEW if new else "#555",
+             "stroke_width": font / 14}
+    if gone:
+        style = _dashed(font)
+    elif item["form"] == "rug":
         style["stroke_dasharray"] = f"{_n(font / 3)} {_n(font / 4)}"
     out = [group, f"<g{_attrs(transform=f'translate({_n(at[0])} {_n(at[1])}) rotate({_n(furnishings.degrees(item))})')}>",
            _tag("polygon", points=_points(pts), **style)]
     oval = "outline" not in item and item.get("shape") == "round"
-    if "outline" not in item and not oval:
+    if "outline" not in item and not oval and not gone:
         out += [_tag("line", x1=a, y1=b, x2=c, y2=e, stroke="#777", stroke_width=font / 20)
                 for a, b, c, e in _lines(item["form"], w, d)]
     out.append("</g>")
     size, up = _fit(label, size, w, d, furnishings.degrees(item), oval)
-    if size >= LEAST * font:  # a smaller one is hard to read, a larger one hides the piece and what is beside it
-        out.append(_label(label, at[0], at[1] if up else at[1] + size / 2.4, size, up, fill="#444"))
+    x, y = at[0], at[1] if up else at[1] + size / 2.4
+    left, top, right, bottom = _label_box(label, x, y, size, up)
+    hidden = any(left < c and a < right and top < d and b < bottom for a, b, c, d in taken)
+    if size >= LEAST * font and not hidden:  # a smaller one is hard to read, a larger one hides the piece and what is beside it
+        out.append(_label(label, x, y, size, up, **ink))
     return out + ["</g>"]
 
 
@@ -315,6 +400,12 @@ def _level(found, level):
     return level
 
 
+def _box(corners):
+    """The (left, top, right, bottom) in mm of corners in metres."""
+    xs, ys = zip(*((x * 1000, y * 1000) for x, y in corners), strict=True)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def drawing(house_dir, house_name, kinds, level=None, state=None):
     """What every drawing of one level shows, in mm (the SVG here, the CAD file in dxf.py); raises `PlanError` when there is nothing."""
     found = {e: v for e, v in query.index(house_dir).items() if v["kind"] in kinds and not kinds[v["kind"]].get("sealed")}
@@ -337,8 +428,8 @@ def drawing(house_dir, house_name, kinds, level=None, state=None):
     wells = []
     for _, d in flights:
         path, width, risers, _ = stairs.layout(d)
-        wells.append([(x * 1000, y * 1000) for x, y in stairs.strip(path, width, risers[0], risers[-1])])
-        extent += wells[-1]
+        wells.append(stairs.strip(path, width, risers[0], risers[-1]))
+        extent += [(x * 1000, y * 1000) for x, y in wells[-1]]
     left, top = min(x for x, _ in extent), min(y for _, y in extent)
     right, bottom = max(x for x, _ in extent), max(y for _, y in extent)
     in_rooms = {e for e, k, _ in here if k == "rooms"}
@@ -347,8 +438,7 @@ def drawing(house_dir, house_name, kinds, level=None, state=None):
     # rugs lie under everything, then from the floor up, so a piece on a desk is drawn over the desk
     pieces.sort(key=lambda p: (p[1].get("form") != "rug", _level_in_stack(p[1], plain), p[0]))
     corners = [furnishings.footprint(d, plain) for _, d in pieces if d.get("form") != "rug"]
-    boxes = [(min(x for x, _ in c), min(y for _, y in c), max(x for x, _ in c), max(y for _, y in c))
-             for c in [[(x * 1000, y * 1000) for x, y in c] for c in corners if c] + wells]
+    boxes = [_box(c) for c in corners + wells if c]
     title = [house_name, str(found[level]["data"].get("name", level))] + ([f"future state {state}"] if state else [])
     return SimpleNamespace(title=" - ".join(title), level=level, found=found, plain=plain, rooms=rooms, walls=walls,
                            openings=openings, pieces=pieces, flights=flights, boxes=boxes, extent=(left, top, right, bottom),
@@ -367,40 +457,94 @@ def room_label(name, outline, room, view, below=0.5):
     return x, _clear_of(x, y, font, view.boxes, (min(ys), max(ys)), above, below), size, up
 
 
+def _walls(walls, status, font):
+    """The new walls, light inside once all their edges are drawn so that they join; over them the outline of those to be demolished,
+    which they may replace; over both, where they meet it, what stays."""
+    def line(e, ink, inside=0.0):
+        pts, thick = _wall_line(walls[e]), _length_mm(walls[e]["thickness"])
+        closed = len(pts) > 3 and pts[0] == pts[-1]  # drawn as closed, so its first corner is joined like the others
+        name = {"class_": "inside"} if inside else {"id": e, "class_": _class("wall", status[e])}
+        return _tag("polygon" if closed else "polyline", **name, points=_points(pts[:-1] if closed else pts), fill="none", stroke=ink,
+                    stroke_width=max(thick - inside, 0), stroke_linecap="square")
+
+    new = [e for e in walls if status[e] == "new"]
+    out = [line(e, NEW) for e in new] + [line(e, NEW_FILL, font / 7) for e in new]
+    for e, d in walls.items():
+        if status[e] == "demolish":
+            rings = _faces(_wall_line(d), _length_mm(d["thickness"]) / 2)
+            out.append(_tag("path", id=e, class_="wall demolish", d=" ".join(f"M{_points(r)} Z" for r in rings), **_dashed(font)))
+    return out + [line(e, "#222") for e in walls if status[e] not in ("new", "demolish")]
+
+
+def _legend(found, x, y, font):
+    """What the colours mean, for the statuses `found` on the level; nothing when all of it is there and stays."""
+    out = []
+    for status, name, look in (("new", "new", {"fill": NEW_FILL, "stroke": NEW, "stroke_width": font / 14}),
+                               ("demolish", "to be demolished", _dashed(font))):
+        if status in found:
+            out += [_tag("rect", x=x, y=y - 0.8 * font, width=1.6 * font, height=font, **look), _tag("text", name, x=x + 2.2 * font, y=y)]
+            x += (3.5 + _text_width(name)) * font
+    return [f"<g{_attrs(class_='legend')}>", *out, "</g>"] if out else []
+
+
 def render(house_dir, house_name, kinds, level=None, state=None):
     view = drawing(house_dir, house_name, kinds, level, state)
     (left, top, right, bottom), font, title = view.extent, view.font, view.title
     bar = _bar_length(max(right - left, bottom - top))
     x0, y0 = left - 2 * font, top - 4 * font
     width, height = max(right - left + 4 * font, 28 * font), bottom - y0 + 7 * font
+    status = {e: query.status(d, view.found) for e, d in (
+        *((e, d) for e, d, _ in view.rooms), *view.flights, *view.walls.items(), *view.openings, *view.pieces)}
+    key = _legend(status.values(), left, bottom + 7 * font, font)
+    height += 2 * font if key else 0
     out = [f"<svg{_attrs(xmlns='http://www.w3.org/2000/svg', width=width / 10, height=height / 10)}"
            f"{_attrs(viewBox=' '.join(map(_n, (x0, y0, width, height))), font_family='sans-serif', font_size=font)}>",
            _tag("title", title),
            _tag("rect", x=x0, y=y0, width=width, height=height, fill="#fff"),
            _tag("text", title, x=left, y=top - 2 * font, font_size=font * 1.3)]
-    for e, d, pts in view.rooms:
+
+    def stays(e):
+        return status[e] != "demolish"
+
+    for e, d, pts in sorted(view.rooms, key=lambda r: not stays(r[0])):
         look = {"fill": "#f3f1ea", "stroke": "#bbb", "stroke_width": font / 20}
+        if not stays(e):
+            look |= {"fill": "none", "stroke_dasharray": _dashed(font)["stroke_dasharray"]}
         holes = _hole_rings(d)
         if holes:  # one path, even-odd: each hole is cut out of the room and shows the page
             rings = [pts] + holes
-            out.append(_tag("path", id=e, class_="room", d=" ".join("M" + _points(r).replace(" ", " L") + " Z" for r in rings),
-                            fill_rule="evenodd", **look))
+            out.append(_tag("path", id=e, class_=_class("room", status[e]),
+                            d=" ".join("M" + _points(r).replace(" ", " L") + " Z" for r in rings), fill_rule="evenodd", **look))
         else:
-            out.append(_tag("polygon", id=e, class_="room", points=_points(pts), **look))
+            out.append(_tag("polygon", id=e, class_=_class("room", status[e]), points=_points(pts), **look))
     for e, d in view.flights:
-        out += _stair(e, d, d["level"] == view.level, font)
-    for e, d in view.walls.items():
-        pts = _wall_line(d)
-        closed = len(pts) > 3 and pts[0] == pts[-1]  # drawn as closed, so its first corner is joined like the others
-        out.append(_tag("polygon" if closed else "polyline", id=e, class_="wall", points=_points(pts[:-1] if closed else pts),
-                        fill="none", stroke="#222", stroke_width=_length_mm(d["thickness"]), stroke_linecap="square"))
+        out += _stair(e, d, d["level"] == view.level, font, status[e])
+    out += _walls(view.walls, status, font)
+    gone = [(e, d, view.walls[d["wall"]]) for e, d in view.openings if not stays(e)]
+    for _, d, wall in gone:
+        if stays(d["wall"]):  # the wall closes there
+            frames, thick = _across(d, wall)
+            out.append(_line(_beside(frames, 0), class_="closed", stroke="#bbb", stroke_width=thick))
     for e, d in view.openings:
-        out += _opening(e, d, view.walls[d["wall"]])
+        if stays(e):
+            gap = NEW_FILL if status[e] == "new" != status[d["wall"]] else "#fff"  # in a new wall, itself light green, the gap stays white
+            out += _opening(e, d, view.walls[d["wall"]], status[e], gap)
+    for e, d, wall in gone:
+        out += _opening_gone(e, d, wall, font, stays(d["wall"]))
     for e, d in view.pieces:
-        out += _furnishing(e, d, view.found, font)
-    for e, d, pts in view.rooms:
+        if stays(e):
+            out += _furnishing(e, d, view.found, font, status[e])
+    corners = [furnishings.footprint(d, view.plain) for e, d in view.pieces if stays(e) and d["form"] != "rug"]
+    for e, d in view.pieces:
+        if not stays(e):
+            out += _furnishing(e, d, view.found, font, status[e], [_box(c) for c in corners if c])
+    for e, d, pts in sorted(view.rooms, key=lambda r: stays(r[0])):
         name = str(d.get("name", e))
-        out.append(_label(name, *room_label(name, pts, d, view)))
+        x, y, size, up = room_label(name, pts, d, view)
+        out.append(_label(name, x, y, size, up, **{"new": {"fill": NEW}, "demolish": STRUCK}.get(status[e], {})))
+        if not stays(e):  # the name of the room that takes its place keeps off this one; it looks only at its own middle, so wider
+            a, b, c, g = _label_box(name, x, y, size, up)
+            view.boxes.append((a - (c - a) / 2, b, c + (c - a) / 2, g))
     y = bottom + 2 * font
     out.append(f"<g{_attrs(class_='scale-bar', stroke='#222', stroke_width=font / 8)}>")
     out.append(_tag("line", x1=left, y1=y, x2=left + bar, y2=y))
@@ -408,4 +552,4 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     out.append("</g>")
     out.append(_tag("text", f"{_n(bar / 1000)} m" if bar >= 1000 else f"{_n(bar)} mm", x=left + bar + font, y=y + font / 3))
     out.append(_tag("text", NOTE, x=left, y=y + 3 * font))
-    return "\n".join(out + ["</svg>"]) + "\n"
+    return "\n".join(out + key + ["</svg>"]) + "\n"

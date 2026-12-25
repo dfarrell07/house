@@ -20,13 +20,15 @@ from tools.house import plan  # noqa: E402
 SVG = "{http://www.w3.org/2000/svg}"
 
 
-class Plan(HouseCase):
+class Drawn(HouseCase):
     def svg(self, **kw):
         return plan.render(self.house, "Example cottage", KINDS, **kw)
 
     def parsed(self, **kw):
         return ET.fromstring(self.svg(**kw))
 
+
+class Plan(Drawn):
     def command(self, **kw):
         root = self.tmp / "root"
         shutil.rmtree(root, ignore_errors=True)
@@ -145,6 +147,171 @@ class Plan(HouseCase):
         code, out, err = self.command()
         self.assertEqual((code, out), (1, ""))
         self.assertIn("nothing to draw", err)
+
+
+class Status(Drawn):
+    """What is new and what is to be demolished, told apart from what is there and stays."""
+
+    def mark(self, eid, status):
+        self.edit("structure.yml", f"  - id: {eid}\n", f"  - id: {eid}\n    status: {status}\n")
+
+    def add(self, kind, text):
+        self.edit("structure.yml", f"\n{kind}:\n", f"\n{kind}:\n  - {{{text}}}\n")
+
+    def drawn(self, **kw):
+        self.assertEqual(self.problems(), [])
+        root = self.parsed(**kw)
+        return root, {e.get("id"): e for e in root.iter() if e.get("id")}
+
+    def corners(self, e):
+        return {tuple(map(float, p.split(","))) for p in (e.get("points") or re.sub("[MZ]", " ", e.get("d"))).split()}
+
+    def dashed(self, e):
+        self.assertEqual((e.get("fill"), e.get("stroke")), ("none", plan.GONE))
+        self.assertTrue(e.get("stroke-dasharray"))
+
+    def test_what_is_there_and_stays_is_drawn_as_when_nothing_is_said(self):
+        before = self.svg()
+        for eid in ("wall-n-02", "op-front-door", "rm-kitchen", "fur-desk"):
+            self.mark(eid, "existing")
+        self.assertEqual(self.svg(), before)
+        for word in (plan.NEW, plan.NEW_FILL, plan.GONE, "legend", "demolish"):
+            self.assertNotIn(word, before)
+
+    def test_a_wall_to_be_demolished_is_a_dashed_outline_and_its_unmarked_openings_go_with_it(self):
+        self.mark("wall-i-01", "demolish")
+        _, by_id = self.drawn()
+        wall, passage = by_id["wall-i-01"], by_id["op-i-passage"]
+        self.dashed(wall)
+        self.assertEqual(self.corners(wall), {(3950, -50), (4050, -50), (4050, 3050), (3950, 3050)})  # the ends reach as far as a cap
+        self.assertEqual(passage.get("class"), "opening passage demolish")
+        self.assertEqual([self.corners(e) for e in passage], [{(3950, 1200), (4050, 1200)}, {(3950, 2200), (4050, 2200)}])
+        for e in passage:
+            self.dashed(e)
+        self.assertEqual(by_id["wall-n-01"].get("stroke"), "#222")
+
+    def test_the_outline_of_bent_and_closed_walls(self):
+        bent, = plan._faces([(0, 0), (1000, 0), (1000, 0), (1000, 1000)], 50)
+        self.assertEqual(bent, [(-50, 50), (950, 50), (950, 1050), (1050, 1050), (1050, -50), (-50, -50)])
+        outer, inner = plan._faces([(0, 0), (0, 1000), (1000, 1000), (1000, 0), (0, 0)], 50)
+        self.assertEqual({(abs(x - 500), abs(y - 500)) for x, y in outer}, {(550, 550)})
+        self.assertEqual({(abs(x - 500), abs(y - 500)) for x, y in inner}, {(450, 450)})
+        needle, = plan._faces([(0, 0), (1000, 0), (0, 10)], 50)
+        self.assertLess(max(x for x, _ in needle), 1200)
+
+    def test_a_curved_wall_to_be_demolished_follows_its_arc(self):
+        self.mark("wall-n-02", "demolish")
+        _, by_id = self.drawn()
+        self.dashed(by_id["wall-n-02"])
+        self.assertAlmostEqual(min(y for _, y in self.corners(by_id["wall-n-02"])), -470, delta=1)
+
+    def test_a_new_wall_is_light_and_lies_under_the_old_one_it_replaces(self):
+        self.mark("wall-i-03", "demolish")
+        self.add("walls", "id: wall-thick, level: lv-1, status: new, thickness: 200 mm, height: 2.4 m, path: [[0 m, 3 m], [4 m, 3 m]]")
+        self.add("walls", "id: wall-more, level: lv-1, status: new, thickness: 100 mm, height: 2.4 m, path: [[6 m, 3 m], [8.5 m, 3 m]]")
+        self.add("openings", "id: op-more, wall: wall-more, form: door, offset: 1 m, width: 0.9 m, head: 2 m")
+        root, by_id = self.drawn()
+        walls = [e for e in root if e.get("class") in ("wall new", "inside", "wall demolish", "wall")]
+        self.assertEqual([e.get("class") for e in walls], ["wall new"] * 2 + ["inside"] * 2 + ["wall demolish"] + ["wall"] * 12)
+        self.assertEqual({(e.get("stroke"), float(e.get("stroke-width")) < 200) for e in walls[2:4]}, {(plan.NEW_FILL, True)})
+        self.assertEqual((by_id["wall-thick"].get("stroke"), by_id["wall-thick"].get("stroke-width")), (plan.NEW, "200"))
+        self.assertEqual(by_id["op-more"].get("class"), "opening door new")  # nobody said, and its wall is new
+        self.assertEqual({e.get("stroke") for e in by_id["op-more"]}, {"#fff", plan.NEW})
+
+    def test_a_window_to_be_demolished_closes_and_shows_over_the_wider_one_that_replaces_it(self):
+        self.mark("op-n-window", "demolish")
+        self.add("openings", "id: op-n-wide, wall: wall-n-01, form: window, status: new, offset: 0.8 m, width: 1.9 m, sill: 1 m, head: 2 m")
+        root, by_id = self.drawn()
+        old, new, closed = by_id["op-n-window"], by_id["op-n-wide"], next(e for e in root if e.get("class") == "closed")
+        self.assertEqual([closed.get(k) for k in ("x1", "x2", "y1", "stroke-width")], ["1000", "2200", "0", "140"])
+        self.assertEqual({e.get("stroke") for e in new}, {plan.NEW, plan.NEW_FILL})
+        for e in old:
+            self.dashed(e)
+        self.assertEqual(self.corners(old[0]), {(1000, -70), (2200, -70), (2200, 70), (1000, 70)})
+        order = list(root)
+        self.assertLess(order.index(closed), order.index(new))
+        self.assertLess(order.index(new), order.index(old))
+
+    def test_a_door_to_be_demolished_keeps_its_dashed_swing(self):
+        self.mark("op-office-door", "demolish")
+        _, by_id = self.drawn()
+        for name in ("leaf", "swing"):
+            part = next(e for e in by_id["op-office-door"] if e.get("class") == name)
+            self.assertEqual(part.get("stroke"), plan.GONE)
+            self.assertTrue(part.get("stroke-dasharray"))
+        self.assertNotIn(plan.GONE, [e.get("stroke") for e in by_id["op-i-door"]])
+
+    def test_stairs(self):
+        self.edit("structure.yml", "rooms:\n  - id", "  - {id: lv-2, building: bld-main, elevation: 2.8 m}\nrooms:\n  - id")
+        self.edit("structure.yml", "furnishings:\n", "stairs:\nfurnishings:\n")
+        for name, status in (("old", "demolish"), ("new", "new"), ("kept", "existing")):  # all in the same place
+            self.add("stairs", f"id: st-{name}, level: lv-1, to: lv-2, status: {status}, path: [[5 m, 2 m], [8 m, 2 m]], "
+                               "width: 0.8 m, risers: 16")
+        for level, way in (("lv-1", "up"), ("lv-2", "down")):
+            _, by_id = self.drawn(level=level)
+            self.assertEqual([by_id[f"st-{n}"].get("class") for n in ("old", "new", "kept")],
+                             [f"stairs {way} demolish", f"stairs {way} new", f"stairs {way}"])
+            for e in by_id["st-old"]:
+                self.assertEqual(e.get("stroke"), plan.GONE)
+                self.assertTrue(e.get("stroke-dasharray"))
+            self.assertEqual([e.text for e in by_id["st-old"].iter(f"{SVG}text")], [])  # it would run into that of the new one
+            self.assertEqual({e.get("stroke") for e in by_id["st-new"].iter() if e.get("stroke")}, {plan.NEW})
+            self.assertEqual({e.get("stroke") for e in by_id["st-kept"].iter() if e.get("stroke")}, {"#555", "#222"})
+
+    def test_furniture_and_the_names_of_what_goes(self):
+        self.mark("fur-desk", "demolish")
+        self.mark("fur-chair", "new")
+        _, by_id = self.drawn()
+        desk, chair = by_id["fur-desk"], by_id["fur-chair"]
+        self.dashed(next(desk.iter(f"{SVG}polygon")))
+        self.assertEqual(next(desk.iter(f"{SVG}text")).get("text-decoration"), "line-through")
+        shape = next(chair.iter(f"{SVG}polygon"))
+        self.assertEqual((shape.get("fill"), shape.get("stroke")), (plan.NEW_FILL, plan.NEW))
+        self.add("furnishings", "id: fur-bench, room: rm-office, form: table, status: new, at: [-1.5 m, 0.5 m], width: 1.4 m, depth: 0.7 m")
+        root, by_id = self.drawn()
+        self.assertEqual(list(by_id["fur-desk"].iter(f"{SVG}text")), [])  # the new table lies there, with a name of its own
+        self.assertGreater(list(root).index(by_id["fur-desk"]), list(root).index(by_id["fur-bench"]))
+
+    def test_furniture_of_unknown_size(self):
+        self.add("furnishings", "id: fur-old, room: rm-living, form: other, status: demolish, at: [6 m, 3 m]")
+        self.add("furnishings", "id: fur-young, room: rm-living, form: other, status: new, at: [7 m, 3 m]")
+        _, by_id = self.drawn()
+        self.dashed(by_id["fur-old"][0])
+        self.assertEqual(by_id["fur-young"][0].get("fill"), plan.NEW)
+
+    def test_the_name_of_a_new_room_keeps_off_the_one_it_takes_the_place_of(self):
+        self.mark("rm-kitchen", "demolish")
+        self.add("rooms", "id: rm-great, level: lv-1, name: Great room, status: new, outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]")
+        root, by_id = self.drawn()
+        old, new = (next(t for t in root.iter(f"{SVG}text") if t.text == name) for name in ("Kitchen", "Great room"))
+        self.assertEqual((old.get("text-decoration"), old.get("fill"), new.get("fill")), ("line-through", plan.GONE, plan.NEW))
+        self.assertGreaterEqual(abs(float(old.get("y")) - float(new.get("y"))), float(old.get("font-size")))
+        self.assertEqual(by_id["rm-kitchen"].get("fill"), "none")
+        self.assertLess(list(root).index(by_id["rm-great"]), list(root).index(by_id["rm-kitchen"]))  # else its floor would hide it
+
+    def test_everything_on_a_new_level_is_new_unless_it_says_otherwise(self):
+        self.mark("lv-1", "new")
+        _, by_id = self.drawn()
+        self.assertEqual([by_id[e].get("class") for e in ("wall-n-01", "wall-n-02", "op-n-window", "op-bay-window", "fur-desk")],
+                         ["wall", "wall new", "opening window", "opening window new", "furnishing desk"])  # wall-n-01 says existing
+
+    def test_the_legend_names_only_what_the_level_holds_and_is_on_the_page(self):
+        def legend():
+            root, _ = self.drawn(level="lv-1")
+            left, top, width, height = map(float, root.get("viewBox").split())
+            found = [g for g in root if g.get("class") == "legend"]
+            for t in (t for g in found for t in g.iter(f"{SVG}text")):
+                self.assertLess(float(t.get("y")), top + height)
+                self.assertLess(float(t.get("x")) + plan._text_width(t.text) * float(root.get("font-size")), left + width)
+            return [t.text for g in found for t in g.iter(f"{SVG}text")]
+
+        self.edit("structure.yml", "rooms:\n  - id", "  - {id: lv-2, building: bld-main, elevation: 2.8 m}\nrooms:\n  - id")
+        self.add("walls", "id: wall-up, level: lv-2, status: demolish, thickness: 100 mm, height: 2.4 m, path: [[0 m, 0 m], [4 m, 0 m]]")
+        self.assertEqual(legend(), [])  # the other level's
+        self.mark("op-front-door", "new")
+        self.assertEqual(legend(), ["new"])
+        self.mark("fur-lamp", "demolish")
+        self.assertEqual(legend(), ["new", "to be demolished"])
 
 
 if __name__ == "__main__":
