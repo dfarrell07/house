@@ -122,7 +122,8 @@ drawn or derived. Reversing a path swaps both. A window or a passage has neither
 
 The export derives `opens` for such a door: how far it turns, in `deg` up to 90, before its leaf (a line from the hinge at the wall
 face, as long as the opening is wide; on a curved wall, as the straight line between its jambs) meets the footprint of a piece of
-furniture on its level. Rugs, pieces whose underside is known to be at or above the door's head and pieces of unknown size are left out, a touch of up to 1 mm does not count, and walls, other
+furniture on its level. For a door that stays or is new, a piece to be demolished is not in the way; for one to be demolished, a new
+piece is not. Rugs, pieces whose underside is known to be at or above the door's head and pieces of unknown size are left out, a touch of up to 1 mm does not count, and walls, other
 doors, handles and the leaf's thickness are not looked at. It is shown, not enforced: a real door may hit a desk. A state that must not
 have that says so in its `checks:`.
 
