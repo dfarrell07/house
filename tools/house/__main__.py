@@ -180,7 +180,7 @@ def main(argv=None):
     for name, help_ in (("export", "the plain spec as deterministic JSON on stdout"), ("plan", "one level as an SVG floor plan on stdout"),
                         ("dxf", "one level as a CAD drawing (DXF, mm) on stdout"), ("gltf", "a 3D model (.glb) in build/ or --out"),
                         ("ifc", "a building model (IFC4) in build/ or --out"),
-                        ("quantities", "rooms, walls, openings or materials as CSV on stdout"),
+                        ("quantities", "rooms, walls, openings, materials or roofs as CSV on stdout"),
                         ("state-diff", "ids a future state adds, changes, removes and touches")):
         o = sub.add_parser(name, help=help_ + " (refuses a spec that fails its checks)")
         o.add_argument("--house")
