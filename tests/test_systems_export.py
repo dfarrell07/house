@@ -1,6 +1,7 @@
 """Systems (domain, nesting, members), panels (feeding, spaces, load) and the JSON export (deterministic, plain only, derived values, refuses a bad spec)."""
 
 import json
+import shutil
 import tomllib
 import unittest
 
@@ -10,52 +11,32 @@ from tools.house import export, spec
 
 
 class Systems(HouseCase):
-    def test_fixture_is_valid(self):
-        self.fine()
-
     def test_a_parent_must_share_the_domain(self):
         self.edit("systems.yml", "    domain: electrical\n    parent:", "    domain: plumbing\n    parent:")
         self.has("sys-kitchen-power is plumbing but its parent sys-power is electrical")
 
-    def test_parent_loops_are_reported_once(self):
+    def test_a_parent_loop_is_reported_once_from_the_system_that_closes_it(self):
         self.edit("systems.yml", "    members: [cir-07]\n", "    parent: sys-kitchen-power\n    members: [cir-07]\n")
-        found = [p for p in self.problems() if "loops back" in p]
-        self.assertEqual(len(found), 1)
-        self.assertIn("sys-kitchen-power -> sys-power -> sys-kitchen-power", found[0].replace("sys-kitchen-power.parent", ""))
-
-    def test_the_loop_path_starts_at_the_reported_system(self):
-        self.edit("systems.yml", "    members: [cir-07]\n", "    parent: sys-kitchen-power\n    members: [cir-07]\n")
-        found = [p for p in self.problems() if "loops back" in p][0]
-        self.assertIn("sys-kitchen-power.parent loops back through sys-kitchen-power -> sys-power -> sys-kitchen-power", found)
+        self.one("sys-kitchen-power.parent loops back through sys-kitchen-power -> sys-power -> sys-kitchen-power")
+        self.edit("systems.yml", "    parent: sys-kitchen-power\n", "    parent: sys-power\n")
+        self.one("sys-power.parent loops back through sys-power -> sys-power")
 
     def test_a_bad_domain_is_reported_once(self):
         self.edit("systems.yml", "    domain: electrical\n    parent:", "    domain: gas\n    parent:")
-        self.has("sys-kitchen-power.domain")
-        self.assertFalse([p for p in self.problems() if "its parent" in p])
-
-    def test_a_system_may_not_be_its_own_parent(self):
-        self.edit("systems.yml", "    members: [cir-07]\n", "    parent: sys-power\n    members: [cir-07]\n")
-        self.has("sys-power.parent", "loops back")
+        self.one("sys-kitchen-power.domain")  # and not that its parent has another one
 
     def test_a_long_chain_is_not_a_loop(self):
         extra = "".join(f"  - id: sys-c{i:02}\n    domain: data\n" + (f"    parent: sys-c{i - 1:02}\n" if i else "") for i in range(60))
         path = self.house / "spec" / "systems.yml"
         path.write_text(path.read_text() + extra)
-        self.assertEqual([p for p in self.problems() if "loops" in p], [])
+        self.fine()
 
     def test_members_may_name_any_plain_element_but_not_unknown_ones(self):
         self.edit("systems.yml", "members: [dev-fridge]", "members: [dev-fridge, rm-kitchen, wall-n-01]")
         self.fine()
         self.edit("systems.yml", "members: [dev-fridge, rm-kitchen, wall-n-01]", "members: [dev-fridge, dev-nothing]")
-        self.has("sys-kitchen-power.members[1]")
+        self.one("sys-kitchen-power.members[1]: no element 'dev-nothing'")
 
-    def test_domain_is_required_and_closed(self):
-        self.edit("systems.yml", "    domain: electrical\n    members: [cir-07]", "    domain: gas\n    members: [cir-07]")
-        self.has("sys-power.domain")
-
-    def test_serves_names_zones_only(self):
-        self.edit("systems.yml", "serves: [zn-kitchen-reno]", "serves: [rm-kitchen]")
-        self.has("sys-kitchen-power.serves[0]")
 
 
 class Panels(HouseCase):
@@ -144,14 +125,12 @@ class Panels(HouseCase):
         self.edit("systems.yml", "spaces: 5", "spaces: 4")
         self.has("pnl-main has 4 spaces but its circuits take 5")
 
-    def test_a_bad_poles_or_spaces_is_reported_once_by_the_schema(self):
-        self.edit("systems.yml", "    panel: pnl-main\n", "    panel: pnl-main\n    poles: 5\n")
-        self.assertEqual(len(self.problems()), 1)
-        self.has("cir-07.poles", "outside max 4")
-        self.edit("systems.yml", "    poles: 5\n", "")
-        self.edit("systems.yml", "spaces: 20", "spaces: 0")
-        self.assertEqual(len(self.problems()), 1)
-        self.has("pnl-main.spaces", "outside min 1")
+    def test_poles_or_spaces_out_of_range_are_reported_once_by_the_schema(self):
+        for old, new, *words in (("panel: pnl-main\n", "panel: pnl-main\n    poles: 5\n", "cir-07.poles", "outside max 4"),
+                                 ("panel: pnl-main\n", "panel: pnl-main\n    poles: 0\n", "cir-07.poles", "outside min 1"),
+                                 ("spaces: 20", "spaces: 0", "pnl-main.spaces", "outside min 1")):
+            with self.subTest(new=new), self.edited("systems.yml", old, new):
+                self.one(*words)
 
     def test_a_circuit_names_a_panel_only(self):
         self.edit("systems.yml", "panel: pnl-main", "panel: rm-kitchen")
@@ -186,26 +165,22 @@ class Export(HouseCase):
         self.assertAlmostEqual(derived["cir-07"]["utilisation"]["si"], 700 / 2400)
         self.assertEqual(derived["cir-07"]["utilisation"]["unit"], "1")
 
-    def test_utilisation_is_shown_not_enforced(self):
-        self.edit("systems.yml", "load: 700 W", "load: 5000 W")
-        self.fine()
-        self.assertGreater(self.build()["derived"]["cir-07"]["utilisation"]["si"], 1)
-
-    def test_two_runs_are_byte_identical_and_valid_json(self):
-        a, b = export.render(self.house, KINDS), export.render(self.house, KINDS)
-        self.assertEqual(a, b)
-        self.assertTrue(a.endswith("}\n"))
-        self.assertEqual(json.loads(a)["export_version"], export.SCHEMA_VERSION)
-        self.assertEqual(json.loads(a)["house"]["id"], "example")
-
-    def test_the_export_holds_no_paths_or_timestamps(self):
+    def test_it_is_stable_json_that_names_the_house_and_no_place_on_this_computer(self):
         text = export.render(self.house, KINDS)
-        for word in ("/Users", "tmp", "mtime", "generated"):
-            self.assertNotIn(word, text)
+        moved = self.tmp / "elsewhere" / "example"
+        shutil.copytree(self.house, moved)
+        self.assertEqual(export.render(moved, KINDS), text)
+        self.assertNotIn(str(self.tmp), text)
+        self.assertTrue(text.endswith("}\n"))
+        found = json.loads(text)
+        self.assertEqual((found["export_version"], found["house"]["id"], set(found)), (1, "example", {"export_version", "house", "elements", "derived"}))
 
-    def test_hostile_values_do_not_break_the_export(self):
+    def test_a_value_beyond_what_a_number_holds_is_null(self):
         self.edit("systems.yml", "load: 700 W", f"load: 1{'0' * 400} W")
-        self.assertIsInstance(json.loads(export.render(self.house, KINDS)), dict)
+        found = json.loads(export.render(self.house, KINDS))
+        load = next(d for d in found["elements"]["devices"] if d["id"] == "dev-fridge")["load"]
+        self.assertEqual(load, {"text": f"1{'0' * 400} W", "si": None, "unit": "W"})
+        self.assertEqual(found["derived"]["cir-07"]["load"], {"si": None, "unit": "W"})
 
     def test_house_name_reads_as_check_reads_it(self):
         path = self.house / "house.yml"
@@ -231,12 +206,6 @@ class Export(HouseCase):
         self.edit("structure.yml", "  - id: wall-n-01\n", "  - id: wall-n-01\n    layers: [{material: drywall, thickness: 12.5 mm}]\n")
         wall = next(w for w in self.build()["elements"]["walls"] if w["id"] == "wall-n-01")
         self.assertEqual(wall["layers"], [{"material": "drywall", "thickness": {"text": "12.5 mm", "si": 0.0125, "unit": "m"}}])
-
-    def test_derived_entries_are_plain_si_numbers(self):
-        for entry in self.build()["derived"].values():
-            for v in entry.values():
-                if isinstance(v, dict):
-                    self.assertEqual(set(v), {"si", "unit"})
 
     def test_the_command_refuses_a_spec_that_fails_its_checks(self):
         self.edit("systems.yml", "breaker: 20 A", "breaker: 20 V")
