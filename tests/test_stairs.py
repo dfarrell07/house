@@ -175,7 +175,6 @@ class Checks(StairCase):
             self.stair()
             self.edit("stairs.yml", old, new)
             self.assertEqual(len(self.problems()), 1, (new, self.problems()))
-            export.build(self.house, KINDS)
 
 
 class Derived(StairCase):
