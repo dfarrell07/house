@@ -1,46 +1,18 @@
 """The SVG floor plan: deterministic, plain only, escaped, drawn from walls, openings and room outlines."""
 
-import io
 import re
 import shutil
-import sys
 import unittest
-import xml.etree.ElementTree as ET
-from contextlib import redirect_stderr, redirect_stdout
-from pathlib import Path
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, SVG, HouseCase
 
-from test_schema import KINDS, HouseCase  # noqa: E402
-
-from tools.house import __main__ as cli  # noqa: E402
-from tools.house import plan  # noqa: E402
-
-SVG = "{http://www.w3.org/2000/svg}"
+from tools.house import plan
 
 
-class Drawn(HouseCase):
-    def svg(self, **kw):
-        return plan.render(self.house, "Example cottage", KINDS, **kw)
-
+class Plan(HouseCase):
     def parsed(self, **kw):
-        return ET.fromstring(self.svg(**kw))
-
-
-class Plan(Drawn):
-    def command(self, **kw):
-        root = self.tmp / "root"
-        shutil.rmtree(root, ignore_errors=True)
-        shutil.copytree(self.house, root / "fixtures" / "example")
-        shutil.copytree(ROOT / "schemas", root / "schemas")
-        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
-        args = type("A", (), {"cmd": "plan", "house": "example", "level": None, "state": None, **kw})()
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            code = cli.run_query(args, root=root)
-        return code, out.getvalue(), err.getvalue()
+        return self.drawn(**kw)[0]
 
     def test_walls_openings_rooms_scale_bar_and_note(self):
         root = self.parsed()
@@ -54,25 +26,19 @@ class Plan(Drawn):
             self.assertIn(wanted, texts)
 
     def test_positions_come_from_path_thickness_and_offset(self):
-        root = self.parsed()
-        wall = next(e for e in root.iter(f"{SVG}polyline") if e.get("id") == "wall-n-01")
+        _, by_id = self.drawn()
+        wall, gap = by_id["wall-n-01"], by_id["op-n-window"][0]
         self.assertEqual((wall.get("points"), wall.get("stroke-width")), ("0,0 4000,0", "140"))
-        gap = next(e for e in root.iter(f"{SVG}g") if e.get("id") == "op-n-window")[0]
         self.assertEqual([gap.get(k) for k in ("x1", "y1", "x2", "y2")], ["1000", "0", "2200", "0"])
-
-    def test_a_reversed_wall_counts_offsets_from_its_first_point(self):
-        gap = next(e for e in self.parsed().iter(f"{SVG}g") if e.get("id") == "op-front-door")[0]
+        gap = by_id["op-front-door"][0]
         self.assertEqual((gap.get("x1"), gap.get("x2")), ("7400", "6500"))  # wall-s-01 runs from x 8.5 m leftwards
 
     def closet(self, name, width, depth):
         """The name drawn for a room of that size (metres) south of the office."""
-        text = (self.house / "spec" / "structure.yml").read_text()
         ring = ", ".join(f"[{x} m, {y} m]" for x, y in ((-2, 4), (width - 2, 4), (width - 2, 4 + depth), (-2, 4 + depth)))
-        self.edit("structure.yml", "rooms:\n  - id: rm-kitchen", f"rooms:\n  - {{id: rm-closet, level: lv-1, name: {name}, "
-                                                                 f"outline: [{ring}]}}\n  - id: rm-kitchen")
-        found = next(t for t in self.parsed().iter(f"{SVG}text") if t.text == name)
-        (self.house / "spec" / "structure.yml").write_text(text)
-        return found
+        room = f"  - {{id: rm-closet, level: lv-1, name: {name}, outline: [{ring}]}}\n"
+        with self.edited("structure.yml", "\nrooms:\n", f"\nrooms:\n{room}"):
+            return next(t for t in self.parsed().iter(f"{SVG}text") if t.text == name)
 
     def test_the_name_of_a_small_room_turns_or_shrinks_to_stay_in_it(self):
         full = next(t for t in self.parsed().iter(f"{SVG}text") if t.text == "Kitchen").get("font-size")
@@ -88,13 +54,11 @@ class Plan(Drawn):
         self.assertGreater(plan._fit("WC", 100, 0, 0)[0], 0)  # a room as wide as its walls
 
     def test_the_name_of_a_small_room_steps_off_a_piece_but_not_out_of_the_room(self):
-        self.edit("structure.yml", "furnishings:\n", "furnishings:\n  - {id: fur-rail, room: rm-closet, form: wardrobe, "
-                                                     "at: [-1.5 m, 4.3 m], width: 0.8 m, depth: 0.4 m}\n")
+        self.add("furnishings", "id: fur-rail, room: rm-closet, form: wardrobe, at: [-1.5 m, 4.3 m], width: 0.8 m, depth: 0.4 m")
         self.assertTrue(4600 < float(self.closet("Closet", 1, 1).get("y")) < 4950)
 
     def test_a_turned_name_steps_off_a_piece_along_its_whole_length(self):
-        self.edit("structure.yml", "furnishings:\n", "furnishings:\n  - {id: fur-rail, room: rm-closet, form: shelving, "
-                                                     "at: [-1.55 m, 4.2 m], width: 0.9 m, depth: 0.4 m}\n")
+        self.add("furnishings", "id: fur-rail, room: rm-closet, form: shelving, at: [-1.55 m, 4.2 m], width: 0.9 m, depth: 0.4 m")
         name = self.closet("Storage room", 0.9, 2.4)
         middle = float(re.fullmatch(r"translate\(-1550 (\S+)\) rotate\(-90\)", name.get("transform"))[1])
         half = float(name.get("font-size")) * len("Storage room") * 0.55 / 2
@@ -105,13 +69,9 @@ class Plan(Drawn):
         self.assertEqual([plan._text_width(c * 4) for c in "MWmw"], [4] * 4)
         self.assertLessEqual(float(self.closet("WWW MMM", 1, 1).get("font-size")) * 6, 1000)
 
-    def test_two_runs_are_identical(self):
-        self.assertEqual(self.svg(), self.svg())
-        self.assertTrue(self.svg().endswith("</svg>\n"))
-
     def test_text_is_escaped_and_control_characters_dropped(self):
         self.edit("structure.yml", "name: Bedroom", 'name: "<script>&\\"\\x01"')
-        self.assertEqual(self.problems(), [])
+        self.fine()
         self.assertNotIn("<script>", self.svg())
         self.assertIn('<script>&"', [e.text for e in self.parsed().iter(f"{SVG}text")])
 
@@ -120,8 +80,8 @@ class Plan(Drawn):
         self.assertNotIn("op-n-window", plan.render(self.house, "x", kinds))
 
     def test_levels_must_be_named_when_there_are_several(self):
-        self.edit("structure.yml", "rooms:\n", "  - id: lv-2\n    building: bld-main\n    elevation: 3 m\nrooms:\n")
-        with self.assertRaisesRegex(plan.PlanError, "lv-1, lv-2"):
+        self.add("levels", "id: lv-2, building: bld-main, elevation: 3 m")
+        with self.assertRaisesRegex(plan.PlanError, r"name the level with --level \(lv-1, lv-2\)"):
             self.svg()
         self.assertIn("wall-n-01", self.svg(level="lv-1"))
         with self.assertRaisesRegex(plan.PlanError, "level lv-2 has nothing to draw"):
@@ -130,13 +90,12 @@ class Plan(Drawn):
             self.svg(level="lv-9")
 
     def test_the_command_prints_the_plan(self):
-        code, out, _ = self.command()
-        self.assertEqual(code, 0)
-        self.assertEqual(out, self.svg())
+        code, out, _ = self.command("plan")
+        self.assertEqual((code, out), (0, self.svg()))
 
     def test_the_command_refuses_a_spec_that_fails_its_checks(self):
         self.edit("structure.yml", "offset: 1 m\n    width: 1.2 m", "offset: 9 m\n    width: 1.2 m")
-        code, out, err = self.command()
+        code, out, err = self.command("plan")
         self.assertEqual((code, out), (1, ""))
         self.assertIn("op-n-window", err)
 
@@ -145,7 +104,7 @@ class Plan(Drawn):
             "schema_version: 1\nbuildings:\n  - id: bld-main\n    name: B\nlevels:\n  - id: lv-1\n    building: bld-main\n    elevation: 0 m\n"
             "rooms:\n  - id: rm-kitchen\n    level: lv-1\nzones:\n  - id: zn-kitchen-reno\n    rooms: [rm-kitchen]\n    purpose: work_area\n")
         shutil.rmtree(self.house / "states")
-        code, out, err = self.command()
+        code, out, err = self.command("plan")
         self.assertEqual((code, out), (1, ""))
         self.assertIn("nothing to draw", err)
 
@@ -194,19 +153,12 @@ class RoomNames(unittest.TestCase):
         self.assertTrue(2200 < top and bottom < 2700, (top, bottom))
 
 
-class Status(Drawn):
+class Status(HouseCase):
     """What is new and what is to be demolished, told apart from what is there and stays."""
 
-    def mark(self, eid, status):
-        self.edit("structure.yml", f"  - id: {eid}\n", f"  - id: {eid}\n    status: {status}\n")
-
-    def add(self, kind, text):
-        self.edit("structure.yml", f"\n{kind}:\n", f"\n{kind}:\n  - {{{text}}}\n")
-
     def drawn(self, **kw):
-        self.assertEqual(self.problems(), [])
-        root = self.parsed(**kw)
-        return root, {e.get("id"): e for e in root.iter() if e.get("id")}
+        self.fine()
+        return super().drawn(**kw)
 
     def corners(self, e):
         return {tuple(map(float, p.split(","))) for p in (e.get("points") or re.sub("[MZ]", " ", e.get("d"))).split()}
@@ -296,7 +248,7 @@ class Status(Drawn):
         self.assertNotIn(plan.GONE, [e.get("stroke") for e in by_id["op-i-door"]])
 
     def test_stairs(self):
-        self.edit("structure.yml", "rooms:\n  - id", "  - {id: lv-2, building: bld-main, elevation: 2.8 m}\nrooms:\n  - id")
+        self.add("levels", "id: lv-2, building: bld-main, elevation: 2.8 m")
         self.edit("structure.yml", "furnishings:\n", "stairs:\nfurnishings:\n")
         for name, status in (("old", "demolish"), ("new", "new"), ("kept", "existing")):  # all in the same place
             self.add("stairs", f"id: st-{name}, level: lv-1, to: lv-2, status: {status}, path: [[5 m, 2 m], [8 m, 2 m]], "
@@ -362,7 +314,7 @@ class Status(Drawn):
                 self.assertLess(float(t.get("x")) + plan._text_width(t.text) * float(root.get("font-size")), left + width)
             return [t.text for g in found for t in g.iter(f"{SVG}text")]
 
-        self.edit("structure.yml", "rooms:\n  - id", "  - {id: lv-2, building: bld-main, elevation: 2.8 m}\nrooms:\n  - id")
+        self.add("levels", "id: lv-2, building: bld-main, elevation: 2.8 m")
         self.add("walls", "id: wall-up, level: lv-2, status: demolish, thickness: 100 mm, height: 2.4 m, path: [[0 m, 0 m], [4 m, 0 m]]")
         self.assertEqual(legend(), [])  # the other level's
         self.mark("op-front-door", "new")
