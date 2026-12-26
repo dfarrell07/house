@@ -1,0 +1,212 @@
+"""Ceilings: what fits a room, the heights, areas and volume under them, furniture below a slope, and the models."""
+
+import csv
+import io
+import math
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from support import KINDS, SEALED, HouseCase  # noqa: E402
+
+from tools.house import export, quantities, query, states  # noqa: E402
+
+OUTLINE = "    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n"  # of the kitchen: 4 m along its side 1 and 3 m deep
+SHED = {"id": "ceil-test", "room": "rm-kitchen", "form": "shed", "low_side": 1, "height": "1 m", "pitch": "45 deg"}  # 1 m to 4 m
+FLAT = {"form": "flat", "low_side": None, "pitch": None, "height": "2.4 m"}
+GABLE = {"form": "gable", "height": "2 m", "pitch": "45 deg"}  # its ridge 1.5 m in, at 3.5 m
+HIP = {**GABLE, "form": "hip", "low_side": None}
+STRIP = "[[0 m, 0 m], [4 m, 0 m], [4 m, 1 m], [0 m, 1 m]]"  # along side 1
+MIDDLE = "[[[1 m, 1 m], [3 m, 1 m], [3 m, 2 m], [1 m, 2 m]]]"
+NEARLY = "[[0.05 m, 0.05 m], [3.95 m, 0.05 m], [3.95 m, 2.95 m], [0.05 m, 2.95 m]]"  # along the faces of the walls
+RISE = math.sqrt(2)
+
+
+class CeilingCase(HouseCase):
+    def setUp(self):
+        super().setUp()
+        self.edit("structure.yml", "    height: 8 ft\n    area: 12 m2\n", "    height: 4 m\n")
+
+    def no_height(self):
+        self.edit("structure.yml", "    height: 4 m\n", "")
+
+    def ceilings(self, *each):
+        """The kitchen's ceilings, each as what differs from SHED; None leaves a field out."""
+        self.more("ceilings", *(", ".join(f"{k}: {v}" for k, v in {**SHED, **fields}.items() if v is not None) for fields in each))
+
+    def sound(self, *each):
+        self.ceilings(*each)
+        self.fine()
+
+    def wrong(self, field, why, **fields):
+        self.ceilings(fields)
+        self.one(f"ceil-test.{field}", why)
+
+    def row(self, table, eid):
+        self.fine()
+        return next(r for r in csv.DictReader(io.StringIO(quantities.render(self.house, KINDS, table))) if r["id"] == eid)
+
+    def volume(self, *each):
+        self.ceilings(*each)
+        return self.row("rooms", "rm-kitchen")["volume_m3"]
+
+
+class Checks(CeilingCase):
+    def test_every_form_passes_whole_or_with_things_left_out(self):
+        for fields in ({}, {"low_side": 4, "pitch": "30 deg"}, FLAT, GABLE, HIP, {"pitch": None, "high": "3.9 m"}, {"height": None, "high": "3.9 m"},
+                       {"height": None}, {"pitch": None}, {**FLAT, "height": None}, {"outline": STRIP}, {"holes": MIDDLE},
+                       {"outline": STRIP, "holes": "[[[1 m, 0.2 m], [2 m, 0.2 m], [2 m, 0.8 m]]]"},
+                       {"height": "0 m", "pitch": "50 deg", "thickness": "12.5 mm"}):  # an attic, down to its floor
+            with self.subTest(fields):
+                self.sound(fields)
+
+    def test_a_room_and_its_ceiling_need_no_outline(self):
+        self.edit("structure.yml", OUTLINE, "")
+        self.sound({})
+        self.wrong("holes", "needs an `outline`, its own or that of its room", holes=MIDDLE)
+        self.wrong("height", "is above the `height`", height="4.1 m")
+        self.wrong("high", "is above the `height`", high="4.1 m")
+
+    def test_what_is_wrong_is_said_in_the_words_of_a_ceiling(self):
+        self.wrong("low_side", "is missing: a shed ceiling", low_side=None)
+        self.wrong("high", "is not above `height`", pitch=None, high="1 m")
+        self.wrong("high", "does not go with a flat ceiling", **{**FLAT, "high": "2.4 m"})
+        self.wrong("pitch", "from `height` to `high` over this outline is 33.7 deg", high="3 m", pitch="50 deg")
+        ell = "[[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [2 m, 3 m], [2 m, 2 m], [0 m, 2 m]]"
+        self.wrong("outline", "of a gable ceiling has four corners: write one ceiling per wing", form="gable", outline=ell)
+        self.edit("structure.yml", OUTLINE, f"    outline: {ell}\n")
+        self.wrong("outline", "it has none of its own, so it is over all of its room", form="hip", low_side=None)
+
+    def test_a_malformed_field_is_reported_once(self):
+        for fields in ({"pitch": "95 deg"}, {"height": "-1 m"}, {"height": "high"}, {"form": "dome"}, {"low_side": "0"}, {"room": "rm-nowhere"},
+                       {"room": "[rm-kitchen]"}, {"outline": "[[0 m, 0 m], [4 m, 0 m]]"}, {"thickness": "0 m"}, {"form": None}, {"room": None},
+                       {"height": f"1{'0' * 400} m"}, {"holes": "[[[1 m, 1 m], [3 m, 1 m]]]"}, {"holes": "none"}):
+            with self.subTest(fields):
+                self.ceilings(fields)
+                self.one("ceil-test")
+
+    def test_holes_lie_inside(self):
+        self.wrong("holes[0]", "touches or crosses the outline", holes="[[[0 m, 1 m], [3 m, 1 m], [3 m, 2 m]]]")
+        self.wrong("holes[0]", "is not inside the outline", outline=STRIP, holes="[[[1 m, 1.5 m], [3 m, 1.5 m], [3 m, 2 m]]]")
+
+    def test_a_ceiling_is_in_its_room(self):
+        larger = "[[0 m, 0 m], [4 m, 0 m], [4 m, 5 m], [0 m, 5 m]]"
+        for outline in ("[[5 m, 1 m], [6 m, 1 m], [6 m, 2 m], [5 m, 2 m]]", larger):
+            self.wrong("outline", "lies partly outside rm-kitchen", **{**FLAT, "outline": outline})
+        self.sound({**FLAT, "outline": "[[-0.5 m, -0.5 m], [4.5 m, -0.5 m], [4.5 m, 3.5 m], [-0.5 m, 3.5 m]]"})  # over thick walls
+        self.sound({**FLAT, "status": "demolish", "outline": larger})  # the room was larger
+        self.edit("structure.yml", OUTLINE, "    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 0.4 m], [0.4 m, 0.4 m], [0.4 m, 3 m], [0 m, 3 m]]\n")
+        self.wrong("outline", "lies partly outside", **{  # its corners are those of the room, but not what is between them
+            **FLAT, "outline": "[[0 m, 0 m], [4 m, 0 m], [4 m, 0.4 m], [0.4 m, 3 m], [0 m, 3 m]]"})
+
+    def test_the_height_of_a_room_is_that_of_its_highest_point(self):
+        self.wrong("height", "is above the `height` of rm-kitchen", height="1.06 m")
+        self.sound({"height": "1.04 m"})
+        self.wrong("high", "is above the `height`", pitch=None, high="4.1 m")
+        self.sound({"height": "2 m", "status": "demolish"})  # as furniture may be, it is left behind by the new height
+        self.no_height()
+        self.sound({"height": "9 m"})
+
+    def test_what_another_ceiling_hides_is_not_held_against_the_height(self):
+        self.edit("structure.yml", "    height: 4 m\n", "    height: 2.4 m\n")
+        self.sound({"id": "ceil-flat", **FLAT}, {**GABLE, "height": "1 m"})  # its ridge would be at 2.5 m
+        self.sound({"id": "ceil-far", "low_side": 3, "height": "0.9 m"}, {"height": "0.9 m"})  # two slopes over all of the room that meet at 2.4 m
+        self.wrong("height", "is above the `height`", height="1 m")
+
+    def test_what_is_drawn_past_the_room_is_not_held_against_it(self):
+        past = "[[-0.25 m, -0.25 m], [4.25 m, -0.25 m], [4.25 m, 3.25 m], [-0.25 m, 3.25 m]]"  # 0.75 m to 4.25 m, and 1 m to 4 m in the room
+        self.sound({"outline": past, "height": "0.75 m"})
+        self.wrong("height", "is above the `height`", outline=past, height="0.81 m")
+        self.sound({"outline": past, "height": None, "high": "3 m"})  # 0.5 m below the floor in the wall, 0.25 m within the room
+
+    def test_a_low_side_is_not_below_the_floor(self):
+        self.wrong("pitch", "brings part of it below the floor", height=None, high="2.4 m")  # 0.6 m below
+        self.sound({"height": None, "high": "2.8 m"})  # 0.2 m: a pitch is not read to a tenth of a degree
+        self.edit("structure.yml", OUTLINE, "    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 1 m], [2 m, 1 m], [2 m, 3 m], [0 m, 3 m]]\n")
+        self.wrong("pitch", "brings part of it below the floor", low_side=4, height="0.7 m", outline=None)  # it falls on past its low side
+
+
+class Figures(CeilingCase):
+    def derived(self, **fields):
+        self.sound(fields)
+        return {k: v["si"] for k, v in export.build(self.house, KINDS)["derived"].get("ceil-test", {}).items()}
+
+    def test_heights_pitch_and_area(self):
+        for fields, wanted in (({}, (45, 1, 4, 12 * RISE)), (FLAT, (0, 2.4, 2.4, 12)), (GABLE, (45, 2, 3.5, 12 * RISE)),
+                               ({"pitch": None, "high": "4 m"}, (45, 1, 4, 12 * RISE)), ({"height": None, "high": "4 m"}, (45, 1, 4, 12 * RISE)),
+                               (HIP, (45, 2, 3.5, 12 * RISE)), ({**HIP, "holes": MIDDLE}, (45, 2, 3, 10 * RISE)),  # its ridge is in the hole
+                               ({"outline": STRIP, "holes": "[[[1 m, 0.2 m], [2 m, 0.2 m], [2 m, 0.8 m], [1 m, 0.8 m]]]"}, (45, 1, 2, 3.4 * RISE))):
+            with self.subTest(fields):
+                self.close(map(self.derived(**fields).get, ("pitch", "lowest", "highest", "area")), wanted, delta=1e-6)
+        self.assertEqual(set(self.derived(height=None)), {"pitch", "area"})
+        self.assertEqual(self.derived(pitch=None), {})
+
+    def test_the_volume_of_a_room_is_that_under_its_ceilings(self):
+        whole, soffit = {**FLAT, "id": "ceil-a", "height": "3 m"}, {**FLAT, "id": "ceil-b", "outline": STRIP, "height": "2 m"}
+        for each, wanted in (([{"status": "demolish"}], "48.000"), ([{}], "30.000"), ([FLAT], "28.800"), ([GABLE], "33.000"),
+                             ([HIP], "30.750"),  # 24, a ridge of 1 m and two halves of a pyramid
+                             ([whole, soffit], "32.000"), ([soffit], "40.000"),  # the rest is as high as the room
+                             ([{**whole, "holes": MIDDLE}, {**soffit, "outline": MIDDLE[1:-1], "height": "3.5 m"}], "37.000"),  # a tray
+                             ([{}, {**whole, "height": "2 m"}], "22.000"),  # a slope that goes on above a flat ceiling: 1.5 m and 2 m
+                             ([{"height": None, "high": "2.8 m"}], "15.680")):  # the slope meets the floor 0.2 m in
+            with self.subTest(each):
+                self.assertEqual(self.volume(*each), wanted)
+
+    def test_an_unknown_volume_is_not_made_up(self):
+        self.assertEqual(self.volume({"height": None}), "")
+        self.assertEqual(self.volume({}, {**FLAT, "id": "ceil-b", "height": None, "outline": STRIP}), "")
+        self.no_height()
+        self.assertEqual(self.volume({}), "30.000")
+        self.assertEqual(self.volume({**FLAT, "outline": STRIP}), "")
+        self.assertEqual(self.volume({**FLAT, "outline": NEARLY}), "28.800")
+
+    def test_the_holes_of_a_room_are_those_of_its_ceiling_unless_it_says_otherwise(self):
+        self.edit("structure.yml", OUTLINE, f"{OUTLINE}    holes: {MIDDLE}\n")
+        for fields, area in (({}, "10.000"), ({"outline": OUTLINE.split(": ")[1].strip()}, "12.000"), ({"holes": "[]"}, "12.000")):
+            self.ceilings({**FLAT, **fields})
+            self.assertEqual((self.row("ceilings", "ceil-test")["area_m2"], self.row("rooms", "rm-kitchen")["volume_m3"]), (area, "24.000"))
+
+    def test_the_export_and_show(self):
+        self.sound({})
+        found = export.build(self.house, KINDS)["derived"]
+        self.assertEqual(found["rm-kitchen"], {"area": {"si": 12.0, "unit": "m2"}, "volume": {"si": 30.0, "unit": "m3"}})
+        self.assertEqual(set(found["rm-office"]), {"area"})
+        self.assertEqual({k: v["unit"] for k, v in found["ceil-test"].items()}, {"pitch": "deg", "lowest": "m", "highest": "m", "area": "m2"})
+        for fields, said in (({"holes": MIDDLE}, "pitch 45.0 deg (12.0 in 12), underside up to 4.00 m above the floor, 14.1 m2 along the slope"),
+                             ({"height": None}, "pitch 45.0 deg (12.0 in 12), 17.0 m2 along the slope"), ({"room": "rm-nowhere"}, "referenced by: nothing"),
+                             ({"room": "[rm-kitchen]"}, "referenced by: nothing"), ({"outline": "[]"}, "referenced by: nothing")):
+            self.ceilings(fields)
+            self.assertEqual(query.show(self.house, KINDS, "ceil-test").splitlines()[-1], said)
+
+    def test_a_state_may_assert_the_volume(self):
+        self.sound({})
+        folder = self.house / "states" / "lower"
+        (folder / "changes").mkdir(parents=True)
+        (folder / "changes" / "cs-lower.yml").write_text(
+            "schema_version: 1\nintent: A lower ceiling\nrationale: Heating\n"
+            "operations:\n  - {op: set, id: ceil-test, expect: {pitch: 45 deg, high: null}, to: {pitch: null, high: 2 m}}\n")
+        for limit, problems in (("18 m3", 0), ("17.9 m3", 1)):
+            (folder / "state.yml").write_text("schema_version: 1\nname: Lower\nbase: as-built\nchanges: [cs-lower]\nchecks:\n"
+                                              f"  - {{id: rm-kitchen, derived: volume, is: le, value: {limit}}}\n")
+            self.assertEqual(len(states.validate_states(self.house, KINDS, SEALED)), problems)
+
+    def test_the_table(self):
+        self.sound({"name": "=Slope", "thickness": "12.5 mm", "status": "new"}, {**FLAT, "id": "ceil-unknown", "height": None})
+        self.assertEqual(quantities.render(self.house, KINDS, "ceilings").splitlines()[:1] + [
+            line for line in quantities.render(self.house, KINDS, "ceilings").splitlines() if "kitchen" in line], [
+            "id,name,room,form,status,pitch_deg,lowest_m,highest_m,thickness_m,area_m2",
+            "ceil-test,'=Slope,rm-kitchen,shed,new,45.000,1.000,4.000,0.012,16.971", "ceil-unknown,,rm-kitchen,flat,,0.000,,,,12.000"])
+
+    def test_an_unmarked_ceiling_takes_the_status_of_its_room(self):
+        self.edit("structure.yml", "    order: 1\n", "    order: 1\n    status: new\n")
+        self.ceilings({}, {"id": "ceil-kept", "status": "existing"})
+        self.assertEqual([self.row("ceilings", eid)["status"] for eid in ("ceil-test", "ceil-kept")], ["new", "existing"])
+        self.mark("rm-kitchen", "demolish")
+        self.assertEqual([self.row("ceilings", eid)["status"] for eid in ("ceil-test", "ceil-kept")], ["demolish", "existing"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -56,6 +56,7 @@ invent a key.
 | [`stairs`](#stairs) | `st` | a stair from one level to a higher one |
 | [`roofs`](#roofs) | `roof` | the planes over one simple shape |
 | [`slabs`](#slabs) | `slab` | the flat structure of a floor |
+| [`ceilings`](#ceilings) | `ceil` | what hangs over a room, flat or sloped |
 | [`furnishings`](#furniture) | `fur` | what stands in a room |
 | [`products`](#furniture) | `pd` | an exact model whose published size was looked up |
 | `zones` | `zn` | rooms that belong together for a `purpose`: heating, fire, a Home Assistant area (`ha_area`), a work area |
@@ -96,9 +97,9 @@ them run `make unlock` and `make seal` ([owners-guide.md](owners-guide.md)).
 never in the house together, so they may take the same place. What stays or is new is measured against the house as it will stand,
 without what goes; what is to be demolished against the house until then, without what comes.
 
-An element without a `status` takes that of what it is part of: an opening its wall's; a wall, room, stair, roof or slab its
-level's (a stair the level of its foot); a level its building's. Furniture takes none: that a room goes does not say what happens
-to the sofa. What stays may not hang on what goes: an opening marked `existing` or `new` may not sit in a wall that is to be
+An element without a `status` takes that of what it is part of: an opening its wall's; a ceiling its room's; a wall, room, stair,
+roof or slab its level's (a stair the level of its foot); a level its building's. Furniture takes none: that a room goes does not say
+what happens to the sofa. What stays may not hang on what goes: an opening marked `existing` or `new` may not sit in a wall that is to be
 demolished, nor a piece of furniture that stays stand `on` one that goes.
 
 ## A new house
@@ -284,6 +285,34 @@ slabs:
   has no hole: a well that somebody forgot, or has not measured yet. Nothing else compares a slab with what is on or under it, or
   says what it can carry: that is for a professional.
 - Not described: beams, single joists, footings, and slabs that slope or change in thickness.
+
+## Ceilings
+
+A room is as high as its `height` all over, unless a ceiling says what is above it. Then its `height` is that of its highest point,
+and its volume follows the ceilings.
+
+```yaml
+ceilings:
+  - id: ceil-attic
+    room: rm-attic
+    form: shed        # flat, shed, gable or hip, as for a roof
+    low_side: 3       # of the outline, here that of the room: from its third point to its fourth
+    height: 1.2 m     # of the underside over the low side, above the level's floor
+    pitch: 35 deg     # or `high`, the height of the underside at its highest
+    thickness: 12.5 mm   # square to the slope
+```
+
+- `form`, `low_side`, and how `height`, `high` and `pitch` go together, are as for a [roof](#roofs) with `eaves`, `ridge` and `pitch`.
+  Over an L-shaped room, or for a slope that ends in a flat middle, write one ceiling per plane.
+- Without an `outline` it is over all of its room, less the room's `holes`. With one it is over that part: a soffit, or one of two
+  slopes. Its own `holes` are what it leaves open, a skylight well or the middle of a tray, and stand in place of the room's.
+- Ceilings of a room may lie over each other, as a soffit under the whole: the lower one counts.
+- `make check` refuses an outline that does not fit its form or goes more than 75 cm past the room (which face of the wall was drawn is
+  no matter), a ceiling above its room's `height` (5 cm slack), `high` not above `height`, and one that comes below the floor. A ceiling to
+  be demolished may be left behind by a new outline or height of its room.
+- Derived: `pitch`, `lowest`, `highest` and `area`, what a painter covers: along the slope, less the holes; and for its room the
+  `volume` under all its ceilings, up to its `height` beside them.
+- Nothing compares a ceiling with the roof above it or with doors and windows.
 
 ## Furniture
 

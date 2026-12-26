@@ -2,17 +2,18 @@
 
 Only plain elements are exported (sealed kinds never live in plain files). Every quantity becomes
 `{"text": "8 ft", "si": 2.4384, "unit": "m"}` so a reader needs no unit table; `si` is a float of the exact value. Derived values
-(room area from its outline, wall path length, a stair's rise and going, a roof's pitch, ridge and area, a slab's area and volume,
-how far a door opens, a pipe's slope, circuit and panel load and utilisation) sit under `derived`, never mixed into the elements, and are
-shown, not enforced: a circuit above 80 % or a door that hits a desk is information for the owner, not an error. The text is stable
-(sorted keys, fixed indent, no timestamps), so two runs on the same spec are byte-identical and a diff shows only real changes.
+(room area from its outline and volume under its ceilings, wall path length, a stair's rise and going, a roof's or a ceiling's pitch,
+heights and area, a slab's area and volume, how far a door opens, a pipe's slope, circuit and panel load and utilisation) sit under
+`derived`, never mixed into the elements, and are shown, not enforced: a circuit above 80 % or a door that hits a desk is information for
+the owner, not an error. The text is stable (sorted keys, fixed indent, no timestamps), so two runs on the same spec are byte-identical
+and a diff shows only real changes.
 """
 
 import contextlib
 import json
 import math
 
-from . import doors, geometry, phase, query, roofs, slabs, spec, stairs, units, water
+from . import ceilings, doors, geometry, phase, query, roofs, slabs, spec, stairs, units, water
 
 SCHEMA_VERSION = 1
 _SI_UNIT = {"length": "m", "area": "m2", "current": "A", "voltage": "V", "power": "W", "flow": "m3/s", "apparent_power": "VA",
@@ -73,7 +74,8 @@ def _carried(near, circuits, amps, volts):
 def _derived(eid, kind, item, elements):
     """The values that follow from the spec for one element: name -> (value, unit), a value of None where it has none."""
     if kind == "rooms" and "outline" in item:
-        return {"area": (geometry.net_area(geometry.room_rings(item)), "m2")}
+        volume = ceilings.volume(eid, elements)
+        return {"area": (geometry.net_area(geometry.room_rings(item)), "m2"), **({} if volume is None else {"volume": (volume, "m3")})}
     if kind == "walls" and "path" in item:
         return {"length": (geometry.wall_length(item), "m")}
     if kind == "openings":
@@ -81,8 +83,9 @@ def _derived(eid, kind, item, elements):
         return {} if opens is None else {"opens": (opens, "deg")}
     if kind == "stairs":
         return {name: (value, "m") for name, value in stairs.derived(item, elements).items()}
-    if kind == "roofs":
-        return {name: (value, {"pitch": "deg", "area": "m2"}.get(name, "m")) for name, value in roofs.derived(item).items()}
+    if kind in ("roofs", "ceilings"):
+        found = roofs.derived(item) if kind == "roofs" else ceilings.derived(item, elements[item["room"]][1])
+        return {name: (value, {"pitch": "deg", "area": "m2"}.get(name, "m")) for name, value in found.items()}
     if kind == "slabs":
         return {name: (value, {"area": "m2", "volume": "m3"}[name]) for name, value in slabs.derived(item).items()}
     if kind == "pipes":
