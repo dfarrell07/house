@@ -1,0 +1,10 @@
+schema_version: 1
+ceilings:
+  - id: ceil-bedroom
+    name: Open to the roof
+    room: rm-bedroom
+    form: shed
+    low_side: 3  # the south wall
+    height: 2.3 m
+    pitch: 30 deg  # as the main roof
+    thickness: 12.5 mm

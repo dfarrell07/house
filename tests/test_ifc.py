@@ -247,7 +247,7 @@ class File(Built):
     def test_numbers_are_step_reals(self):
         self.assertEqual([ifc._value(x) for x in (0.0, -0.0, 1.0, -2.5, 1e-9, 1e-12, 1e16, 3)],
                          ["0.", "0.", "1.", "-2.5", "0.000000001", "0.", "10000000000000000.", "3"])
-        self.edit("structure.yml", "    name: Bedroom\n    height: 8 ft\n", "    name: Bedroom\n    height: 1" + "0" * 400 + " m\n")
+        self.edit("structure.yml", "    name: Living room\n    height: 8 ft\n", "    name: Living room\n    height: 1" + "0" * 400 + " m\n")
         with self.assertRaisesRegex(ifc.IfcError, "too large"):
             self.blob()
 
@@ -312,7 +312,9 @@ class Tree(Built):
                 self.assertEqual((inside[number], piece[4]), (e[1]["room"], e[1]["form"]))
             elif e[0] == "openings" and e[1]["form"] != "passage":
                 self.assertEqual(inside[b.one("IfcDoor" if e[1]["form"] == "door" else "IfcWindow", eid)[0]], "lv-1")
-        self.assertEqual(len(inside), 13 + 8 + 4 + 2 + 1)
+            elif e[0] == "ceilings":
+                self.assertEqual(inside[b.one("IfcCovering", eid)[0]], e[1]["room"])
+        self.assertEqual(len(inside), 13 + 8 + 4 + 2 + 1 + 1)
         self.assertEqual(b.one("IfcFurniture", "fur-desk")[1][8], ".DESK.")
         self.assertEqual(b.one("IfcFurniture", "fur-lamp")[1][8], ".USERDEFINED.")
 
@@ -385,7 +387,9 @@ class Shape(Built):
             for v in b.of(kind).values():
                 eid, count = v[7] if kind != "IfcSpace" else v[2], count + 1
                 low, high = m.box(eid)  # y up, and its z runs down the page
-                floor, top = (0.3, 0.3 + 2.4384) if kind == "IfcSpace" else (low[1], high[1])
+                floor, top = low[1], high[1]
+                if kind == "IfcSpace":
+                    floor, top = 0.3, 0.3 + (2.3 + 2 * math.tan(math.radians(30)) if eid == "rm-bedroom" else 2.4384)
                 self.close(sum(b.box(v), []), [low[0], -high[2], floor, high[0], -low[2], top], 1e-3 if eid == "wall-n-02" else 1e-5)
                 if kind in ("IfcFurniture", "IfcSlab"):
                     self.assertAlmostEqual(b.volume(v), m.volume(eid), places=5)

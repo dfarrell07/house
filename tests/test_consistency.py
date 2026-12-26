@@ -184,7 +184,7 @@ class Bounds(HouseCase):
         self.one("rm-kitchen is nowhere near wall-i-01, wall-i-03, wall-n-01, wall-w-02, which bound it", "correct the outline")
 
     def test_a_misplaced_wall_is_one_problem_however_many_rooms_it_bounds(self):
-        self.edit("structure.yml", "path: [[0 m, 3 m], [4 m, 3 m]]", "path: [[0 m, 30 m], [4 m, 30 m]]")
+        self.edit("structure.yml", "up_to: roof-main\n    path: [[0 m, 3 m], [4 m, 3 m]]", "path: [[0 m, 30 m], [4 m, 30 m]]")
         self.one("wall-i-03 is nowhere near rm-bedroom, rm-kitchen, which it bounds")
         self.edit("structure.yml", "bounds: [rm-kitchen, rm-bedroom]", "bounds: [rm-kitchen, rm-kitchen]")
         self.one("wall-i-03.bounds[1]: duplicate reference 'rm-kitchen'")  # what has its own problem is not looked at further

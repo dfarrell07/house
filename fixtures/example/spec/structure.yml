@@ -25,7 +25,7 @@ rooms:
   - id: rm-bedroom
     level: lv-1
     name: Bedroom
-    height: 8 ft
+    height: 3.46 m  # where its ceiling is highest
     outline: [[0 m, 3 m], [4 m, 3 m], [4 m, 5 m], [0 m, 5 m]]
   - id: rm-office
     level: lv-1
@@ -124,12 +124,14 @@ walls:
     bounds: [rm-bedroom, rm-living]
     thickness: 100 mm
     height: 2.4 m
+    up_to: roof-main
     path: [[4 m, 3 m], [4 m, 5 m]]
   - id: wall-i-03
     level: lv-1
     bounds: [rm-kitchen, rm-bedroom]
     thickness: 100 mm
     height: 2.4 m
+    up_to: roof-main
     path: [[0 m, 3 m], [4 m, 3 m]]
 openings:
   - id: op-n-window
