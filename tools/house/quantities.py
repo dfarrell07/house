@@ -2,8 +2,8 @@
 table, to plan and buy from.
 
 Values are exact until the one rounding to three decimals (a millimetre, a litre) when a cell is written, in the unit its column
-names. A cell is empty where the spec does not say. A wall's face is its centreline length times its height, less its openings: those the
-house will have or, for a wall to be demolished, those it has until then.
+names. A cell is empty where the spec does not say. A wall's face is its centreline length times its height, or up to its roof, less its
+openings: those the house will have or, for a wall to be demolished, those it has until then.
 """
 
 import csv
@@ -11,7 +11,7 @@ import io
 import re
 from fractions import Fraction
 
-from . import geometry, phase, query, roofs, units
+from . import geometry, phase, query, roofs, units, walls
 
 FORMULA = re.compile(r"[\s\x00]*[=+\-@\uff1d\uff0b\uff0d\uff20]|[\t\r\n]")  # text a spreadsheet may run, = + - @ also in full width
 
@@ -64,6 +64,10 @@ def _walls(found):
         if "path" in w:
             length = _exact(geometry.wall_length(w))
         gross = _times(length, height)
+        if cover := walls.cover(w, found):
+            gross = _exact(sum((e - s) * (low + up) / 2 for s, e, low, up in walls.tops(w, float(height), cover)))
+        elif walls.over(w, found):  # it rises to a roof that is not measured yet
+            gross = None
         net = None if gross is None else max(gross - cuts, Fraction(0))  # an opening may overhang its wall by a millimetre
         rooms = " ".join(w.get("bounds", []))
         yield wid, w.get("name"), w["level"], rooms, status, length, height, units.size(w, "thickness"), gross, cuts, net

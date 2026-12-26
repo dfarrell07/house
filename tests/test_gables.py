@@ -1,5 +1,7 @@
 """Walls that rise to a roof (`up_to`): how high they go, what the checks refuse, and the same solid in every export."""
 
+import csv
+import io
 import math
 import random
 import shutil
@@ -10,10 +12,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from support import HouseCase  # noqa: E402
+from support import KINDS, HouseCase  # noqa: E402
 from test_roofs import ELL, SIX, roof  # noqa: E402
 
-from tools.house import geometry, walls  # noqa: E402
+from tools.house import geometry, quantities, walls  # noqa: E402
 
 TAN = math.tan(math.radians(30))
 END, EAVES = "[[0.07 m, 0.07 m], [0.07 m, 5.93 m]]", "[[0.07 m, 0.07 m], [7.93 m, 0.07 m]]"  # under the 8 m x 6 m of `roof`
@@ -59,6 +61,9 @@ class GableCase(HouseCase):
     def refused(self, words, *given, **fields):
         [found] = self.build(*given, **fields)
         self.assertIn(words, found)
+
+    def table(self, name="walls"):
+        return {r.get("id", r.get("material")): r for r in csv.DictReader(io.StringIO(quantities.render(self.house, KINDS, name)))}
 
 
 class Blocks(unittest.TestCase):
@@ -201,6 +206,18 @@ class Checks(GableCase):
     def test_an_empty_note_on_the_roof_changes_nothing(self):
         self.build(wall(), **{"x-note": "null"})
         self.assertGreater(float(self.table()["wall-0"]["gross_area_m2"]), 5.86 * 2.4 + 1)
+
+
+class InTheTables(GableCase):
+    def test_the_areas_of_a_wall_and_its_materials_have_the_triangle(self):
+        self.build(wall(layers="[{material: siding, thickness: 20 mm}]"), openings=[WINDOW])
+        gross = 5.86 * 2.4 + 5.86 * (0.07 + 3) / 2 * TAN
+        row = self.table()["wall-0"]
+        self.assertEqual([row[k] for k in ("height_m", "gross_area_m2", "net_area_m2")], ["2.400", f"{gross:.3f}", f"{gross - 0.8:.3f}"])
+        self.assertEqual(self.table("materials")["siding"]["net_area_m2"], f"{gross - 0.8:.3f}")
+        for item, fields in ((wall(path=None), {}), (wall(), {"pitch": None})):  # nobody knows how far up it goes
+            self.build(item, **fields)
+            self.assertEqual(self.table()["wall-0"]["gross_area_m2"], "")
 
 
 if __name__ == "__main__":
