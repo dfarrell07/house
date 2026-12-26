@@ -4,19 +4,14 @@ import math
 import unittest
 from fractions import Fraction as F
 
-from support import KINDS, HouseCase, pts
+from support import KINDS, HouseCase, points, pts
 
-from tools.house import export, geometry, plan, query
+from tools.house import export, geometry, query, walls
 
 CHORD = pts((0, 0), (4, 0))
 WALL = "    path: [[0 m, 0 m], [4 m, 0 m]]\n"  # wall-n-01, with the kitchen window at offset 1 m, 1.2 m wide
 HALF = WALL + "    bulges: [2 m]\n"  # a half circle, 2 m radius, 2 pi m long
 WINDOW = "    offset: 1 m\n    width: 1.2 m"
-
-
-def points(e):
-    """The points of a drawn line, in metres."""
-    return [tuple(float(v) / 1000 for v in p.split(",")) for p in e.get("points").split()]
 
 
 class Arcs(unittest.TestCase):
@@ -78,7 +73,7 @@ class Arcs(unittest.TestCase):
     def test_a_segment_leaving_an_arc_straight_back_is_a_spike_but_one_going_on_is_not(self):
         for s in (F(1, 2), F(-1, 2), F(2)):  # a shallow arc either way and a half circle
             a, b = pts((0, 0), (3, 0))
-            ux, uy = geometry._heading((a, b, geometry._circle(a, b, s)), True)
+            ux, uy = geometry.heading((a, b, geometry.circle(a, b, s)), True)
             for sign, spike in ((1, False), (-1, True)):
                 c = (b[0] + F(sign * 2 * ux), b[1] + F(sign * 2 * uy))
                 self.assertEqual(geometry.curves_cross([a, b, c], [s, F(0)]), spike, (s, sign))
@@ -101,15 +96,15 @@ class Arcs(unittest.TestCase):
         def arc(centre, r, sweep=2 * math.pi):
             return (*at(centre), r, math.atan2(turn.imag, turn.real), sweep)
         big = arc(0, 5)
-        for found, points in ((geometry._arc_arc_points(big, arc(6, 5)), (3 + 4j, 3 - 4j)), (geometry._arc_arc_points(big, arc(5, root20)), (3 + 4j, 3 - 4j)),
-                              (geometry._arc_arc_points(arc(5, root20), big), (3 + 4j, 3 - 4j)),
-                              (geometry._arc_arc_points(big, arc(6, 5, math.pi)), (3 + 4j,)),  # its upper half
-                              (geometry._arc_arc_points(big, arc(6, 5, -math.pi)), (3 - 4j,)),
-                              (geometry._arc_arc_points(big, arc(8, 1)), ()), (geometry._arc_arc_points(big, arc(1, 1)), ()),  # beside it, inside it
-                              (geometry._line_arc_points(at(-10 + 3j), at(10 + 3j), big), (-4 + 3j, 4 + 3j)),
-                              (geometry._line_arc_points(at(3j), at(10 + 3j), big), (4 + 3j,)), (geometry._line_arc_points(at(-3 + 3j), at(3 + 3j), big), ()),
-                              (geometry._line_arc_points(at(-10 + 6j), at(10 + 6j), big), ())):
-            want = sorted(at(p) for p in points)
+        for found, wanted in ((geometry.arc_arc_points(big, arc(6, 5)), (3 + 4j, 3 - 4j)), (geometry.arc_arc_points(big, arc(5, root20)), (3 + 4j, 3 - 4j)),
+                              (geometry.arc_arc_points(arc(5, root20), big), (3 + 4j, 3 - 4j)),
+                              (geometry.arc_arc_points(big, arc(6, 5, math.pi)), (3 + 4j,)),  # its upper half
+                              (geometry.arc_arc_points(big, arc(6, 5, -math.pi)), (3 - 4j,)),
+                              (geometry.arc_arc_points(big, arc(8, 1)), ()), (geometry.arc_arc_points(big, arc(1, 1)), ()),  # beside it, inside it
+                              (geometry.line_arc_points(at(-10 + 3j), at(10 + 3j), big), (-4 + 3j, 4 + 3j)),
+                              (geometry.line_arc_points(at(3j), at(10 + 3j), big), (4 + 3j,)), (geometry.line_arc_points(at(-3 + 3j), at(3 + 3j), big), ()),
+                              (geometry.line_arc_points(at(-10 + 6j), at(10 + 6j), big), ())):
+            want = sorted(at(p) for p in wanted)
             self.assertEqual(len(found), len(want), (found, want))
             for one, two in zip(sorted(found), want, strict=True):
                 self.assertLess(math.dist(one, two), 1e-9)
@@ -168,8 +163,7 @@ class Walls(HouseCase):
         self.edit("structure.yml", WALL, HALF)
         self.edit("structure.yml", WINDOW, "    offset: 4 m\n    width: 1.2 m")
         _, by_id = self.drawn()
-        wall, gap = points(by_id["wall-n-01"]), points(next(e for e in by_id["op-n-window"].iter() if e.tag.endswith("polyline")))
-        self.assertGreater(len(wall), 30)
+        wall, gap = ([(x / 1000, y / 1000) for x, y in points(e)] for e in (by_id["wall-n-01"], by_id["op-n-window"][0]))
         self.assertEqual((wall[0], wall[-1]), ((0, 0), (4, 0)))
         for x, y in wall + gap:  # the white gap runs on the centreline
             self.assertAlmostEqual(math.hypot(x - 2, y), 2, delta=0.0005)
@@ -182,15 +176,14 @@ class Walls(HouseCase):
         self.edit("structure.yml", WALL, WALL + "    bulges: [0 m]\n")
         self.assertEqual(self.svg(), straight)
         self.edit("structure.yml", WALL + "    bulges: [0 m]\n", HALF)
-        lines = [e for e in self.drawn()[1]["op-n-window"].iter() if e.tag.endswith("polyline")]
-        self.assertEqual(len(lines), 4)  # the gap and three panes
-        for e in lines:
-            self.assertEqual(len(e.get("points").split()), plan.OPENING_STEPS + 1)
+        lines = [e.get("d").split()[1].split(",")[0] for e in self.drawn()[1]["op-n-window"] if e.get("d")]
+        self.assertEqual(lines, ["A2000", "A2070", "A2000", "A1930"])  # the gap and three panes
 
     def test_a_jamb_at_the_start_of_a_curve_is_square_to_the_opening(self):
         bay = {"path": [["4 m", "0 m"], ["5 m", "0 m"], ["7.4 m", "0 m"]], "bulges": ["0 m", "0.4 m"], "thickness": "140 mm"}
-        frames = plan._across({"offset": "0.2 m", "width": "0.8 m"}, bay)[0]
-        self.assertEqual([tuple(round(v, 6) for v in f[2:]) for f in (frames[0], frames[-1])], [(1, 0), (1, 0)])
+        for past in ("0.8 m", "0.8009 m"):  # as far as the checks allow an opening to run past the bend
+            gap = walls.gap({"offset": "0.2 m", "width": past}, walls.line(bay)[0])
+            self.assertEqual([(p.a, p.b, p.v) for p in gap], [((4.2, 0), (5, 0), (1, 0))])
 
     def test_a_curved_wall_boxes_follow_the_arc_for_furniture(self):
         wall = "    path: [[-3 m, 0 m], [0 m, 0 m]]\n"
@@ -213,7 +206,7 @@ class ExampleBay(HouseCase):
     def test_its_length_and_its_window_run_along_the_arc(self):
         derived = export.build(self.house, KINDS)["derived"]["wall-n-02"]["length"]["si"]
         self.assertAlmostEqual(derived, 1 + 4 * math.asin(0.6) + 1.1, places=9)
-        gap = points(next(e for e in self.drawn()[1]["op-bay-window"].iter() if e.tag.endswith("polyline")))
+        gap = [(x / 1000, y / 1000) for x, y in points(self.drawn()[1]["op-bay-window"][0])]
         for (x, y), along in ((gap[0], 0.49), (gap[-1], 2.09)):
             turn = along / 2 - math.asin(0.6)  # from the middle of the bay
             self.assertAlmostEqual(math.dist((x, y), (6.2 + 2 * math.sin(turn), 1.6 - 2 * math.cos(turn))), 0, delta=0.001)

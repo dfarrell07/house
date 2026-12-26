@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 from test_schema import KINDS, HouseCase  # noqa: E402
 
 from tools.house import __main__ as cli  # noqa: E402
-from tools.house import geometry, gltf, spec, states  # noqa: E402
+from tools.house import furnishings, geometry, gltf, spec, states, walls  # noqa: E402
 
 FORMS = KINDS["furnishings"]["fields"]["form"]["enum"]
 
@@ -353,7 +353,7 @@ class Gltf(Built):
 
     def assert_tiled(self, outline, holes):
         """`outline` less `holes` is tiled exactly by positive triangles that no hole edge crosses or sits inside."""
-        ring = gltf._bridged(outline if gltf._turn(outline) > 0 else outline[::-1], holes)
+        ring = gltf._bridged(outline if geometry.turn(outline) > 0 else outline[::-1], holes)
         self.assertIsNotNone(ring, (outline, holes))
         found = gltf._triangulate(ring)
         self.assertIsNotNone(found, (outline, holes))
@@ -361,13 +361,13 @@ class Gltf(Built):
         total = 0.0
         for a, b, c in found:
             corners = ring[a], ring[b], ring[c]
-            size = gltf._cross(*corners) / 2
+            size = geometry.cross(*corners) / 2
             self.assertGreater(size, 0)
             total += size
             centre = (sum(p[0] for p in corners) / 3, sum(p[1] for p in corners) / 3)
-            self.assertTrue(gltf._within(centre, outline) and not any(gltf._within(centre, h) for h in holes), (corners, centre))
+            self.assertTrue(geometry.within(centre, outline) and not any(geometry.within(centre, h) for h in holes), (corners, centre))
             for (p, q), (r, s) in ((e, f) for e in zip(corners, corners[1:] + corners[:1], strict=True) for f in edges):
-                d = [gltf._cross(r, s, p), gltf._cross(r, s, q), gltf._cross(p, q, r), gltf._cross(p, q, s)]
+                d = [geometry.cross(r, s, p), geometry.cross(r, s, q), geometry.cross(p, q, r), geometry.cross(p, q, s)]
                 self.assertFalse(d[0] * d[1] < -1e-9 and d[2] * d[3] < -1e-9, ((p, q), (r, s)))  # a proper crossing
         area = lambda poly: abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1], strict=True))) / 2  # noqa: E731
         self.assertAlmostEqual(total, area(outline) - sum(area(h) for h in holes), delta=1e-6)
@@ -610,8 +610,8 @@ class Corners(Built):
 
     def test_a_closed_loop_with_openings_at_its_corners(self):
         ring = [(0, 0), (4, 0), (4, 3), (0, 3), (0, 0)]
-        for walls, more in (([ring[i:i + 2] for i in range(4)], 0), ([ring[:3], ring[2:]], 0.07 ** 2), ([ring[:4], ring[3:]], 0.07 ** 2)):
-            m, volume = self.stand(*((path, 0.14, 2.4, "") for path in walls))
+        for paths, more in (([ring[i:i + 2] for i in range(4)], 0), ([ring[:3], ring[2:]], 0.07 ** 2), ([ring[:4], ring[3:]], 0.07 ** 2)):
+            m, volume = self.stand(*((path, 0.14, 2.4, "") for path in paths))
             self.assertEqual(overlaid(m), set())
             self.assertAlmostEqual(volume, (4.14 * 3.14 - 3.86 * 2.86) * 2.4, delta=2e-5)
             self.edit("structure.yml", "\nopenings:\n",
@@ -620,9 +620,9 @@ class Corners(Built):
             self.assertEqual(self.problems(), [])
             m = self.model()
             self.assertEqual(overlaid(m), set())
-            filled = lambda x: sum(m.hits(f"wall-t-{i}", (x, 1.5, -21), (0.0, 0.0, 1.0)) for i in range(len(walls)))  # noqa: E731, B023
+            filled = lambda x: sum(m.hits(f"wall-t-{i}", (x, 1.5, -21), (0.0, 0.0, 1.0)) for i in range(len(paths)))  # noqa: E731, B023
             self.assertEqual([filled(x) for x in (0.1, 0.9, 1.1, 2.9, 3.1, 3.9)], [2, 2, 4, 4, 2, 2])  # 2: the wall across the room
-            left = sum(m.volume(f"wall-t-{i}") for i in range(len(walls)))
+            left = sum(m.volume(f"wall-t-{i}") for i in range(len(paths)))
             self.assertAlmostEqual(left, volume - (0.93 * 2 + 0.93) * 0.14 - more, delta=2e-5)  # `more`: a bend has no square end
 
     def test_one_to_be_demolished_takes_no_part_and_one_wholly_inside_another_has_no_mesh(self):
@@ -638,28 +638,30 @@ class Corners(Built):
         self.assertAlmostEqual(volume, 4.14 * 0.14 * 2.4, places=5)
 
     def test_a_thickness_typed_with_too_many_zeros_does_not_hang_the_model(self):
-        blocks, rng = gltf._Blocks(), random.Random(1)
+        blocks, rng = [], random.Random(1)
         for zeros in (12, 15, 30):
             path = [[f"{rng.uniform(-9, 9):.3f} m", f"{rng.uniform(-9, 9):.3f} m"] for _ in range(3)]
-            gltf._wall(blocks, {"path": path, "thickness": f"14{'0' * zeros} m", "height": "2.4 m"}, [])
-        self.assertTrue(gltf._apart(blocks))
+            wall = {"path": path, "thickness": f"14{'0' * zeros} m"}
+            blocks += [(zeros, *block) for block in walls.blocks(wall, float(f"7{'0' * zeros}"), 2.4)]
+        self.assertTrue(walls.apart(blocks))
 
     def test_what_any_walls_fill_is_filled_once_and_nothing_else(self):
         rng = random.Random(3)
         for _ in range(60):
-            blocks = gltf._Blocks()
+            blocks = []
             for owner in range(rng.randint(1, 4)):
-                path, blocks.owner = [(0.0, 0.0)], owner
+                path, half, high = [(0.0, 0.0)], rng.choice((0.05, 0.07, 0.15)), rng.choice((1.1, 2.4))
                 for _ in range(rng.randint(1, 3)):
                     path.append(tuple(c + rng.uniform(-2, 2) for c in path[-1]))
-                wall = {"path": [[f"{x:.3f} m", f"{y:.3f} m"] for x, y in path], "thickness": f"{rng.choice((0.1, 0.14, 0.3))} m",
-                        "height": f"{rng.choice((1.1, 2.4))} m", "bulges": [rng.choice(("0 m", "0.05 m"))] * (len(path) - 1)}
-                gltf._wall(blocks, wall, [{"offset": f"{rng.choice((0, 0.2))} m", "width": "0.4 m", "sill": "0.5 m", "head": "2 m"}])
-            after = gltf._apart(blocks)
+                wall = {"path": [[f"{x:.3f} m", f"{y:.3f} m"] for x, y in path], "thickness": f"{2 * half} m",
+                        "bulges": [rng.choice(("0 m", "0.05 m"))] * (len(path) - 1)}
+                window = {"offset": f"{rng.choice((0, 0.2))} m", "width": "0.4 m", "sill": "0.5 m", "head": "2 m"}
+                blocks += [(owner, *block) for block in walls.blocks(wall, half, high, [window])]
+            after = walls.apart(blocks)
             for _ in range(300):
                 x, y = (c + rng.uniform(-0.3, 0.3) for c in rng.choice(rng.choice(blocks)[1]))
                 z = rng.uniform(0, 2.4)
-                before, now = ([b for b in some if b[2] < z < b[3] and gltf._within((x, y), b[1])] for some in (blocks, after))
+                before, now = ([b for b in some if b[2] < z < b[3] and geometry.within((x, y), b[1])] for some in (blocks, after))
                 self.assertEqual(len(now), min(len(before), 1), (x, y, z))
 
 
@@ -729,7 +731,7 @@ class Small(Built):
 
     def test_a_chair_too_large_for_the_leg_arithmetic_is_still_drawn(self):
         self.piece("chair", "    width: 0.5 m\n    depth: 0.5 m\n    height: 1 m\n")
-        with mock.patch.object(gltf, "_legs", return_value=None):  # as rounding does for a billion-metre chair
+        with mock.patch.object(furnishings, "_overlap_area", return_value=0.0):  # as rounding does for a billion-metre chair
             self.assertIn("fur-test", self.model().nodes)
 
     def test_an_opening_on_a_wall_without_a_path_has_no_position(self):

@@ -82,8 +82,8 @@ def to_si(text, dimension=None):
 
 
 def size(item, key, dim="length"):
-    """The field `key` of an element in SI, exact, or None when the element leaves it out."""
-    return to_si(item[key], dim) if key in item else None
+    """The field `key` of an element in SI, exact, or None when it is left out, or has a problem of its own (`spec.Check.element`)."""
+    return to_si(item[key], dim) if item.get(key) is not None else None
 
 
 def delta_si(text, dimension=None):

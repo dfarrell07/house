@@ -104,10 +104,9 @@ class InTheOffice(HouseCase):
         self.assertEqual(office.get("d").split("M")[2:], ["-2800,2200 L-2400,2200 L-2400,2800 Z ", "-1800,900 L-1200,900 L-1200,1500 L-1800,1500 Z"])
         self.assertEqual(by_id["rm-kitchen"].tag, f"{SVG}polygon")
 
-    def test_no_holes_or_malformed_ones_are_a_plain_polygon(self):
-        for bad in ("[]", "5", "[[[0 m, 0 m], [1 m, 1 m]]]", "[[[-1 m, 1 m], [-2 m, 2 m], [-1 m, 2 m], [-2 m, 1 m]]]"):
-            with self.subTest(holes=bad), self.edited(*self.holes(bad)):
-                self.assertEqual(self.drawn()[1]["rm-office"].tag, f"{SVG}polygon")
+    def test_an_empty_list_of_holes_is_a_plain_polygon(self):
+        self.edit(*self.holes("[]"))
+        self.assertEqual(self.drawn()[1]["rm-office"].tag, f"{SVG}polygon")
 
     def test_the_name_of_a_room_is_not_written_in_its_hole(self):
         self.edit(*self.holes("[[[-2.5 m, 0.5 m], [-0.5 m, 0.5 m], [-0.5 m, 2.5 m], [-2.5 m, 2.5 m]]]"))

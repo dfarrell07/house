@@ -9,7 +9,7 @@ The arcs of a curved wall (`curves_cross`, `flatten`) are the exception: they ar
 import math
 from bisect import bisect_left
 from fractions import Fraction
-from itertools import accumulate, combinations, permutations
+from itertools import combinations, permutations
 
 from . import units
 from .redact import shown_value
@@ -47,19 +47,46 @@ def points(value, least, what):
     return [point(p) for p in value]
 
 
+def micro(x):
+    """A length for a model file: rounded to the micrometre, and never `-0.0`."""
+    return round(float(x), 6) + 0.0
+
+
 def length(pts):
     """Path length in metres as a float (for checks with a tolerance; never stored)."""
     return sum(math.hypot(float(x2 - x1), float(y2 - y1)) for (x1, y1), (x2, y2) in zip(pts, pts[1:], strict=False))
 
 
+def sides(ring):
+    """The sides of a closed outline, as pairs of points."""
+    return list(zip(ring, ring[1:] + ring[:1], strict=True))
+
+
+def turn(ring):
+    """1 when a closed outline runs from +x toward +y (a positive shoelace sum), else -1."""
+    return 1 if sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in sides(ring)) > 0 else -1
+
+
+def positive(ring):
+    """The outline listed so that its shoelace sum is positive."""
+    return ring if turn(ring) > 0 else ring[::-1]
+
+
 def area(pts):
     """Absolute area in m2 by the shoelace sum (exact)."""
-    s = sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1], strict=True))
+    s = sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in sides(pts))
     return abs(s) / 2
 
 
-def _cross(o, a, b):
+def cross(o, a, b):
+    """Positive when o -> a -> b turns from +x toward +y, twice the area of the triangle."""
     return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+
+def bend(before, after):
+    """The tangent of half the turn from one direction to the next, positive when it turns from +x toward +y; huge when it folds back."""
+    (ux, uy), (vx, vy) = before, after
+    return math.tan(math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) / 2)
 
 
 def _on_segment(a, b, p):
@@ -68,7 +95,7 @@ def _on_segment(a, b, p):
 
 def segments_meet(a, b, c, d):
     """True when segment ab and segment cd share any point (touching included)."""
-    d1, d2, d3, d4 = _cross(c, d, a), _cross(c, d, b), _cross(a, b, c), _cross(a, b, d)
+    d1, d2, d3, d4 = cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d)
     if ((d1 > 0 > d2) or (d1 < 0 < d2)) and ((d3 > 0 > d4) or (d3 < 0 < d4)):
         return True
     return ((d1 == 0 and _on_segment(c, d, a)) or (d2 == 0 and _on_segment(c, d, b))
@@ -88,7 +115,7 @@ def _edges_problem(edges, closed):
             # neighbours share one end point; they overlap only if collinear and folded back on each other
             shared = b if j == i + 1 else a
             far_i, far_j = (a if shared == b else b), (d if shared == c else c)
-            if _cross(shared, far_i, far_j) == 0 and (_on_segment(shared, far_i, far_j) or _on_segment(shared, far_j, far_i)):
+            if cross(shared, far_i, far_j) == 0 and (_on_segment(shared, far_i, far_j) or _on_segment(shared, far_j, far_i)):
                 return "folds back on itself"
         elif _boxes_meet(a, b, c, d) and segments_meet(a, b, c, d):
             return "crosses or touches itself"
@@ -102,7 +129,7 @@ def polygon_problem(pts):
         if p in first:
             return f"repeats a point (points {first[p] + 1} and {i + 1}; the outline closes by itself: do not repeat the first point)"
         first[p] = i
-    return _edges_problem(list(zip(pts, pts[1:] + pts[:1], strict=True)), closed=True)  # all-collinear folds back on itself
+    return _edges_problem(sides(pts), closed=True)  # all-collinear folds back on itself
 
 
 def polyline_problem(pts):
@@ -122,7 +149,7 @@ def corner_between(pts, lo, hi, slack=0.001, sagittas=None):
     for i, ((x1, y1), (x2, y2)) in enumerate(zip(pts, pts[1:], strict=False)):
         at += arc_length((x1, y1), (x2, y2), curved[i])
         if i + 2 < len(pts) and float(lo) + slack < at < float(hi) - slack and (
-                curved[i] or curved[i + 1] or _cross(pts[i], pts[i + 1], pts[i + 2]) != 0):
+                curved[i] or curved[i + 1] or cross(pts[i], pts[i + 1], pts[i + 2]) != 0):
             return True
     return False
 
@@ -133,18 +160,27 @@ MAX_HOLES = 32  # per room, and at most MAX_POINTS points over all of them, so t
 def locate(p, pts):
     """`on`, `in` or `out`: where point p lies against a closed polygon (exact)."""
     inside = False
-    for a, b in zip(pts, pts[1:] + pts[:1], strict=True):
-        if _cross(a, b, p) == 0 and _on_segment(a, b, p):
+    for a, b in sides(pts):
+        if cross(a, b, p) == 0 and _on_segment(a, b, p):
             return "on"
         if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0] + Fraction(p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]):
             inside = not inside
     return "in" if inside else "out"
 
 
+def within(p, ring):
+    """Whether point p lies in a closed outline, in floats; on its edge it may be either."""
+    x, y, odd = *p, False
+    for (x1, y1), (x2, y2) in sides(ring):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            odd = not odd
+    return odd
+
+
 def _edges_meet(first, second):
-    edges_b = list(zip(second, second[1:] + second[:1], strict=True))
+    edges_b = sides(second)
     return any(_boxes_meet(a, b, c, d) and segments_meet(a, b, c, d)
-               for a, b in zip(first, first[1:] + first[:1], strict=True) for c, d in edges_b)
+               for a, b in sides(first) for c, d in edges_b)
 
 
 def holes_problems(outline, holes):
@@ -171,17 +207,8 @@ def too_many(raw):
 
 
 def room_holes(item):
-    """The holes of a room that parse as simple polygons, as lists of points; a malformed one is the field check's to report."""
-    raw = item.get("holes")
-    found = []
-    for hole in raw if isinstance(raw, list) and not too_many(raw) else []:
-        try:
-            pts = points(hole, 3, "polygon")
-        except GeometryError:
-            continue
-        if not polygon_problem(pts):
-            found.append(pts)
-    return found
+    """The holes of a room, as lists of points."""
+    return [points(hole, 3, "polygon") for hole in item.get("holes") or []]
 
 
 def net_area(outline, holes):
@@ -194,7 +221,7 @@ def _strips(rings):
     strips under them. The signs follow the turn of each ring, which a hole reverses."""
     out = []
     for i, ring in enumerate(rings):
-        edges = list(zip(ring, ring[1:] + ring[:1], strict=True))
+        edges = sides(ring)
         turn = 1 if (sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in edges) > 0) == (i == 0) else -1
         out += [(x1, x2, y1, y2, turn) if x1 < x2 else (x2, x1, y2, y1, -turn) for (x1, y1), (x2, y2) in edges if x1 != x2]
     return out
@@ -229,11 +256,11 @@ SLIVER_M = 1e-6  # thinner than this is nothing: the model is written to the mic
 
 
 def clip(poly, a, b):
-    """The part of a polygon to the left of the line a -> b (where `_cross` is positive); a corner within 1 nm of the line is on it."""
+    """The part of a polygon to the left of the line a -> b (where `cross` is positive); a corner within 1 nm of the line is on it."""
     slack = 1e-9 * math.dist(a, b)
-    sides = [0.0 if abs(s) <= slack else s for s in (_cross(a, b, p) for p in poly)]
+    signs = [0.0 if abs(s) <= slack else s for s in (cross(a, b, p) for p in poly)]
     out = []
-    for p, q, s, t in zip(poly, poly[1:] + poly[:1], sides, sides[1:] + sides[:1], strict=True):
+    for p, q, s, t in zip(poly, poly[1:] + poly[:1], signs, signs[1:] + signs[:1], strict=True):
         if s >= 0:
             out.append(p)
         if s > 0 > t or s < 0 < t:
@@ -243,17 +270,17 @@ def clip(poly, a, b):
 
 def convex_area(poly):
     """Area in m2; from the first corner on, so that it stays exact far from the origin."""
-    return sum(_cross(poly[0], p, q) for p, q in zip(poly[1:], poly[2:], strict=False)) / 2
+    return sum(cross(poly[0], p, q) for p, q in zip(poly[1:], poly[2:], strict=False)) / 2
 
 
 def _solid(poly):
-    return convex_area(poly) > SLIVER_M / 2 * sum(math.dist(p, q) for p, q in zip(poly, poly[1:] + poly[:1], strict=True))
+    return convex_area(poly) > SLIVER_M / 2 * sum(math.dist(p, q) for p, q in sides(poly))
 
 
 def _less(poly, other):
     """The convex pieces of `poly` outside `other`, cut along the edges of `other` in turn."""
     out = []
-    for a, b in zip(other, other[1:] + other[:1], strict=True):
+    for a, b in sides(other):
         out.append(clip(poly, b, a))
         poly = clip(poly, a, b)
     return [piece for piece in out if _solid(piece)]
@@ -263,7 +290,7 @@ def partings(one, two):
     """The ways to part two convex polygons that overlap so that their pieces cover the same ground once: a list of (pieces of `one`,
     pieces of `two`), empty when they do not overlap. `one` or `two` is whole, or one line through the overlap cuts both."""
     common = one
-    for a, b in zip(two, two[1:] + two[:1], strict=True):
+    for a, b in sides(two):
         common = clip(common, a, b)
     if not _solid(common):
         return []
@@ -291,7 +318,7 @@ def near(path, outline, reach):
     if locate(path[0], outline) != "out":
         return True
     return any(segments_meet(a, b, c, d) or min(point_gap(a, c, d), point_gap(b, c, d), point_gap(c, a, b), point_gap(d, a, b)) <= reach
-               for a, b in zip(line, line[1:], strict=False) for c, d in zip(ring, ring[1:] + ring[:1], strict=True))
+               for a, b in zip(line, line[1:], strict=False) for c, d in sides(ring))
 
 
 # Curved walls. A wall's `bulges` has one entry per segment of its path: the sagitta of that segment, the distance from the middle of
@@ -359,7 +386,7 @@ def curved_length(path, sagittas):
     return sum(arc_length(a, b, s) for (a, b), s in zip(zip(path, path[1:], strict=False), sagittas, strict=True))
 
 
-def _circle(a, b, s):
+def circle(a, b, s):
     """(centre x, centre y, radius, first angle, signed sweep) of the arc over chord a-b with sagitta s, as floats."""
     radius, angle = _arc(a, b, s)
     ax, ay, bx, by = float(a[0]), float(a[1]), float(b[0]), float(b[1])
@@ -375,30 +402,22 @@ def _circle(a, b, s):
     return cx, cy, radius, first, sweep
 
 
+def flat_arc(a, b, arc):
+    """The points along a `circle` over chord a-b that cut it in short straight pieces, a and b as they are.
+
+    A piece spans at most 180 / ARC_STEPS degrees, so it lies within 0.12 % of the radius of the arc."""
+    cx, cy, radius, first, sweep = arc
+    steps = max(2, math.ceil(abs(sweep) / math.pi * ARC_STEPS))
+    return [a, *((cx + radius * math.cos(first + sweep * k / steps), cy + radius * math.sin(first + sweep * k / steps))
+                 for k in range(1, steps)), b]
+
+
 def flatten(path, sagittas):
-    """The path with every arc replaced by short straight pieces: a list of (x, y), the original vertices as they were.
-
-    A piece spans at most 180 / ARC_STEPS degrees, so the polyline lies within 0.4 % of the radius of the arc and is 0.04 % shorter."""
-    return flatten_marked(path, sagittas)[0]
-
-
-def flatten_marked(path, sagittas):
-    """`flatten` and, for each point, how far along the arcs it lies (metres, float): two lists of one length."""
-    if sagittas is None or not any(sagittas):
-        return list(path), [0.0, *accumulate(length([a, b]) for a, b in zip(path, path[1:], strict=False))]
-    out, marks, run = [path[0]], [0.0], 0.0
-    for (a, b), s in zip(zip(path, path[1:], strict=False), sagittas, strict=True):
-        step = arc_length(a, b, s)
-        if s:
-            cx, cy, radius, first, sweep = _circle(a, b, s)
-            pieces = max(2, math.ceil(abs(sweep) / math.pi * ARC_STEPS))
-            out += [(cx + radius * math.cos(first + sweep * k / pieces), cy + radius * math.sin(first + sweep * k / pieces))
-                    for k in range(1, pieces)]
-            marks += [run + step * k / pieces for k in range(1, pieces)]
-        run += step
-        out.append(b)
-        marks.append(run)
-    return out, marks
+    """The path with every arc replaced by short straight pieces: a list of (x, y), the original vertices as they were."""
+    out = [path[0]]
+    for a, b, s in zip(path, path[1:], sagittas or [0] * (len(path) - 1), strict=False):
+        out += flat_arc(a, b, circle(a, b, s))[1:] if s else [b]
+    return out
 
 
 _EPS = 1e-9  # metres: points closer than this are the same point in the arc crossing test
@@ -410,7 +429,7 @@ def _on_arc(arc, px, py):
     return turned <= abs(sweep) + 1e-12 or turned >= 2 * math.pi - 1e-12
 
 
-def _line_arc_points(a, b, arc):
+def line_arc_points(a, b, arc):
     """Where the straight segment a-b meets the arc (list of (x, y))."""
     cx, cy, r, _, _ = arc
     ax, ay, bx, by = float(a[0]), float(a[1]), float(b[0]), float(b[1])
@@ -434,7 +453,7 @@ def _line_arc_points(a, b, arc):
     return found
 
 
-def _arc_arc_points(one, two):
+def arc_arc_points(one, two):
     """Where two arcs meet; arcs of one circle that overlap give a point of the overlap."""
     (x1, y1, r1, f1, w1), (x2, y2, r2, f2, w2) = one, two
     d = math.hypot(x2 - x1, y2 - y1)
@@ -459,25 +478,25 @@ def curves_cross(path, sagittas):
     Straight segments against each other are the job of `polyline_problem`; this finds what involves an arc."""
     if sagittas is None or not any(sagittas):
         return False
-    segments = [(a, b, _circle(a, b, s) if s else None) for (a, b), s in zip(zip(path, path[1:], strict=False), sagittas, strict=True)]
+    segments = [(a, b, circle(a, b, s) if s else None) for (a, b), s in zip(zip(path, path[1:], strict=False), sagittas, strict=True)]
     for i, (a1, b1, arc1) in enumerate(segments):
         for j in range(i + 1, len(segments)):
             a2, b2, arc2 = segments[j]
             if arc1 is None and arc2 is None:
                 continue
             if arc1 is not None and arc2 is not None:
-                points = _arc_arc_points(arc1, arc2)
+                points = arc_arc_points(arc1, arc2)
             elif arc1 is not None:
-                points = _line_arc_points(a2, b2, arc1)
+                points = line_arc_points(a2, b2, arc1)
             else:
-                points = _line_arc_points(a1, b1, arc2)
+                points = line_arc_points(a1, b1, arc2)
             shared = (float(b1[0]), float(b1[1])) if j == i + 1 else None
             if any(shared is None or math.hypot(x - shared[0], y - shared[1]) > 1e-6 for x, y in points):
                 return True
     return any(_cusp(one, two) for one, two in zip(segments, segments[1:], strict=False) if one[2] or two[2])
 
 
-def _heading(segment, end):
+def heading(segment, end):
     """The unit direction a segment (a, b, arc or None) travels at its end (True) or start (False)."""
     a, b, arc = segment
     if arc is None:
@@ -493,7 +512,7 @@ def _cusp(one, two):
     """True when `two` leaves the shared vertex straight back along the way `one` came: a spike of no angle."""
     if any(arc is None and a == b for a, b, arc in (one, two)):  # a repeated point is reported on its own
         return False
-    (ux, uy), (vx, vy) = _heading(one, True), _heading(two, False)
+    (ux, uy), (vx, vy) = heading(one, True), heading(two, False)
     return abs(ux * vy - uy * vx) < 1e-9 and ux * vx + uy * vy < 0
 
 
@@ -512,22 +531,3 @@ def wall_sagittas(wall, path):
     except GeometryError:
         return None
     return None if not sagittas or not any(sagittas) or curve_problem(path, sagittas) or curves_cross(path, sagittas) else sagittas
-
-
-def point_along(path, sagittas, at):
-    """The point (x, y), in metres as floats, `at` metres along the path (along its arcs).
-
-    Past the end it carries on along the last stretch; a check refuses such an opening."""
-    run = 0.0
-    curved = sagittas or [0] * (len(path) - 1)
-    segments = list(zip(zip(path, path[1:], strict=False), curved, strict=True))
-    for i, ((a, b), s) in enumerate(segments):
-        step = arc_length(a, b, s)
-        if at <= run + step or i == len(segments) - 1:
-            f = (at - run) / step if step else 0.0
-            if not s:
-                return float(a[0]) + float(b[0] - a[0]) * f, float(a[1]) + float(b[1] - a[1]) * f
-            cx, cy, radius, first, sweep = _circle(a, b, s)
-            return cx + radius * math.cos(first + sweep * f), cy + radius * math.sin(first + sweep * f)
-        run += step
-    raise GeometryError("a path needs two points")

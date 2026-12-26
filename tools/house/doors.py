@@ -5,7 +5,7 @@ drawn on the page (the left of a positive bulge). Both or neither: without them 
 
 import math
 
-from . import furnishings, geometry, phase, units
+from . import furnishings, geometry, phase, units, walls
 from .furnishings import SLACK_M
 
 OPEN = 90.0  # degrees: as far as a door is taken to turn
@@ -20,32 +20,23 @@ def check(eid, item, f, err):
                                "or neither when one is unknown")
 
 
-def hang(item, wall):
-    """The leaf of a door in metres as floats, (hinge, along, out, length), or None when the spec does not say how it hangs.
+def hang(item, pieces, half):
+    """The leaf of a door in metres as floats, (hinge, along, out, length), or None when the spec does not say how it hangs. The wall is
+    what `walls.line` gives.
 
     `hinge` is the corner of its jamb at the wall face on the swing side, `along` the unit direction of the shut leaf (to the same
     corner of the other jamb, so a chord on a curved wall) and `out` that of the leaf open at 90 degrees."""
-    if item.get("hinge") not in ("start", "end") or item.get("swing") not in ("left", "right") or "path" not in wall:
+    if "hinge" not in item or not (gap := walls.gap(item, pieces)):
         return None
-    path = geometry.points(wall["path"], 2, "polyline")
-    offset, width, thick = (float(units.to_si(v, "length")) for v in (item["offset"], item["width"], wall["thickness"]))
-    sagittas = geometry.wall_sagittas(wall, path)
-    (ax, ay), (mx, my), (bx, by) = (geometry.point_along(path, sagittas, offset + width * k) for k in (0, 0.5, 1))
-    chord = math.hypot(bx - ax, by - ay)
-    if not chord:
+    side = half if item["swing"] == "right" else -half  # the right of a path toward +x is toward +y
+    start, end = ((x - uy * side, y + ux * side) for (x, y), (ux, uy) in ((gap[0].a, gap[0].u), (gap[-1].b, gap[-1].v)))
+    (ax, ay), (bx, by), (dx, dy) = gap[0].a, gap[-1].b, (end[0] - start[0], end[1] - start[1])
+    length = math.hypot(dx, dy)
+    if dx * (bx - ax) + dy * (by - ay) <= 0:  # the inside of a bend tighter than the wall is thick
         return None
-    ux, uy = (bx - ax) / chord, (by - ay) / chord
-    # on an arc each jamb is square to the curve, so half the arc's angle off the chord's normal
-    lean = 2 * math.atan(2 * ((mx - ax) * uy - (my - ay) * ux) / chord)
-    side = 1 if item["swing"] == "left" else -1
-    out, half = (side * uy, -side * ux), side * thick / 2
-    back, up = half * math.sin(lean), half * math.cos(lean)
-    length = chord + 2 * back
-    if length <= 0:  # the inside of a bend tighter than the wall is thick
-        return None
-    if item["hinge"] == "start":
-        return (ax - ux * back + uy * up, ay - uy * back - ux * up), (ux, uy), out, length
-    return (bx + ux * back + uy * up, by + uy * back - ux * up), (-ux, -uy), out, length
+    ux, uy = dx / length, dy / length
+    out = (-uy, ux) if item["swing"] == "right" else (uy, -ux)
+    return (start, (ux, uy), out, length) if item["hinge"] == "start" else (end, (-ux, -uy), out, length)
 
 
 def tips(hung):
@@ -92,7 +83,7 @@ def turn(hung, shape):
     far = length - SLACK_M
     if geometry.locate((far, 0.0), own) == "in":  # it covers the shut leaf's end, perhaps the whole sweep
         return 0.0
-    return min([OPEN, *(angle for a, b in zip(own, own[1:] + own[:1], strict=True) for angle in _angles(a, b, far))])
+    return min([OPEN, *(angle for a, b in geometry.sides(own) for angle in _angles(a, b, far))])
 
 
 def opens(item, elements):
@@ -100,9 +91,8 @@ def opens(item, elements):
 
     Left out: rugs, a piece known to start at or above the door's head, one whose size nobody has measured, and one that is not in the
     house together with the door (`phase.meets`)."""
-    wall = elements.get(item.get("wall"), ("", {}))[1]
-    hung = hang(item, wall)
-    if hung is None:
+    wall = elements[item["wall"]][1]
+    if "path" not in wall or not (hung := hang(item, *walls.line(wall))):
         return None
     head = float(units.to_si(item["head"], "length")) - SLACK_M
     rooms = {e for e, (kind, room, _) in elements.items() if kind == "rooms" and room.get("level") == wall["level"]}

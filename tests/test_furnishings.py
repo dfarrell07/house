@@ -135,7 +135,7 @@ class Checks(HouseCase):
         self.assertFalse(any(furnishings._overlap_area(past_the_cap, box) > 1e-9 for box in furnishings._wall_boxes(straight)))
         self.assertTrue(any(furnishings._overlap_area(corners, box) > 1e-9 for box in furnishings._wall_boxes(straight)))
 
-    def test_wall_joins_follow_the_drawn_mitre_bevel_and_closed_corner(self):
+    def test_wall_joins_follow_the_drawn_mitre_and_bevel(self):
         def covered(path, at):
             wall = {"path": [[f"{x} m", f"{y} m"] for x, y in path], "thickness": "140 mm"}
             x, y = at

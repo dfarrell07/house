@@ -34,7 +34,7 @@ def _outline(item):
         raise geometry.GeometryError(why)  # the field check reports it
     if min(math.dist(p, q) for p, q in zip(pts, pts[1:] + pts[:1], strict=True)) < 0.001:
         raise RoofError("outline", "has a side shorter than 1 mm")
-    turns = {geometry._cross(a, b, c) > 0 if geometry._cross(a, b, c) else None
+    turns = {geometry.cross(a, b, c) > 0 if geometry.cross(a, b, c) else None
              for a, b, c in zip(pts, pts[1:] + pts[:1], pts[2:] + pts[:2], strict=True)}
     if form in ("gable", "hip") and None in turns:
         raise RoofError("outline", f"of a {form} roof has a point on a straight side: leave it out")
