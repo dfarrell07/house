@@ -191,7 +191,7 @@ def lines(item):
     """What `show` adds for a roof."""
     try:
         found = derived(item)
-    except (KeyError, TypeError, geometry.GeometryError, units.UnitError, ArithmeticError):  # `check` reports it
+    except (LookupError, TypeError, ValueError, ArithmeticError):  # `check` reports it
         return []
     if not found:
         return []
