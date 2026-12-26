@@ -15,7 +15,7 @@ import uuid
 from itertools import pairwise
 from typing import NamedTuple
 
-from . import dxf, furnishings, geometry, gltf, query, roofs, spec, stairs, units
+from . import dxf, furnishings, geometry, gltf, phase, query, roofs, spec, stairs, units
 
 MAGIC = b"ISO-10303-21;"
 MARGIN = 0.02  # metres an opening sticks out of each face of its wall: subtracting two faces in one place may leave a skin
@@ -126,8 +126,8 @@ def _gap(pieces, half):
 
 
 class _File:
-    def __init__(self, house, found):
-        self.house, self.found, self.lines, self.seen, self.statuses = house, found, [], {}, {}
+    def __init__(self, house, elements):
+        self.house, self.elements, self.lines, self.seen, self.statuses = house, elements, [], {}, {}
 
     def add(self, entity, *values):
         text = f"{entity.upper()}{_value(values)}"
@@ -211,7 +211,7 @@ class _File:
                         self.root(f"{eid}#sizes", "IfcElementQuantity", name, None, None, found), [element])
 
     def status(self, kind, item, element):
-        if status := query.status(item, self.found):
+        if status := phase.status(item, self.elements):
             self.statuses.setdefault((_STATUS_SETS.get(kind, _OWN_SET), status.upper()), []).append(element)
 
     def text(self, name):
@@ -391,13 +391,12 @@ def _furnishing(out, eid, item, elements, floor):
 
 def _build(house_dir, kinds, state):
     house = spec.load_yaml(house_dir / "house.yml")
-    found = {e: v for e, v in sorted(query.index(house_dir).items()) if v["kind"] in kinds and not kinds[v["kind"]].get("sealed")}
-    elements = {e: (v["kind"], v["data"]) for e, v in found.items()}
+    elements = query.plain_index(house_dir, kinds)
 
     def of(kind, key=None, ref=None):
-        return [(e, d) for e, (k, d) in elements.items() if k == kind and (key is None or d.get(key) == ref)]
+        return [(e, d) for e, (k, d, _) in elements.items() if k == kind and (key is None or d.get(key) == ref)]
 
-    out = _File(house["uuid"], found)
+    out = _File(house["uuid"], elements)
     project, ground = _project(out, house, state), out.placement(None)
     site = out.root("site", "IfcSite", "Site", None, None, ground, None, None, _Raw(".ELEMENT."), *[None] * 5)
     out.relate("project#parts", "IfcRelAggregates", project, [site])

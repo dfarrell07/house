@@ -184,15 +184,6 @@ def room_holes(item):
     return found
 
 
-def usable_holes(item, outline):
-    """All the holes of a room when every one parses, there are not too many and they pass `holes_problems`; else None."""
-    raw = item.get("holes", [])
-    if not isinstance(raw, list) or too_many(raw):
-        return None
-    holes = room_holes(item)
-    return holes if len(holes) == len(raw) and not holes_problems(outline, holes) else None
-
-
 def net_area(outline, holes):
     """Area in m2 of the outline less its holes (exact); the holes are taken to be valid."""
     return area(outline) - sum(area(h) for h in holes)

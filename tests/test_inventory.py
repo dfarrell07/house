@@ -185,10 +185,10 @@ class Changing(InventoryCase):
         folder = self.house / "states" / "no-shelving"
         (folder / "changes").mkdir(parents=True)
         (folder / "state.yml").write_text("schema_version: 1\nbase: as-built\nchanges: [cs-clear]\n")
-        shelving = inventory.query.plain(inventory.query.index(self.house)["fur-shelving"]["data"])
+        shelving = inventory.query.plain(inventory.query.index(self.house)["fur-shelving"][1])
         expect = {k: v for k, v in shelving.items() if k != "id"}
         operations = [{"op": "remove", "id": "fur-shelving", "expect": expect}]
-        lamp = inventory.query.plain(inventory.query.index(self.house).get("fur-lamp", {}).get("data", {}))
+        lamp = inventory.query.plain(inventory.query.index(self.house).get("fur-lamp", (None, {}))[1])
         self.assertTrue(lamp)
         (folder / "changes" / "cs-clear.yml").write_text(
             "schema_version: 1\nintent: Try the office without shelves.\nrationale: To see what moves.\noperations: "

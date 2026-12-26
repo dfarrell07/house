@@ -239,8 +239,7 @@ def _derived_check(check, derived):
 
 def as_built(house_dir, kinds):
     """id -> (kind, data) of the plain spec (the caller has validated it)."""
-    return {e: (v["kind"], query.plain(v["data"])) for e, v in query.index(house_dir).items()
-            if v["kind"] in kinds and not kinds[v["kind"]].get("sealed")}
+    return {e: (kind, query.plain(item)) for e, (kind, item, _) in query.plain_index(house_dir, kinds).items()}
 
 
 def apply(house_dir, kinds, sid):
@@ -339,7 +338,7 @@ def _touched(before, after, moved, kinds):
     when a moved element refers to it (before or after the change), `circuit -> cir-1` when it refers to a moved one."""
     every, through = {**before, **after}, {}
     for eid, (kind, data) in [*before.items(), *after.items()]:
-        for where, target in query.references({"kind": kind, "data": data}, kinds):
+        for where, target in query.references(kind, data, kinds):
             climbs = kind == "stairs" and target in moved  # a stair does not only stand in its levels: it is as high as they are apart
             if (eid in moved) == (target in moved) or target not in every or (CONTAINERS & {kind, every[target][0]} and not climbs):
                 continue

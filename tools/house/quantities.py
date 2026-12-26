@@ -37,14 +37,13 @@ def _exact(metres):
     return Fraction(f"{metres:.9f}")
 
 
-def _of_kind(found, kinds, kind):
-    """(id, element, status in force) of a plain kind, sorted by id; a sealed kind, or one the schema lacks, never appears."""
-    plain = sorted(found.items()) if kind in kinds and not kinds[kind].get("sealed") else []
-    return [(i, e["data"], query.status(e["data"], found)) for i, e in plain if e["kind"] == kind]
+def _of_kind(found, kind):
+    """(id, element, status in force) of a kind, sorted by id."""
+    return [(e, item, phase.status(item, found)) for e, (k, item, _) in found.items() if k == kind]
 
 
-def _rooms(found, kinds):
-    for rid, r, status in _of_kind(found, kinds, "rooms"):
+def _rooms(found):
+    for rid, r, status in _of_kind(found, "rooms"):
         area, perimeter, height = _size(r, "area", "area"), None, _size(r, "height")
         if "outline" in r:
             pts = geometry.points(r["outline"], 3, "polygon")
@@ -52,18 +51,18 @@ def _rooms(found, kinds):
         yield rid, r.get("name"), r["level"], status, area, perimeter, height, _times(area, height)
 
 
-def _openings(found, kinds):
-    for oid, o, status in _of_kind(found, kinds, "openings"):
+def _openings(found):
+    for oid, o, status in _of_kind(found, "openings"):
         width, sill = _size(o, "width"), _size(o, "sill") or Fraction(0)
         height = _size(o, "head") - sill
         yield oid, o.get("name"), o["wall"], o["form"], status, width, height, width * height, sill
 
 
-def _walls(found, kinds):
+def _walls(found):
     openings = {}
-    for _, _, wall, _, status, _, _, area, _ in _openings(found, kinds):
+    for _, _, wall, _, status, _, _, area, _ in _openings(found):
         openings.setdefault(wall, []).append((status, area))
-    for wid, w, status in _of_kind(found, kinds, "walls"):
+    for wid, w, status in _of_kind(found, "walls"):
         length, height = None, _size(w, "height")
         cuts = sum((area for other, area in openings.get(wid, []) if phase.meets(status, other)), Fraction(0))
         if "path" in w:
@@ -75,10 +74,10 @@ def _walls(found, kinds):
         yield wid, w.get("name"), w["level"], rooms, status, length, height, _size(w, "thickness"), gross, cuts, net
 
 
-def _materials(found, kinds):
-    net = {row[0]: row[-1] for row in _walls(found, kinds)}
+def _materials(found):
+    net = {row[0]: row[-1] for row in _walls(found)}
     totals = {}  # (material, thickness, status of the wall) -> [area, ids counted, ids with no known area]
-    for wid, w, status in _of_kind(found, kinds, "walls"):
+    for wid, w, status in _of_kind(found, "walls"):
         for layer in w.get("layers", []):
             total = totals.setdefault((layer["material"], _size(layer, "thickness"), status or ""), [None, {}, {}])
             if net[wid] is None:
@@ -90,8 +89,8 @@ def _materials(found, kinds):
         yield material, thickness * 1000, status, area, _times(area, thickness), " ".join(counted), " ".join(unknown)
 
 
-def _roofs(found, kinds):
-    for rid, r, status in _of_kind(found, kinds, "roofs"):
+def _roofs(found):
+    for rid, r, status in _of_kind(found, "roofs"):
         pitch, ridge, area = (_exact(v) if v is not None else None for v in map(roofs.derived(r).get, ("pitch", "ridge", "area")))
         eaves, over, thick = _size(r, "eaves"), _size(r, "overhang"), _size(r, "thickness")
         if eaves is None and (worked_out := roofs.eaves(r)) is not None:
@@ -114,5 +113,5 @@ def render(house_dir, kinds, table):
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(header)
-    writer.writerows([_cell(v) for v in row] for row in rows(query.index(house_dir), kinds))
+    writer.writerows([_cell(v) for v in row] for row in rows(query.plain_index(house_dir, kinds)))
     return out.getvalue()

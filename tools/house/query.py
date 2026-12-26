@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from . import derived, phase, roofs, spec, water
+from . import derived, roofs, spec, water
 
 
 class QueryError(Exception):
@@ -42,7 +42,7 @@ def find_house(root, name=None):
 
 
 def index(house_dir):
-    """id -> {kind, file, line, data} for every element in the plain spec files of a house."""
+    """id -> (kind, element, file) for every element in the plain spec files of a house, as the checks hold them."""
     found = {}
     for f in sorted(p for p in (Path(house_dir) / "spec").rglob("*") if p.suffix.lower() in (".yml", ".yaml") and p.is_file()):
         problems = []
@@ -54,13 +54,13 @@ def index(house_dir):
         for kind, items in doc.items():
             for item in items if isinstance(items, list) else []:
                 if isinstance(item, dict) and isinstance(item.get("id"), str):
-                    found.setdefault(item["id"], {"kind": kind, "file": f, "line": item.line, "data": item})
+                    found.setdefault(item["id"], (kind, item, f))
     return found
 
 
-def status(item, found):
-    """The status in force of an element (`phase.status`), its own or that of what it is part of, by an `index`."""
-    return phase.status(item, lambda eid: found[eid]["data"] if eid in found else None)
+def plain_index(house_dir, kinds):
+    """The `index` of what may leave the house in an export: declared kinds that are not sealed, sorted by id."""
+    return {e: found for e, found in sorted(index(house_dir).items()) if found[0] in kinds and not kinds[found[0]].get("sealed")}
 
 
 def _refs_in(item, schema, path=""):
@@ -77,15 +77,11 @@ def _refs_in(item, schema, path=""):
                 yield from _refs_in(v, fs["items"], where + ".")
 
 
-def _measured(e):
-    """A measurement names its element inside `of` (<element id>.<field>), which is text, not a ref field."""
-    m = derived.OF.match(e["data"].get("of", "")) if e["kind"] == "measurements" and isinstance(e["data"].get("of"), str) else None
-    return [("of", m.group(1))] if m else []
-
-
-def references(e, kinds):
-    """(field path, referenced id) for everything the element `e` ({kind, data}) points at, a measurement's `of` included."""
-    return [*_refs_in(e["data"], kinds[e["kind"]]), *_measured(e)]
+def references(kind, item, kinds):
+    """(field path, referenced id) for everything an element points at. A measurement names its element inside `of` (<element id>.<field>),
+    which is text, not a ref field."""
+    named = derived.OF.match(item["of"]) if kind == "measurements" and isinstance(item.get("of"), str) else None
+    return [*_refs_in(item, kinds[kind]), *([("of", named.group(1))] if named else [])]
 
 
 def refs(house_dir, kinds, eid):
@@ -93,20 +89,20 @@ def refs(house_dir, kinds, eid):
     idx = index(house_dir)
     if eid not in idx:
         raise QueryError(f"no element {eid!r}")
-    return sorted((other, where) for other, e in idx.items() if e["kind"] in kinds
-                  for where, target in references(e, kinds) if target == eid)
+    return sorted((other, where) for other, (kind, item, _) in idx.items() if kind in kinds
+                  for where, target in references(kind, item, kinds) if target == eid)
 
 
 def show(house_dir, kinds, eid):
     idx = index(house_dir)
     if eid not in idx:
         raise QueryError(f"no element {eid!r}")
-    e = idx[eid]
-    out = [f"# {e['file']}:{e['line']} ({e['kind']})", yaml.safe_dump(plain(e["data"]), sort_keys=False).rstrip()]
+    kind, item, f = idx[eid]
+    out = [f"# {f}:{item.line} ({kind})", yaml.safe_dump(plain(item), sort_keys=False).rstrip()]
     pointing = refs(house_dir, kinds, eid)
     out.append("referenced by: " + (", ".join(f"{o}.{w}" for o, w in pointing) if pointing else "nothing"))
-    out += water.lines({i: (v["kind"], v["data"]) for i, v in idx.items()}, eid)
-    out += roofs.lines(e["data"]) if e["kind"] == "roofs" else []
+    out += water.lines(idx, eid)
+    out += roofs.lines(item) if kind == "roofs" else []
     return "\n".join(out)
 
 
@@ -117,8 +113,8 @@ def listing(house_dir, kinds, kind=None):
         if not match:
             raise QueryError(f"no kind {kind!r}; kinds: " + ", ".join(kinds))
         kind = match[0]
-    return [f"{eid}\t{e['kind']}\t{e['data'].get('name', '')}" for eid, e in sorted(index(house_dir).items())
-            if kind in (None, e["kind"])]
+    return [f"{eid}\t{found}\t{item.get('name', '')}" for eid, (found, item, _) in sorted(index(house_dir).items())
+            if kind in (None, found)]
 
 
 def _placeholder(fs):
@@ -158,7 +154,7 @@ def new(house_dir, kinds, kind, eid):
         raise QueryError(f"a {kind} id looks like {prefix}-<slug> (lowercase letters, digits, hyphens), got {eid!r}")
     idx = index(house_dir)
     if eid in idx:
-        raise QueryError(f"{eid} already exists in {idx[eid]['file']}")
+        raise QueryError(f"{eid} already exists in {idx[eid][2]}")
     problems = []
     retired = spec._retired(Path(house_dir) / spec.RETIRED, kinds, set(), problems)
     if eid in retired:

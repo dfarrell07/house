@@ -221,7 +221,7 @@ def check(eid, item, f, elements, err):
     if not corners:
         return
     for wid, (kind, wall, _) in sorted(elements.items()):
-        if kind == "walls" and wall.get("level") == room[1].get("level") and phase.meets(item.get("status"), phase.among(wall, elements)):
+        if kind == "walls" and wall.get("level") == room[1].get("level") and phase.meets(item.get("status"), phase.status(wall, elements)):
             if any(_overlap_area(corners, box) > 1e-9 for box in _wall_boxes(wall)):
                 err(f, item, "at", f"{eid} crosses the face of {shown_id(wid)}: move, turn or resize it")
 

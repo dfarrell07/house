@@ -246,7 +246,7 @@ class Status(Drawn):
 
     def test_the_old_wall_shows_in_the_opening_of_the_new_one(self):
         self.mark("wall-i-03", "demolish")
-        path = plan.query.index(self.house)["wall-i-03"]["data"]["path"]
+        path = plan.query.index(self.house)["wall-i-03"][1]["path"]
         self.add("walls", f"id: wall-more, level: lv-1, status: new, thickness: 150 mm, height: 2.4 m, path: {str(path).replace(chr(39), '')}")
         self.add("openings", "id: op-more, wall: wall-more, form: passage, status: new, offset: 0.5 m, width: 3 m, head: 2.1 m")
         root, by_id = self.drawn()

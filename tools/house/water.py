@@ -26,7 +26,7 @@ def _carries(items, pid):
 def _toward_street(items):
     """(supply, drains): id -> the ids next to it toward the street, for every pipe and all that has a `supply` or `drain`."""
     supply, drains = {}, {}
-    for eid, (kind, data) in items.items():
+    for eid, (kind, data, _) in items.items():
         if kind == "pipes":
             near = _target(items, data.get("branch_of"), "pipes") or _target(items, data.get("source"), *FITTED)
             (drains if _carries(items, eid) == "drain" else supply)[eid] = [near] if near else []
@@ -72,7 +72,7 @@ def shut_offs(items, supply, pid):
     """The valves that each stop the water to the pipe `pid` on their own, nearest first."""
     origins = _origins(supply, pid)[0]
     at = {p: [] for p in _reach(supply, pid) if items[p][0] == "pipes"}
-    for vid, (kind, data) in sorted(items.items()):
+    for vid, (kind, data, _) in sorted(items.items()):
         if kind == "valves" and isinstance(data.get("pipe"), str) and data["pipe"] in at:
             at[data["pipe"]].append(vid)
     return [v for p, valves in at.items() if valves and origins.isdisjoint(_reach(supply, pid, p)) for v in valves]
@@ -88,8 +88,8 @@ def slope(data):
 
 
 def lines(items, eid):
-    """What `show` says about the water at `eid` (`items`: id -> (kind, data)): its valves, what it feeds, where it drains."""
-    kind, data = items[eid]
+    """What `show` says about the water at `eid` (`items` is an index): its valves, what it feeds, where it drains."""
+    kind, data, _ = items[eid]
     if kind not in ("pipes", "valves", *FITTED):
         return []
     supply, drains = _toward_street(items)
@@ -125,15 +125,14 @@ def lines(items, eid):
     return out
 
 
-def check(elements, err):
+def check(items, err):
     """`branch_of` keeps to one kind of water, hot water has a source, `supply` and `drain` name pipes of their kind, a pipe falls no
     further than it is long, and water that runs out through a drain comes in somewhere. Loops of `branch_of` are reported by the caller."""
-    items = {e: (kind, item) for e, (kind, item, _) in elements.items() if isinstance(item, dict)}
     supply = _toward_street(items)[0]
     back = _turned(supply)
     fed = set(_reach({**back, "": [e for e, near in supply.items() if not near]}, ""))
-    for eid, (kind, item) in sorted(items.items()):
-        def say(key, why, item=item, f=elements[eid][2]):
+    for eid, (kind, item, f) in sorted(items.items()):
+        def say(key, why, item=item, f=f):
             err(f, item, key, why)
 
         if kind == "pipes":

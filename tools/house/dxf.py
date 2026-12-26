@@ -346,13 +346,13 @@ def _furnishing(eid, item, view):
         x, y = plan._mm([item["at"]], 1, "point")[0]
     except (KeyError, geometry.GeometryError):
         return []
-    corners, label, up = furnishings.footprint(item, view.plain), str(item.get("name", item["form"])), False
+    corners, label, up = furnishings.footprint(item, view.elements), str(item.get("name", item["form"])), False
     if corners is None:
         out, size = [_groups((0, "POINT"), (8, "FURNITURE"), (10, _n(x)), (20, _n(-y)), (30, "0.0"))], view.font * 0.3
         y += size
     else:
         out = [_polyline("FURNITURE", [(cx * 1000, cy * 1000) for cx, cy in corners])]
-        size, up = plan.piece_label(label, item, furnishings.local_shape(item, view.plain), view.font)
+        size, up = plan.piece_label(label, item, furnishings.local_shape(item, view.elements), view.font)
         size = max(size * CAPITALS, 1.0)
     dx, dy, angle = (1, 0, 90.0) if up else (0, 1, 0.0)  # as in _room_name
     return [*out, _text("TEXT", label, x, y, size, angle), _text("IDS", eid, x + 1.2 * size * dx, y + 1.2 * size * dy, size / 2, angle)]
@@ -384,10 +384,10 @@ def _tables(layers):
 def _hidden(item, view):
     """True when the name of a piece to be demolished would run over a piece that stays."""
     label, [(x, y)] = str(item.get("name", item["form"])), plan._mm([item["at"]], 1, "point")
-    shape = furnishings.local_shape(item, view.plain)
+    shape = furnishings.local_shape(item, view.elements)
     size, up = plan.piece_label(label, item, shape, view.font) if shape else (view.font * 0.6, False)
     left, top, right, bottom = plan._label_box(label, x, y if up else y + size / 2.4, size, up)
-    others = (furnishings.footprint(d, view.plain) for e, d in view.pieces if view.status[e] != "demolish" and d["form"] != "rug")
+    others = (furnishings.footprint(d, view.elements) for e, d in view.pieces if view.status[e] != "demolish" and d["form"] != "rug")
     return any(left < c and a < right and top < d and b < bottom for a, b, c, d in (plan._box(o) for o in others if o))
 
 

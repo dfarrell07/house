@@ -109,11 +109,11 @@ def save(house, data):
 def places(house, kinds=None, state=None):
     """The rooms and furniture of the plain spec, or of a planned state: id -> (name, parent id or None)."""
     if state and state != states.AS_BUILT:
-        found = states.apply(house, kinds, state)[0].items()
+        found = states.apply(house, kinds, state)[0]
     else:
-        found = [(eid, (e["kind"], e["data"])) for eid, e in query.index(house).items()]
+        found = query.index(house)
     out = {}
-    for eid, (kind, d) in found:
+    for eid, (kind, d, *_) in found.items():
         if kind == "rooms":
             out[eid] = (str(d.get("name", eid)), None)
         elif kind == "furnishings":

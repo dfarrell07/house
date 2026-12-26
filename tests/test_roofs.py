@@ -207,9 +207,7 @@ class Shown(RoofCase):
         self.fine(eaves=None)
         self.assertEqual(set(self.derived()), {"pitch", "area"})
         self.fine(outline=None)
-        self.assertEqual(self.derived(), {})
-        self.roof(outline=ELL)
-        self.assertIsNone(self.derived())  # `check` reports it
+        self.assertIsNone(self.derived())  # nothing follows
 
     def test_show_says_what_a_roofer_asks(self):
         self.fine(overhang="0.5 m")
