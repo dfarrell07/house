@@ -1,4 +1,4 @@
-"""`python3 -m tools.house check|houses`: the gate every hook, CI and `make check` runs."""
+"""`python3 -m tools.house <command>`: `check` is the gate that every hook, CI and `make check` runs; the others are in `--help`."""
 
 import argparse
 import re
@@ -12,11 +12,28 @@ from . import decisions, dxf, export, gltf, ifc, inventory, newhouse, plan, quan
 
 SHA256_LINE = re.compile(r"^[ \t]*(?:- )?sha256:[ \t]*(\x22?|\x27?)[0-9a-f]{64}\1[ \t]*\r?$", re.MULTILINE | re.ASCII)
 ROOT = Path(__file__).resolve().parents[2]
+OUTPUTS = {  # command -> (what it writes, its own option beside --house and --state)
+    "export": ("the plain spec as deterministic JSON on stdout", None),
+    "plan": ("one level as an SVG floor plan on stdout", "--level"),
+    "dxf": ("one level as a CAD drawing (DXF, mm) on stdout", "--level"),
+    "gltf": ("a 3D model (.glb) in build/ or --out", "--out"),
+    "ifc": ("a building model (IFC4) in build/ or --out", "--out"),
+    "quantities": ("rooms, walls, openings, materials or roofs as CSV on stdout", "--table"),
+    "state-diff": ("ids a future state adds, changes, removes and touches", None),
+}
+MODELS = {"gltf": (gltf, (".glb", b"glTF", "a glTF")), "ifc": (ifc, (".ifc", ifc.MAGIC, "an IFC"))}  # written to a file
 
 
-def houses(root):
-    base = Path(root) / "houses"
-    return sorted(p for p in base.iterdir() if (p / "house.yml").is_file()) if base.is_dir() else []
+def houses(base):
+    return [p for p in sorted(base.iterdir()) if (p / "house.yml").is_file()] if base.is_dir() else []
+
+
+def _kinds(root):
+    return spec.load_kinds(root / "schemas" / "kinds.toml")
+
+
+def _sealed_fields(pol):
+    return set(pol.get("spec", {}).get("sealed_fields", []))
 
 
 def screen(root, git_root):
@@ -27,47 +44,26 @@ def screen(root, git_root):
         return [str(e)]
 
 
-def run_words(action, root=ROOT):
-    try:
-        if action == "init":
-            path, created = words.init(root)
-            print(f"{'created' if created else 'kept'} {path}: add one private word per line, then run make words-check")
-            return 0
-        listed = foundation.scan_words(root)
-        if not listed:
-            print("words-check: the list is empty, so nothing is screened (make words-init, then add words)", file=sys.stderr)
-            return 1
-        problems = sorted(set(screen(root, root) + words.screen_history(root, listed)))
-    except (words.WordsError, OSError) as e:
-        print(f"error: {e}", file=sys.stderr)
-        return 1
-    for p in problems:
-        print(p, file=sys.stderr)
-    print(f"words-check: {len(listed)} word(s), {len(problems)} problem(s)")
-    return 1 if problems else 0
-
-
 def check(root, only=None, git_root=None):
     """`root` holds the content to check; `git_root` (default: root) names the repository whose index lists the paths,
     so the hook can check the staged content exported to a temporary folder."""
-    pol = policy.load(root / "policy.toml")
-    problems = policy.violations(policy.tracked(git_root or root), pol["files"], root)
-    sealed = set(pol.get("spec", {}).get("sealed_fields", []))
+    git_root = git_root or root
+    pol, paths = policy.load(root / "policy.toml"), policy.tracked(git_root)
+    sealed = _sealed_fields(pol)
+    problems = policy.violations(paths, pol["files"], root) + foundation.check_all(root)
     try:
-        kinds = spec.load_kinds(root / "schemas" / "kinds.toml")
+        kinds = _kinds(root)
     except (OSError, ValueError) as e:  # tomllib.TOMLDecodeError is a ValueError
-        return problems + [f"schemas/kinds.toml: {e}"] + foundation.check_all(root)
-    kind_problems = [f"schemas/kinds.toml: {p}" for p in spec.validate_kinds(kinds)]
-    kind_problems += [f"schemas/kinds.toml: {w} is a sealed word, name it otherwise or make the kind sealed"
-                      for w in spec.sealed_word_fields(kinds, sealed)]
-    if kind_problems:
-        return problems + kind_problems + foundation.check_all(root)
+        return [*problems, f"schemas/kinds.toml: {e}"]
+    unusable = spec.validate_kinds(kinds)
+    unusable += [f"{w} is a sealed word, name it otherwise or make the kind sealed" for w in spec.sealed_word_fields(kinds, sealed)]
+    if unusable:
+        return problems + [f"schemas/kinds.toml: {p}" for p in unusable]
     base = root / "houses"
     problems += [f"houses/{p.name}: needs a house.yml (exact name)" for p in sorted(base.iterdir())
                  if p.is_dir() and not (p / "house.yml").is_file()] if base.is_dir() else []
-    targets = houses(root) + sorted(p for p in (root / "fixtures").glob("*") if (p / "house.yml").is_file())
-    for h in targets:
-        if only and h.name != only:
+    for h in houses(base) + houses(root / "fixtures"):
+        if only not in (None, h.name):
             continue
         found = spec.validate_house(h, kinds, sealed)
         problems += found or states.validate_states(h, kinds, sealed)  # states apply to a valid as-built spec only
@@ -76,8 +72,7 @@ def check(root, only=None, git_root=None):
                 problems += inventory.problems(h, kinds, inventory.load(h))
             except inventory.InventoryError as e:
                 problems.append(str(e))
-    problems += decisions.problems(root, git_root or root, pol, policy.tracked(git_root or root))
-    return problems + screen(root, git_root or root) + foundation.check_all(root)
+    return problems + decisions.problems(root, git_root, pol, paths) + screen(root, git_root)
 
 
 def warnings(root, paths):
@@ -97,140 +92,140 @@ def warnings(root, paths):
     return [f"WARN {w}" for w in found]
 
 
-def run_query(args, root=ROOT):
-    try:
-        house = query.find_house(root, args.house)
-        kinds = spec.load_kinds(root / "schemas" / "kinds.toml")
-        if args.cmd == "show":
-            print(query.show(house, kinds, args.id))
-        elif args.cmd == "refs":
-            print("\n".join(f"{o}\t{w}" for o, w in query.refs(house, kinds, args.id)))
-        elif args.cmd == "list":
-            print("\n".join(query.listing(house, kinds, args.kind)))
-        elif args.cmd in ("export", "plan", "dxf", "gltf", "ifc", "quantities", "state-diff"):
-            sealed = set(policy.load(root / "policy.toml").get("spec", {}).get("sealed_fields", []))
-            problems = spec.validate_house(house, kinds, sealed)
-            if problems:  # output from a spec that fails its checks would hide the problem: refuse
-                print("\n".join(problems), file=sys.stderr)
-                return 1
-            state = getattr(args, "state", None)
-            state = None if state == states.AS_BUILT else state
-            with states.derived_house(house, kinds, sealed, state) as view:
-                if args.cmd == "export":
-                    sys.stdout.write(export.render(view, kinds, state))
-                elif args.cmd in ("plan", "dxf"):
-                    name = str(spec.load_yaml(view / "house.yml").get("name", house.name))
-                    draw = plan if args.cmd == "plan" else dxf
-                    sys.stdout.write(draw.render(view, name, kinds, args.level, state))
-                elif args.cmd == "quantities":
-                    sys.stdout.write(quantities.render(view, kinds, args.table))
-                elif args.cmd in ("gltf", "ifc"):
-                    model = (gltf if args.cmd == "gltf" else ifc).render(view, kinds, state)
-                    form = (".glb", b"glTF", "a glTF") if args.cmd == "gltf" else (".ifc", ifc.MAGIC, "an IFC")
-                    # `_` is in no slug, so a house and state cannot share a default name with another pair
-                    path = Path(args.out) if args.out else root / "build" / f"{house.name}{'_' + state if state else ''}{form[0]}"
-                    gltf.write(root, path, model, *form)
-                    print(path)
-                else:
-                    sys.stdout.write("".join(f"{line}\n" for line in states.diff(house, kinds, state)))
+def _write(house, kinds, args, root):
+    """Run one of OUTPUTS on a house, or on a future state of it."""
+    sealed = _sealed_fields(policy.load(root / "policy.toml"))
+    if problems := spec.validate_house(house, kinds, sealed):  # output from a spec that fails its checks would hide the problem: refuse
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    state = getattr(args, "state", None)
+    state = None if state == states.AS_BUILT else state
+    with states.derived_house(house, kinds, sealed, state) as view:
+        if args.cmd in ("plan", "dxf"):
+            name = str(spec.load_yaml(view / "house.yml").get("name", house.name))
+            text = (plan if args.cmd == "plan" else dxf).render(view, name, kinds, args.level, state)
+        elif args.cmd in MODELS:
+            made, form = MODELS[args.cmd]
+            # `_` is in no slug, so a house and state cannot share a default name with another pair
+            path = Path(args.out) if args.out else root / "build" / f"{house.name}{'_' + state if state else ''}{form[0]}"
+            gltf.write(root, path, made.render(view, kinds, state), *form)
+            text = f"{path}\n"
+        elif args.cmd == "quantities":
+            text = quantities.render(view, kinds, args.table)
+        elif args.cmd == "state-diff":
+            text = "".join(f"{line}\n" for line in states.diff(house, kinds, state))
         else:
-            path = query.new(house, kinds, args.kind, args.id)
-            print(f"added {args.id} to {path}: fill in every TODO, then run make check")
-    except states.StateError as e:
-        print("\n".join(e.problems), file=sys.stderr)
-        return 1
-    except (query.QueryError, OSError, ValueError) as e:
-        print(f"error: {e}", file=sys.stderr)
-        return 1
+            text = export.render(view, kinds, state)
+    sys.stdout.write(text)
     return 0
 
 
-def run_inventory(args, root=ROOT):
+def _refused(e):
+    print(f"error: {e}", file=sys.stderr)
+    return 1
+
+
+def run_query(args, root=ROOT):
+    """A command about one house: prints its answer and returns the exit code."""
     try:
-        house = query.find_house(root, args.house)
-        lines, code = inventory.run(house, spec.load_kinds(root / "schemas" / "kinds.toml"), args)
-    except (inventory.InventoryError, query.QueryError, states.StateError, OSError, ValueError) as e:
-        print(f"error: {e}", file=sys.stderr)
-        return 1
+        house, kinds, code = query.find_house(root, args.house), _kinds(root), 0
+        if args.cmd in OUTPUTS:
+            return _write(house, kinds, args, root)
+        if args.cmd == "show":
+            lines = [query.show(house, kinds, args.id)]
+        elif args.cmd == "refs":
+            lines = [f"{other}\t{where}" for other, where in query.refs(house, kinds, args.id)]
+        elif args.cmd == "list":
+            lines = query.listing(house, kinds, args.kind)
+        elif args.cmd == "new":
+            lines = [f"added {args.id} to {query.new(house, kinds, args.kind, args.id)}: fill in every TODO, then run make check"]
+        else:
+            lines, code = inventory.run(house, kinds, args)
+    except (OSError, ValueError) as e:
+        return _refused(e)
     print("\n".join(lines))
     return code
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(prog="tools.house")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    c = sub.add_parser("check", help="policy and spec validation")
-    c.add_argument("--house")
-    c.add_argument("--content-root", help="check this exported copy of the index (the pre-commit hook)")
-    sub.add_parser("houses", help="list the houses")
-    n = sub.add_parser("new-house", help="the empty skeleton of a house (no data, no keys)")
-    n.add_argument("id")
-    n.add_argument("--name")
-    for name, help_ in (("show", "one element and what refers to it"), ("refs", "what refers to an element"),
-                        ("list", "elements, all or of one kind"), ("new", "append a stub element that fails check until filled in")):
-        q = sub.add_parser(name, help=help_)
-        q.add_argument("--house")
-        if name == "new":
-            q.add_argument("kind")
-            q.add_argument("id")
-        elif name == "list":
-            q.add_argument("kind", nargs="?")
-        else:
-            q.add_argument("id")
-    for name, help_ in (("export", "the plain spec as deterministic JSON on stdout"), ("plan", "one level as an SVG floor plan on stdout"),
-                        ("dxf", "one level as a CAD drawing (DXF, mm) on stdout"), ("gltf", "a 3D model (.glb) in build/ or --out"),
-                        ("ifc", "a building model (IFC4) in build/ or --out"),
-                        ("quantities", "rooms, walls, openings, materials or roofs as CSV on stdout"),
-                        ("state-diff", "ids a future state adds, changes, removes and touches")):
-        o = sub.add_parser(name, help=help_ + " (refuses a spec that fails its checks)")
-        o.add_argument("--house")
-        o.add_argument("--state", required=name == "state-diff")
-        if name in ("plan", "dxf"):
-            o.add_argument("--level")
-        elif name in ("gltf", "ifc"):
-            o.add_argument("--out")
-        elif name == "quantities":
-            o.add_argument("--table", required=True, choices=quantities.TABLES)
-    w = sub.add_parser("words", help="the untracked private-word list: create it, or screen files and history")
-    w.add_argument("action", choices=("init", "check"))
-    inventory.add_parser(sub)
-    c = sub.add_parser("codeowners", help="print the CODEOWNERS file for decision 2, option A")
-    c.add_argument("first")
-    c.add_argument("second")
-    args = ap.parse_args(argv)
-    if args.cmd == "codeowners":
-        try:
-            sys.stdout.write(decisions.codeowners(args.first, args.second))
-        except ValueError as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
-        return 0
-    if args.cmd == "words":
-        return run_words(args.action)
-    if args.cmd == "houses":
-        print("\n".join(h.name for h in houses(ROOT)))
-        return 0
-    if args.cmd == "new-house":
-        try:
-            path = newhouse.create(ROOT, args.id, args.name)
-        except (newhouse.NewHouseError, OSError) as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
-        print(f"created {path.relative_to(ROOT)}: the owners add the sealed bundles (docs/keys-runbook.md); "
-              f"name it HOUSE={args.id} (spec) or UNIT={args.id} (keys) from now on")
-        return 0
-    if args.cmd == "inv":
-        return run_inventory(args)
-    if args.cmd in ("show", "refs", "list", "new", "export", "plan", "dxf", "gltf", "ifc", "quantities", "state-diff"):
-        return run_query(args)
-    problems = check(Path(args.content_root).resolve(), args.house, ROOT) if args.content_root else check(ROOT, args.house)
-    scan_root = Path(args.content_root).resolve() if args.content_root else ROOT
-    for w in warnings(scan_root, policy.tracked(ROOT)):
-        print(w, file=sys.stderr)
-    for p in problems:
-        print(p, file=sys.stderr)
+def run_check(args):
+    root = Path(args.content_root).resolve() if args.content_root else ROOT
+    problems = check(root, args.house, ROOT)
+    for line in warnings(root, policy.tracked(ROOT)) + problems:
+        print(line, file=sys.stderr)
     print(f"check: {len(problems)} problem(s)")
     return 1 if problems else 0
+
+
+def run_words(args):
+    if args.action == "init":
+        path, created = words.init(ROOT)
+        print(f"{'created' if created else 'kept'} {path}: add one private word per line, then run make words-check")
+        return 0
+    listed = foundation.scan_words(ROOT)
+    if not listed:
+        print("words-check: the list is empty, so nothing is screened (make words-init, then add words)", file=sys.stderr)
+        return 1
+    problems = sorted(set(screen(ROOT, ROOT) + words.screen_history(ROOT, listed)))
+    for p in problems:
+        print(p, file=sys.stderr)
+    print(f"words-check: {len(listed)} word(s), {len(problems)} problem(s)")
+    return 1 if problems else 0
+
+
+def run_houses(args):
+    print("\n".join(h.name for h in houses(ROOT / "houses")))
+    return 0
+
+
+def run_new_house(args):
+    path = newhouse.create(ROOT, args.id, args.name)
+    print(f"created {path.relative_to(ROOT)}: the owners add the sealed bundles (docs/keys-runbook.md); "
+          f"name it HOUSE={args.id} (spec) or UNIT={args.id} (keys) from now on")
+    return 0
+
+
+def run_codeowners(args):
+    sys.stdout.write(decisions.codeowners(args.first, args.second))
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="tools.house")
+    ap.set_defaults(run=run_query)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def command(name, help_, *positional, run=run_query):
+        c = sub.add_parser(name, help=help_)
+        c.set_defaults(run=run)
+        for what in positional:
+            c.add_argument(what)
+        if run is run_query:
+            c.add_argument("--house")
+        return c
+
+    c = command("check", "policy and spec validation", run=run_check)
+    c.add_argument("--house")
+    c.add_argument("--content-root", help="check this exported copy of the index (the pre-commit hook)")
+    command("houses", "list the houses", run=run_houses)
+    command("new-house", "the empty skeleton of a house (no data, no keys)", "id", run=run_new_house).add_argument("--name")
+    command("show", "one element and what refers to it", "id")
+    command("refs", "what refers to an element", "id")
+    command("list", "elements, all or of one kind").add_argument("kind", nargs="?")
+    command("new", "append a stub element that fails check until filled in", "kind", "id")
+    for name, (what, option) in OUTPUTS.items():
+        c = command(name, what + " (refuses a spec that fails its checks)")
+        c.add_argument("--state", required=name == "state-diff")
+        if option:
+            c.add_argument(option, **({"required": True, "choices": quantities.TABLES} if option == "--table" else {}))
+    inventory.add_parser(sub)
+    command("words", "the untracked private-word list: create it, or screen files and history", run=run_words).add_argument(
+        "action", choices=("init", "check"))
+    command("codeowners", "print the CODEOWNERS file for decision 2, option A", "first", "second", run=run_codeowners)
+    args = ap.parse_args(argv)
+    try:
+        return args.run(args)
+    except (OSError, ValueError) as e:
+        return _refused(e)
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ import yaml
 from . import checks, roofs, spec, water
 
 
-class QueryError(Exception):
+class QueryError(ValueError):
     pass
 
 

@@ -32,7 +32,7 @@ CONTAINERS = {"buildings", "levels"}  # everything stands in them, so `diff` nev
 LIST_INDEX = re.compile(r"\[[0-9]+\]")
 
 
-class StateError(Exception):
+class StateError(ValueError):
     def __init__(self, *problems):
         super().__init__("\n".join(problems))
         self.problems = list(problems)
