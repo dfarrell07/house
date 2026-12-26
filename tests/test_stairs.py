@@ -149,7 +149,7 @@ class Checks(StairCase):
         self.stair("[[0 m, 0 m], [3 m, 0 m], [0 m, 0.000000000001 m]]", 16, "    flights: [8, 8]\n")
         self.has("st-main.path", "segment 1 is 3.000 m long, but its landings take")
         self.stair("[[0 m, 0 m], [3 m, 0 m], [3.0000000000000000001 m, 0 m]]", 16, "    flights: [8, 8]\n")
-        self.has("st-main.path", "segment 2 is 0.000 m long")
+        self.has("st-main.path", "two equal points in a row")
 
     def test_a_count_over_the_maximum_is_refused_and_nothing_is_laid_out(self):
         with mock.patch.object(stairs, "layout", wraps=stairs.layout) as layout:

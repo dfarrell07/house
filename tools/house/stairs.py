@@ -44,7 +44,7 @@ def _segments(path, width):
     """(length of each segment, how far the landing at each point of the path runs from it: at a turn sharper than a right angle, to the
     inner corner, and nothing at the two ends)."""
     sizes = [math.dist(a, b) for a, b in pairwise(path)]
-    ways = [((bx - ax) / (n or 1), (by - ay) / (n or 1)) for ((ax, ay), (bx, by)), n in zip(pairwise(path), sizes, strict=True)]
+    ways = [((bx - ax) / n, (by - ay) / n) for ((ax, ay), (bx, by)), n in zip(pairwise(path), sizes, strict=True)]
     return sizes, [0.0, *(width / 2 * max(1.0, abs(geometry.bend(*pair))) for pair in pairwise(ways)), 0.0]
 
 
