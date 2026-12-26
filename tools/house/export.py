@@ -27,49 +27,27 @@ def _number(x):
         return None
 
 
-def quantity(text, dim):
-    return {"text": text, "si": _number(units.to_si(text, dim)), "unit": _SI_UNIT[dim]}
-
-
 def _value(v, fs):
     """One field value in export form: quantities expanded, everything else as written."""
-    if "dim" in fs and isinstance(v, str):
-        try:
-            return quantity(v, fs["dim"])
-        except units.UnitError:
-            return v
-    return v
+    if fs.get("many"):
+        return [_value(x, {**fs, "many": False}) for x in v]
+    if "items" in fs:
+        return element(v, fs["items"])
+    return {"text": v, "si": _number(units.to_si(v, fs["dim"])), "unit": _SI_UNIT[fs["dim"]]} if "dim" in fs else v
 
 
-def element(data, schema):
-    out = {}
-    for key, v in data.items():
-        fs = schema.get("fields", {}).get(key)
-        if fs is None or key == "id":
-            out[key] = query.plain(v)
-        elif "items" in fs and isinstance(v, (dict, list)):
-            rows = v if isinstance(v, list) else [v]
-            out[key] = [element(r, fs["items"]) if isinstance(r, dict) else r for r in rows]
-            if isinstance(v, dict):
-                out[key] = out[key][0]
-        elif fs.get("many") and isinstance(v, list):
-            out[key] = [_value(x, fs) for x in v]
-        else:
-            out[key] = _value(v, fs)
-    return _json_safe(out)
+def element(item, schema):
+    fields = schema.get("fields", {})
+    return {key: _value(v, fields.get(key, {})) for key, v in item.items()}
 
 
 def _json_safe(node):
-    """Plain dicts and lists; a float beyond range (valid in a free-form x- field) becomes null, a date its text."""
+    """Plain dicts and lists; a float beyond range (valid in a free-form x- field) becomes null."""
     if isinstance(node, dict):
-        return {str(k): _json_safe(v) for k, v in node.items()}
+        return {k: _json_safe(v) for k, v in node.items()}
     if isinstance(node, list):
         return [_json_safe(v) for v in node]
-    if isinstance(node, float) and not math.isfinite(node):
-        return None
-    if isinstance(node, (str, int, float, bool)) or node is None:
-        return node
-    return str(node)
+    return None if isinstance(node, float) and not math.isfinite(node) else node
 
 
 def _fed(near, pid):
@@ -129,11 +107,11 @@ def build(house_dir, kinds, state=None):
         with contextlib.suppress(ArithmeticError):  # a size beyond float range has no sine
             if values := _derived(eid, kind, item, index):
                 derived[eid] = {name: {"si": _number(value), "unit": unit} for name, (value, unit) in values.items()}
-    return {**({"state": state} if state else {}),  # a future is marked, so it is never read as as-built
-            "export_version": SCHEMA_VERSION,
-            "house": _json_safe({k: house.get(k) for k in ("id", "uuid", "name")}),
-            "elements": elements,
-            "derived": derived}
+    return _json_safe({**({"state": state} if state else {}),  # a future is marked, so it is never read as as-built
+                       "export_version": SCHEMA_VERSION,
+                       "house": {k: house.get(k) for k in ("id", "uuid", "name")},
+                       "elements": elements,
+                       "derived": derived})
 
 
 def render(house_dir, kinds, state=None):
