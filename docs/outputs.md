@@ -108,8 +108,8 @@ One self-contained glTF 2.0 binary, `build/<house>[_<state>].glb`. Units are met
 y). It is the house as it will stand.
 
 - One node per element, named by its id, so a script can swap in a better model; `extras.kind` is its kind. A level, at its
-  `elevation`, holds its rooms (the floor, a face of no thickness, open at the holes), walls, openings, stairs (origin at the
-  first riser), roofs and furniture (origin at the centre of the footprint at the underside, front toward +Z).
+  `elevation`, holds its rooms (the floor, a face of no thickness, open at the holes), slabs, walls, openings, stairs (origin at
+  the first riser), roofs and furniture (origin at the centre of the footprint at the underside, front toward +Z).
 - An opening has no mesh. Its node is the middle of the sill, +X along the wall; `hinge` and `swing` are in `extras`: `start` is
   its -X end, `left` its -Z side.
 - Furniture is a few boxes: a desk or table is a top and legs, shelving is uprights and `shelves` boards (top and bottom when left
@@ -119,6 +119,10 @@ y). It is the house as it will stand.
   upper floor.
 - A roof is one node with the material `roof`, cut plumb at its edge; without a `thickness` it is a face seen from above only. To
   look inside, hide the nodes whose `extras.kind` is `roofs`.
+- A slab has the material `slab`; without an `outline` or a `thickness` it has no mesh. It is whole, and what is in its way stops
+  at its faces: the walls of every level of its building, a stair that comes up where it has no hole, and a second slab that runs into it. The
+  floor of a room lies half a millimetre higher on a level where the top of a slab or a wall is level with it, so that the two do
+  not flicker. To look into a storey under another, hide what has the material `slab`.
 - Without a height a piece is its footprint; without a width and depth, or a known height underneath, an empty node, as is an
   opening on a wall without a `path`. `extras.unmeasured` lists what is missing: with `position` or `base` in it the node sits at
   the level's origin or floor only for want of a place.

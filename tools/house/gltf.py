@@ -1,8 +1,8 @@
 """`python3 -m tools.house gltf`: the plain spec as a self-contained, deterministic glTF 2.0 binary (.glb).
 
 Plan `(x, y, height)` becomes glTF `(x, height, y)` in metres (Y up). The plan's y runs down the page, so this keeps the
-model the way it is drawn, not mirrored. Each level is a node at its elevation; under it one node per room, wall, opening, stair, roof and
-furnishing, named by element id, so a renderer can swap a better model in: a piece's mesh is in its own frame (origin at the
+model the way it is drawn, not mirrored. Each level is a node at its elevation; under it one node per room, slab, wall, opening, stair,
+roof and furnishing, named by element id, so a renderer can swap a better model in: a piece's mesh is in its own frame (origin at the
 centre of its footprint at the underside, front toward +Z), an opening's node runs +X along its wall from the middle of its
 sill. Names, notes and other free text stay out. The model is the house as it will stand: what is to be demolished keeps its node
 but has no mesh and cuts nothing. A size nobody has measured is not invented. The caller checks the spec first.
@@ -12,13 +12,14 @@ import json
 import math
 import struct
 
-from . import furnishings, geometry, phase, query, roofs, stairs, units, walls
+from . import furnishings, geometry, phase, query, roofs, slabs, stairs, units, walls
 from .geometry import micro
 
-MATERIALS = ("wall", "floor", "furniture", "roof")
-_COLOURS = ((0.85, 0.83, 0.79), (0.55, 0.45, 0.33), (0.30, 0.42, 0.55), (0.36, 0.22, 0.19))
-WALL, FLOOR, FURNITURE, ROOF = range(4)
+MATERIALS = ("wall", "floor", "furniture", "roof", "slab")
+_COLOURS = ((0.85, 0.83, 0.79), (0.55, 0.45, 0.33), (0.30, 0.42, 0.55), (0.36, 0.22, 0.19), (0.62, 0.62, 0.60))
+WALL, FLOOR, FURNITURE, ROOF, SLAB = range(5)
 FOOTPRINT_LIFT = 0.001  # a piece of unknown height is its footprint only, just above what it stands on
+FLOOR_LIFT = 0.0005  # a room's floor lies this much higher on a level where the top of a slab or a wall is level with it
 _FLOAT, _TRIANGLES, _ARRAY_BUFFER = 5126, 4, 34962
 
 
@@ -198,12 +199,14 @@ class _Document:
         return len(self.nodes) - 1
 
     def glb(self, roots, extras):
-        shown = 1 + max(FURNITURE, *(m["primitives"][0]["material"] for m in self.meshes))  # `roof` only where there is one
+        drawn = [m["primitives"][0] for m in self.meshes]
+        shown = sorted({WALL, FLOOR, FURNITURE, *(d["material"] for d in drawn)})  # `roof` and `slab` only where there is one
+        for d in drawn:
+            d["material"] = shown.index(d["material"])
         doc = {"asset": {"version": "2.0", "generator": "tools.house gltf"}, "scene": 0,
                "scenes": [{"nodes": roots, "extras": extras}], "nodes": self.nodes, "meshes": self.meshes,
-               "materials": [{"name": n, "pbrMetallicRoughness": {"baseColorFactor": [*c, 1.0], "metallicFactor": 0.0,
-                                                                  "roughnessFactor": 0.9}}
-                             for n, c in zip(MATERIALS[:shown], _COLOURS[:shown], strict=True)],
+               "materials": [{"name": MATERIALS[n], "pbrMetallicRoughness": {"baseColorFactor": [*_COLOURS[n], 1.0], "metallicFactor": 0.0,
+                                                                             "roughnessFactor": 0.9}} for n in shown],
                "accessors": self.accessors, "bufferViews": self.views, "buffers": [{"byteLength": len(self.data)}]}
         text = json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("ascii")
         text += b" " * (-len(text) % 4)
@@ -219,24 +222,36 @@ def _anchored(item, key, mesh, **extras):
     return {"translation": [x, 0.0, y], "extras": extras}, mesh
 
 
-def _room_node(eid, room):
+def _room_node(eid, room, lift):
     if "outline" not in room:
         return {}, None
     outline, *holes = [[(micro(x), micro(y)) for x, y in ring] for ring in geometry.room_rings(room)]
     mesh = _Mesh(eid)
-    mesh.cap(geometry.positive(outline), 0.0, up=True, holes=holes)
+    mesh.cap(geometry.positive(outline), lift, up=True, holes=holes)
     return _anchored(room, "outline", mesh)
 
 
-def _wall_blocks(level, elements):
-    """The blocks of every wall of a level that stays, no two in one place: id -> blocks. One that lies wholly inside others has none."""
+def _slab_blocks(building, elements):
+    """The blocks of every slab of a building that stays, (id, plan polygon, underside, top) in heights of the house; one gives way to
+    those before it. What stands in another building may be drawn in another frame, so it never gives way."""
+    out = []
+    for eid, item in query.of(elements, "slabs"):
+        if elements[item["level"]][1]["building"] == building and not slabs.unmeasured(item) and phase.status(item, elements) != "demolish":
+            low, high = (float(units.size(elements[item["level"]][1], "elevation") + at) for at in slabs.heights(item))
+            out += walls.outside([(eid, piece, low, high) for piece in geometry.convex(geometry.room_rings(item))], out)
+    return out
+
+
+def _wall_blocks(level, elements, solid):
+    """The blocks of every wall of a level that stays, no two in one place and none in the blocks of `solid`: id -> blocks. One that lies
+    wholly inside others has none."""
     found = {}
     for eid, wall in query.of(elements, "walls", level=level):
         if "path" in wall and phase.status(wall, elements) != "demolish":
             openings = [o for _, o in query.of(elements, "openings", wall=eid) if phase.status(o, elements) != "demolish"]
             found[eid] = walls.blocks(wall, _si(wall["thickness"]) / 2, _si(wall["height"]), openings, walls.cover(wall, elements))
     out = {eid: [] for eid in found}
-    for eid, *block in walls.apart([(eid, *block) for eid, blocks in found.items() for block in blocks]):
+    for eid, *block in walls.outside(walls.apart([(eid, *block) for eid, blocks in found.items() for block in blocks]), solid):
         out[eid].append(block)
     return {eid: blocks or (None if found[eid] else []) for eid, blocks in out.items()}
 
@@ -251,10 +266,21 @@ def _wall_node(eid, wall, blocks, elements):
     return node, None if blocks is None else mesh
 
 
-def _stair_node(eid, item, elements):
+def _slab_node(eid, item, blocks):
+    extras = {k: v for k, v in (("form", item.get("form")), ("unmeasured", slabs.unmeasured(item))) if v}
+    if "outline" not in item:
+        return {"extras": extras}, None
     mesh = _Mesh(eid)
-    mesh.prisms(stairs.steps(item, elements))
-    return _anchored(item, "path", mesh)
+    mesh.prisms(blocks)
+    node, mesh = _anchored(item, "outline", mesh, **extras)
+    return node, mesh if blocks else None
+
+
+def _stair_node(eid, item, elements, solid):
+    mesh, blocks = _Mesh(eid), walls.outside([(eid, *step) for step in stairs.steps(item, elements)], solid)
+    mesh.prisms(block for _, *block in blocks)
+    node, mesh = _anchored(item, "path", mesh)
+    return node, mesh if blocks else None
 
 
 def _roof_node(eid, item, elements):
@@ -271,6 +297,10 @@ def _roof_node(eid, item, elements):
 
 def _build(house_dir, kinds, state):
     elements, out, roots = query.plain_index(house_dir, kinds), _Document(), []
+    solid = {building: _slab_blocks(building, elements) for building, _ in query.of(elements, "buildings")}
+    tops = [high for blocks in solid.values() for *_, high in blocks]
+    tops += [_si(elements[wall["level"]][1]["elevation"]) + _si(wall["height"]) for _, wall in query.of(elements, "walls")
+             if "path" in wall and phase.status(wall, elements) != "demolish"]
 
     def add(eid, node, mesh=None, material=None):
         kind, item, _ = elements[eid]
@@ -280,18 +310,23 @@ def _build(house_dir, kinds, state):
         return out.node(eid, {**node, "extras": extras}, None if status == "demolish" else mesh, material)
 
     for level, data in query.of(elements, "levels"):
-        rooms, blocks = query.of(elements, "rooms", level=level), _wall_blocks(level, elements)
-        children = [add(eid, *_room_node(eid, room), FLOOR) for eid, room in rooms]
+        at = _si(data["elevation"])
+        here = [(eid, ground, low - at, high - at) for eid, ground, low, high in solid[data["building"]]]
+        rooms, blocks = query.of(elements, "rooms", level=level), _wall_blocks(level, elements, here)
+        lift = FLOOR_LIFT if any(abs(top - at) < 1e-5 for top in tops) else 0.0
+        children = [add(eid, *_room_node(eid, room, lift), FLOOR) for eid, room in rooms]
+        children += [add(eid, *_slab_node(eid, item, [block for own, *block in here if own == eid]), SLAB)
+                     for eid, item in query.of(elements, "slabs", level=level)]
         for eid, wall in query.of(elements, "walls", level=level):
             children.append(add(eid, *_wall_node(eid, wall, blocks.get(eid, []), elements), WALL))
             children += [add(oid, _opening_node(opening, wall)) for oid, opening in query.of(elements, "openings", wall=eid)]
-        children += [add(eid, *_stair_node(eid, item, elements), FLOOR) for eid, item in query.of(elements, "stairs", level=level)]
+        children += [add(eid, *_stair_node(eid, item, elements, here), FLOOR) for eid, item in query.of(elements, "stairs", level=level)]
         children += [add(eid, *_roof_node(eid, item, elements), ROOF) for eid, item in query.of(elements, "roofs", level=level)]
         children += [add(eid, *_furnishing_node(item, elements), FURNITURE)
                      for eid, item in query.of(elements, "furnishings") if item["room"] in dict(rooms)]
-        roots.append(add(level, {"translation": [0.0, micro(_si(data["elevation"])), 0.0], **({"children": children} if children else {})}))
+        roots.append(add(level, {"translation": [0.0, micro(at), 0.0], **({"children": children} if children else {})}))
     if not out.meshes:
-        raise GltfError("nothing to draw: nothing that stays has an `outline`, a `path` or a size")
+        raise GltfError("nothing to draw: nothing that stays has enough sizes for a shape")
     return out.glb(roots, {"state": state} if state else {})
 
 
