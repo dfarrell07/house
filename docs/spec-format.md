@@ -146,6 +146,14 @@ share a number.
 ## Walls
 
 - `path` is the centreline and `thickness` lies half to either side.
+- `height` is where it ends level. A wall that goes on to a slope above that, such as a gable end, names the roof in `up_to`:
+  `{height: 2.4 m, up_to: roof-main}` is as high as the underside of that roof wherever the roof, with its overhang, is over it and
+  higher than its `height`. This fits a gable end (`height` is that of the eaves), an inner wall up to a slope and one under a flat
+  roof. The roof may be on another level. Under two sheds that meet (a saltbox) write a wall under each, both ending half the
+  thickness short of the ridge.
+- A wall that stays rises to no roof marked `demolish`, one marked `demolish` to no `new` roof, and none to a roof whose `outline`,
+  `eaves` or slope is not known yet. `make check` refuses a roof more than 3 m away from the wall, and one whose underside is
+  everywhere more than 1 m below its `height`.
 - `bounds` lists the rooms it bounds, all on its own level. The wall passes within half its thickness and 75 cm of each, or runs
   inside it.
 - `layers` (each a `material` and a `thickness`) may add up to less than the wall, never to more (5 mm slack). What shares a
@@ -160,7 +168,8 @@ share a number.
 - `offset` is the distance along the wall's `path`, from its first point to the near edge of the opening; `width` is the rough
   opening. Reversing a path moves every opening on it, so edit both together.
 - `sill` (0 when left out) and `head` are the heights of its bottom and top above the level's floor. `head` is above `sill` and
-  not above the wall's `height`.
+  not above the wall's `height`, or the slope at either side when the wall rises to a roof (5 cm slack): of a window with a slanted
+  top, write the largest rectangle that fits.
 - It ends before the wall does (1 mm slack) and does not run across a bend: split the wall there. A point where the path runs
   straight on is no bend; one beside a curved segment always is.
 - Openings of a wall may touch, not overlap.
@@ -244,8 +253,8 @@ roofs:
 - Derived: `pitch`, `ridge` and `area`, what a roofer covers: along the slope, with the overhang, without waste, and nothing cut
   out for a chimney or where two roofs run into each other. `make show ID=roof-main HOUSE=example` ends with
   `pitch 30.0 deg (6.9 in 12), underside up to 3.88 m above the floor, 64.7 m2 along the slope`.
-- Not described: rafters, gutters, vents, skylights and chimneys, curved roofs. Walls are as high as their `height`, so the
-  triangle of a gable end above them stays open. Nothing compares a roof with what is under it.
+- Not described: rafters, gutters, vents, skylights and chimneys, curved roofs. The triangle of a gable end stays open unless the
+  wall under it says `up_to` ([walls](#walls)); nothing else compares a roof with what is under it.
 
 ## Furniture
 

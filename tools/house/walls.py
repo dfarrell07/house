@@ -1,13 +1,14 @@
-"""A wall in plan: its line in pieces, its faces with the gaps of its openings, and the blocks it is built of. Every drawing and model
-of a wall comes from here, in metres on the level's plan.
+"""A wall in plan: its line in pieces, its faces with the gaps of its openings, how high it goes, and the blocks it is built of. Every
+drawing and model of a wall comes from here, in metres on the level's plan.
 
 The line runs along the `path`, with a straight piece of half the thickness (a square end) before and after it, so a place along the
 line is an `offset` plus half the thickness. A bend is mitred, or bevelled when the mitre would be longer than `MITRE`."""
 
 import math
+from itertools import combinations, pairwise
 from typing import NamedTuple
 
-from . import geometry, units
+from . import geometry, phase, roofs, units
 
 SAME = 1e-7  # points closer than this are one point
 LEAST = geometry.SLIVER_M  # shorter than this is nothing
@@ -226,47 +227,113 @@ def solids(pieces, spans):
     return out
 
 
-def _bands(holes, high):
-    """The (underside, top) of what is left of a wall of height `high` under and over its `holes`, (sill, head)."""
-    out, low = [], 0.0
-    for sill, head in sorted(holes):
-        out.append((low, sill))
-        low = max(low, head)
-    return [(low, top) for low, top in [*out, (low, high)] if top - low > LEAST]
+def over(wall, elements):
+    """The roof a wall rises to (`up_to`) when both are in the house at the same time, else None."""
+    _, roof, *_ = elements.get(wall.get("up_to"), (None, None))
+    return roof if roof and phase.meets(phase.status(wall, elements), phase.status(roof, elements)) else None
 
 
-def blocks(wall, half, high, openings=()):
-    """A wall of half-thickness `half` and height `high`, less its openings, as convex blocks (plan polygon, underside, top) that overlap
-    at its bends. The polygons have a positive shoelace area; an arc is short straight stretches, as `geometry.flatten` cuts it."""
+def cover(wall, elements):
+    """The underside of that roof, as `roofs.underside` gives it, in heights above the floor of the wall; none while it is not known."""
+    roof = over(wall, elements)
+    if roof is None or None in (roof.get("level"), *map(wall.get, ("level", "path", "thickness"))):
+        return []
+    floors = [units.size(elements[item["level"]][1], "elevation") for item in (roof, wall)]
+    return [] if None in floors else roofs.underside(roof, float(floors[0] - floors[1]))
+
+
+def _stretches(pieces):
+    """The line without its square ends in straight stretches: (from, to, its unit direction, where along the line it starts, its length
+    along the line)."""
+    out, run = [], pieces[0].length()
+    for a, b, long in (stretch for piece in pieces[1:-1] for stretch in piece.stretches()):
+        flat = math.dist(a, b)
+        out.append((a, b, ((b[0] - a[0]) / flat, (b[1] - a[1]) / flat), run, long))
+        run += long
+    return out
+
+
+def _ground(p, q, way, half):
+    """The wall's width along a stretch from p to q."""
+    dx, dy = -way[1] * half, way[0] * half
+    return [(p[0] - dx, p[1] - dy), (q[0] - dx, q[1] - dy), (q[0] + dx, q[1] + dy), (p[0] + dx, p[1] + dy)]
+
+
+def _covered(stretches, half, cover):
+    """Where along the line the roof is over any of the wall's width, as (from, to). One that ends within half the thickness of an end of
+    the `path`, at the corner there, is over all of that end."""
+    found, out = [], []
+    for a, b, way, run, long in stretches:
+        scale = long / math.dist(a, b)
+        for ring, _ in cover:
+            along = [((x - a[0]) * way[0] + (y - a[1]) * way[1]) * scale for x, y in geometry.common(ring, _ground(a, b, way, half))]
+            found += [(run + min(along), run + max(along))] if along else []
+    end = stretches[-1][3] + stretches[-1][4] + half
+    for low, high in sorted(found):
+        if out and low < out[-1][1] + geometry.FIT_SLACK_M:
+            before = out.pop()
+            low, high = before[0], max(before[1], high)
+        out.append((0.0 if low < 2 * half else low, end if high > end - 2 * half else high))
+    return out
+
+
+def tops(wall, high, cover, start=0.0, end=math.inf):
+    """How high a wall of height `high` under a `cover` goes over its centreline, between two places along its line: (from, to, height at
+    each) from one change to the next."""
+    pieces, half = line(wall)
+    stretches, out = _stretches(pieces), []
+    spans, planes = _covered(stretches, half, cover), {plane for _, plane in cover}
+    for a, b, _, run, long in stretches:
+        under = [(geometry.height(plane, a), geometry.height(plane, b)) for plane in planes]
+        cuts = [start, end, *(at for span in spans for at in span)]
+        pairs = [(p - q, u - v) for (p, u), (q, v) in combinations([(high, high), *under], 2)]
+        cuts += [run + long * one / (one - other) for one, other in pairs if one * other < 0]
+        cuts = sorted({run, run + long, *(at for at in cuts if run < at < run + long)})
+        for s, e in pairwise(cuts):
+            if start <= s and e <= end:
+                there = under if any(low < (s + e) / 2 < up for low, up in spans) else []
+                out.append((s, e, *(max(high, min((p + (q - p) * (at - run) / long for p, q in there), default=high)) for at in (s, e))))
+    return out
+
+
+def blocks(wall, half, high, openings=(), cover=()):
+    """A wall of half-thickness `half`, less its openings, as convex blocks (plan polygon, underside, top) that overlap at its bends. It is
+    `high`, and where a `cover` is over it as high as that where that is higher, so a top is a level or a slope (`geometry.height`).
+    The polygons have a positive shoelace area; an arc is short straight stretches, as `geometry.flatten` cuts it."""
     pieces = line(wall)[0]
     holes = [(*span(o, pieces), float(units.size(o, "sill") or 0), float(units.size(o, "head"))) for o in openings]
-    stretches = [stretch for piece in pieces[1:-1] for stretch in piece.stretches()]
-    out, run = [], pieces[0].length()
-    starts = []
-    for i, (a, b, long) in enumerate(stretches):
-        starts.append(run)
-        flat = math.dist(a, b)
-        ux, uy, scale = (b[0] - a[0]) / flat, (b[1] - a[1]) / flat, flat / long
+    stretches, planes, out = _stretches(pieces), list(dict.fromkeys(plane for _, plane in cover)), []
+    spans = _covered(stretches, half, cover)
+
+    def build(ground, at, slack=0.0):
+        """What stands on a piece of the ground, `at` along the line."""
+        under = planes if any(low - geometry.FIT_SLACK_M < at < up + geometry.FIT_SLACK_M for low, up in spans) else []
+        parts = [part for piece, plane in geometry.lowest(ground, under)
+                 for part in zip(geometry.parted(piece, plane, high), (plane, high), strict=True) if part[0]]
+        for piece, top in parts or [(ground, high)]:
+            low = 0.0
+            for sill, head in [*sorted(hole[2:] for hole in holes if hole[0] + slack < at < hole[1] - slack), (top, 0.0)]:
+                out.extend(geometry.filled(piece, [low], [sill, top]))
+                low = max(low, head)
+
+    for i, (a, b, way, run, long) in enumerate(stretches):
+        scale = math.dist(a, b) / long
         ends = run - (0.0 if i else half), run + long + (0.0 if i < len(stretches) - 1 else half)
-        cuts = sorted({*ends, *(at for hole in holes for at in hole[:2] if ends[0] < at < ends[1])})
-        for s, e in zip(cuts, cuts[1:], strict=False):
-            if e - s < LEAST:
-                continue
-            (x1, y1), (x2, y2) = ((a[0] + ux * (at - run) * scale, a[1] + uy * (at - run) * scale) for at in (s, e))
-            dx, dy = -uy * half, ux * half
-            box = [(x1 - dx, y1 - dy), (x2 - dx, y2 - dy), (x2 + dx, y2 + dy), (x1 + dx, y1 + dy)]
-            out += [(box, *band) for band in _bands([hole[2:] for hole in holes if hole[0] < (s + e) / 2 < hole[1]], high)]
-        run += long
-    for before, after, at in zip(stretches, stretches[1:], starts[1:], strict=False):
+        cuts = sorted({*ends, *(at for cut in (*holes, *spans) for at in cut[:2] if ends[0] < at < ends[1])})
+        for s, e in pairwise(cuts):
+            if e - s >= LEAST:
+                p, q = ((a[0] + way[0] * (at - run) * scale, a[1] + way[1] * (at - run) * scale) for at in (s, e))
+                build(_ground(p, q, way, half), (s + e) / 2)
+    for before, after in pairwise(stretches):
         if join := _join(before, after, half):
-            out += [(join, *band) for band in _bands([hole[2:] for hole in holes if hole[0] + SAME < at < hole[1] - SAME], high)]
+            build(join, after[3], SAME)
     return out
 
 
 def _join(before, after, half):
     """The convex piece on the outside of the bend between two stretches of a wall, or None where it goes straight on."""
-    (ux, uy), (vx, vy) = (((b[0] - a[0]) / math.dist(a, b), (b[1] - a[1]) / math.dist(a, b)) for a, b, _ in (before, after))
-    (px, py), cross, dot = after[0], ux * vy - uy * vx, ux * vx + uy * vy
+    (ux, uy), (vx, vy), (px, py) = before[2], after[2], after[0]
+    cross, dot = ux * vy - uy * vx, ux * vx + uy * vy
     if abs(cross) < 1e-9:
         return None
     side = -half if cross > 0 else half
@@ -277,6 +344,18 @@ def _join(before, after, half):
 
 def _box(block):
     return [f(p[k] for p in block[1]) for k in (0, 1) for f in (min, max)]
+
+
+def _left(block, other, pieces):
+    """What is left of a block (owner, polygon, underside, top) when it keeps only `pieces` of its ground beside another, that is between
+    the underside and the top of that; over and under the other it stays whole."""
+    owner, ground, bottom, top = block
+    if pieces == [ground]:
+        return [block]
+    low, high = other[2:]
+    parts = [(ground, [bottom], [low, top]), *((piece, [bottom, low], [high, top]) for piece in pieces),
+             (ground, [bottom, low, high], [top])]  # past the other's own ground its `low` may be over its `high`
+    return [(owner, *found) for part in parts for found in geometry.filled(*part)]
 
 
 def _parted(one, two):
@@ -302,15 +381,3 @@ def apart(blocks):
         else:
             done.append((block, (x0, x1, y0, y1)))
     return [block for block, _ in done]
-def _left(block, other, pieces):
-    """What is left of a block (owner, polygon, underside, top) when it keeps only `pieces` of its ground beside another, that is between
-    the underside and the top of that; over and under the other it stays whole."""
-    owner, ground, bottom, top = block
-    if pieces == [ground]:
-        return [block]
-    low, high = other[2:]
-    parts = [(ground, [bottom], [low, top]), *((piece, [bottom, low], [high, top]) for piece in pieces),
-             (ground, [bottom, low, high], [top])]  # past the other's own ground its `low` may be over its `high`
-    return [(owner, *found) for part in parts for found in geometry.filled(*part)]
-
-
