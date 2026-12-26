@@ -208,7 +208,7 @@ class Bounds(Consistency):
         self.edit("structure.yml", "path: [[0 m, 3 m], [4 m, 3 m]]", "path: [[0 m, 30 m], [4 m, 30 m]]")
         self.one("wall-i-03 is nowhere near rm-bedroom, rm-kitchen, which it bounds")
         self.edit("structure.yml", "bounds: [rm-kitchen, rm-bedroom]", "bounds: [rm-kitchen, rm-kitchen]")
-        self.assertTrue([p for p in self.problems() if "wall-i-03 is nowhere near rm-kitchen, which it bounds" in p])
+        self.one("wall-i-03.bounds[1]: duplicate reference 'rm-kitchen'")  # what has its own problem is not looked at further
 
     def test_a_wall_or_room_with_its_own_problem_is_reported_once(self):
         far = "[[0 m, -9 m], [4 m, -9 m]"

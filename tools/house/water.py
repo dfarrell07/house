@@ -11,7 +11,6 @@ from .redact import shown_id
 
 FITTED = ("devices", "equipment")  # the kinds with `supply` and `drain`
 FALL_SLACK = Fraction(105, 100)  # a vertical pipe falls its whole length, and both are read off a tape
-KNOWN = {"cold", "hot", "drain"}  # mirrors the `carries` enum of kinds.toml (a test checks it)
 
 
 def _target(items, ref, *kinds):
@@ -20,7 +19,7 @@ def _target(items, ref, *kinds):
 
 def _carries(items, pid):
     found = items[pid][1].get("carries")
-    return found if isinstance(found, str) and found in KNOWN else None
+    return found if isinstance(found, str) else None
 
 
 def _toward_street(items):

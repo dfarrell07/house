@@ -42,10 +42,6 @@ class Systems(HouseCase):
         self.has("sys-kitchen-power.domain")
         self.assertFalse([p for p in self.problems() if "its parent" in p])
 
-    def test_domains_mirror_the_schema(self):
-        from tools.house import checks
-        self.assertEqual(checks.DOMAINS, set(KINDS["systems"]["fields"]["domain"]["enum"]))
-
     def test_a_system_may_not_be_its_own_parent(self):
         self.edit("systems.yml", "    members: [cir-07]\n", "    parent: sys-power\n    members: [cir-07]\n")
         self.has("sys-power.parent", "loops back")

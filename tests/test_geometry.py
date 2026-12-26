@@ -76,8 +76,8 @@ class Hardening(unittest.TestCase):
     def test_a_wall_with_many_openings_is_checked_once(self):
         from tools.house import checks
         calls = []
-        real = geometry.polyline_problem
-        geometry.polyline_problem = lambda p: calls.append(1) or real(p)
+        real = geometry.curved_length
+        geometry.curved_length = lambda *a: calls.append(1) or real(*a)
         try:
             wall = {"path": [["0 m", "0 m"], ["50 m", "0 m"]], "height": "3 m"}
             elements = {"w": ("walls", wall, "f")}
@@ -85,7 +85,7 @@ class Hardening(unittest.TestCase):
                 elements[f"op{i:02}"] = ("openings", {"wall": "w", "offset": f"{2 * i} m", "width": "1 m", "head": "2 m"}, "f")
             checks.run(elements, lambda *a: self.fail(a), {})
         finally:
-            geometry.polyline_problem = real
+            geometry.curved_length = real
         self.assertEqual(len(calls), 1)
 
     def test_collinear_disjoint_edges_are_fine(self):

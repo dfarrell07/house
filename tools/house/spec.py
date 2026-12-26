@@ -6,6 +6,7 @@ declares as a reference must name an existing id of the right kind; keys that be
 depth, in any plain file. A problem is always reported, never a traceback.
 """
 
+import copy
 import datetime
 import difflib
 import re
@@ -309,14 +310,18 @@ class Check:
         self.path, self.kinds, self.sealed, self.elements, self.problems = path, kinds, sealed, elements, problems
 
     def element(self, item, schema, label):
+        """Check one element; returns it with None in the place of every value that has a problem."""
         _sealed_keys(item, self.sealed, str(self.path), self.problems)
-        self.item(item, schema, label, {"id"})
+        return self.item(item, schema, label, {"id"})
 
     def item(self, item, schema, label, implicit=()):
-        fields = schema.get("fields", {})
+        fields, sound = schema.get("fields", {}), copy.copy(item)
         for key, value in item.items():
             if key in fields:
+                before = len(self.problems)
                 self.field(at(self.path, item, key), f"{label}.{key}", value, fields[key])
+                if len(self.problems) > before:
+                    sound[key] = None
             elif key not in implicit and not key.startswith("x-"):
                 near = difflib.get_close_matches(key, list(fields), n=1)
                 hint = f"; did you mean {near[0]!r}?" if near else ""
@@ -326,6 +331,7 @@ class Check:
                 self.err(at(self.path, item), label, f"missing required field {key!r}")
             elif fields[key].get("many") and item[key] == []:
                 self.err(at(self.path, item, key), f"{label}.{key}", "must not be empty")
+        return sound
 
     def err(self, line, label, why):
         self.problems.append(f"{line}: {label}: {why}")
@@ -498,7 +504,9 @@ def validate_house(house_dir, kinds, sealed_fields=()):
     for eid in retired(house_dir, kinds, sealed, problems) & elements.keys():
         problems.append(f"{elements[eid][2]}: id {shown_id(eid)} is retired in {RETIRED} and cannot be used again")
     for f, kind, i, item in rows:
-        label = item["id"] if is_id(item.get("id"), kinds[kind]["prefix"]) else f"{kind}[{i}]"
-        Check(f, kinds, sealed, elements, problems).element(item, kinds[kind], label)
+        eid = item.get("id") if is_id(item.get("id"), kinds[kind]["prefix"]) else None
+        sound = Check(f, kinds, sealed, elements, problems).element(item, kinds[kind], eid or f"{kind}[{i}]")
+        if eid and elements[eid][1] is item:
+            elements[eid] = (kind, sound, f)
     checks.run(elements, lambda f, item, key, msg: problems.append(f"{at(f, item, key)}: {msg}"), kinds)
     return sorted(problems)

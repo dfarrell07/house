@@ -1,11 +1,11 @@
 """Checks that compare fields of different elements (a window must fit its wall, a room's area must match its outline).
 
-They run after the per-field checks and only on values that already parsed: a field with its own problem is skipped, so one
+They run after the per-field checks, on elements in which a field with a problem of its own is None (`spec.Check.element`), so one
 mistake is reported once. Every check reads exact values (`geometry`, `units`); the tolerances are stated here, in one place.
 """
 
-import datetime
 import re
+from collections import Counter, defaultdict
 from fractions import Fraction
 from itertools import combinations, pairwise
 
@@ -14,7 +14,6 @@ from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
 AREA_SLACK_M2 = Fraction(5, 100)  # ... or 0.05 m2, whichever is larger (rounded tape-measure figures)
-DOMAINS = {"electrical", "plumbing", "hvac", "data"}  # mirrors the `domain` enum of kinds.toml (a test checks it)
 FIT_SLACK_M = Fraction(1, 1000)  # an opening may overhang a wall's path by 1 mm of rounding
 BOUNDS_SLACK_M = Fraction(3, 4)  # between the face of a wall and a room it bounds: a service void, or a closet or bay left out of the room
 # Two rooms may share 5 % of the smaller one, or AREA_SLACK_M2: more than a stated area may be off, because each outline rounds the
@@ -33,20 +32,9 @@ def _num(x):
         return "a huge value"
 
 
-def _length(item, key, least=None):
-    """The length in metres, or None when it is missing, not a length or below `least` (its own check reports that)."""
-    try:
-        v = units.size(item, key)
-    except units.UnitError:
-        return None
-    return None if v is not None and least is not None and v < least else v
-
-
-def _shape(item, key, least, what):
-    try:
-        return geometry.points(item[key], least, what) if key in item else None
-    except geometry.GeometryError:
-        return None
+def _size(item, key, dim="length"):
+    """A size in SI, or None when it is left out or has a problem of its own."""
+    return units.size(item, key, dim) if item.get(key) is not None else None
 
 
 def run(elements, err, kinds):
@@ -54,90 +42,37 @@ def run(elements, err, kinds):
     try:
         _run(elements, err, kinds)
     except (ArithmeticError, ValueError) as e:
-        entry = next(iter(sorted(elements.items())))[1]
-        err(entry[2], entry[1], None, f"cross-element checks stopped: {type(e).__name__}")
-
-
-_WALL_PATHS = {}  # id(wall item) -> (points, run length) or None; one wall is checked once, however many openings sit on it
-
-
-def _wall_path(w):
-    if id(w) not in _WALL_PATHS:
-        path = _shape(w, "path", 2, "polyline")
-        sagittas = _bulges(w, path)
-        ok = path and sagittas != "bad" and not geometry.polyline_problem(path)
-        ok = ok and (sagittas is None or not geometry.curve_clash(path, sagittas))
-        _WALL_PATHS[id(w)] = (path, geometry.curved_length(path, sagittas), sagittas) if ok else None
-    return _WALL_PATHS[id(w)]
-
-
-def _bulges(w, path):
-    """The sagittas of a wall's arcs (None when it has none), or "bad" when they do not fit its path; `_wall` says why."""
-    if not path or "bulges" not in w:
-        return None
-    try:
-        sagittas = geometry.bulges(w, len(path) - 1)
-    except geometry.GeometryError:
-        return "bad"
-    return "bad" if geometry.curve_problem(path, sagittas) else sagittas
+        _, item, f = elements[min(elements)]
+        err(f, item, None, f"cross-element checks stopped: {type(e).__name__}")
 
 
 def _run(elements, err, kinds):
     """`elements`: id -> (kind, item, file). `err(file, item, key, message)` records one problem."""
-    _WALL_PATHS.clear()
-    try:
-        _checks(elements, err, kinds)
-    finally:
-        _WALL_PATHS.clear()
-
-
-def _checks(elements, err, kinds):
-    latest = {}  # (element id, field) -> (date, [(measurement id, value in SI, tolerance in SI)])
-    floors = {}  # room id -> [outline, *holes], only of rooms that stay and have no problem of their own
+    of = defaultdict(dict)  # kind -> id -> (item, file)
     for eid, (kind, item, f) in sorted(elements.items()):
-        if not isinstance(item, dict):
-            continue
-        if kind == "rooms":
-            floor = _room(eid, item, f, elements, err)
-            if floor and not _leaving(item):
-                floors[eid] = floor
-        elif kind == "walls":
-            _wall(eid, item, f, elements, err)
-        elif kind == "openings":
-            _opening(eid, item, f, elements, err)
-            doors.check(eid, item, f, err)
-        elif kind == "furnishings":
-            furnishings.check(eid, item, f, elements, err)
-        elif kind == "stairs":
-            stairs.check(eid, item, f, elements, err)
-        elif kind == "roofs":
-            roofs.check(eid, item, f, err)
-        elif kind == "measurements":
-            _measurement(eid, item, f, elements, err, kinds, latest)
-    _overlaps(elements, err)
+        of[kind][eid] = (item, f)
+    floors = {rid: _room(rid, item, f, err) for rid, (item, f) in of["rooms"].items()}
+    paths = {wid: _wall(wid, item, f, elements, err) for wid, (item, f) in of["walls"].items()}
+    for eid, (item, f) in of["openings"].items():
+        _opening(eid, item, f, elements, paths, err)
+        doors.check(eid, item, f, err)
+    for eid, (item, f) in of["furnishings"].items():
+        furnishings.check(eid, item, f, elements, err)
+    for eid, (item, f) in of["stairs"].items():
+        stairs.check(eid, item, f, elements, err)
+    for eid, (item, f) in of["roofs"].items():
+        roofs.check(eid, item, f, err)
+    _openings_overlap(of["openings"], err)
+    floors = {rid: floor for rid, floor in floors.items() if floor and not _leaving(elements[rid][1])}
     for rid in _rooms_overlap(floors, elements, err):
         del floors[rid]
-    _bounds(floors, elements, err)
-    _orders(elements, err)
-    _systems(elements, err)
-    _panels(elements, err)
-    _loops({e: (item, f) for e, (kind, item, f) in elements.items() if kind == "pipes" and isinstance(item, dict)}, "branch_of", err)
+    _bounds(floors, paths, elements, err)
+    _orders(of["levels"], err)
+    _systems(of["systems"], err)
+    _panels(of["panels"], of["circuits"], err)
+    loops(of["pipes"], "branch_of", err)
     water.check(elements, err)
-    for (target, field), (_, readings) in sorted(latest.items()):
-        kind, item, f = elements[target]
-        try:
-            adopted = units.size(item, field, kinds[kind]["fields"][field]["dim"])
-        except units.UnitError:
-            continue
-        for mid, value, tol, text in readings:
-            if adopted is not None and abs(adopted - value) > tol:
-                err(f, item, field, f"{target}.{field} is {str(item[field])[:60]} but the latest measurement {mid} reads "
-                                    f"{text}: update the element or record why they differ in a newer measurement")
-
-
-def _level_of(elements, ref):
-    entry = elements.get(ref) if isinstance(ref, str) else None
-    return entry[1].get("level") if entry and entry[0] == "rooms" and isinstance(entry[1], dict) else None
+    _measurements(of["measurements"], elements, err, kinds)
 
 
 def _leaving(item):
@@ -145,29 +80,35 @@ def _leaving(item):
     return item.get("status") == "demolish"
 
 
-def _room(eid, item, f, elements, err):
+def _room(eid, item, f, err):
     """Report what is wrong within one room; returns its `[outline, *holes]`, or None when it has none or a problem was found."""
-    outline = _shape(item, "outline", 3, "polygon")
-    try:
-        stated = units.size(item, "area", "area")
-    except units.UnitError:
-        stated = None
-    if stated is not None and stated < Fraction(1, 100):
-        stated = None  # below the schema minimum: that check reports it
-    sound = bool(outline) and not geometry.polygon_problem(outline)
-    holes = []
     if "holes" in item and "outline" not in item:
         err(f, item, "holes", f"{eid}.holes: a room with holes needs an `outline`")
-    elif sound and "holes" in item:
-        holes = holes_checked(eid, item, outline, f, err)
-    if sound and stated is not None and holes is not None:
-        real = geometry.net_area(outline, holes)
-        if abs(real - stated) > max(AREA_TOLERANCE * real, AREA_SLACK_M2):
-            what = "its outline less its holes encloses" if holes else "its outline encloses"
-            err(f, item, "area", f"{eid}.area is {_num(stated)} m2 but {what} {_num(real)} m2 "
-                                 f"(drop `area` to derive it, or fix the outline{' or its holes' if holes else ''})")
-            return None
-    return [outline, *holes] if sound and holes is not None else None
+    if item.get("outline") is None or item.get("holes", []) is None:
+        return None
+    outline = geometry.points(item["outline"], 3, "polygon")
+    holes = _holes(eid, item, outline, f, err) if "holes" in item else []
+    if holes is None:
+        return None
+    stated, real = _size(item, "area", "area"), geometry.net_area(outline, holes)
+    if stated is not None and abs(real - stated) > max(AREA_TOLERANCE * real, AREA_SLACK_M2):
+        what = "its outline less its holes encloses" if holes else "its outline encloses"
+        err(f, item, "area", f"{eid}.area is {_num(stated)} m2 but {what} {_num(real)} m2 "
+                             f"(drop `area` to derive it, or fix the outline{' or its holes' if holes else ''})")
+        return None
+    return [outline, *holes]
+
+
+def _holes(eid, item, outline, f, err):
+    """The room's holes, or None after reporting the ones that are too many, outside or meeting each other."""
+    if geometry.too_many(item["holes"]):
+        err(f, item, "holes", f"{eid}.holes: at most {geometry.MAX_HOLES} holes and {geometry.MAX_POINTS} points in all")
+        return None
+    holes = geometry.room_holes(item)
+    found = geometry.holes_problems(outline, holes)
+    for i, why in found:
+        err(f, item, "holes", f"{eid}.holes[{i}] {why}")
+    return None if found else holes
 
 
 def _rooms_overlap(floors, elements, err):
@@ -194,238 +135,206 @@ def _rooms_overlap(floors, elements, err):
     return done
 
 
-def _bounds(floors, elements, err):
+def _bounds(floors, paths, elements, err):
     """A wall may bound only rooms it comes near: its line passes within half its thickness and BOUNDS_SLACK_M of the outline, or runs
     inside it (a half-height or free-standing wall). The outline may follow the centreline or the finished face."""
     far = {}  # room id -> the walls that name it from afar
-    for wid, (kind, item, _) in sorted(elements.items()):
-        if kind != "walls" or not isinstance(item, dict) or not isinstance(item.get("bounds"), list) or _leaving(item):
+    for wid, found in paths.items():
+        wall = elements[wid][1]
+        thickness = _size(wall, "thickness")
+        if not found or thickness is None or _leaving(wall):
             continue
-        thickness, found = _length(item, "thickness", Fraction(1, 1000)), _wall_path(item)
-        if thickness is None or not found:
-            continue
-        line, reach = geometry.flatten(found[0], found[2]), thickness / 2 + BOUNDS_SLACK_M
-        for r in {r for r in item["bounds"] if isinstance(r, str)}:
-            if (r in floors and _level_of(elements, r) == item.get("level")
-                    and not geometry.near(line, floors[r][0], reach)):
-                far.setdefault(r, set()).add(wid)
-    walls = {}
+        path, sagittas, _ = found
+        line, reach = geometry.flatten(path, sagittas), thickness / 2 + BOUNDS_SLACK_M
+        for rid in wall.get("bounds") or []:
+            if rid in floors and elements[rid][1].get("level") == wall.get("level") and not geometry.near(line, floors[rid][0], reach):
+                far.setdefault(rid, []).append(wid)
+    alone = {}  # wall id -> the rooms that no other wall is far from
     for rid, wids in sorted(far.items()):
         if len(wids) > 1:  # several walls and one room: the outline is the likely mistake
             _, item, f = elements[rid]
-            err(f, item, "outline", f"{rid} is nowhere near {', '.join(sorted(wids)[:8])}, which bound it: "
+            err(f, item, "outline", f"{rid} is nowhere near {', '.join(wids[:8])}, which bound it: "
                                     "correct the outline, their `bounds` or their paths")
         else:
-            walls.setdefault(*wids, []).append(rid)
-    for wid, rids in sorted(walls.items()):
+            alone.setdefault(wids[0], []).append(rid)
+    for wid, rids in alone.items():
         _, item, f = elements[wid]
         err(f, item, "bounds", f"{wid} is nowhere near {', '.join(rids[:8])}, which it bounds: correct `bounds`, its path or the outline")
 
 
-def holes_checked(eid, item, outline, f, err):
-    """The room's holes when all are fine, else None after reporting the ones that are too many, outside or meeting each other."""
-    raw = item["holes"]
-    if not isinstance(raw, list):
-        return None  # the field check reports it
-    if geometry.too_many(raw):
-        err(f, item, "holes", f"{eid}.holes: at most {geometry.MAX_HOLES} holes and {geometry.MAX_POINTS} points in all")
+def _wall(eid, item, f, elements, err):
+    """Report what is wrong within one wall; returns its (path, sagittas, length), or None when it has none or a problem was found."""
+    _layers(eid, item, f, err)
+    for rid in item.get("bounds") or []:
+        level = elements[rid][1].get("level")
+        if None not in (level, item.get("level")) and level != item["level"]:
+            err(f, item, "bounds", f"{eid}.bounds: {shown_id(rid)} is on level {shown_id(level)}, the wall is on {shown_id(item['level'])}")
+    if "bulges" in item and "path" not in item:
+        err(f, item, "bulges", f"{eid}.bulges: a wall with bulges needs a `path`")
+    if item.get("path") is None or item.get("bulges", []) is None:
         return None
-    holes = geometry.room_holes(item)
-    if len(holes) != len(raw):
-        return None  # a malformed hole is reported by the field check; the rest would be guesses
-    found = geometry.holes_problems(outline, holes)
-    for i, why in found:
-        err(f, item, "holes", f"{eid}.holes[{i}] {why}")
-    return None if found else holes
+    path = geometry.points(item["path"], 2, "polyline")
+    try:
+        sagittas = geometry.bulges(item, len(path) - 1)
+        why = geometry.curve_problem(path, sagittas)
+        if sagittas and not why and (clash := geometry.curve_clash(path, sagittas)):
+            why = f"curves: {clash}"
+    except geometry.GeometryError as e:
+        why = f"is not usable: {e}"
+    if why:
+        err(f, item, "bulges", f"{eid}.bulges {why}")
+        return None
+    return path, sagittas, geometry.curved_length(path, sagittas)
 
 
 def _layers(eid, item, f, err):
-    """The layers may add up to less than the wall (not all are known), never to more; one bad layer leaves the sum unknown."""
-    rows, thickness = item.get("layers"), _length(item, "thickness", Fraction(1, 1000))
-    if thickness is None or not isinstance(rows, list):
-        return
-    each = [_length(row, "thickness", Fraction(1, 10000)) if isinstance(row, dict) else None for row in rows]
-    if None not in each and sum(each) > thickness + LAYER_SLACK_M:
-        err(f, item, "layers", f"{eid}.layers add up to {_num(sum(each) * 1000)} mm but the wall is {item['thickness'][:60]} thick: "
+    """The layers may add up to less than the wall (not all are known), never to more."""
+    thickness, total = _size(item, "thickness"), sum(units.size(row, "thickness") for row in item.get("layers") or [])
+    if thickness is not None and total > thickness + LAYER_SLACK_M:
+        err(f, item, "layers", f"{eid}.layers add up to {_num(total * 1000)} mm but the wall is {item['thickness'][:60]} thick: "
                                "correct a layer or the thickness (studs and the insulation between them are one layer)")
 
 
-def _wall(eid, item, f, elements, err):
-    _layers(eid, item, f, err)
-    path = _shape(item, "path", 2, "polyline")
-    if "bulges" in item and "path" not in item:
-        err(f, item, "bulges", f"{eid}.bulges: a wall with bulges needs a `path`")
-    elif path and "bulges" in item and not geometry.polyline_problem(path):
-        try:
-            sagittas = geometry.bulges(item, len(path) - 1)
-            why = geometry.curve_problem(path, sagittas)
-            if not why:
-                why = geometry.curve_clash(path, sagittas)
-                why = f"curves: {why}" if why else None
-        except geometry.GeometryError as e:
-            why = f"is not usable: {e}"
-        if why:
-            err(f, item, "bulges", f"{eid}.bulges {why}")
-    for r in item.get("bounds", []) if isinstance(item.get("bounds"), list) else []:
-        other = _level_of(elements, r)
-        if other is not None and item.get("level") is not None and other != item["level"]:
-            err(f, item, "bounds", f"{eid}.bounds: {shown_id(r)} is on level {shown_id(other)}, the wall is on {shown_id(item['level'])}")
-
-
-def _opening(eid, item, f, elements, err):
-    wall = elements.get(item.get("wall")) if isinstance(item.get("wall"), str) else None
-    sill, head = _length(item, "sill", 0), _length(item, "head", Fraction(1, 1000))
-    if sill is not None and head is not None and head <= sill:
+def _opening(eid, item, f, elements, paths, err):
+    sill, head = _size(item, "sill"), _size(item, "head")
+    if None not in (sill, head) and head <= sill:
         err(f, item, "head", f"{eid}.head must be above sill ({item['head']} is not above {item['sill']})")
-    if not wall or wall[0] != "walls" or not isinstance(wall[1], dict):
+    if item.get("wall") is None:
         return
-    w = wall[1]
-    if phase.status(w, elements) == "demolish" and item.get("status") in ("existing", "new"):  # left out, it goes with its wall
+    wall = elements[item["wall"]][1]
+    if phase.status(wall, elements) == "demolish" and item.get("status") in ("existing", "new"):  # left out, it goes with its wall
         err(f, item, "status", f"{eid}.status is {item['status']} but {item['wall']} is to be demolished: "
                                "mark the opening `demolish` too, or put it on a wall that stays")
-    wh = _length(w, "height", Fraction(1, 1000))
-    if head is not None and wh is not None and head > wh:
-        err(f, item, "head", f"{eid}.head {item['head']} is above the height of {item['wall']} ({w['height']})")
-    found = _wall_path(w)
-    offset, width = _length(item, "offset", 0), _length(item, "width", Fraction(1, 1000))
-    if found and offset is not None and width is not None:
-        path, run_length, sagittas = found
-        if offset + width > Fraction(run_length) + FIT_SLACK_M:
+    height = _size(wall, "height")
+    if None not in (head, height) and head > height:
+        err(f, item, "head", f"{eid}.head {item['head']} is above the height of {item['wall']} ({wall['height']})")
+    offset, width = _size(item, "offset"), _size(item, "width")
+    if paths[item["wall"]] and None not in (offset, width):
+        path, sagittas, length = paths[item["wall"]]
+        if offset + width > Fraction(length) + FIT_SLACK_M:
             err(f, item, "offset", f"{eid}: offset + width ({item['offset']} + {item['width']}) runs past the end of "
-                                   f"{item['wall']} ({run_length:.3f} m long; offsets count from its first point)")
+                                   f"{item['wall']} ({length:.3f} m long; offsets count from its first point)")
         elif geometry.corner_between(path, offset, offset + width, sagittas=sagittas):
             err(f, item, "offset", f"{eid} runs across a bend of {item['wall']}: split the wall at the corner")
 
 
-def _overlaps(elements, err):
+def _openings_overlap(openings, err):
     """Two openings on one wall may not share any stretch of it (touching edges are fine)."""
-    spans = {}
-    for eid, (kind, item, f) in elements.items():
-        if kind == "openings" and isinstance(item, dict) and isinstance(item.get("wall"), str) and not _leaving(item):
-            offset, width = _length(item, "offset", 0), _length(item, "width", Fraction(1, 1000))
-            if offset is not None and width is not None:
-                spans.setdefault(item["wall"], []).append((offset, offset + width, eid, item, f))
-    for wall, found in sorted(spans.items()):
-        found.sort(key=lambda t: (t[0], t[2]))
-        far_hi, far_id = None, None  # the opening so far that reaches furthest along the wall
-        for lo, hi, eid, item, f in found:
-            if far_hi is not None and lo < far_hi:
+    spans = defaultdict(list)
+    for eid, (item, f) in openings.items():
+        offset, width = _size(item, "offset"), _size(item, "width")
+        if None not in (offset, width, item.get("wall")) and not _leaving(item):
+            spans[item["wall"]].append((offset, eid, offset + width, item, f))
+    for wall, found in spans.items():
+        (_, far_id, far, _, _), *rest = sorted(found, key=lambda span: span[:2])  # `far_id` reaches furthest along the wall so far
+        for low, eid, high, item, f in rest:
+            if low < far:
                 err(f, item, "offset", f"{eid} overlaps {far_id} on {wall}")
-            if far_hi is None or hi > far_hi:
-                far_hi, far_id = hi, eid
+            if high > far:
+                far, far_id = high, eid
 
 
-def _orders(elements, err):
+def _orders(levels, err):
     """The `order` of the levels of a building counts them upward. Wings and half levels may share a number, so the lowest level of each
     number is compared with the lowest of the number before it: one wrong elevation or `order` is one problem."""
     lowest = {}  # (building, order) -> (elevation, level id)
-    for lid, (kind, item, _) in elements.items():
-        if kind != "levels" or not isinstance(item, dict) or type(item.get("order")) is not int or _leaving(item):
-            continue
-        elevation, building = _length(item, "elevation", -100), item.get("building")
-        if elevation is not None and elevation <= 1000 and isinstance(building, str):
-            key = (building, item["order"])
+    for lid, (item, _) in levels.items():
+        key, elevation = (item.get("building"), item.get("order")), _size(item, "elevation")
+        if None not in (*key, elevation) and not _leaving(item):
             lowest[key] = min(lowest.get(key, (elevation, lid)), (elevation, lid))
     for ((building, _), (under, below)), ((other, _), (elevation, lid)) in pairwise(sorted(lowest.items())):
         if building == other and elevation < under:
-            _, item, f = elements[lid]
+            item, f = levels[lid]
             err(f, item, "order", f"{lid} has a higher `order` than {below} but a lower elevation ({item['elevation'][:60]}, "
-                                  f"not {elements[below][1]['elevation'][:60]}): correct one of them")
+                                  f"not {levels[below][0]['elevation'][:60]}): correct one of them")
 
 
-def _systems(elements, err):
+def _systems(systems, err):
     """A system's `parent` is a system of the same domain, and parents never loop back."""
-    systems = {e: (item, f) for e, (kind, item, f) in elements.items() if kind == "systems" and isinstance(item, dict)}
-    for sid, (item, f) in sorted(systems.items()):
-        parent = item.get("parent")
-        domains = (item.get("domain"), systems[parent][0].get("domain")) if isinstance(parent, str) and parent in systems else None
-        known = domains and all(isinstance(d, str) and d in DOMAINS for d in domains)  # a bad domain is the schema's to report
-        if known and domains[0] != domains[1]:
-            err(f, item, "parent", f"{sid} is {item.get('domain')} but its parent {parent} is {systems[parent][0].get('domain')}")
-    _loops(systems, "parent", err)
+    for sid, (item, f) in systems.items():
+        if item.get("parent") is not None:
+            own, above = item.get("domain"), systems[item["parent"]][0].get("domain")
+            if None not in (own, above) and own != above:
+                err(f, item, "parent", f"{sid} is {own} but its parent {item['parent']} is {above}")
+    loops(systems, "parent", err)
 
 
-def _panels(elements, err):
+def _panels(panels, circuits, err):
     """`fed_from` never loops back, and the circuits of a panel take no more spaces than it has. A feeder breaker is not counted, nor
     a circuit to be demolished: what replaces it may already be written."""
-    panels = {e: (item, f) for e, (kind, item, f) in elements.items() if kind == "panels" and isinstance(item, dict)}
-    _loops(panels, "fed_from", err)
-    taken = {}
-    for kind, item, _ in elements.values():
-        if kind == "circuits" and isinstance(item, dict) and isinstance(item.get("panel"), str) and item.get("status") != "demolish":
-            poles = item.get("poles")
-            taken[item["panel"]] = taken.get(item["panel"], 0) + (poles if type(poles) is int and 1 <= poles <= 4 else 1)
-    for pid, (item, f) in sorted(panels.items()):
+    loops(panels, "fed_from", err)
+    taken = Counter()
+    for item, _ in circuits.values():
+        if not _leaving(item):
+            taken[item.get("panel")] += item.get("poles") or 1
+    for pid, (item, f) in panels.items():
         spaces = item.get("spaces")
-        if type(spaces) is int and 1 <= spaces < taken.get(pid, 0):
+        if spaces is not None and spaces < taken[pid]:
             err(f, item, "spaces", f"{pid} has {spaces} spaces but its circuits take {taken[pid]} (a tandem slot counts as two)")
 
 
-def _loops(items, key, err):
-    """Report each loop that the reference field `key` makes among `items` (id -> (item, file)), once."""
+def loops(items, key, err):
+    """Report each loop that the reference field `key` makes among `items` (id -> (item, file)), once, on the smallest id in it."""
     done = set()
     for start in sorted(items):
-        walk, seen, at = [], set(), start
-        while at in items and at not in done and at not in seen:
-            walk.append(at)
-            seen.add(at)
+        walk, at = {}, start  # the ids passed, in order
+        while at in items and at not in done and at not in walk:
+            walk[at] = None
             at = items[at][0].get(key)
-            at = at if isinstance(at, str) else None
         if at in walk:
-            loop = walk[walk.index(at):]
-            first = min(loop)  # report once, on the smallest id of the loop
-            i = loop.index(first)
-            loop = loop[i:] + loop[:i]  # start the path at the id it is reported on
-            shown = loop if len(loop) <= 8 else loop[:8] + ["..."]
-            err(items[first][1], items[first][0], key, f"{first}.{key} loops back through " + " -> ".join(shown + [first]))
+            loop = list(walk)[list(walk).index(at):]
+            first = loop.index(min(loop))
+            loop = loop[first:] + loop[:first]
+            item, f = items[loop[0]]
+            shown = loop if len(loop) <= 8 else [*loop[:8], "..."]
+            err(f, item, key, f"{loop[0]}.{key} loops back through " + " -> ".join([*shown, loop[0]]))
         done.update(walk)
 
 
-def _real_date(text):
-    try:
-        return bool(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text, re.ASCII)) and bool(datetime.date.fromisoformat(text))
-    except ValueError:
-        return False
+def _measurements(measurements, elements, err, kinds):
+    """The newest readings of a field must agree with the adopted value, each within its own `tol`."""
+    readings = defaultdict(list)  # (element id, field, dimension) -> [(date, value in SI, tolerance in SI, measurement id)]
+    for mid, (item, f) in measurements.items():
+        if found := _reading(mid, item, f, elements, err, kinds):
+            of, *reading = found
+            readings[of].append((*reading, mid))
+    for (target, field, dim), found in readings.items():
+        _, item, f = elements[target]
+        adopted, newest = _size(item, field, dim), max(on for on, *_ in found)
+        for on, value, tol, mid in found:
+            if on == newest and adopted is not None and abs(adopted - value) > tol:
+                text = " ± ".join(measurements[mid][0][key][:40] for key in ("value", "tol"))
+                err(f, item, field, f"{target}.{field} is {item[field][:60]} but the latest measurement {mid} reads "
+                                    f"{text}: update the element or record why they differ in a newer measurement")
 
 
-def _measurement(mid, item, f, elements, err, kinds, latest):
-    """`of` names `<element>.<field>`: a plain element and a declared single-valued quantity field; `value` and `tol` are
-    quantities of that field's dimension. The newest reading of a field must agree with the adopted value within `tol`."""
-    of = item.get("of")
-    m = OF.fullmatch(of) if isinstance(of, str) else None
+def _reading(mid, item, f, elements, err, kinds):
+    """((element id, field, dimension), date, value, tolerance) of one measurement, or None after reporting what is wrong with it.
+
+    `of` names `<element>.<field>`: a plain element and a declared single-valued quantity field; `value` and `tol` are quantities of
+    that field's dimension."""
+    if item.get("of") is None:
+        return None
+    m = OF.fullmatch(item["of"])
     if not m:
-        err(f, item, "of", f"{mid}.of must be <element id>.<field>, got {shown_value(of)}")
-        return
+        return err(f, item, "of", f"{mid}.of must be <element id>.<field>, got {shown_value(item['of'])}")
     target, field = m.groups()
     if target not in elements:
-        err(f, item, "of", f"{mid}.of: no element {shown_id(target)}")
-        return
+        return err(f, item, "of", f"{mid}.of: no element {shown_id(target)}")
     kind = elements[target][0]
-    fs = kinds.get(kind, {}).get("fields", {}).get(field)
-    if not fs or "dim" not in fs or fs.get("many"):
-        err(f, item, "of", f"{mid}.of: {kind} has no single quantity field {shown_name(field)}")
-        return
-    if not all(isinstance(item.get(k), str) for k in ("value", "tol")):
-        return  # missing or not text: the field checks already say so
+    fs = kinds[kind]["fields"].get(field, {})
+    if "dim" not in fs or fs.get("many"):
+        return err(f, item, "of", f"{mid}.of: {kind} has no single quantity field {shown_name(field)}")
+    if None in (item.get("value"), item.get("tol")):
+        return None
     try:
         value = units.to_si(item["value"], fs["dim"])
     except units.UnitError as e:
-        err(f, item, "value", f"{mid}: {e}")
-        return
+        return err(f, item, "value", f"{mid}: {e}")
     try:
         tol = units.delta_si(item["tol"], fs["dim"])
     except units.UnitError as e:
-        err(f, item, "tol", f"{mid}: {e}")
-        return
-    if tol is not None and tol < 0:
-        err(f, item, "tol", f"{mid}.tol must not be negative")
-        return
-    on = item.get("on")
-    if value is None or tol is None or not isinstance(on, str) or not _real_date(on):
-        return  # a bad date is reported by its own check and must not hide an older reading
-    key = (target, field)
-    reading = (mid, value, tol, f"{item['value'][:40]} ± {item['tol'][:40]}")
-    if key not in latest or on > latest[key][0]:
-        latest[key] = (on, [reading])
-    elif on == latest[key][0]:
-        latest[key][1].append(reading)
+        return err(f, item, "tol", f"{mid}: {e}")
+    if tol < 0:
+        return err(f, item, "tol", f"{mid}.tol must not be negative")
+    return ((target, field, fs["dim"]), item["on"], value, tol) if item.get("on") is not None else None
