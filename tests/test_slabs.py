@@ -1,11 +1,13 @@
 """Slabs: which outlines, holes and layers fit, what is derived from them, and their solids beside walls, stairs and each other."""
 
+import math
+import random
 import unittest
 from fractions import Fraction
 
 from support import KINDS, HouseCase
 
-from tools.house import export, quantities, query, slabs
+from tools.house import export, geometry, quantities, query, slabs, walls
 
 RECT = "[[20 m, 0 m], [28 m, 0 m], [28 m, 6 m], [20 m, 6 m]]"  # beside the example house
 WELL = "[[21 m, 1 m], [25 m, 1 m], [25 m, 2 m], [21 m, 2 m]]"
@@ -110,6 +112,31 @@ class Figures(SlabCase):
         self.assertEqual(thick, f"drywall,12.500,,{area:.3f},{area / 80:.3f},slab-test wall-e-01 wall-i-01 wall-n-02,")
         self.built(layers=BOARDS, outline=None)
         self.assertEqual(drywall(), ["drywall,10.000,,,,,slab-test", was + "slab-test"])
+
+
+class Pieces(unittest.TestCase):
+    def test_what_blocks_leave_beside_an_outline_with_a_hole_is_filled_once_and_nothing_else(self):
+        rng, hole = random.Random(5), [(0.3, 0), (0, 0.3), (-0.3, 0), (0, -0.3)]
+        for _ in range(60):
+            corners = sorted(rng.uniform(0, 2 * math.pi) for _ in range(rng.randint(4, 9)))
+            star = [(r * math.cos(a), r * math.sin(a)) for a in corners for r in [rng.uniform(1, 3)]][::rng.choice((1, -1))]
+            if geometry.polygon_problem(star) or geometry.holes_problems(star, [hole]):
+                continue
+            pieces = geometry.convex([star, hole])
+            self.assertAlmostEqual(sum(map(geometry.convex_area, pieces)), geometry.net_area([star, hole]), places=9)
+            x, y, z = (rng.uniform(-1, 1) for _ in range(3))
+            ground, top = [(x - 1, y), (x + 1, y - 0.2), (x + 1.2, y + 0.4)], (z + 1, 0.3, rng.uniform(-1, 1))
+            after = walls.outside([(None, ground, z, top)], [(None, piece, 0, 0.5) for piece in pieces])
+            for _ in range(100):
+                p, h = (x + rng.uniform(-1, 1.2), y + rng.uniform(-0.2, 0.4)), rng.uniform(-1, 3)
+                held = geometry.within(p, ground) and z < h < geometry.height(top, p) and not (
+                    0 < h < 0.5 and geometry.within(p, star) and not geometry.within(p, hole))
+                self.assertEqual(sum(geometry.within(p, g) and low < h < geometry.height(high, p) for _, g, low, high in after), held)
+
+    def test_a_whole_block_stays_one(self):
+        block = (None, [(0, 0), (4, 0), (4, 1), (0, 1)], 0, (3, 0.1, 0))
+        for ground, low, high in (([(5, 0.5), (6, 0.4), (6, 0.9)], 0, 9), ([(1, 0), (2, 0), (2, 1)], -1, 0), ([(1, 0), (2, 0), (2, 1)], 4, 5)):
+            self.assertEqual(walls.outside([block], [(None, ground, low, high)]), [block])
 
 
 if __name__ == "__main__":

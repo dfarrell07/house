@@ -358,6 +358,13 @@ def _left(block, other, pieces):
     return [(owner, *found) for part in parts for found in geometry.filled(*part)]
 
 
+def outside(blocks, others):
+    """What is left of the blocks where others are, which stay whole."""
+    for other in others:
+        blocks = [left for block in blocks for left in _left(block, other, geometry.outside(block[1], other[1]))]
+    return blocks
+
+
 def _parted(one, two):
     """Two blocks as (blocks of the first, blocks of the second) that share no space and fill what they filled, or None when they are
     apart already. Of all the ways the one that leaves the fewest blocks, then the first whole."""
