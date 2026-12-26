@@ -7,6 +7,9 @@ help: ## list the targets
 	@echo '  HOUSE=<id> names the house, from show to inv (HOUSE=example is the fictional one); STATE=<id> a future state, from export to state-diff.'
 
 PYTHON ?= python3
+TOOL = $(PY) -m tools.house
+IN = $(if $(HOUSE),--house $(HOUSE))
+AS = $(IN) $(if $(STATE),--state $(STATE))
 
 install: ## create .venv from the pinned requirements and install the git hooks (needs Python 3.12 or newer)
 	@$(PYTHON) -c 'import sys; sys.exit(sys.version_info < (3, 12))' || { echo "install: $(PYTHON) is older than Python 3.12: install a newer one (macOS: brew install python), then: make install PYTHON=python3.12" >&2; exit 1; }
@@ -20,10 +23,10 @@ check: ## policy, spec and sealed-bundle validation (what the pre-commit hook an
 	$(PY) -I -P tools/foundation/launch.py tools.house check
 
 words-init: ## create the empty, untracked private-word list of this clone
-	$(PY) -m tools.house words init
+	$(TOOL) words init
 
 words-check: ## screen tracked files and all history for the private words
-	$(PY) -m tools.house words check
+	$(TOOL) words check
 
 trust-check: ## do the access-deciding files changed since origin/main carry an owner signature (CI: Trust approval)
 	$(PY) -I tools/house/trust.py check
@@ -32,52 +35,52 @@ approve-trust: ## HEAD=origin/<branch> KEY=~/.ssh/<hardware key>  sign a protect
 	$(PY) -I tools/house/trust.py sign --head "$$HEAD" --key "$$KEY"
 
 codeowners: ## A=@first B=@second  print .github/CODEOWNERS for owner decision 2, option A
-	@$(PY) -m tools.house codeowners "$(A)" "$(B)"
+	@$(TOOL) codeowners "$(A)" "$(B)"
 
 test: ## unit tests
 	$(PY) -m unittest discover -s tests
 
 houses: ## list the houses
-	@$(PY) -m tools.house houses
+	@$(TOOL) houses
 
 show: ## ID=rm-kitchen  one element and what refers to it
-	@$(PY) -m tools.house show $(if $(HOUSE),--house $(HOUSE)) $(ID)
+	@$(TOOL) show $(IN) $(ID)
 
 refs: ## ID=cir-07  what refers to an element
-	@$(PY) -m tools.house refs $(if $(HOUSE),--house $(HOUSE)) $(ID)
+	@$(TOOL) refs $(IN) $(ID)
 
 list: ## [KIND=rooms]  the elements, all or of one kind
-	@$(PY) -m tools.house list $(if $(HOUSE),--house $(HOUSE)) $(KIND)
+	@$(TOOL) list $(IN) $(KIND)
 
 export: ## the plain spec as JSON on stdout (this and the next six refuse a spec that fails check)
-	@$(PY) -m tools.house export $(if $(HOUSE),--house $(HOUSE)) $(if $(STATE),--state $(STATE))
+	@$(TOOL) export $(AS)
 
 plan: ## [LEVEL=lv-1]  one level as an SVG floor plan on stdout
-	@$(PY) -m tools.house plan $(if $(HOUSE),--house $(HOUSE)) $(if $(LEVEL),--level $(LEVEL)) $(if $(STATE),--state $(STATE))
+	@$(TOOL) plan $(AS) $(if $(LEVEL),--level $(LEVEL))
 
 dxf: ## [LEVEL=lv-1]  one level as a CAD drawing on stdout, 1 unit = 1 mm
-	@$(PY) -m tools.house dxf $(if $(HOUSE),--house $(HOUSE)) $(if $(LEVEL),--level $(LEVEL)) $(if $(STATE),--state $(STATE))
+	@$(TOOL) dxf $(AS) $(if $(LEVEL),--level $(LEVEL))
 
 gltf: ## [OUT=file.glb]  a 3D model, in build/ by default
-	@$(PY) -m tools.house gltf $(if $(HOUSE),--house $(HOUSE)) $(if $(STATE),--state $(STATE)) $(if $(OUT),--out "$(OUT)")
+	@$(TOOL) gltf $(AS) $(if $(OUT),--out "$(OUT)")
 
 ifc: ## [OUT=file.ifc]  a building model for architects' programs, in build/ by default
-	@$(PY) -m tools.house ifc $(if $(HOUSE),--house $(HOUSE)) $(if $(STATE),--state $(STATE)) $(if $(OUT),--out "$(OUT)")
+	@$(TOOL) ifc $(AS) $(if $(OUT),--out "$(OUT)")
 
 quantities: ## TABLE=rooms|walls|openings|materials|roofs  one CSV table on stdout
-	@$(PY) -m tools.house quantities $(if $(HOUSE),--house $(HOUSE)) $(if $(STATE),--state $(STATE)) --table "$(TABLE)"
+	@$(TOOL) quantities $(AS) --table "$(TABLE)"
 
 state-diff: ## the ids that the future state STATE adds, changes, removes and touches
-	@$(PY) -m tools.house state-diff $(if $(HOUSE),--house $(HOUSE)) --state "$(STATE)"
+	@$(TOOL) state-diff $(AS)
 
 new-house: ## ID=<label> [NAME="Plain words"]  the empty skeleton of a house, no data and no keys
-	$(PY) -m tools.house new-house $(if $(NAME),--name '$(subst ','\'',$(NAME))') '$(subst ','\'',$(ID))'
+	$(TOOL) new-house $(if $(NAME),--name '$(subst ','\'',$(NAME))') '$(subst ','\'',$(ID))'
 
 new: ## KIND=rooms ID=rm-den  add a stub of an element, which fails check until it is filled in
-	@$(PY) -m tools.house new $(if $(HOUSE),--house $(HOUSE)) $(KIND) $(ID)
+	@$(TOOL) new $(IN) $(KIND) $(ID)
 
 inv: ## ARGS="find hdmi"  what is stored where (also ls, where, add, mv, count, lend, return, rm, check)
-	@$(PY) -m tools.house inv $(if $(HOUSE),--house $(HOUSE)) $(ARGS)
+	@$(TOOL) inv $(IN) $(ARGS)
 
 # Sealed bundles (docs/foundation.md, docs/keys-runbook.md): seal, unlock, lock, backup, approve, add-yubikey, recovery-key,
 # verify-backup and agent-key come from the shared foundation.mk.
