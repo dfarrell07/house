@@ -155,7 +155,7 @@ class Openings(QuantityCase):
 class Materials(QuantityCase):
     def test_the_example(self):
         self.assertEqual(quantities.render(self.house, KINDS, "materials"), """\
-material,thickness_mm,status,net_area_m2,volume_m3,walls,walls_without_area
+material,thickness_mm,status,net_area_m2,volume_m3,elements,elements_without_area
 drywall,12.500,,32.908,0.411,wall-e-01 wall-i-01 wall-n-02,
 insulated timber frame,95.000,,22.708,2.157,wall-e-01 wall-n-02,
 sheathing board,12.500,,22.708,0.284,wall-e-01 wall-n-02,

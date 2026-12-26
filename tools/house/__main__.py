@@ -18,7 +18,7 @@ OUTPUTS = {  # command -> (what it writes, its own option beside --house and --s
     "dxf": ("one level as a CAD drawing (DXF, mm) on stdout", "--level"),
     "gltf": ("a 3D model (.glb) in build/ or --out", "--out"),
     "ifc": ("a building model (IFC4) in build/ or --out", "--out"),
-    "quantities": ("rooms, walls, openings, materials or roofs as CSV on stdout", "--table"),
+    "quantities": ("rooms, walls, openings, materials, roofs or slabs as CSV on stdout", "--table"),
     "state-diff": ("ids a future state adds, changes, removes and touches", None),
 }
 MODELS = {"gltf": (gltf, (".glb", b"glTF", "a glTF")), "ifc": (ifc, (".ifc", ifc.MAGIC, "an IFC"))}  # written to a file
