@@ -1,14 +1,16 @@
-# Element kinds of a house spec (kinds_version 1, spec schema_version 1): the closed schema every spec file is checked
-# against. A top-level key in a spec file is a kind; every element carries an `id` starting with the kind's prefix. Ids are
-# stable and never reused (docs/foundation.md section 5).
+# The closed schema of a house spec: every kind, its fields, which are required and their bounds. A key that is not declared here is
+# an error, unless it starts with `x-`. What the fields mean is in docs/spec-format.md; add a kind or field here before using it.
 #
-# A kind has `prefix`, `required` (field names that must be present), `fields` and optionally `sealed`. A field is one table
-# with exactly one shape: `dim = "length"` (a quantity of that dimension, written with its unit; `min`/`max` are quantities,
-# and a negative value needs an explicit `min`), `ref = "lv"` (the id of an element with that prefix; `"*"` accepts any plain element), `enum = [...]`,
-# `type = "text"`, `"int"`, `"date"` (YYYY-MM-DD), `"sha256"` (64 lowercase hex digits) or a plan shape (`"point2"`, `"polyline2"`, `"polygon2"`: lists of lengths in the level's local frame, docs/spec-format.md), or `items = {fields = {...}, required = [...]}` (a nested mapping with its own closed schema).
-# Any field may add `many = true`: the value is then a list, checked element by element (reference lists refuse duplicates).
-# `sealed = true` on a kind keeps its elements out of plain files (see cameras). A key that is not declared is an error; free-form keys must start with `x-`. `[common.fields]` apply to every kind.
-# Add a kind or field here before using it; `python3 -m tools.house check` validates this file first.
+# A top-level key of a spec file is a kind: a list of elements, each with an `id` that starts with the kind's `prefix`. `fields` are
+# typed, `required` names those that must be there, `sealed = true` keeps the kind out of plain files, and `[common.fields]` go with
+# every kind. A field has exactly one shape:
+#   dim = "length"      a quantity of that dimension with its unit; `min` and `max` are quantities, and a negative one needs a `min`
+#   ref = "lv"          the id of an element with that prefix; "*" is any plain element
+#   enum = [...]        one of these words
+#   type = "text"       or "int" (with `min` and `max`), "bool", "date" (YYYY-MM-DD), "sha256" (64 lowercase hex digits),
+#                       "point2", "polyline2", "polygon2" (lists of lengths in the frame of the level)
+#   items = {fields = {...}, required = [...]}   a mapping with a schema of its own
+# `many = true` makes the value a list of these; references in one may not repeat. `python3 -m tools.house check` checks this file first.
 
 kinds_version = 1
 
@@ -37,7 +39,7 @@ level = { ref = "lv" }
 height = { dim = "length", min = "1 mm" }
 area = { dim = "area", min = "0.01 m2" }
 outline = { type = "polygon2" }
-holes = { type = "polygon2", many = true }  # parts inside the outline that are not the room: a stairwell, a chimney, a courtyard
+holes = { type = "polygon2", many = true }  # inside the outline but not the room, such as a stairwell
 
 [walls]
 prefix = "wall"
@@ -48,7 +50,7 @@ bounds = { ref = "rm", many = true }
 thickness = { dim = "length", min = "1 mm" }
 height = { dim = "length", min = "1 mm" }
 path = { type = "polyline2" }
-bulges = { dim = "length", min = "-1000 m", max = "1000 m", many = true }  # one per segment of `path`: how far its middle bows out; a curved wall (docs/spec-format.md)
+bulges = { dim = "length", min = "-1000 m", max = "1000 m", many = true }  # a curved wall: one per segment of `path`
 layers = { many = true, items = { required = ["material", "thickness"], fields = { material = { type = "text" }, thickness = { dim = "length", min = "0.1 mm" } } } }
 
 [openings]
@@ -61,10 +63,9 @@ offset = { dim = "length", min = "0 mm" }
 width = { dim = "length", min = "1 mm" }
 sill = { dim = "length", min = "0 mm" }
 head = { dim = "length", min = "1 mm" }
-hinge = { enum = ["start", "end"] }  # doors only, with `swing`: the jamb nearer the first point of the wall's path, or the farther
-swing = { enum = ["left", "right"] }  # the side of the wall it opens to, looking along the path as drawn (left is where a positive bulge bows)
+hinge = { enum = ["start", "end"] }  # doors only, with `swing`
+swing = { enum = ["left", "right"] }
 
-# A stair climbs from `level` to `to` along `path` (docs/spec-format.md "Stairs"); `flights` splits `risers` over the path's segments.
 [stairs]
 prefix = "st"
 required = ["level", "to", "path", "width", "risers"]
@@ -74,10 +75,8 @@ to = { ref = "lv" }
 path = { type = "polyline2" }
 width = { dim = "length", min = "1 cm" }
 risers = { type = "int", min = 2, max = 1000 }
-flights = { type = "int", min = 0, many = true }
+flights = { type = "int", min = 0, many = true }  # one per segment of `path`
 
-# A roof is one set of planes of one pitch over `outline` (docs/spec-format.md "Roofs"). `eaves` and `ridge` are heights of the underside
-# above the level's floor, over the low side and the highest part of the outline; `pitch` or `ridge` gives the slope.
 [roofs]
 prefix = "roof"
 required = ["level", "form"]
@@ -85,15 +84,13 @@ required = ["level", "form"]
 level = { ref = "lv" }
 form = { enum = ["gable", "hip", "shed", "flat"] }
 outline = { type = "polygon2" }
-low_side = { type = "int", min = 1, max = 500 }  # gable and shed only: the side of the outline the roof rises from, 1 from its first point to its second
+low_side = { type = "int", min = 1, max = 500 }  # gable and shed only; 1 is the side from the first point to the second
 eaves = { dim = "length", min = "-100 m", max = "1000 m" }
-ridge = { dim = "length", min = "-100 m", max = "1000 m" }
+ridge = { dim = "length", min = "-100 m", max = "1000 m" }  # as `eaves`, a height of the underside above the level's floor
 pitch = { dim = "angle", min = "0.1 deg", max = "89 deg" }
-overhang = { dim = "length", min = "0 mm", max = "100 m" }  # past the outline on every side, level
+overhang = { dim = "length", min = "0 mm", max = "100 m" }
 thickness = { dim = "length", min = "1 mm" }  # square to the slope
 
-# Provenance (docs/spec-format.md "Evidence and measurements"): a measurement keeps what was read, how well and when, apart from
-# the adopted value on the element; a media element is a fingerprint of a photo, scan or document, never its path or contents.
 [media]
 prefix = "med"
 required = ["form", "sha256", "taken"]
@@ -107,7 +104,7 @@ of = { ref = "*", many = true }
 prefix = "ms"
 required = ["of", "value", "tol", "on"]
 [measurements.fields]
-of = { type = "text" }
+of = { type = "text" }  # <element id>.<field>; `value` and `tol` are of the dimension of that field
 value = { type = "text" }
 tol = { type = "text" }
 method = { enum = ["tape", "laser", "caliper", "level", "plan", "label", "estimate"] }
@@ -115,10 +112,7 @@ on = { type = "date" }
 by = { enum = ["owner", "family", "contractor", "inspector", "surveyor", "other"] }
 evidence = { ref = "med", many = true }
 
-# Furniture and appliances (docs/spec-format.md "Furniture"). The frame is the plan's; `at` is the centre of the footprint,
-# `rotation` turns clockwise as drawn, `outline` (when a rectangle is wrong) is relative to `at` before the turn, `base` is the
-# height of the underside and `on` stacks a piece on another. A size comes from the piece, else from its product; never guessed.
-# For a real house the switch furnishing_detail keeps names, products and free text out (tools/house/decisions.py).
+# What a real house may say of these is less: the switch furnishing_detail in policy.toml.
 [furnishings]
 prefix = "fur"
 required = ["room", "form", "at"]
@@ -137,10 +131,10 @@ shape = { enum = ["rect", "round"] }
 outline = { type = "polygon2" }
 shelves = { type = "int", min = 0, max = 50 }
 product = { ref = "pd" }
-device = { ref = "*" }
+device = { ref = "*" }  # a device or equipment
 finish = { type = "text" }
 
-# One per exact model (a size variant is its own record), with where the figures were looked up and when.
+# One per exact model: a size variant is a record of its own. `source` and `checked` say where and when its figures were looked up.
 [products]
 prefix = "pd"
 required = ["maker", "model"]
@@ -153,8 +147,6 @@ height = { dim = "length", min = "1 mm" }
 source = { type = "text" }
 checked = { type = "date" }
 
-# A breaker panel: `main` is its main breaker, `fed_from` the panel a subpanel hangs on (no loops), `spaces` how many single-pole
-# breakers it can hold.
 [panels]
 prefix = "pnl"
 required = ["main", "voltage"]
@@ -174,21 +166,18 @@ voltage = { dim = "voltage", min = "1 V" }
 panel = { ref = "pnl" }
 poles = { type = "int", min = 1, max = 4 }  # panel spaces its breaker takes; 1 when left out
 
-# Water (docs/spec-format.md "Water"): each pipe names the next one toward the street, `branch_of`, a drain too (the pipe it empties into),
-# or for supply the device or equipment it comes out of, `source`: a water heater, a softener. `supply` and `drain` tie on what uses it.
 [pipes]
 prefix = "pipe"
 required = ["carries"]
 [pipes.fields]
 carries = { enum = ["cold", "hot", "drain"] }
-branch_of = { ref = "pipe" }
-source = { ref = "*" }
+branch_of = { ref = "pipe" }  # the next pipe toward the street
+source = { ref = "*" }  # instead of it, the device or equipment the water comes out of
 diameter = { dim = "length", min = "1 mm" }
 material = { type = "text" }
 length = { dim = "length", min = "1 mm" }
-fall = { dim = "length", min = "0 mm" }  # how much lower its street end is, over its `length`
+fall = { dim = "length", min = "0 mm" }  # over its `length`
 
-# A shut-off valve sits where its pipe starts: closed, it stops that pipe and all its branches.
 [valves]
 prefix = "vlv"
 required = ["pipe"]
@@ -212,11 +201,9 @@ required = ["room"]
 [equipment.fields]
 flow = { dim = "flow", min = "0 L/min" }
 room = { ref = "rm" }
-supply = { ref = "pipe", many = true }  # the last pipe of each: cold, hot
+supply = { ref = "pipe", many = true }
 drain = { ref = "pipe" }
 
-# A system groups what serves one purpose (the electrical service, a plumbing loop): `members` may name any plain element, `parent`
-# nests systems of the same domain without cycles, `serves` names the zones it feeds.
 [systems]
 prefix = "sys"
 required = ["domain"]
@@ -233,8 +220,7 @@ required = ["rooms", "purpose"]
 rooms = { ref = "rm", many = true }
 purpose = { enum = ["hvac", "fire", "ha_area", "work_area"] }
 
-# Security kinds: `sealed = true` means elements of this kind live only in sealed bundles. A plain spec file that holds one
-# is an error naming the kind, and a plain element cannot refer to one (a sealed element may refer to plain ones).
+# What guards the house.
 [cameras]
 prefix = "cam"
 sealed = true
@@ -260,8 +246,16 @@ required = ["room"]
 room = { ref = "rm" }
 circuit = { ref = "cir" }
 
-# Inventory (docs/spec-format.md "Inventory"): what is stored where. Sealed: a list of what someone owns and where it sits is a
-# shopping list for a burglar. `in` is a room, furniture or container id, checked by `make inv` (a missing one means unplaced).
+[locks]
+prefix = "lck"
+sealed = true
+required = ["room"]
+[locks.fields]
+room = { ref = "rm" }
+circuit = { ref = "cir" }
+
+# The inventory: a list of what someone owns and where it is would be a shopping list for a burglar. `in` is a room, furniture or
+# container id, which `make inv` checks.
 [containers]
 prefix = "box"
 sealed = true
@@ -283,11 +277,3 @@ length = { dim = "length", min = "0 mm" }
 ends = { type = "text" }
 props = { many = true, items = { required = ["name", "value"], fields = { name = { type = "text" }, value = { type = "text" } } } }
 out = { items = { required = ["since"], fields = { to = { type = "text" }, since = { type = "date" } } } }
-
-[locks]
-prefix = "lck"
-sealed = true
-required = ["room"]
-[locks.fields]
-room = { ref = "rm" }
-circuit = { ref = "cir" }
