@@ -126,6 +126,8 @@ y). It is the house as it will stand.
 - Where walls of one level meet, the ground they share is in one of them only, so that no two faces lie on each other: at a T the
   end usually stops at the face of the other wall, at a corner one runs through, and where neither can, one straight cut parts
   them. Together they fill what they would each fill whole; a wall wholly inside others has no mesh.
+- A wall with `up_to` ends in the underside of its roof. While the roof is not measured enough for that, `extras.unmeasured` lists
+  `up_to` and the wall ends at its `height`. A roof without a `thickness` is drawn a millimetre above the walls that end in it.
 - Names, notes and other free text are left out.
 
 ## Building model
