@@ -146,7 +146,7 @@ def media_problems(root, unit, paths, choice):
         return []
     allowed = PLAIN_UNDER_A if choice == "a" else ()  # open counts as b
     out = []
-    for path in sorted(p for p in paths if p.startswith(f"{unit}/") and p.lower().endswith((".yml", ".yaml"))):
+    for path in sorted(p for p in paths if p.startswith(f"{unit}/") and spec.is_yaml(p)):
         if path[len(unit) + 1:].startswith(("sealed/", "unlocked/")):
             continue
         try:
@@ -212,7 +212,7 @@ def detail_problems(root, unit, paths, choice):
     if choice == "full":
         return []
     docs = []
-    for path in sorted(p for p in paths if p.startswith(f"{unit}/") and p.lower().endswith((".yml", ".yaml"))):
+    for path in sorted(p for p in paths if p.startswith(f"{unit}/") and spec.is_yaml(p)):
         if path[len(unit) + 1:].startswith(("sealed/", "unlocked/")):
             continue
         try:
@@ -248,7 +248,7 @@ def inventory_problems(root, units, paths):
         if named and low.startswith((units.lower() + "/", "fixtures/")) and not bundle.fullmatch(low):
             out.append(f"{path}: inventory is sealed data: only {PLAIN_INVENTORY} (fiction) may be plain")
             continue
-        if not low.endswith((".yml", ".yaml")):
+        if not spec.is_yaml(low):
             continue
         try:
             doc = spec.load_yaml(Path(root) / path)

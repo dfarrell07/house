@@ -44,7 +44,7 @@ def find_house(root, name=None):
 def index(house_dir):
     """id -> (kind, element, file) for every element in the plain spec files of a house, as the checks hold them."""
     found = {}
-    for f in sorted(p for p in (Path(house_dir) / "spec").rglob("*") if p.suffix.lower() in (".yml", ".yaml") and p.is_file()):
+    for f in spec.yaml_files(Path(house_dir) / "spec"):
         problems = []
         doc = spec._read(f, problems)
         if problems:
@@ -123,7 +123,7 @@ def _placeholder(fs):
 
 def _holder(house_dir, kind):
     """The spec file that has a top-level `kind` key (even an empty one), else None."""
-    for f in sorted(p for p in (Path(house_dir) / "spec").rglob("*") if p.suffix.lower() in (".yml", ".yaml") and p.is_file()):
+    for f in spec.yaml_files(Path(house_dir) / "spec"):
         doc = spec._read(f, [])
         if isinstance(doc, dict) and kind in doc:
             return f

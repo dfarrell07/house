@@ -30,7 +30,6 @@ CHECK_KEYS = {"id", "field", "is", "value"}
 COMPARE = {"lt": lambda a, b: a < b, "le": lambda a, b: a <= b, "eq": lambda a, b: a == b,
            "ge": lambda a, b: a >= b, "gt": lambda a, b: a > b}
 OP_KEYS = {"add": {"op", "kind", "element"}, "set": {"op", "id", "expect", "to"}, "remove": {"op", "id", "expect"}}
-YAML_SUFFIXES = (".yml", ".yaml")
 CONTAINERS = {"buildings", "levels"}  # everything stands in them, so `diff` never counts them as touched or touching
 LIST_INDEX = re.compile(r"\[[0-9]+\]")
 
@@ -80,7 +79,7 @@ def _state(house_dir, sid):
         raise StateError(f"{path}: changes lists a change set twice")
     wanted = {path} | {folder / "changes" / f"{c}.yml" for c in listed}
     for extra in sorted(folder.rglob("*")):
-        if extra.suffix.lower() in YAML_SUFFIXES and extra not in wanted:
+        if spec.is_yaml(extra.name) and extra not in wanted:
             raise StateError(f"{extra}: not used: a state holds state.yml and the changes/<cs-id>.yml files it lists")
     changes = []
     for c in listed:
@@ -316,7 +315,7 @@ def validate_states(house_dir, kinds, sealed):
     problems = set()
     for entry in sorted(base.iterdir()) if base.is_dir() else []:
         if not entry.is_dir() or entry.is_symlink():
-            if entry.is_symlink() or entry.suffix.lower() in YAML_SUFFIXES:
+            if entry.is_symlink() or spec.is_yaml(entry.name):
                 problems.add(f"{entry}: states/ holds one folder per state")
             continue
         if not spec.SLUG.fullmatch(entry.name) or entry.name == AS_BUILT:
