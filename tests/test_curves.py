@@ -92,6 +92,28 @@ class Arcs(unittest.TestCase):
         self.assertFalse(geometry.curves_cross(path, [F(-1), F(0), F(1)]))  # one into the gap, one away
         self.assertFalse(geometry.curves_cross(path, [F(1), F(0), F(1)]))  # both bow away from the gap
 
+    def test_the_points_where_a_circle_meets_a_circle_or_a_line(self):
+        turn, root20 = 0.6 + 0.8j, math.sqrt(20)  # every case is turned and moved, so that no term of the formulas is zero by chance
+
+        def at(z):
+            return ((z := z * turn + 1 + 2j).real, z.imag)
+
+        def arc(centre, r, sweep=2 * math.pi):
+            return (*at(centre), r, math.atan2(turn.imag, turn.real), sweep)
+        big = arc(0, 5)
+        for found, points in ((geometry._arc_arc_points(big, arc(6, 5)), (3 + 4j, 3 - 4j)), (geometry._arc_arc_points(big, arc(5, root20)), (3 + 4j, 3 - 4j)),
+                              (geometry._arc_arc_points(arc(5, root20), big), (3 + 4j, 3 - 4j)),
+                              (geometry._arc_arc_points(big, arc(6, 5, math.pi)), (3 + 4j,)),  # its upper half
+                              (geometry._arc_arc_points(big, arc(6, 5, -math.pi)), (3 - 4j,)),
+                              (geometry._arc_arc_points(big, arc(8, 1)), ()), (geometry._arc_arc_points(big, arc(1, 1)), ()),  # beside it, inside it
+                              (geometry._line_arc_points(at(-10 + 3j), at(10 + 3j), big), (-4 + 3j, 4 + 3j)),
+                              (geometry._line_arc_points(at(3j), at(10 + 3j), big), (4 + 3j,)), (geometry._line_arc_points(at(-3 + 3j), at(3 + 3j), big), ()),
+                              (geometry._line_arc_points(at(-10 + 6j), at(10 + 6j), big), ())):
+            want = sorted(at(p) for p in points)
+            self.assertEqual(len(found), len(want), (found, want))
+            for one, two in zip(sorted(found), want, strict=True):
+                self.assertLess(math.dist(one, two), 1e-9)
+
     def test_two_arcs_round_one_centre(self):
         quarter = F(2 - math.sqrt(2))  # a quarter of a circle of 2 m radius bows this far
         for path, bulges, meet in ((((-2, 0), (2, 0), (-2, 0)), [F(2), F(2)], True),  # a whole circle comes back to its start
