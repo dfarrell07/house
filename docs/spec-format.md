@@ -191,15 +191,15 @@ roofs:
   plane over any outline, highest where it lies farthest from its low side. A `flat` roof is level; one that falls even a little is a shed.
 - `low_side` counts the sides from 1, for a gable and a shed only. Listing the outline from another point moves it.
 - `eaves` and `ridge` are heights of the underside above the level's floor, over the low side and the highest part of the outline; from
-  outside, take the thickness off. Either `pitch` or `ridge` gives the slope. With both, they must agree within 1 degree or 5 cm, and the
-  ridge is used. A pitch of 4 in 12 is 18.4 deg, 6 in 12 26.6, 8 in 12 33.7, 10 in 12 39.8 and 12 in 12 45.
+  outside, take the thickness off. Either `pitch` or `ridge` gives the slope, and both together the eaves. With all three,
+  they must agree within 1 degree or 5 cm, and the ridge is used. A pitch of 4 in 12 is 18.4 deg, 6 in 12 26.6, 8 in 12 33.7, 10 in 12 39.8 and 12 in 12 45.
 - An `overhang` carries the planes on past the outline, so they end below `eaves`. When it differs from side to side, draw the outline at
   the roof's own edge instead, give `eaves` there and leave `overhang` out.
 - An L-shaped house is a roof per wing, and a dormer or a porch one of its own. Roofs may run into each other: nothing trims them. For a
   true valley, a ridge off the middle (a saltbox) or two pitches on one side (a gambrel), write each plane as a shed that ends where
   the next begins.
 - `check` refuses only what cannot be: an outline that does not fit its form, a ridge not above the eaves, a pitch on a flat roof, a
-  roof wholly below its own floor, an overhang wider than the outline. Leave out what nobody measured. Whether a roof carries its load
+  roof wholly below its own floor (as if 1 m thick when nobody measured), an overhang wider than the outline. Leave out what nobody measured. Whether a roof carries its load
   is for a professional.
 - Derived, shown and not enforced: `pitch`, `ridge` (as above, without the overhang) and `area`, what a roofer covers: along the slope,
   with the `overhang`, without anything for waste or cut out for a chimney; where two roofs run into each other, both count in full.

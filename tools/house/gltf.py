@@ -356,6 +356,8 @@ def _roof(mesh, item):
         return p[0], _r(p[2] + (lift or 0.0)), p[1]
     for ring in under:
         found = _triangulate([p[:2] for p in ring])
+        if found is None and len(under) > 1:  # a plane of a gable or a hip turns one way; rounding can fold it by a micrometre
+            found = [(0, n, n + 1) for n in range(1, len(ring) - 1)]
         if found is None:
             raise GltfError(f"{mesh.name}: its outline is too fine to model")
         for a, b, c in ([ring[n] for n in ear] for ear in found):

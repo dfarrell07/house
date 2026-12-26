@@ -104,6 +104,11 @@ class Derived(unittest.TestCase):
         self.close(roof(pitch=None, eaves=None, ridge="5 m"))
         self.close(roof(eaves=None), pitch=45, area=48 * math.sqrt(2))
 
+    def test_a_ridge_and_a_pitch_give_the_eaves(self):
+        item = roof(eaves=None, ridge="5.4 m", thickness="0.3 m")
+        self.close(item, pitch=45, ridge=5.4, area=48 * math.sqrt(2))
+        self.assertEqual((roofs.unmeasured(item), roofs.solid(item)), ([], roofs.solid(roof(thickness="0.3 m"))))
+
 
 class Checks(RoofCase):
     def test_every_form_passes_whole_or_with_things_left_out(self):
@@ -125,14 +130,15 @@ class Checks(RoofCase):
         self.one("outline", "four corners: write one roof per wing", outline=ELL)
         self.one("outline", "four corners", outline="[[0 m, 0 m], [8 m, 0 m], [3 m, 2 m], [0 m, 6 m]]")
         self.one("outline", "turns the same way at every corner", form="hip", low_side=None, outline=ELL)
-        self.one("outline", "turns the same way", form="hip", low_side=None, outline="[[0 m, 0 m], [4 m, 0 m], [8 m, 0 m], [8 m, 6 m]]")
+        for fields in ({"form": "hip", "low_side": None}, {}):
+            self.one("outline", "has a point on a straight side: leave it out", outline="[[0 m, 0 m], [4 m, 0 m], [8 m, 0 m], [8 m, 6 m]]", **fields)
         self.one("outline", "shorter than 1 mm", form="shed", outline="[[0 m, 0 m], [8 m, 0 m], [8 m, 6 m], [8 m, 6.00000000000000001 m]]")
         self.one("outline", "less than 1 mm wide", form="shed", outline="[[0 m, 0 m], [8 m, 0 m], [4 m, 0.00000000000000000001 m]]")
 
     def test_which_side_is_low_is_said_for_a_gable_and_a_shed_only(self):
         for form in ("gable", "shed"):
             self.one("low_side", f"is missing: a {form} roof", form=form, low_side=None)
-            self.one("low_side", "is 5, but the outline has 4 sides", form=form, low_side=5)
+            self.one("low_side", "is more than the 4 sides of the outline", form=form, low_side=5)  # not repeated: it may be a phone number
         self.one("low_side", "does not go with a hip roof", form="hip")
         self.one("low_side", "does not go with a flat roof", form="flat", pitch=None)
 
@@ -143,15 +149,17 @@ class Checks(RoofCase):
     def test_the_ridge_is_above_the_eaves(self):
         for outline in (RECT, None):
             self.one("ridge", "is not above `eaves`", ridge="2.4 m", outline=outline)
+            self.one("ridge", "is not above `eaves`", ridge="2.4000000000001 m", pitch="1 deg", outline=outline)
 
     def test_a_roof_is_not_wholly_below_its_own_floor(self):
-        self.one("eaves", "below the floor of its own level", eaves="-3.1 m")
+        self.one("eaves", "below the floor of its own level", eaves="-4.1 m")
         self.fine(eaves="-2.9 m")
         flat = {"form": "flat", "low_side": None, "pitch": None}
         self.one("eaves", "below the floor", eaves="-0.31 m", thickness="0.3 m", **flat)
         self.fine(eaves="0 m", **flat)  # a level at the top of the walls, with the roof lying on it
         self.fine(eaves="-0.3 m", thickness="0.3 m", **flat)  # the terrace is the floor of its level
-        self.one("ridge", "below the floor", outline=None, eaves=None, ridge="-1 m")
+        self.fine(eaves="-0.3 m", **flat)  # ... also when nobody measured how thick it is
+        self.one("ridge", "below the floor", outline=None, eaves=None, ridge="-1.1 m")
 
     def test_the_overhang_fits_the_outline(self):
         self.one("overhang", "is wider than the roof's outline", overhang="6.1 m")
@@ -159,6 +167,16 @@ class Checks(RoofCase):
         notched = "[[0 m, 0 m], [8 m, 0 m], [8 m, 6 m], [5 m, 6 m], [5 m, 5 m], [4.5 m, 5 m], [4.5 m, 6 m], [0 m, 6 m]]"
         self.fine(form="shed", outline=notched, overhang="0.2 m")
         self.one("overhang", "closes a notch", form="shed", outline=notched, overhang="0.3 m")
+
+    def test_the_overhang_of_a_round_bay_does_not_cut_back_into_the_roof(self):
+        bay = "[[0 m, 0 m], [3 m, 0 m], [3.03 m, -0.26 m], [3.13 m, -0.5 m], [3.29 m, -0.71 m], [3.5 m, -0.87 m], [3.74 m, -0.97 m], " \
+              "[4 m, -1 m], [8 m, -1 m], [8 m, 6 m], [0 m, 6 m]]"
+        flat = roof(form="flat", low_side=None, pitch=None, outline=bay, overhang="0.6 m")
+        [(ring, _)] = roofs.layout(flat)[1]
+        edge = [y for x, y in ring if 0 < x < 3.4]
+        self.assertTrue(edge)
+        self.assertEqual(max(edge), -0.6)  # the straight edge goes on until it meets the bay's
+        self.fine(form="flat", low_side=None, pitch=None, outline=bay, overhang="0.6 m")
 
     def test_a_stated_ridge_and_pitch_agree_within_what_a_tape_and_a_level_can_tell(self):
         self.fine(ridge="5.4 m")
@@ -210,6 +228,8 @@ class Shown(RoofCase):
         self.assertIn("roof-test,'=Main,lv-1,gable,new,45.000,2.400,5.400,0.500,0.300,89.095", rows)
         self.fine(pitch=None)
         self.assertIn("roof-test,,lv-1,gable,,,2.400,,,,", quantities.render(self.house, KINDS, "roofs").splitlines())
+        self.fine(eaves=None, ridge="5.4 m")  # worked out, as the solid has it
+        self.assertIn("roof-test,,lv-1,gable,,45.000,2.400,5.400,,,67.882", quantities.render(self.house, KINDS, "roofs").splitlines())
 
     def test_a_state_may_assert_the_height_and_the_pitch(self):
         self.fine()
@@ -257,6 +277,14 @@ class Solid(RoofCase):
                 edges.update(((a, b), (b, c), (c, a)))
                 self.assertAlmostEqual(math.hypot(*normal), 1, places=5)
             self.assertEqual({e: n for e, n in edges.items() if edges[e[::-1]] != n}, {}, fields)
+
+    def test_a_turret_whose_planes_meet_within_a_micrometre_is_closed_too(self):
+        corners = ((22.04030, 31.66626), (19.77669, 33.92986), (16.57546, 33.92986), (14.31186, 31.66626), (14.31186, 28.46503),
+                   (16.57546, 26.20142), (19.77669, 26.20142), (22.04030, 28.46503))
+        outline = "[" + ", ".join(f"[{x} ft, {y} ft]" for x, y in corners) + "]"
+        m = self.model(form="hip", low_side=None, outline=outline, pitch="60 deg", thickness="0.3 m")
+        plan = float(geometry.area([(x * 0.3048, y * 0.3048) for x, y in corners]))
+        self.assertAlmostEqual(m.volume("roof-test"), plan * 0.6, delta=1e-3)
 
     def test_where_a_gable_stands(self):
         m = self.model(thickness="0.3 m", overhang="0.5 m")

@@ -93,7 +93,9 @@ def _materials(found, kinds):
 def _roofs(found, kinds):
     for rid, r, status in _of_kind(found, kinds, "roofs"):
         pitch, ridge, area = (_exact(v) if v is not None else None for v in map(roofs.derived(r).get, ("pitch", "ridge", "area")))
-        eaves, over, thick = (_size(r, k) for k in ("eaves", "overhang", "thickness"))
+        eaves, over, thick = _size(r, "eaves"), _size(r, "overhang"), _size(r, "thickness")
+        if eaves is None and (worked_out := roofs.eaves(r)) is not None:
+            eaves = _exact(worked_out)
         yield rid, r.get("name"), r["level"], r["form"], status, pitch, eaves, ridge, over, thick, area
 
 
