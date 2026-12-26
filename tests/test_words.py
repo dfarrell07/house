@@ -3,6 +3,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from support import git
 
@@ -66,24 +67,33 @@ class Screening(Repo):
         self.commit("a.md", "clean\n")
         git(self.root, "tag", "-a", "v1", "-m", f"at {WORD}")
         git(self.root, "branch", "zyxwood-lane")
-        found = words.screen_history(self.root, [WORD])
-        self.assertEqual(len(found), 2, found)
-        self.assertNotIn("zyxwood", "\n".join(found).lower())
+        self.assertEqual(words.screen_history(self.root, [WORD]), [
+            f"{ref}: the ref name or tag holds a private word" for ref in ("refs/heads/***", "refs/tags/v1")])
 
     def test_an_empty_list_screens_nothing(self):
         self.commit("a.md", WORD)
-        self.assertEqual(words.screen_files(self.root, ["a.md"], []), [])
-        self.assertEqual(words.screen_history(self.root, [" "]), [])
+        for blank in ([], [" ", "-"]):
+            self.assertEqual(words.screen_files(self.root, ["a.md"], blank), [])
+            self.assertEqual(words.screen_history(self.root, blank), [])
+
+    def test_where_a_link_points_is_screened_and_what_cannot_be_read_is_an_error(self):
+        (self.root / "link").symlink_to("zyxwood-lane.md")
+        self.assertEqual(words.screen_files(self.root, ["gone.md", "link"], [WORD]), ["link:1: a private word"])
+        (self.root / "zyxwood-lane.md").touch()
+        with mock.patch.object(Path, "read_bytes", side_effect=PermissionError(13, "Permission denied")):
+            with self.assertRaisesRegex(words.WordsError, r"^cannot read \*\*\*\.md: Permission denied$"):
+                words.screen_files(self.root, ["zyxwood-lane.md"], [WORD])
+
+    def test_a_history_that_git_cannot_read_is_an_error(self):
+        with tempfile.TemporaryDirectory() as empty, self.assertRaisesRegex(words.WordsError, "^git for-each-ref failed: "):
+            words.screen_history(empty, [WORD])
 
     def test_history_finds_a_word_that_was_later_removed(self):
         self.commit("a.md", f"at {WORD}\n")
         self.commit("a.md", "clean\n")
-        self.commit("b.md", "clean\n", f"Docs: note about {WORD}")
-        found = words.screen_history(self.root, [WORD])
-        self.assertEqual(len(found), 2, found)
-        self.assertIn("a.md: an added line holds a private word", found[0])
-        self.assertIn("the author or message holds a private word", found[1])
-        self.assertNotIn("zyxwood", "\n".join(found).lower())
+        self.commit("zyxwood-lane.md", "clean\n", f"Docs: note about {WORD}")
+        self.assertEqual([p.split(": ", 1)[1] for p in words.screen_history(self.root, [WORD])], [
+            "a.md: an added line holds a private word", "the author or message holds a private word", "***.md: the file name holds a private word"])
 
     def test_history_covers_other_branches(self):
         self.commit("a.md", "clean\n")
