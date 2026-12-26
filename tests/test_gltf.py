@@ -505,10 +505,10 @@ class Status(Built):
             self.blob()
 
 
-def overlaid(m):
-    """The pairs of wall nodes with faces that look the same way and lie on each other, over more than 1 mm2."""
+def overlaid(m, kinds="wall-"):
+    """The pairs of nodes, of walls or of the prefixes given, with faces that look the same way and lie on each other, over more than 1 mm2."""
     planes, found = {}, set()
-    for name in sorted(n for n, v in m.nodes.items() if n.startswith("wall-") and "mesh" in v):
+    for name in sorted(n for n, v in m.nodes.items() if n.startswith(kinds) and "mesh" in v):
         for corners, normal in m.triangles(name):
             axis = max(range(3), key=lambda i: abs(normal[i]))
             flat = [tuple(p[i] for i in range(3) if i != axis) for p in corners]

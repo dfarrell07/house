@@ -14,6 +14,11 @@ def heights(item):
     return None if thickness is None else top - thickness, top
 
 
+def unmeasured(item):
+    """The fields without which the slab has no solid."""
+    return [k for k in ("outline", "thickness") if k not in item]
+
+
 def derived(item):
     """What is known of `area` (m2, less the holes) and `volume` (m3)."""
     if "outline" not in item:
