@@ -10,10 +10,7 @@ but has no mesh and cuts nothing. A size nobody has measured is not invented. Th
 
 import json
 import math
-import os
 import struct
-import tempfile
-from pathlib import Path
 
 from . import furnishings, geometry, phase, query, roofs, stairs, units
 
@@ -461,51 +458,6 @@ class _Document:
         data = bytes(self.data)  # whole floats, so already a multiple of four
         return b"".join((struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(data)),
                          struct.pack("<I4s", len(text), b"JSON"), text, struct.pack("<I4s", len(data), b"BIN\0"), data))
-
-
-def _inside(root, path):
-    """The folder of `path` that is `root` under whatever name (case, `..`, links), or None."""
-    return next((p for p in (path, *path.parents) if p.exists() and os.path.samefile(p, root)), None)
-
-
-def write(root, target, data, suffix=".glb", magic=b"glTF", kind="a glTF"):
-    """Put a model at `target`: a file of that suffix that replaces only one that starts with `magic`, through no link, and in the
-    checkout `root` only under build/."""
-    if Path(target).suffix != suffix:
-        raise GltfError(f"{target}: the output must end in {suffix}")
-    parts = Path(os.getcwd(), target).parts
-    real = Path(parts[0])
-    for number, part in enumerate(parts[1:], 2):
-        if part == "..":
-            real = real.parent  # what is walked so far holds no link
-            continue
-        step = real / part
-        if step.is_symlink():
-            if number == len(parts) or _inside(root, real):
-                raise GltfError(f"{step} is a symlink; refusing to write through it")
-            step = step.resolve()  # a link outside the checkout, such as /var on macOS
-        real = step
-    home = _inside(root, real)
-    if home:
-        below = real.relative_to(home).parts
-        if len(below) < 2 or below[0] != "build":
-            raise GltfError(f"{target}: inside the checkout a model is written only under build/")
-    if real.exists():
-        if real.is_file():
-            with real.open("rb") as f:
-                start = f.read(len(magic))
-        if not real.is_file() or start != magic:
-            raise GltfError(f"{target} exists and is not {kind} model; refusing to replace it")
-    real.parent.mkdir(parents=True, exist_ok=True)
-    handle, temp = tempfile.mkstemp(prefix=f".{real.name}.", suffix=".new", dir=real.parent)  # O_CREAT | O_EXCL
-    try:
-        with os.fdopen(handle, "wb") as f:
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(temp, real)
-    finally:
-        Path(temp).unlink(missing_ok=True)
 
 
 def _build(house_dir, kinds, state):
