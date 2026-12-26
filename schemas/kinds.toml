@@ -85,6 +85,7 @@ required = ["level", "form"]
 level = { ref = "lv" }
 form = { enum = ["gable", "hip", "shed", "flat"] }
 outline = { type = "polygon2" }
+holes = { type = "polygon2", many = true }  # a skylight, a chimney, as seen from above
 low_side = { type = "int", min = 1, max = 500 }  # gable and shed only; 1 is the side from the first point to the second
 eaves = { dim = "length", min = "-100 m", max = "1000 m" }
 ridge = { dim = "length", min = "-100 m", max = "1000 m" }  # as `eaves`, a height of the underside above the level's floor

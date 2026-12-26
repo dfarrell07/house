@@ -241,6 +241,8 @@ roofs:
   `shed` is one plane over any outline, highest where it lies farthest from its low side. A `flat` roof is level; one that falls
   even a little is a shed.
 - `low_side`, for a gable and a shed only, counts the sides from 1. Listing the outline from another point moves it.
+- `holes` are what it leaves open, for a skylight or a chimney, as seen from above. They follow the rules of a [room's](#rooms) and
+  may lie across the ridge. A wall that rises to the roof goes on under a hole as if it were not there.
 - `eaves` and `ridge` are heights of the underside above the level's floor, over the low side and over the highest part of the
   outline; from outside, take the thickness off. `pitch` or `ridge` gives the slope, and both together the eaves. With all three
   they must agree within 1 degree or 5 cm, and the ridge is used. A pitch of 4 in 12 is 18.4 deg, 6 in 12 26.6, 8 in 12 33.7, 10
@@ -252,10 +254,10 @@ roofs:
   ends where the next begins.
 - `make check` refuses an outline that does not fit its form, a ridge not above the eaves, a pitch on a flat roof, a roof wholly
   below its own floor and an overhang wider than the outline. Leave out what nobody measured.
-- Derived: `pitch`, `ridge` and `area`, what a roofer covers: along the slope, with the overhang, without waste, and nothing cut
-  out for a chimney or where two roofs run into each other. `make show ID=roof-main HOUSE=example` ends with
-  `pitch 30.0 deg (6.9 in 12), underside up to 3.88 m above the floor, 64.7 m2 along the slope`.
-- Not described: rafters, gutters, vents, skylights and chimneys, curved roofs. The triangle of a gable end stays open unless the
+- Derived: `pitch`, `ridge` and `area`, what a roofer covers: along the slope, with the overhang, less the holes, without waste, and
+  nothing cut out where two roofs run into each other. `make show ID=roof-main HOUSE=example` ends with
+  `pitch 30.0 deg (6.9 in 12), underside up to 3.88 m above the floor, 63.6 m2 along the slope`.
+- Not described: rafters, gutters, vents, what fills a hole, curved roofs. The triangle of a gable end stays open unless the
   wall under it says `up_to` ([walls](#walls)); nothing else compares a roof with what is under it.
 
 ## Slabs
