@@ -62,9 +62,10 @@ def check(root, only=None, git_root=None):
     base = root / "houses"
     problems += [f"houses/{p.name}: needs a house.yml (exact name)" for p in sorted(base.iterdir())
                  if p.is_dir() and not (p / "house.yml").is_file()] if base.is_dir() else []
-    for h in houses(base) + houses(root / "fixtures"):
-        if only not in (None, h.name):
-            continue
+    chosen = [h for h in houses(base) + houses(root / "fixtures") if h.name == (only or h.name)]
+    if only and not chosen:
+        problems.append("check --house: no such house")
+    for h in chosen:
         found = spec.validate_house(h, kinds, sealed)
         problems += found or states.validate_states(h, kinds, sealed)  # states apply to a valid as-built spec only
         if h.parent.name == "fixtures" and (h / "inventory").is_dir() and not found:  # the one plain inventory there may be
