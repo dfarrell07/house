@@ -15,9 +15,10 @@ sys.path.insert(0, str(ROOT))
 
 from support import KINDS, HouseCase  # noqa: E402
 from test_gltf import Model, overlaid  # noqa: E402
+from test_ifc import Building  # noqa: E402
 from test_roofs import ELL, SIX, roof  # noqa: E402
 
-from tools.house import geometry, gltf, quantities, walls  # noqa: E402
+from tools.house import geometry, gltf, ifc, quantities, walls  # noqa: E402
 
 TAN = math.tan(math.radians(30))
 END, EAVES = "[[0.07 m, 0.07 m], [0.07 m, 5.93 m]]", "[[0.07 m, 0.07 m], [7.93 m, 0.07 m]]"  # under the 8 m x 6 m of `roof`
@@ -339,6 +340,42 @@ class InTheModel(GableCase):
                 before, now = (sum(geometry.height(low, p) < z < geometry.height(high, p) and geometry.within(p, ground) for _, ground, low, high in some)
                                for some in (blocks, after))
                 self.assertEqual(now, min(before, 1), (x, y, z))
+
+
+class InABuildingModel(GableCase):
+    def test_the_solid_of_a_building_model_is_that_of_the_3d_model(self):
+        for item, fields, pieces, kind in (
+                (wall(), {}, 1, "Clipping"), (wall(EAVES), {}, 1, "Clipping"), (wall(), HIP, 1, "Clipping"), (wall(), FLAT, 1, "SweptSolid"),
+                (wall("[[1 m, 0.5 m], [5 m, 1 m], [5 m, 5 m]]"), {}, 1, "Clipping"),
+                (wall(height="3 m"), {}, 3, "Clipping"),  # lower than the wall at the eaves: its outline and two pieces on top
+                (wall(ALONG), {}, 3, "Clipping"), (wall(ALONG), FLAT, 2, "SweptSolid"),
+                (wall("[[1 m, 3 m], [6 m, 3 m], [2 m, 4 m]]"), {}, None, "Clipping"),
+                (wall("[[0 m, 3.53 m], [0 m, 6 m], [-0.08 m, 6 m], [-0.08 m, 8.47 m]]"), {}, None, "Clipping"),  # it runs on past the roof
+                (wall(up_to=None), {}, 1, "SweptSolid")):
+            with self.subTest(item=item, fields=fields):
+                m, b = self.model(item, **fields), Building(ifc.render(self.house, KINDS))
+                _, found = b.one("IfcWall", "wall-0")
+                self.assertEqual({v[2] for v in b.of("IfcShapeRepresentation").values() if v[1] == "Body" and v[3] == b.shape(found)}, {kind})
+                if pieces:  # else its bend is too sharp for one outline
+                    self.assertEqual(len(b.shape(found)), pieces)
+                self.assertAlmostEqual(b.volume(found), m.volume("wall-0"), places=3 if pieces else 2)
+                low, high = m.box("wall-0")
+                for got, wanted in zip(sum(b.box(found), []), [low[0], -high[2], low[1], high[0], -low[2], high[1]], strict=True):
+                    self.assertAlmostEqual(got, wanted, places=5)
+
+    def test_a_curved_wall_keeps_its_arcs_under_the_roof(self):
+        m, b = self.model(wall("[[4 m, 1 m], [4 m, 5 m]]", bulges="[2 m]")), Building(ifc.render(self.house, KINDS))
+        _, found = b.one("IfcWall", "wall-0")
+        self.assertEqual(len(b.shape(found)), 1)
+        self.assertIn("IFCARCINDEX", b.text)
+        self.assertAlmostEqual(b.volume(found), m.volume("wall-0"), delta=0.01)
+
+    def test_a_height_is_given_only_where_it_is_the_same_all_along(self):
+        for item, fields, high in ((wall(up_to=None), {}, [2.4]), (wall(), {}, []), (wall(path=None), {}, []), (wall(), {"pitch": None}, []),
+                                   (wall(EAVES), {}, []), (wall(), FLAT, [3.0]), (wall(ALONG), FLAT, [])):
+            self.assertEqual(self.build(item, **fields), [])
+            b = Building(ifc.render(self.house, KINDS))
+            self.assertEqual([v[3] for v in b.of("IfcQuantityLength").values() if v[0] == "Height"], high, (item, fields))
 
 
 if __name__ == "__main__":

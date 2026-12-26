@@ -4,9 +4,9 @@ Where glTF holds meshes, this holds a building: a project, a site, buildings, le
 doors and windows that fill those, stairs with their flights, roofs and furniture. The unit is the metre and z is up. The plan's y runs down
 the page, so plan `(x, y, height)` becomes `(x, -y, height)` and the model looks as drawn, not mirrored.
 
-A body is a plan outline pulled upward; the arc of a curved wall stays an arc. A GlobalId is the UUIDv5 of an element's id in the
-namespace of the house's `uuid`, so it is the same in every export and state. The site has no coordinates, address or north, notes
-stay out, and a size nobody has measured is not invented. The caller checks the spec first.
+A body is a plan outline pulled upward, and cut off along the planes of the roof when a wall rises to one; the arc of a curved wall stays an
+arc. A GlobalId is the UUIDv5 of an element's id in the namespace of the house's `uuid`, so it is the same in every export and state. The
+site has no coordinates, address or north, notes stay out, and a size nobody has measured is not invented. The caller checks the spec first.
 """
 
 import math
@@ -99,6 +99,15 @@ def _on_arc(p, q, sweep, part):
     return cx + ax * cos - ay * sin, cy + ax * sin + ay * cos
 
 
+def _points(ring):
+    """The points of a closed line, `[x, y, sweep to the next point]`, its arcs as short straight pieces."""
+    out = []
+    for p, q in geometry.sides(ring):
+        steps = math.ceil(abs(p[2]) / math.pi * geometry.ARC_STEPS)
+        out += [p[:2], *(_on_arc(p, q, p[2], k / steps) for k in range(1, steps))]
+    return out
+
+
 def _outline(pieces, half):
     """A wall as one closed line, `[x, y, sweep to the next point]`, or None where one line cannot be trusted to hold all of it: at a
     bend over the mitre limit, a stretch shorter than its bends need, or a line that meets itself (an arc tighter than half the wall)."""
@@ -106,11 +115,8 @@ def _outline(pieces, half):
     short = any(p.length() < a + b for p, (a, b) in zip(pieces, pairwise(needs), strict=True))
     if short or max(needs) > half * math.sqrt(walls.MITRE ** 2 - 1):
         return None
-    ring, flat = walls.outline(pieces, half), []
-    for p, q in geometry.sides(ring):
-        steps = math.ceil(abs(p[2]) / math.pi * geometry.ARC_STEPS)
-        flat += [p[:2], *(_on_arc(p, q, p[2], k / steps) for k in range(1, steps))]
-    return None if geometry.polygon_problem(flat) else ring
+    ring = walls.outline(pieces, half)
+    return None if geometry.polygon_problem(_points(ring)) else ring
 
 
 def _gap(pieces, half):
@@ -177,19 +183,33 @@ class _File:
         found = [self.add("IfcShapeRepresentation", self.contexts[name], name, type_, items) for name, type_, items in views]
         return self.add("IfcProductDefinitionShape", None, None, found)
 
+    def above(self, frame, height):
+        """All that is over a level or a slope (see `geometry.height`)."""
+        at, slope = geometry.height(height, frame.at), height[1:] if isinstance(height, tuple) else (0.0, 0.0)
+        x, y = frame.turned(slope)
+        up, along = math.hypot(x, y, 1.0), math.hypot(x, 1.0)
+        ways = [self.add("IfcDirection", way) for way in ((-x / up, -y / up, 1 / up), (1 / along, 0.0, x / along))]
+        plane = self.add("IfcPlane", self.add("IfcAxis2Placement3D", self.add("IfcCartesianPoint", (0.0, 0.0, at)), *ways))
+        return self.add("IfcHalfSpaceSolid", plane, _Raw(".F."))
+
     def body(self, frame, blocks):
-        """Blocks of (outline or [outline, *holes], underside, top) as solids; one too small to see is left out."""
-        out = []
+        """Blocks of (outline or [outline, *holes], underside, top) as solids; one too small to see is left out. A top is a level, or a list
+        of levels and slopes of which the lowest counts: with a slope among them every solid is pulled up past its top and cut off there."""
+        out, sloping = [], any(isinstance(top, tuple) for *_, high in blocks if isinstance(high, list) for top in high)
         for rings, low, high in blocks:
+            rings, tops = rings if isinstance(rings[0], list) else [rings], high if isinstance(high, list) else [high]
+            high = 1.0 + min(max(geometry.height(top, p) for p in _points(rings[0])) for top in tops) if sloping else min(tops)
             low, high = micro(low), micro(high)
-            outer, *inner = [self.curve(frame, ring) for ring in (rings if isinstance(rings[0], list) else [rings])]
+            outer, *inner = [self.curve(frame, ring) for ring in rings]
             if outer is None or high <= low:
                 continue
             kind, holes = ("IfcArbitraryProfileDefWithVoids", [inner]) if inner else ("IfcArbitraryClosedProfileDef", [])
             profile = self.add(kind, _Raw(".AREA."), None, outer, *holes)
             out.append(self.add("IfcExtrudedAreaSolid", profile, self.axes(0.0, 0.0, low),
                                 self.add("IfcDirection", (0.0, 0.0, 1.0)), high - low))
-        return "Body", "SweptSolid", out
+            for top in tops if sloping else ():
+                out[-1] = self.add("IfcBooleanClippingResult", _Raw(".DIFFERENCE."), out[-1], self.above(frame, top))
+        return "Body", "Clipping" if sloping else "SweptSolid", out
 
     def footprint(self, frame, rings):
         return "FootPrint", "Curve2D", [self.curve(frame, ring) for ring in rings]
@@ -267,22 +287,39 @@ def _opening(out, oid, item, wall, place):
     return found
 
 
+def _solids(wall, pieces, half, high, cover):
+    """A wall as its outline up to the roof; where the roof is not over all of it, or lower, up to its height, with blocks on top. Without
+    one outline to trust it is all blocks."""
+    ring, blocks = _outline(pieces, half), walls.blocks(wall, half, high, cover=cover)
+    tops = list(dict.fromkeys(top for _, _, top in blocks))
+    if ring and (tops == [high] or high not in tops):
+        return [(ring, 0.0, tops)]
+    if tops != [high]:
+        blocks = [block for _, *block in walls.apart([(None, *block) for block in blocks])]
+    if ring:
+        blocks = [part for ground, low, top in blocks for part in geometry.filled(ground, [low, high], [top])]
+    return [(ring, 0.0, [high])] * bool(ring) + [(polygon, 0.0 if isinstance(low, tuple) else low, [top])  # under a slope is wall too
+                                                 for polygon, low, top in _flat(blocks)]
+
+
 def _wall(out, eid, wall, openings, storey):
     """The wall and what fills its openings. A wall without a path keeps its sizes and has no place."""
     at = shape = length = place = None
+    high, cover = units.size(wall, "height"), walls.cover(wall, out.elements)
     if "path" in wall:
         pieces, half = walls.line(wall)
-        frame, high = _Frame(pieces[1].a, pieces[1].u), float(units.size(wall, "height"))
-        at = out.placement(storey, frame)
-        ring = _outline(pieces, half)
-        blocks = [(ring, 0.0, high)] if ring else _flat(walls.blocks(wall, half, high))
+        frame, blocks = _Frame(pieces[1].a, pieces[1].u), _solids(wall, pieces, half, float(high), cover)
+        at, tops = out.placement(storey, frame), {top for *_, tops in blocks for top in tops}
+        high = None if len(tops) > 1 or any(isinstance(top, tuple) for top in tops) else tops.pop()  # known where it is so all along
         axis = [(*p.a, p.sweep()) for p in pieces[1:-1]] + [(*pieces[-2].b, 0.0)]
         shape = out.shape(eid, ("Axis", "Curve2D", [out.curve(frame, axis, closed=False)]), out.body(frame, blocks))
         place = at, frame, pieces, half
         length = geometry.wall_length(wall)
+    if walls.over(wall, out.elements) and not cover:  # it rises to a roof that is not measured yet
+        high = None
     element = out.root(eid, "IfcWall", _name(eid, wall), None, None, at, shape, eid, None)
     out.quantities(eid, element, "Qto_WallBaseQuantities", [(name, "IfcQuantityLength", v) for name, v in (
-        ("Length", length), ("Width", units.size(wall, "thickness")), ("Height", units.size(wall, "height")))])
+        ("Length", length), ("Width", units.size(wall, "thickness")), ("Height", high))])
     layers = [out.add("IfcMaterialLayer", out.add("IfcMaterial", _label(layer["material"]), None, None), units.size(layer, "thickness"),
                       *[None] * 5) for layer in wall.get("layers", [])]
     if layers:

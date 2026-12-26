@@ -10,7 +10,7 @@ from unittest import mock
 from support import KINDS, HouseCase
 from test_gltf import Model
 
-from tools.house import doors, gltf, ifc, query, spec, states, walls
+from tools.house import doors, geometry, gltf, ifc, query, spec, states, walls
 
 UUID = "d17955e1-e678-4893-8514-a10b849594e3"  # of the example house
 TOKEN = re.compile(r"\s*(?:#(\d+)|'((?:[^']|'')*)'|(\.\w+\.)|([A-Z]\w*)(?=\()|(-?\d+\.\d*(?:E-?\d+)?|-?\d+)|([(),$*]))")
@@ -111,24 +111,47 @@ class Building:
         return [i for r in (self.all[product[6]][1][2] if product[6] else []) if self.all[r][1][1] == name for i in self.all[r][1][3]]
 
     def solids(self, product):
-        """[(rings in world coordinates, underside, top)] of a product."""
+        """[(rings in world coordinates, underside, top)] of a product; of a solid cut off along planes the top is a list of these."""
         out = []
         for item in self.shape(product):
+            tops = []
+            while self.all[item][0] == "IFCBOOLEANCLIPPINGRESULT":
+                way, item, half = self.all[item][1]
+                plane, agrees = self.all[half][1]
+                at, up, along = (self.all[n][1][0] for n in self.all[self.all[plane][1][0]][1])
+                assert (way, agrees) == (".DIFFERENCE.", ".F.") and abs(sum(a * b for a, b in zip(up, along, strict=True))) < 1e-8
+                (x, y, z), (ox, oy, oz) = (self.world(product[5], p) for p in (at, (0.0, 0.0, 0.0)))
+                ux, uy, uz = (a - b for a, b in zip(self.world(product[5], up), (ox, oy, oz), strict=True))
+                tops.append((z + (x * ux + y * uy) / uz, -ux / uz, -uy / uz))
             profile, axes, way, depth = self.all[item][1]
             assert self.all[way][1][0] == [0.0, 0.0, 1.0] and depth > 0
             curves = [self.all[profile][1][2], *(self.all[profile][1] + [[]])[3]]
             rings = [[self.world(product[5], self.axes(axes, (*p, 0.0))) for p in self.line(c)] for c in curves]
-            out.append(([[p[:2] for p in ring] for ring in rings], rings[0][0][2], rings[0][0][2] + depth))
+            low, rings = rings[0][0][2], [[p[:2] for p in ring] for ring in rings]
+            assert not tops or low + depth > filled(rings[0], low, tops)[1]  # it is pulled up past all of its top
+            out.append((rings, low, tops or [low + depth]))
         return out
 
     def box(self, product):
         found = self.solids(product)
         xy = [p for rings, _, _ in found for p in rings[0]]
         return ([*(min(p[i] for p in xy) for i in (0, 1)), min(low for _, low, _ in found)],
-                [*(max(p[i] for p in xy) for i in (0, 1)), max(high for _, _, high in found)])
+                [*(max(p[i] for p in xy) for i in (0, 1)), max(filled(rings[0], low, tops)[1] for rings, low, tops in found)])
 
     def volume(self, product):
-        return sum((area(rings[0]) - sum(map(area, rings[1:]))) * (high - low) for rings, low, high in self.solids(product))
+        return sum(filled(ring, low, tops)[0] * (-1 if n else 1) for rings, low, tops in self.solids(product) for n, ring in enumerate(rings))
+
+
+def filled(ring, low, tops):
+    """(the volume over a ring from `low` up to the lowest of some heights, the highest point of its top)."""
+    volume, peak, ring = 0.0, low, geometry.positive(ring)
+    for ear in geometry.triangles(ring):
+        for part, _, top in geometry.filled([ring[n] for n in ear], [low], tops):
+            over = [geometry.height(top, p) - low for p in part]
+            peak = max(peak, *(low + up for up in over))
+            for (a, b), (r, s) in zip(zip(part[1:], part[2:], strict=False), zip(over[1:], over[2:], strict=False), strict=True):
+                volume += area((part[0], a, b)) * (over[0] + r + s) / 3
+    return volume, peak
 
 
 def area(ring):
@@ -417,7 +440,7 @@ class Shape(Built):
                     p = b.world(wall[5], (*b.all[points][1][0][n - 1], 0))[:2]
                     self.assertAlmostEqual(abs(math.dist(p, centre) - 2), 0.07, places=5)
         _, window = b.one("IfcOpeningElement", "op-bay-window")
-        [([ring], low, high)] = b.solids(window)
+        [([ring], low, [high])] = b.solids(window)
         self.assertAlmostEqual(area(ring), 1.6 * 0.18, places=3)  # its width along the arc, a little deeper than the wall
         self.close([math.dist(p, centre) for p in ring], [2] * len(ring), 0.091)
         self.close((low, high), (0.6, 2.1))
