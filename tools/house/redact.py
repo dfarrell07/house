@@ -3,7 +3,7 @@
 import re
 
 SAFE_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,40}$", re.ASCII)  # a key or kind: lowercase, as the schema writes them
-SAFE_ID = re.compile(r"^[a-z]+(?:-[a-z0-9]+)+$", re.ASCII)  # an element id: prefix-slug, so a plain word never passes
+ID = re.compile(r"^[a-z]+(?:-[a-z0-9]+)+$", re.ASCII)  # an element id: prefix-slug, so a plain word never passes
 
 
 def shown_value(v):
@@ -35,5 +35,5 @@ def known_prefixes(prefixes):
 def shown_id(v):
     """An element id is repeated only when it has the id shape and starts with a prefix of a kind: a made-up
     prefix with a slug after it (`zz-some-words`) may be anything a person typed, so it is described instead."""
-    ok = isinstance(v, str) and len(v) <= 60 and SAFE_ID.fullmatch(v) and v.split("-")[0] in PREFIXES
+    ok = isinstance(v, str) and len(v) <= 60 and ID.fullmatch(v) and v.split("-")[0] in PREFIXES
     return repr(v) if ok else shown_value(v)
