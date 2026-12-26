@@ -92,6 +92,18 @@ pitch = { dim = "angle", min = "0.1 deg", max = "89 deg" }
 overhang = { dim = "length", min = "0 mm", max = "100 m" }
 thickness = { dim = "length", min = "1 mm" }  # square to the slope
 
+[slabs]
+prefix = "slab"
+required = ["level"]
+[slabs.fields]
+level = { ref = "lv" }
+form = { enum = ["ground", "floor"] }  # lies on the ground, or is carried by walls, beams or posts
+outline = { type = "polygon2" }
+holes = { type = "polygon2", many = true }
+top = { dim = "length", min = "-100 m", max = "100 m" }  # the upper face above the level's floor: 0 when left out
+thickness = { dim = "length", min = "1 mm" }
+layers = { many = true, items = { required = ["material", "thickness"], fields = { material = { type = "text" }, thickness = { dim = "length", min = "0.1 mm" } } } }
+
 [media]
 prefix = "med"
 required = ["form", "sha256", "taken"]

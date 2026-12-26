@@ -20,7 +20,7 @@ BOUNDS_SLACK_M = Fraction(3, 4)  # between the face of a wall and a room it boun
 # shared wall on its own (an inch along a corridor) and cuts the corners of a curved one with its own points.
 OVERLAP_TOLERANCE = Fraction(5, 100)
 FAR_M = 3  # a roof this far outside a wall that rises to it is another roof, whatever overhang nobody measured
-LAYER_SLACK_M = Fraction(5, 1000)  # layers, each rounded by its maker, may add up to 5 mm more than the wall read off a tape
+LAYER_SLACK_M = Fraction(5, 1000)  # layers, each rounded by its maker, may add up to 5 mm more than the whole read off a tape
 
 OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
 
@@ -58,6 +58,9 @@ def _run(elements, err, kinds):
         stairs.check(eid, item, f, elements, err)
     for eid, (item, f) in of["roofs"].items():
         roofs.check(eid, item, f, err)
+    for eid, (item, f) in of["slabs"].items():
+        _layers(eid, item, f, err, "slab")
+        _floor(eid, item, f, err, "slab")
     _openings_overlap(of["openings"], err)
     floors = {rid: floor for rid, floor in floors.items() if floor and not _leaving(elements[rid][1])}
     for rid in _rooms_overlap(floors, elements, err):
@@ -76,27 +79,33 @@ def _leaving(item):
     return item.get("status") == "demolish"
 
 
-def _room(eid, item, f, err):
-    """Report what is wrong within one room; returns its `[outline, *holes]`, or None when it has none or a problem was found."""
+def _floor(eid, item, f, err, what):
+    """The `[outline, *holes]` of a room or a slab, or None when it has none or a problem was found, reported here or before."""
     if "holes" in item and "outline" not in item:
-        err(f, item, "holes", f"{eid}.holes: a room with holes needs an `outline`")
+        err(f, item, "holes", f"{eid}.holes: a {what} with holes needs an `outline`")
     if item.get("outline") is None or item.get("holes", []) is None:
         return None
     outline = geometry.points(item["outline"], 3, "polygon")
     holes = _holes(eid, item, outline, f, err) if "holes" in item else []
-    if holes is None:
+    return None if holes is None else [outline, *holes]
+
+
+def _room(eid, item, f, err):
+    """Report what is wrong within one room; returns its `[outline, *holes]`, or None when it has none or a problem was found."""
+    floor = _floor(eid, item, f, err, "room")
+    if floor is None:
         return None
-    stated, real = units.size(item, "area", "area"), geometry.net_area([outline, *holes])
+    stated, real, holes = units.size(item, "area", "area"), geometry.net_area(floor), floor[1:]
     if stated is not None and abs(real - stated) > max(AREA_TOLERANCE * real, AREA_SLACK_M2):
         what = "its outline less its holes encloses" if holes else "its outline encloses"
         err(f, item, "area", f"{eid}.area is {_num(stated)} m2 but {what} {_num(real)} m2 "
                              f"(drop `area` to derive it, or fix the outline{' or its holes' if holes else ''})")
         return None
-    return [outline, *holes]
+    return floor
 
 
 def _holes(eid, item, outline, f, err):
-    """The room's holes, or None after reporting the ones that are too many, outside or meeting each other."""
+    """The holes of a room or a slab, or None after reporting the ones that are too many, outside or meeting each other."""
     if geometry.too_many(item["holes"]):
         err(f, item, "holes", f"{eid}.holes: at most {geometry.MAX_HOLES} holes and {geometry.MAX_POINTS} points in all")
         return None
@@ -160,7 +169,7 @@ def _bounds(floors, paths, elements, err):
 
 def _wall(eid, item, f, elements, err):
     """Report what is wrong within one wall; returns its (path, sagittas, length), or None when it has none or a problem was found."""
-    _layers(eid, item, f, err)
+    _layers(eid, item, f, err, "wall")
     for rid in item.get("bounds") or []:
         level = elements[rid][1].get("level")
         if None not in (level, item.get("level")) and level != item["level"]:
@@ -198,11 +207,11 @@ def _up_to(eid, item, f, elements, line, err):
         err(f, item, "up_to", f"{eid}.up_to names a roof that is wholly below its `height`: correct one of them, or leave it out")
 
 
-def _layers(eid, item, f, err):
-    """The layers may add up to less than the wall (not all are known), never to more."""
+def _layers(eid, item, f, err, what):
+    """The layers may add up to less than the wall or slab (not all are known), never to more."""
     thickness, total = units.size(item, "thickness"), sum(units.size(row, "thickness") for row in item.get("layers") or [])
     if thickness is not None and total > thickness + LAYER_SLACK_M:
-        err(f, item, "layers", f"{eid}.layers add up to {_num(total * 1000)} mm but the wall is {item['thickness'][:60]} thick: "
+        err(f, item, "layers", f"{eid}.layers add up to {_num(total * 1000)} mm but the {what} is {item['thickness'][:60]} thick: "
                                "correct a layer or the thickness (studs and the insulation between them are one layer)")
 
 

@@ -2,8 +2,8 @@
 
 
 def status(item, elements):
-    """An element's `status`, else that of what it is part of: an opening of its wall, a wall, room or stair of its level, a level of
-    its building. Furniture only stands in a room, so it takes nothing from it. None when nobody says. `elements` is an index,
+    """An element's `status`, else that of what it is part of: an opening of its wall, a wall, room, stair, roof or slab of its level, a
+    level of its building. Furniture only stands in a room, so it takes nothing from it. None when nobody says. `elements` is an index,
     id -> (kind, element, ...)."""
     for part_of in ("wall", "level", "building"):
         if item and "status" not in item and part_of in item:
