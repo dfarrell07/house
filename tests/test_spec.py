@@ -177,7 +177,7 @@ class WholeCheck(HouseCase):
                 ("houses/first/spec/a.yml", "schema_version: 1\nrooms: []\n", "nothing from a real house goes into plain files"),
                 ("houses/first/house.yml", "schema_version: 1\nid: other\n", "must equal the directory name 'first'"),
                 ("notes.md", "AGE-SECRET-" + "KEY-1" + "Q" * 58, "notes.md: holds an age secret key"),
-                (".git/info/scan-words", "timber frame\n", "spec/structure.yml:64: a private word"),
+                (".git/info/scan-words", "timber frame\n", "spec/structure.yml:65: a private word"),
                 ("fixtures/example/spec/structure.yml", structure.replace("order: 1", "order: one"), "lv-1.order"),
                 ("fixtures/example/states/x/state.yml", "schema_version: 1\n", "states/x/state.yml: missing key 'base'"),
                 ("fixtures/example/inventory/inventory.yml", "schema_version: 1\nitems:\n- id: it-a2b3\n", "it-a2b3: missing required field 'name'"),

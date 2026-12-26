@@ -57,6 +57,7 @@ walls:
     bounds: [rm-living]
     thickness: 140 mm
     height: 2.4 m
+    up_to: roof-main  # a gable end
     path: [[8.5 m, 0 m], [8.5 m, 5 m]]
     layers:
       - {material: wood siding, thickness: 20 mm}
@@ -80,12 +81,14 @@ walls:
     bounds: [rm-bedroom]
     thickness: 140 mm
     height: 2.4 m
+    up_to: roof-main
     path: [[0 m, 5 m], [0 m, 3 m]]
   - id: wall-w-02
     level: lv-1
     bounds: [rm-kitchen, rm-office]
     thickness: 140 mm
     height: 2.4 m
+    up_to: roof-main
     path: [[0 m, 3 m], [0 m, 0 m]]
   - id: wall-n-03
     level: lv-1
@@ -98,6 +101,7 @@ walls:
     bounds: [rm-office]
     thickness: 140 mm
     height: 2.4 m
+    up_to: roof-office
     path: [[-3 m, 3 m], [-3 m, 0 m]]
   - id: wall-s-03
     level: lv-1

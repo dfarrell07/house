@@ -82,7 +82,7 @@ class States(StateCase):
     def test_two_elements_that_both_changed_are_not_touched(self):
         got = self.touched("both", "  - {op: set, id: wall-e-01, expect: {thickness: 140 mm}, to: {thickness: 150 mm}}\n"
                                    "  - {op: set, id: op-e-window, expect: {width: 1.6 m}, to: {width: 1.5 m}}\n")
-        self.assertEqual(got, {"rm-living": "wall-e-01.bounds"})
+        self.assertEqual(got, {"rm-living": "wall-e-01.bounds", "roof-main": "wall-e-01.up_to"})
 
     def test_levels_and_buildings_neither_touch_nor_are_touched(self):
         self.assertEqual(self.touched("floor", "  - {op: set, id: lv-1, expect: {elevation: 0 m}, to: {elevation: 0.1 m}}\n"

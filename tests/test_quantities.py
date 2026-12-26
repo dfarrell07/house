@@ -80,6 +80,10 @@ class Walls(QuantityCase):
                          ["wall-n-02", "", "lv-1", "rm-living", "", "4.674", "2.400", "0.140", "11.218", "2.400", "8.818"])
         self.assertEqual(list(walls["wall-i-03"].values()),
                          ["wall-i-03", "", "lv-1", "rm-kitchen rm-bedroom", "", "4.000", "2.400", "0.100", "9.600", "0.000", "9.600"])
+        # a gable end: 2.4 m x 5 m and up to the roof of 30 deg, whose low sides are 0.07 m past both ends of the centreline
+        above = (0.07 + 2.57) / 2 * math.tan(math.radians(30)) * 5
+        self.assertEqual(list(walls["wall-e-01"].values()),
+                         ["wall-e-01", "", "lv-1", "rm-living", "", "5.000", "2.400", "0.140", f"{12 + above:.3f}", "1.920", f"{10.08 + above:.3f}"])
 
     def test_the_name_and_the_rooms_are_as_written(self):
         self.structure("    status: existing\n    bounds: [rm-kitchen]\n", "    name: Sink wall\n")
@@ -152,11 +156,11 @@ class Materials(QuantityCase):
     def test_the_example(self):
         self.assertEqual(quantities.render(self.house, KINDS, "materials"), """\
 material,thickness_mm,status,net_area_m2,volume_m3,walls,walls_without_area
-drywall,12.500,,29.098,0.364,wall-e-01 wall-i-01 wall-n-02,
-insulated timber frame,95.000,,18.898,1.795,wall-e-01 wall-n-02,
-sheathing board,12.500,,18.898,0.236,wall-e-01 wall-n-02,
+drywall,12.500,,32.908,0.411,wall-e-01 wall-i-01 wall-n-02,
+insulated timber frame,95.000,,22.708,2.157,wall-e-01 wall-n-02,
+sheathing board,12.500,,22.708,0.284,wall-e-01 wall-n-02,
 timber frame,75.000,,5.100,0.382,wall-i-01,
-wood siding,20.000,,18.898,0.378,wall-e-01 wall-n-02,
+wood siding,20.000,,22.708,0.454,wall-e-01 wall-n-02,
 """)
 
     def test_the_example_layers_fill_their_walls(self):
@@ -176,13 +180,13 @@ wood siding,20.000,,18.898,0.378,wall-e-01 wall-n-02,
                                  ["cork", "10.000", status, "8.160", "0.082", "wall-n-01", ""])
                 self.assertEqual(list(found["drywall", "12.500", status].values())[3:], ["8.160", "0.102", "wall-n-01", ""])
                 self.assertEqual(list(found["drywall", "12.500", ""].values())[3:],
-                                 ["29.098", "0.364", "wall-e-01 wall-i-01 wall-n-02", ""])
+                                 ["32.908", "0.411", "wall-e-01 wall-i-01 wall-n-02", ""])
 
     def test_boards_of_another_thickness_are_another_row(self):
         self.structure("{material: drywall, thickness: 12.5 mm}", "{material: drywall, thickness: 5/8 in}")  # wall-n-02
         self.structure("{material: drywall, thickness: 12.5 mm}", "{material: drywall, thickness: 1.25 cm}")  # wall-e-01, as thick
         found = {k: list(r.values())[3:] for k, r in self.table("materials").items() if k[0] == "drywall"}
-        self.assertEqual(found, {("drywall", "12.500", ""): ["20.280", "0.254", "wall-e-01 wall-i-01", ""],
+        self.assertEqual(found, {("drywall", "12.500", ""): ["24.091", "0.301", "wall-e-01 wall-i-01", ""],
                                  ("drywall", "15.875", ""): ["8.818", "0.140", "wall-n-02", ""]})
 
     def test_thinner_boards_come_first(self):
@@ -199,7 +203,7 @@ wood siding,20.000,,18.898,0.378,wall-e-01 wall-n-02,
         found = self.table("materials")
         self.assertEqual(list(found["cork", "10.000", ""].values()), ["cork", "10.000", "", "", "", "", "wall-n-01"])
         self.assertEqual(list(found["drywall", "12.500", ""].values())[3:],
-                         ["29.098", "0.364", "wall-e-01 wall-i-01 wall-n-02", "wall-n-01"])
+                         ["32.908", "0.411", "wall-e-01 wall-i-01 wall-n-02", "wall-n-01"])
 
 
 class Cells(QuantityCase):
@@ -258,7 +262,7 @@ class Command(QuantityCase):
         self.assertEqual(self.command("quantities", table="openings", state="nothing")[:2], (1, ""))
         with states.derived_house(self.house, KINDS, SEALED, "kitchen-reno") as view:
             found = self.table("materials", view)
-        self.assertEqual(found["drywall", "12.500", ""]["net_area_m2"], "25.738")
+        self.assertEqual(found["drywall", "12.500", ""]["net_area_m2"], "29.548")
         self.assertEqual(found["timber frame", "75.000", ""]["net_area_m2"], "3.420")
 
     def test_sealed_kinds_never_appear(self):
