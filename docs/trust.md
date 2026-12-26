@@ -3,11 +3,11 @@
 Green checks are not enough for a change that can affect who reads the sealed data. A pull request that changes a protected file
 passes the **Trust approval** check only with an owner's signature, made with a hardware key that takes a touch.
 
-Protected is every file but `README.md` and what is under `docs/`, `tests/`, `fixtures/` and `houses/`: code, git hooks, CI, pinned
-packages, the schema, `policy.toml` and `trust/` each run on an owner's computer or decide what is sealed. Protected wherever they are:
-recipients files, symlinks and submodules, and the documents an owner follows about keys and trust (`GUIDES` in
-`tools/house/trust.py`: this file, the owners' guide, the runbook, the decisions and the like). `make trust-check` names the
-protected files of your branch.
+Protected is every file but `README.md` and what is under `docs/`, `fixtures/`, `houses/`, `schemas/`, `tests/` and `tools/house/`:
+the sealing code and the guard (`tools/foundation/`), the `Makefile`, which picks the Python that they run with, git hooks, CI,
+pinned packages, agent settings, `AGENTS.md`, `policy.toml` and `trust/`. Protected wherever they are: recipients files, `.gitattributes`,
+symlinks, submodules, names beyond ASCII, this check (`tools/house/trust.py`), and the documents an owner follows about keys and trust
+(`NEVER_FREE` there: this file, the owners' guide, the runbook, the open decisions and the like). `make trust-check` names the protected files of your branch.
 
 ## Owner: once
 
@@ -33,6 +33,10 @@ protected files of your branch.
   it is on the default branch. If **Trust approval** never shows up, CI did not run (renamed, deleted, awaiting approval). It judges
   protected files only, so it is green for a change CI rejects: CI is its own required check.
 - A key type of `sk-` is meant for hardware, but the public key alone does not prove it. Add only a key you made yourself.
+- The specs' own code is not protected: every commit runs `tools/house/`, it reads an unlocked inventory, and with
+  `schemas/kinds.toml` it says what must be sealed. There a review panel and green CI are all that stands between a bad change and
+  an owner's computer. Code that runs at a commit can also replace the Python in `.venv`, so it reaches `make seal`, `make unlock`
+  and `make approve-trust` too.
 - `tests/` is not protected, and `make gate` runs the tests: run it only on code you have read.
 - Any workflow can name a job **Trust approval**, and a pull request's own workflow runs as GitHub Actions too. Before merging
   a change under `.github/`, read it in full and treat any `checks: write` in a pull request workflow as hostile, since a later
