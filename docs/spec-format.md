@@ -336,7 +336,7 @@ a `'` in front, and a line break in a text becomes a space.
 (`make -s plan HOUSE=example > build/plan.svg`; `build/` is ignored). `LEVEL` may be left out when there is one level. It draws
 room outlines with their names, walls (`path` stroked at `thickness`), openings (door, window and passage look different), stairs, a
 scale bar and a "not for construction" note; x runs right and y down the page. A door with `hinge` and `swing` is drawn open at
-90 degrees, with the quarter circle its leaf passes over. Sealed kinds never appear. The output depends only on the spec. A label is
+90 degrees, with the quarter circle its leaf passes over. Roofs are not drawn. Sealed kinds never appear. The output depends only on the spec. A label is
 kept on its piece: turned a quarter or drawn a little smaller when that makes it fit, else left out (the shape and its id stay). A
 piece with an `outline` is judged by its bounding box. A room always keeps its name, as large as the floor beside a stair well or in
 one arm of an L allows, and off stairs and furniture where a step up or down does that.
@@ -362,7 +362,7 @@ point `[x, y]` of the spec is at `(x, -y)`.
   two openings), or where the wall passes closer to itself than its thickness; all of the wall is still inside it.
 - `DOORS`: one line in the gap and, for a door with `hinge` and `swing`, the leaf open at 90 degrees with a true quarter circle.
   `WINDOWS`: three lines in the gap. `PASSAGES`: two dashed ones. `FURNITURE`: footprints; a point when the size is unknown.
-  The name on `TEXT` turns or shrinks to fit the piece as in the plan, but is never left out.
+  The name on `TEXT` turns or shrinks to fit the piece as in the plan, but is never left out. Roofs are left out, as in the plan.
 - `STAIRS`: the outline, a line at every riser and an arrow the way one walks, on both levels the stair joins; the word "up" or
   "down" is on `TEXT`.
 - `ROOMS`: outlines and holes as written in the spec, usually along the middle of the walls. The area on layer `TEXT` is that of
