@@ -105,6 +105,19 @@ class Query(HouseCase):
         self.assertIn("\n- id: rm-den\n  level: TODO\n", text)
         self.assertEqual(len(doc["rooms"]), 2)
 
+    def test_new_leaves_a_comment_with_the_kind_that_follows(self):
+        before, after = "schema_version: 1\nrooms:\n  - id: rm-a\n  # upstairs\n", "\n# outside\n\n# and in\nwalls: []\n"
+        self.assertEqual(self.scaffold_into(before + after)[0], before + "  - id: rm-den\n    level: TODO\n" + after)
+
+    def test_new_leaves_a_comment_with_the_element_it_ends(self):
+        head = "schema_version: 1\nrooms:\n  - id: rm-a\n"
+        for ours, after in (("#    height: 8 ft\n", "\n# outside\nwalls: []\n"), ("# height: 8 ft\n# to the beam\n", "walls: []\n"),
+                            ("#height: 8 ft\n", "walls: []\n"), ("# to the beam\n", "\nwalls: []\n"), ("", "# outside\n#  and in\nwalls: []\n"),
+                            ("\n# not yet built\n\n# - id: rm-b\n", "walls: []\n"), ("\n#   height: 8 ft\n", "\n# outside: brick\nwalls: []\n"),
+                            ("#    height: 8 ft\n", ""), ("\n# the attic is still to come\n", "")):
+            with self.subTest(ours=ours, after=after):
+                self.assertEqual(self.scaffold_into(head + ours + after)[0], head + ours + "  - id: rm-den\n    level: TODO\n" + after)
+
     def test_new_handles_quoted_and_spaced_kind_keys_and_flow_lists(self):
         for head in ('"rooms":', "'rooms':", "rooms :", "rooms: []", "rooms: [ ]  # none yet"):
             text, doc = self.scaffold_into(f"schema_version: 1\n{head}\nwalls: []\n")

@@ -173,6 +173,11 @@ def new(house_dir, kinds, kind, eid):
     end = start + 1
     while end < len(lines) and (not lines[end].strip() or lines[end][0] in " -#"):
         end += 1
+    if end < len(lines):  # a comment at the margin goes with the key that follows, unless it or one below it names a field of this kind
+        after, field = end, re.compile(rf"#\s*(-\s+)?({'|'.join(['id', *schema['fields']])})\s*:")
+        end = 1 + max(i for i in range(start, after) if lines[i].strip() and (lines[i][0] != "#" or field.match(lines[i])))
+        # that one keeps the rest of its block, and a note right under the element stays if a blank line follows it
+        end = next((i for i in range(end, after) if not lines[i].strip()), after if lines[end - 1][0] == "#" else end)
     while not lines[end - 1].strip():
         end -= 1
     indent = next((m.group(1) for t in lines[start + 1:end] if (m := re.match(r"(\s*)-\s", t))), "  ")  # as the other items have it
