@@ -47,11 +47,9 @@ def _document(path, keys, required):
     if not path.is_file():
         raise StateError(f"{path}: is missing")
     problems = []
-    doc = spec._read(path, problems)
-    if problems:
+    doc = spec.document(path, problems)
+    if doc is None:
         raise StateError(*problems)
-    if not isinstance(doc, dict) or not spec._is_one(doc.get("schema_version")):
-        raise StateError(f"{path}: needs schema_version: 1")
     problems = [f"{path}: unknown key {shown_name(k)}" for k in doc if k not in keys]
     problems += [f"{path}: missing key {k!r}" for k in sorted(required) if k not in doc]
     if problems:
@@ -128,7 +126,6 @@ def _operate(op, elements, gone, kinds):
     name = op["op"]
     if set(op) != OP_KEYS[name]:
         return f"a {name} operation takes exactly {', '.join(sorted(OP_KEYS[name]))}"
-    sealed = {k["prefix"] for k in kinds.values() if k.get("sealed")}
     if name == "add":
         kind, element = op["kind"], op["element"]
         if not isinstance(kind, str) or kind not in kinds:
@@ -146,7 +143,7 @@ def _operate(op, elements, gone, kinds):
         return None
     eid = op["id"]
     if not isinstance(eid, str) or eid not in elements:
-        if isinstance(eid, str) and eid.split("-")[0] in sealed:
+        if isinstance(eid, str) and eid.split("-")[0] in spec.prefixes(kinds, sealed=True):
             return "plain data cannot refer to a sealed kind"
         return f"no element {shown_id(eid)}"
     kind, data = elements[eid]
@@ -244,9 +241,9 @@ def as_built(house_dir, kinds):
 def apply(house_dir, kinds, sid):
     """(elements of the state, ids that may not be used again)."""
     house_dir = Path(house_dir)
-    known_prefixes(k["prefix"] for k in kinds.values() if not k.get("sealed"))
+    known_prefixes(spec.prefixes(kinds, sealed=False))
     elements = as_built(house_dir, kinds)
-    gone = spec._retired(house_dir / spec.RETIRED, kinds, set(), [])
+    gone = spec.retired(house_dir, kinds)
     for path, doc in _chain(house_dir, sid):
         for number, op in enumerate(doc["operations"], 1):
             why = _operate(op, elements, gone, kinds)
