@@ -103,6 +103,7 @@ class Plan(HouseCase):
         (self.house / "spec" / "structure.yml").write_text(
             "schema_version: 1\nbuildings:\n  - id: bld-main\n    name: B\nlevels:\n  - id: lv-1\n    building: bld-main\n    elevation: 0 m\n"
             "rooms:\n  - id: rm-kitchen\n    level: lv-1\nzones:\n  - id: zn-kitchen-reno\n    rooms: [rm-kitchen]\n    purpose: work_area\n")
+        (self.house / "spec" / "ceilings.yml").unlink()
         shutil.rmtree(self.house / "states")
         code, out, err = self.command("plan")
         self.assertEqual((code, out), (1, ""))

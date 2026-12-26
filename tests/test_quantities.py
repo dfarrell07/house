@@ -45,7 +45,7 @@ class Rooms(QuantityCase):
     def test_the_example(self):
         self.assertEqual(quantities.render(self.house, KINDS, "rooms"), """\
 id,name,level,status,floor_area_m2,perimeter_m,height_m,volume_m3
-rm-bedroom,Bedroom,lv-1,,8.000,12.000,2.438,19.507
+rm-bedroom,Bedroom,lv-1,,8.000,12.000,3.460,23.019
 rm-kitchen,Kitchen,lv-1,,12.000,14.000,2.438,29.261
 rm-living,Living room,lv-1,,23.134,19.169,2.438,56.411
 rm-office,Office,lv-1,,9.000,12.000,2.438,21.946
@@ -79,7 +79,7 @@ class Walls(QuantityCase):
         self.assertEqual(list(walls["wall-n-02"].values()),
                          ["wall-n-02", "", "lv-1", "rm-living", "", "4.674", "2.400", "0.140", "11.218", "2.400", "8.818"])
         self.assertEqual(list(walls["wall-i-03"].values()),
-                         ["wall-i-03", "", "lv-1", "rm-kitchen rm-bedroom", "", "4.000", "2.400", "0.100", "9.600", "0.000", "9.600"])
+                         ["wall-i-03", "", "lv-1", "rm-kitchen rm-bedroom", "", "4.000", "2.400", "0.100", "14.380", "0.000", "14.380"])  # up to the roof, 3.595 m there
         # a gable end: 2.4 m x 5 m and up to the roof of 30 deg, whose low sides are 0.07 m past both ends of the centreline
         above = (0.07 + 2.57) / 2 * math.tan(math.radians(30)) * 5
         self.assertEqual(list(walls["wall-e-01"].values()),
