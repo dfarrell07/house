@@ -336,10 +336,16 @@ def outside(poly, other):
     return _less(poly, other) if common(poly, other) else [poly]
 
 
+def _pieces(ring):
+    """An outline with a positive shoelace area as convex pieces: itself when it is one."""
+    if all(cross(a, b, c) >= 0 for a, b, c in zip(ring, ring[1:] + ring[:1], ring[2:] + ring[:2], strict=True)):
+        return [ring]
+    return [[ring[n] for n in ear] for ear in triangles(ring) or []]
+
+
 def convex(rings):
     """An outline less its holes, `[outline, *holes]`, as convex pieces; none of an outline too fine for it."""
-    pieces, *holes = ([[ring[n] for n in ear] for ear in triangles(ring) or []]
-                      for ring in (positive([(float(x), float(y)) for x, y in ring]) for ring in rings))
+    pieces, *holes = (_pieces(positive([(float(x), float(y)) for x, y in ring])) for ring in rings)
     for part in chain(*holes):
         pieces = [left for piece in pieces for left in outside(piece, part)]
     return pieces
@@ -365,6 +371,17 @@ def partings(one, two):
 def height(slope, p):
     """The height of a level or a slope over a plan point."""
     return slope[0] + slope[1] * p[0] + slope[2] * p[1] if isinstance(slope, tuple) else slope
+
+
+def lifted(slope, by):
+    """A level or a slope `by` metres higher."""
+    return (slope[0] + by, *slope[1:]) if isinstance(slope, tuple) else slope + by
+
+
+def volume(poly, high):
+    """The volume in m3 over convex ground up to a height."""
+    return sum(cross(poly[0], p, q) * (height(high, poly[0]) + height(high, p) + height(high, q))
+               for p, q in zip(poly[1:], poly[2:], strict=False)) / 6
 
 
 def parted(poly, one, two):

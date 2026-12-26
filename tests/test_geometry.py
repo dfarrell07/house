@@ -11,6 +11,7 @@ from tools.house import checks, geometry
 SQUARE = "[[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]"
 NORTH = "path: [[0 m, 0 m], [4 m, 0 m]]"  # of wall-n-01, with op-n-window at 1 m, 1.2 m wide, 0.9 m to 2.1 m high
 HUGE = "1" + "0" * 400
+SQUARE10 = pts((0, 0), (10, 0), (10, 10), (0, 10))
 ELL = ((0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4))
 
 
@@ -73,6 +74,22 @@ class Shapes(unittest.TestCase):
         for path, low, high, across in ((bent, 3.5, 4.5, True), (bent, 0, 7, True), (bent, 1, 4, False), (bent, 4, 6, False), (straight, 1, 3, False),
                                         (bent, 3.9995, 5, False), (bent, 1, 4.0005, False), (bent, 3.998, 5, True), (bent, 1, 4.002, True)):
             self.assertEqual(geometry.corner_between(path, low, high), across, (low, high))
+
+
+    def test_an_outline_less_its_holes_is_convex_pieces(self):
+        hole = [(F(x) + 1, F(y) + 1) for x, y in ELL]
+        for rings, area, count in (([SQUARE10], 100, 1), ([pts(*ELL)], 12, 4), ([SQUARE10, hole], 88, None), ([hole[::-1]], 12, 4)):
+            pieces = geometry.convex(rings)
+            self.assertAlmostEqual(sum(map(geometry.convex_area, pieces)), area)
+            self.assertIn(count, (None, len(pieces)))
+            for piece in pieces:
+                self.assertTrue(all(geometry.cross(*corner) >= 0 for corner in zip(piece, piece[1:] + piece[:1], piece[2:] + piece[:2], strict=True)))
+                self.assertFalse(len(rings) > 1 and geometry.within([sum(v) / len(piece) for v in zip(*piece, strict=True)], hole))
+
+    def test_the_volume_up_to_a_height(self):
+        square = geometry.convex([SQUARE10])[0]
+        self.assertAlmostEqual(geometry.volume(square, 2), 200)
+        self.assertAlmostEqual(geometry.volume(square, (1, 0.5, 0)), 350)  # 1 m to 6 m
 
 
 class Fields(HouseCase):

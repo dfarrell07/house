@@ -67,7 +67,7 @@ gltf: ## [OUT=file.glb]  a 3D model, in build/ by default
 ifc: ## [OUT=file.ifc]  a building model for architects' programs, in build/ by default
 	@$(TOOL) ifc $(AS) $(if $(OUT),--out "$(OUT)")
 
-quantities: ## TABLE=rooms|walls|openings|materials|roofs|slabs  one CSV table on stdout
+quantities: ## TABLE=rooms|walls|openings|materials|roofs|slabs|ceilings  one CSV table on stdout
 	@$(TOOL) quantities $(AS) --table "$(TABLE)"
 
 state-diff: ## the ids that the future state STATE adds, changes, removes and touches

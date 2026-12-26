@@ -1,5 +1,5 @@
-"""`python3 -m tools.house quantities --table T`: rooms, walls, openings, materials, roofs or slabs of one house as
-one CSV table, to plan and buy from.
+"""`python3 -m tools.house quantities --table T`: rooms, walls, openings, materials, roofs, slabs or ceilings of one house
+as one CSV table, to plan and buy from.
 
 Values are exact until the one rounding to three decimals (a millimetre, a litre) when a cell is written, in the unit its column
 names. A cell is empty where the spec does not say. A wall's face is its centreline length times its height, or up to its roof, less its
@@ -11,7 +11,7 @@ import io
 import re
 from fractions import Fraction
 
-from . import geometry, phase, query, roofs, slabs, units, walls
+from . import ceilings, geometry, phase, query, roofs, slabs, units, walls
 
 FORMULA = re.compile(r"[\s\x00]*[=+\-@\uff1d\uff0b\uff0d\uff20]|[\t\r\n]")  # text a spreadsheet may run, = + - @ also in full width
 
@@ -38,13 +38,21 @@ def _of_kind(found, kind):
     return [(e, item, phase.status(item, found)) for e, (k, item, _) in found.items() if k == kind]
 
 
+def _under(rid, area, height, status, found):
+    """The volume of a room up to its ceilings, or up to its height where it has none."""
+    if not ceilings.of(rid, found, status):
+        return _times(area, height)
+    volume = ceilings.volume(rid, found)
+    return None if volume is None else _exact(volume)
+
+
 def _rooms(found):
     for rid, r, status in _of_kind(found, "rooms"):
         area, perimeter, height = units.size(r, "area", "area"), None, units.size(r, "height")
         if "outline" in r:
             (first, *rest), *_ = rings = geometry.room_rings(r)
             area, perimeter = geometry.net_area(rings), _exact(geometry.length([first, *rest, first]))
-        yield rid, r.get("name"), r["level"], status, area, perimeter, height, _times(area, height)
+        yield rid, r.get("name"), r["level"], status, area, perimeter, height, _under(rid, area, height, status, found)
 
 
 def _openings(found):
@@ -103,6 +111,13 @@ def _slabs(found):
         yield sid, s.get("name"), s["level"], s.get("form"), status, slabs.heights(s)[1], units.size(s, "thickness"), area, volume
 
 
+def _ceilings(found):
+    for cid, c, status in _of_kind(found, "ceilings"):
+        known = ceilings.derived(c, found[c["room"]][1])
+        pitch, lowest, highest, area = (_exact(known[k]) if k in known else None for k in ("pitch", "lowest", "highest", "area"))
+        yield cid, c.get("name"), c["room"], c["form"], status, pitch, lowest, highest, units.size(c, "thickness"), area
+
+
 TABLES = {
     "rooms": (_rooms, ("id", "name", "level", "status", "floor_area_m2", "perimeter_m", "height_m", "volume_m3")),
     "walls": (_walls, ("id", "name", "level", "rooms", "status", "length_m", "height_m", "thickness_m", "gross_area_m2",
@@ -111,6 +126,7 @@ TABLES = {
     "materials": (_materials, ("material", "thickness_mm", "status", "net_area_m2", "volume_m3", "elements", "elements_without_area")),
     "roofs": (_roofs, ("id", "name", "level", "form", "status", "pitch_deg", "eaves_m", "ridge_m", "overhang_m", "thickness_m", "area_m2")),
     "slabs": (_slabs, ("id", "name", "level", "form", "status", "top_m", "thickness_m", "area_m2", "volume_m3")),
+    "ceilings": (_ceilings, ("id", "name", "room", "form", "status", "pitch_deg", "lowest_m", "highest_m", "thickness_m", "area_m2")),
 }
 
 

@@ -5,7 +5,7 @@ What the tools make of the spec of a house ([spec-format.md](spec-format.md)): d
 | Command | Gives |
 | --- | --- |
 | `make export` | the whole plain spec as JSON on stdout |
-| `make quantities TABLE=rooms` | one CSV table on stdout: `rooms`, `walls`, `openings`, `materials`, `roofs` or `slabs` |
+| `make quantities TABLE=rooms` | one CSV table on stdout: `rooms`, `walls`, `openings`, `materials`, `roofs`, `slabs` or `ceilings` |
 | `make plan [LEVEL=lv-1]` | one level as an SVG floor plan on stdout |
 | `make dxf [LEVEL=lv-1]` | the same level as a CAD drawing (DXF) on stdout |
 | `make gltf [OUT=file.glb]` | a 3D model, in `build/` when `OUT` is left out |
@@ -33,12 +33,13 @@ They are shown, never enforced; a state that needs one to hold says so in its [c
 
 | Of a | Derived |
 | --- | --- |
-| room with an `outline` | `area`, less its holes |
+| room with an `outline` | `area`, less its holes; `volume`, when it has [ceilings](spec-format.md#ceilings) |
 | wall with a `path` | `length`, along its arcs |
 | door that says how it hangs | `opens` ([doors](spec-format.md#doors)) |
 | stair | `rise`, `going` ([stairs](spec-format.md#stairs)) |
 | roof | `pitch`, `ridge`, `area` ([roofs](spec-format.md#roofs)) |
 | slab with an `outline` | `area`, less its holes, and with a `thickness` its `volume` ([slabs](spec-format.md#slabs)) |
+| ceiling | `pitch`, `lowest`, `highest`, `area` ([ceilings](spec-format.md#ceilings)) |
 | pipe with a `length` and a `fall` | `slope` ([water](spec-format.md#water)) |
 | circuit or panel | `load`, `capacity`, `utilisation` ([panels](spec-format.md#panels)) |
 
@@ -49,6 +50,8 @@ out exactly and rounded once, to three decimals, so a product of two rounded cel
 where the spec does not say. `status` is the one in force ([what goes and what comes](spec-format.md#what-goes-and-what-comes)).
 
 - `rooms`: the floor area is that of the outline less its holes, else the stated `area`; the perimeter is that of the outline.
+  `volume_m3` is up to the height, or under the room's ceilings: empty when one of them is not measured, or more than a tenth of
+  the floor has neither.
 - `walls`: `rooms` are those it `bounds`. Areas are of one face, measured on the centreline and up to the roof that the wall rises
   to; corners are not adjusted, and the real faces of a curved wall are a little longer and shorter. An opening to be demolished cuts nothing from a wall that stays, so
   the patch that closes it counts as that wall, and a new one cuts it. A wall that is itself to be demolished has the openings it
@@ -60,6 +63,7 @@ where the spec does not say. `status` is the one in force ([what goes and what c
   `path`, an `outline` or a measured roof to rise to.
 - `roofs`: the derived `pitch`, `ridge` and `area` beside the sizes as written. One roofing square is 100 ft2, or 9.29 m2.
 - `slabs`: area and volume are less the holes. A cubic yard of concrete is 0.765 m3.
+- `ceilings`: the derived figures; where a soffit lies under another ceiling, both areas count.
 
 Text that a spreadsheet could run as a formula (it starts with `=`, `+`, `-` or `@`, full-width ones too, a tab or a line break)
 gets a `'` in front, and a line break becomes a space.
@@ -69,7 +73,7 @@ gets a `'` in front, and a line break becomes a space.
 Rooms with their names, walls, openings (door, window and passage look different), stairs, furniture and a scale bar; x runs right
 and y down the page. Not for construction. A door that says how it hangs is open at 90 degrees with the quarter circle its leaf
 passes over. A stair shows every riser, on both levels it joins, and an arrow the way one walks, with "up" or "down". Holes show
-the page. A piece of unknown size is a marker. Roofs and slabs are left out.
+the page. A piece of unknown size is a marker. Roofs, slabs and ceilings are left out.
 
 A name is kept on its piece: turned a quarter or drawn a little smaller when that makes it fit, else left out (the shape and its
 id stay). A room always keeps its name, clear of stairs and furniture where it can be.

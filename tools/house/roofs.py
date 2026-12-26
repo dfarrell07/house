@@ -204,15 +204,16 @@ def underside(item, up=0.0):
     return out
 
 
-def lines(item):
-    """What `show` adds for a roof."""
+def lines(item, figures=derived):
+    """What `show` adds for a roof, or for a ceiling with the `figures` of one."""
     try:
-        found = derived(item)
+        found = figures(item)
     except (LookupError, TypeError, ValueError, ArithmeticError):  # `check` reports it
         return []
     if not found:
         return []
-    ridge = f", underside up to {found['ridge']:.2f} m above the floor" if "ridge" in found else ""
+    top = found.get("ridge", found.get("highest"))
+    ridge = "" if top is None else f", underside up to {top:.2f} m above the floor"
     twelve = 12 * math.tan(math.radians(found["pitch"]))
     return [f"pitch {found['pitch']:.1f} deg ({twelve:.1f} in 12){ridge}, {found['area']:.1f} m2 along the slope"]
 

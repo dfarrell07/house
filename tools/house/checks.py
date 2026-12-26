@@ -10,16 +10,18 @@ from collections import Counter, defaultdict
 from fractions import Fraction
 from itertools import combinations, pairwise
 
-from . import doors, furnishings, geometry, phase, roofs, stairs, units, walls, water
+from . import ceilings, doors, furnishings, geometry, phase, roofs, stairs, units, walls, water
 from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
 AREA_SLACK_M2 = Fraction(5, 100)  # ... or 0.05 m2, whichever is larger (rounded tape-measure figures)
-BOUNDS_SLACK_M = Fraction(3, 4)  # between the face of a wall and a room it bounds: a service void, or a closet or bay left out of the room
+BOUNDS_SLACK_M = Fraction(3, 4)  # between the face of a wall and a room it bounds: a service void, or a closet or bay left out of the room;
+# and how far a ceiling may be drawn past its room: one by the outer face of a thick wall, the other by the inner, at a corner
 # Two rooms may share 5 % of the smaller one, or AREA_SLACK_M2: more than a stated area may be off, because each outline rounds the
 # shared wall on its own (an inch along a corridor) and cuts the corners of a curved one with its own points.
 OVERLAP_TOLERANCE = Fraction(5, 100)
 FAR_M = 3  # a roof this far outside a wall that rises to it is another roof, whatever overhang nobody measured
+SUNK_M = 0.25  # a ceiling may come out this far below the floor: a pitch is read to a degree or two
 LAYER_SLACK_M = Fraction(5, 1000)  # layers, each rounded by its maker, may add up to 5 mm more than the whole read off a tape
 
 OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
@@ -61,6 +63,8 @@ def _run(elements, err, kinds):
     for eid, (item, f) in of["slabs"].items():
         _layers(eid, item, f, err, "slab")
         _floor(eid, item, f, err, "slab")
+    for eid, (item, f) in of["ceilings"].items():
+        _ceiling(eid, item, f, elements, err)
     _openings_overlap(of["openings"], err)
     floors = {rid: floor for rid, floor in floors.items() if floor and not _leaving(elements[rid][1])}
     for rid in _rooms_overlap(floors, elements, err):
@@ -114,6 +118,36 @@ def _holes(eid, item, outline, f, err):
     for i, why in found:
         err(f, item, "holes", f"{eid}.holes[{i}] {why}")
     return None if found else holes
+
+
+def _ceiling(eid, item, f, elements, err):
+    """A ceiling fits its form and hangs in its room: not past its outline, nor below the floor or above its `height` where no other ceiling
+    is lower."""
+    if item.get("room") is None:
+        return
+    room = elements[item["room"]][1]
+    ceilings.check(eid, item, room, f, err)
+    outline = ceilings.as_roof(item, room).get("outline")
+    if "holes" in item and "outline" not in {*item, *room}:
+        err(f, item, "holes", f"{eid}.holes: a ceiling with holes needs an `outline`, its own or that of its room")
+    elif None not in (outline, item.get("holes")):
+        _holes(eid, item, geometry.points(outline, 3, "polygon"), f, err)
+    if _leaving(item):  # it may be left behind by the new outline or height of its room, as furniture may
+        return
+    if None not in (item.get("outline"), room.get("outline")):
+        own, floor = (geometry.points(shape["outline"], 3, "polygon") for shape in (item, room))
+        middles = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in geometry.sides(own)]
+        if not all(geometry.near([p, p], floor, BOUNDS_SLACK_M) for p in own + middles):
+            err(f, item, "outline", f"{eid}.outline lies partly outside {item['room']}: correct one of them, or name the room it is in")
+    ground = geometry.convex(geometry.room_rings(room)) if None not in (room.get("outline"), room.get("holes", [])) else []
+    own, together = {high for _, high in ceilings.surface(item, room)}, ceilings.of(item["room"], elements, phase.status(item, elements))
+    found = [geometry.height(high, p) for piece, high in ceilings.over(ground, room, together) if high in own for p in piece]
+    stated, limit = {key: units.size(item, key) for key in ("height", "high") if item.get(key) is not None}, units.size(room, "height")
+    if limit is not None and max(found if own and ground else stated.values(), default=0) > limit + furnishings.HEADROOM_SLACK_M:
+        key = max(stated, key=stated.get)
+        err(f, item, key, f"{eid}.{key} is above the `height` of {item['room']}, which is that of its highest point: correct one")
+    if min(found, default=0) < -SUNK_M:
+        err(f, item, "pitch", f"{eid}.pitch brings part of it below the floor: correct it, `height`, `high` or the outline")
 
 
 def _rooms_overlap(floors, elements, err):
