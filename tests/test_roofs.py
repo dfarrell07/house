@@ -150,6 +150,7 @@ class Checks(RoofCase):
         for outline in (RECT, None):
             self.one("ridge", "is not above `eaves`", ridge="2.4 m", outline=outline)
             self.one("ridge", "is not above `eaves`", ridge="2.4000000000001 m", pitch="1 deg", outline=outline)
+        self.one("ridge", "is not above `eaves`", ridge="2.4 m", **{"x-supplier": "null"})  # an empty note stops no check
 
     def test_a_roof_is_not_wholly_below_its_own_floor(self):
         self.one("eaves", "below the floor of its own level", eaves="-4.1 m")

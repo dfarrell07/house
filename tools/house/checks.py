@@ -32,11 +32,6 @@ def _num(x):
         return "a huge value"
 
 
-def _size(item, key, dim="length"):
-    """A size in SI, or None when it is left out or has a problem of its own."""
-    return units.size(item, key, dim) if item.get(key) is not None else None
-
-
 def run(elements, err, kinds):
     """Run every check; an arithmetic surprise on hostile input is a reported problem, never a traceback."""
     try:
@@ -90,7 +85,7 @@ def _room(eid, item, f, err):
     holes = _holes(eid, item, outline, f, err) if "holes" in item else []
     if holes is None:
         return None
-    stated, real = _size(item, "area", "area"), geometry.net_area(outline, holes)
+    stated, real = units.size(item, "area", "area"), geometry.net_area(outline, holes)
     if stated is not None and abs(real - stated) > max(AREA_TOLERANCE * real, AREA_SLACK_M2):
         what = "its outline less its holes encloses" if holes else "its outline encloses"
         err(f, item, "area", f"{eid}.area is {_num(stated)} m2 but {what} {_num(real)} m2 "
@@ -141,7 +136,7 @@ def _bounds(floors, paths, elements, err):
     far = {}  # room id -> the walls that name it from afar
     for wid, found in paths.items():
         wall = elements[wid][1]
-        thickness = _size(wall, "thickness")
+        thickness = units.size(wall, "thickness")
         if not found or thickness is None or _leaving(wall):
             continue
         path, sagittas, _ = found
@@ -189,14 +184,14 @@ def _wall(eid, item, f, elements, err):
 
 def _layers(eid, item, f, err):
     """The layers may add up to less than the wall (not all are known), never to more."""
-    thickness, total = _size(item, "thickness"), sum(units.size(row, "thickness") for row in item.get("layers") or [])
+    thickness, total = units.size(item, "thickness"), sum(units.size(row, "thickness") for row in item.get("layers") or [])
     if thickness is not None and total > thickness + LAYER_SLACK_M:
         err(f, item, "layers", f"{eid}.layers add up to {_num(total * 1000)} mm but the wall is {item['thickness'][:60]} thick: "
                                "correct a layer or the thickness (studs and the insulation between them are one layer)")
 
 
 def _opening(eid, item, f, elements, paths, err):
-    sill, head = _size(item, "sill"), _size(item, "head")
+    sill, head = units.size(item, "sill"), units.size(item, "head")
     if None not in (sill, head) and head <= sill:
         err(f, item, "head", f"{eid}.head must be above sill ({item['head']} is not above {item['sill']})")
     if item.get("wall") is None:
@@ -205,10 +200,10 @@ def _opening(eid, item, f, elements, paths, err):
     if phase.status(wall, elements) == "demolish" and item.get("status") in ("existing", "new"):  # left out, it goes with its wall
         err(f, item, "status", f"{eid}.status is {item['status']} but {item['wall']} is to be demolished: "
                                "mark the opening `demolish` too, or put it on a wall that stays")
-    height = _size(wall, "height")
+    height = units.size(wall, "height")
     if None not in (head, height) and head > height:
         err(f, item, "head", f"{eid}.head {item['head']} is above the height of {item['wall']} ({wall['height']})")
-    offset, width = _size(item, "offset"), _size(item, "width")
+    offset, width = units.size(item, "offset"), units.size(item, "width")
     if paths[item["wall"]] and None not in (offset, width):
         path, sagittas, length = paths[item["wall"]]
         if offset + width > Fraction(length) + FIT_SLACK_M:
@@ -222,7 +217,7 @@ def _openings_overlap(openings, err):
     """Two openings on one wall may not share any stretch of it (touching edges are fine)."""
     spans = defaultdict(list)
     for eid, (item, f) in openings.items():
-        offset, width = _size(item, "offset"), _size(item, "width")
+        offset, width = units.size(item, "offset"), units.size(item, "width")
         if None not in (offset, width, item.get("wall")) and not _leaving(item):
             spans[item["wall"]].append((offset, eid, offset + width, item, f))
     for wall, found in spans.items():
@@ -239,7 +234,7 @@ def _orders(levels, err):
     number is compared with the lowest of the number before it: one wrong elevation or `order` is one problem."""
     lowest = {}  # (building, order) -> (elevation, level id)
     for lid, (item, _) in levels.items():
-        key, elevation = (item.get("building"), item.get("order")), _size(item, "elevation")
+        key, elevation = (item.get("building"), item.get("order")), units.size(item, "elevation")
         if None not in (*key, elevation) and not _leaving(item):
             lowest[key] = min(lowest.get(key, (elevation, lid)), (elevation, lid))
     for ((building, _), (under, below)), ((other, _), (elevation, lid)) in pairwise(sorted(lowest.items())):
@@ -300,7 +295,7 @@ def _measurements(measurements, elements, err, kinds):
             readings[of].append((*reading, mid))
     for (target, field, dim), found in readings.items():
         _, item, f = elements[target]
-        adopted, newest = _size(item, field, dim), max(on for on, *_ in found)
+        adopted, newest = units.size(item, field, dim), max(on for on, *_ in found)
         for on, value, tol, mid in found:
             if on == newest and adopted is not None and abs(adopted - value) > tol:
                 text = " ± ".join(measurements[mid][0][key][:40] for key in ("value", "tol"))

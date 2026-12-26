@@ -13,7 +13,6 @@ from .redact import shown_id
 
 SLACK_M = 0.005  # landings may overlap by this much: a width in inches beside a path in centimetres
 LEAST_GOING_M = 0.01  # a shallower tread is a mistake in the path or the counts
-MAX_RISERS = 1000  # mirrors kinds.toml (a test checks it): no more are laid out
 
 
 class StairError(geometry.GeometryError):
@@ -41,18 +40,12 @@ def _counts(item, segments):
     return flights
 
 
-def _bend(before, after):
-    """The tangent of half the turn from one direction to the next, positive when it turns from +x toward +y; huge when it folds back."""
-    (ux, uy), (vx, vy) = before, after
-    return math.tan(math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) / 2)
-
-
 def _segments(path, width):
     """(length of each segment, how far the landing at each point of the path runs from it: at a turn sharper than a right angle, to the
     inner corner, and nothing at the two ends)."""
     sizes = [math.dist(a, b) for a, b in pairwise(path)]
     ways = [((bx - ax) / (n or 1), (by - ay) / (n or 1)) for ((ax, ay), (bx, by)), n in zip(pairwise(path), sizes, strict=True)]
-    return sizes, [0.0, *(width / 2 * max(1.0, abs(_bend(*pair))) for pair in pairwise(ways)), 0.0]
+    return sizes, [0.0, *(width / 2 * max(1.0, abs(geometry.bend(*pair))) for pair in pairwise(ways)), 0.0]
 
 
 def layout(item):
@@ -86,7 +79,7 @@ def sections(path, width, low, high):
         ux, uy = (b[0] - a[0]) / size, (b[1] - a[1]) / size
         at = [(low, ux, uy), (high, ux, uy)]
         if before and low < run < high:
-            bend = _bend(before, (ux, uy))
+            bend = geometry.bend(before, (ux, uy))
             at.insert(0, (run, ux + bend * uy, uy - bend * ux))
         for s, dx, dy in at:
             if run <= s <= run + size:
@@ -108,21 +101,15 @@ def strip(path, width, low, high):
 
 
 def climb(item, elements):
-    """Metres (exact) from its foot level up to the one it reaches, or None when a level or an elevation is missing or malformed."""
-    try:
-        top, foot = (units.to_si(elements[item[k]][1]["elevation"], "length") for k in ("to", "level"))
-    except (KeyError, TypeError, units.UnitError):
-        return None
-    return top - foot
+    """Metres (exact) from its foot level up to the one it reaches, or None when a level or an elevation is not known."""
+    top, foot = (units.size(elements[item[k]][1], "elevation") if item.get(k) is not None else None for k in ("to", "level"))
+    return None if None in (top, foot) else top - foot
 
 
 def derived(item, elements):
     """`rise`, the climb per riser, and `going`, the depth of the shallowest tread (none when there are landings only), in metres."""
-    height = climb(item, elements)
-    if height is None or not _whole(item):
-        return {}
     goings = layout(item)[3]
-    return {"rise": height / item["risers"], **({"going": min(goings)} if goings else {})}
+    return {"rise": climb(item, elements) / item["risers"], **({"going": min(goings)} if goings else {})}
 
 
 def steps(item, elements):
@@ -140,21 +127,11 @@ def steps(item, elements):
             for low, high in pairwise(sorted(cuts)) for n in [bisect_right(risers, low)]]
 
 
-def _whole(item):
-    """True when every field `layout` reads is sound by itself; the field checks report the rest."""
-    counts = [item.get("risers"), *(item["flights"] if isinstance(item.get("flights"), list) else [None] * ("flights" in item))]
-    try:
-        return (all(type(n) is int and n >= 0 for n in counts) and 2 <= counts[0] <= MAX_RISERS and units.to_si(item["width"], "length") > 0
-                and not geometry.polyline_problem(geometry.points(item["path"], 2, "polyline")))
-    except (KeyError, geometry.GeometryError, units.UnitError):
-        return False
-
-
 def check(eid, item, f, elements, err):
     height = climb(item, elements)
     if height is not None and height <= 0:
         err(f, item, "to", f"{eid}.to: {shown_id(item['to'])} is not higher than {shown_id(item['level'])}, the foot of the stair")
-    if _whole(item):
+    if None not in (*map(item.get, ("path", "width", "risers")), item.get("flights", [])):
         try:
             layout(item)
         except StairError as e:
