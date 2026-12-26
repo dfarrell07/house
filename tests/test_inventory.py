@@ -2,24 +2,16 @@
 
 import argparse
 import datetime
-import io
 import json
 import os
 import shutil
-import sys
 import threading
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
-from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, HouseCase
 
-from test_schema import KINDS, HouseCase  # noqa: E402
-
-from tools.house import __main__ as cli  # noqa: E402
-from tools.house import decisions, inventory, spec  # noqa: E402
+from tools.house import decisions, inventory, spec
 
 
 class InventoryCase(HouseCase):
@@ -255,16 +247,9 @@ class Guards(InventoryCase):
         self.has("is sealed")
 
     def test_the_command_reports_errors_without_a_traceback(self):
-        root = self.tmp / "root"
-        shutil.copytree(self.house, root / "fixtures" / "example")
-        shutil.copytree(ROOT / "schemas", root / "schemas")
-        args = self.parser.parse_args(["inv", "where", "it-none"])
-        args.house, args.cmd = "example", "inv"
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            code = cli.run_query(args, root=root)
-        self.assertEqual((code, out.getvalue()), (1, ""))
-        self.assertIn("no container or item", err.getvalue())
+        code, out, err = self.command("inv", action="where", id="it-none")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("no container or item", err)
 
     def test_inventory_kinds_stay_sealed(self):
         for kind in inventory.KINDS:

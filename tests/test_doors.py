@@ -2,26 +2,21 @@
 
 import math
 import random
-import sys
 import unittest
 import xml.etree.ElementTree as ET
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, HouseCase
 
-from test_schema import KINDS, HouseCase  # noqa: E402
-
-from tools.house import doors, export, geometry, plan, walls  # noqa: E402
+from tools.house import doors, export, geometry, walls
 
 HUNG = "    hinge: start\n    swing: left\n"  # the office door, the only one that swings left
 
 
 class Fields(HouseCase):
     def test_the_example_doors_are_fine_and_so_is_one_that_says_nothing(self):
-        self.assertEqual(self.problems(), [])
+        self.fine()
         self.edit("structure.yml", HUNG, "")
-        self.assertEqual(self.problems(), [])
+        self.fine()
 
     def test_one_without_the_other_is_refused(self):
         self.edit("structure.yml", HUNG, "    hinge: start\n")
@@ -44,9 +39,6 @@ class Fields(HouseCase):
 
 class Swing(HouseCase):
     """The office door: wall-w-02 runs up the page at x = 0, the opening from y = 2.7 to 1.9, the wall 140 mm thick."""
-
-    def svg(self):
-        return plan.render(self.house, "Example cottage", KINDS)
 
     def leaf(self, eid="op-office-door"):
         """((hinge, tip) of the open leaf, the path data of its quarter circle, the page box), or None when no swing is drawn."""
@@ -170,7 +162,7 @@ class Opens(HouseCase):
         return None if found is None else found["opens"]
 
     def piece(self, extra, room="rm-office", form="table", at="[-0.77 m, 2.4 m]"):
-        self.edit("structure.yml", "products:", f"  - id: fur-test\n    room: {room}\n    form: {form}\n    at: {at}\n{extra}products:")
+        super().piece(form, extra, at, room)
 
     def test_the_example_doors_open_fully_and_one_that_does_not_say_has_no_value(self):
         for eid in ("op-front-door", "op-i-door", "op-office-door"):
@@ -181,7 +173,7 @@ class Opens(HouseCase):
 
     def test_a_table_in_the_way_is_shown_not_refused(self):
         self.piece("    width: 0.4 m\n    depth: 0.4 m\n")  # x -0.97 to -0.57, y 2.2 to 2.6; the hinge is at (-0.07, 2.7)
-        self.assertEqual(self.problems(), [])
+        self.fine()
         self.assertEqual(self.opens(), {"si": 45.0, "unit": "deg"})  # its corner is 0.5 m along the shut leaf and 0.5 m out
 
     def test_what_cannot_be_hit_is_left_out(self):
@@ -195,7 +187,7 @@ class Opens(HouseCase):
             with self.subTest(extra=extra, kw=kw):
                 before = (self.house / "spec" / "structure.yml").read_text()
                 self.piece(extra, **kw)
-                self.assertEqual(self.problems(), [])
+                self.fine()
                 self.assertEqual(self.opens()["si"] < 90, blocked)
                 (self.house / "spec" / "structure.yml").write_text(before)
 
@@ -207,7 +199,7 @@ class Opens(HouseCase):
                     (self.house / "spec" / "structure.yml").write_text(clean)
                     self.piece("    width: 0.4 m\n    depth: 0.4 m\n" + (f"    status: {piece}\n" if piece else ""))
                     self.edit("structure.yml", HUNG, HUNG + (f"    status: {door}\n" if door else ""))
-                    self.assertEqual(self.problems(), [])
+                    self.fine()
                     self.assertEqual(self.opens()["si"], 90 if piece == ("new" if door == "demolish" else "demolish") else 45)
         self.edit("structure.yml", HUNG + "    status: demolish\n", HUNG)
         self.edit("structure.yml", "    building: bld-main\n", "    building: bld-main\n    status: demolish\n")  # the door goes with its level
@@ -217,7 +209,7 @@ class Opens(HouseCase):
         self.edit("structure.yml", "rooms:\n",
                   "  - id: lv-2\n    building: bld-main\n    elevation: 3 m\nrooms:\n  - id: rm-loft\n    level: lv-2\n")
         self.piece("    width: 0.4 m\n    depth: 0.4 m\n", room="rm-loft")
-        self.assertEqual(self.problems(), [])
+        self.fine()
         self.assertEqual(self.opens()["si"], 90)
 
 

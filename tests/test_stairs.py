@@ -2,20 +2,15 @@
 
 import math
 import re
-import sys
 import unittest
 import xml.etree.ElementTree as ET
 from fractions import Fraction
-from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, SEALED, HouseCase
+from test_gltf import Model
 
-from test_gltf import Model  # noqa: E402
-from test_schema import KINDS, SEALED, HouseCase  # noqa: E402
-
-from tools.house import drawing, export, geometry, gltf, plan, query, stairs, states  # noqa: E402
+from tools.house import drawing, export, geometry, gltf, plan, query, stairs, states
 
 UPPER = "  - id: lv-2\n    name: Upper floor\n    building: bld-main\n    elevation: 2.8 m\n"
 STRAIGHT = "[[0 m, 0 m], [3 m, 0 m]]"
@@ -112,11 +107,11 @@ class Layout(unittest.TestCase):
 class Checks(StairCase):
     def test_straight_and_bent_stairs_pass(self):
         self.stair()
-        self.assertEqual(self.problems(), [])
+        self.fine()
         self.stair(ELL, 17, "    flights: [8, 9]\n")
-        self.assertEqual(self.problems(), [])
+        self.fine()
         self.stair(DOGLEG, 16, "    flights: [8, 0, 8]\n")
-        self.assertEqual(self.problems(), [])
+        self.fine()
 
     def test_it_climbs_to_a_higher_level_of_any_building(self):
         self.stair(level="lv-2", to="lv-1")
@@ -128,7 +123,7 @@ class Checks(StairCase):
         self.stair()
         self.edit("structure.yml", "levels:\n", "  - id: bld-garage\n    name: Garage\nlevels:\n")
         self.edit("structure.yml", UPPER, UPPER.replace("bld-main", "bld-garage"))
-        self.assertEqual(self.problems(), [])
+        self.fine()
 
     def test_the_flights_account_for_every_riser(self):
         self.stair(ELL, 17)
@@ -143,7 +138,7 @@ class Checks(StairCase):
         self.stair("[[0 m, 0 m], [2 m, 0 m], [2 m, 0.7 m], [0 m, 0.7 m]]", 16, "    flights: [8, 0, 8]\n")
         self.has("st-main.path", "segment 2 is 0.700 m long, but its landings take 0.800 m")
         self.stair("[[0 m, 0 m], [2 m, 0 m], [2 m, 0.7995 m], [0 m, 0.7995 m]]", 16, "    flights: [8, 0, 8]\n")
-        self.assertEqual(self.problems(), [])  # rounding
+        self.fine()  # rounding
         for gap, fits in (("0.91 m", True), ("0.9094 m", True), ("0.909 m", False)):  # 36 in is 0.9144 m
             self.stair(f"[[0 m, 0 m], [2 m, 0 m], [2 m, {gap}], [0 m, {gap}]]", 16, "    flights: [8, 0, 8]\n", "36 in")
             self.assertEqual(self.problems() == [], fits, gap)
@@ -164,7 +159,7 @@ class Checks(StairCase):
                 self.assertEqual(len(self.problems()), 1)
             layout.assert_not_called()
             self.stair("[[0 m, 0 m], [30 m, 0 m]]", 1000)
-            self.assertEqual(self.problems(), [])
+            self.fine()
             layout.assert_called()
 
     def test_a_malformed_field_is_reported_once(self):
@@ -203,7 +198,7 @@ class Derived(StairCase):
 class Drawing(StairCase):
     def drawn(self, level):
         """(class, outline points, how many riser lines, arrow points, the word, its turn and the corners it covers) of the stair."""
-        root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS, level=level))
+        root = ET.fromstring(self.svg(level=level))
         group = next(e for e in root.iter() if e.get("id") == "st-main")
         shapes = {tag: [e for e in group.iter() if e.tag.endswith("}" + tag)] for tag in ("polygon", "line", "polyline", "text")}
 
@@ -237,7 +232,7 @@ class Drawing(StairCase):
                 ("[[8 m, 1 m], [7 m, 3.2 m], [5.4 m, 4.2 m]]", 15, "[8, 7]", "0.5 m"),
                 ("[[0 m, 0 m], [0 m, 0.4 m], [3 m, 0.4 m]]", 10, "[1, 9]", "0.8 m")):
             self.stair(path, risers, f"    flights: {flights}\n" if flights else "", width)
-            self.assertEqual(self.problems(), [])
+            self.fine()
             for level in ("lv-1", "lv-2"):
                 with self.subTest(path=path, width=width, level=level):
                     _, outline, _, arrow, _, turn, corners = self.drawn(level)
@@ -250,7 +245,7 @@ class Drawing(StairCase):
 
     def test_the_name_of_a_room_keeps_off_the_stair(self):
         self.stair("[[0.5 m, 1.5 m], [3.5 m, 1.5 m]]")  # across the middle of the kitchen
-        root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS, level="lv-1"))
+        root = ET.fromstring(self.svg(level="lv-1"))
         y = next(float(e.get("y")) for e in root.iter() if e.text == "Kitchen")
         self.assertFalse(1100 < y < 1900 + float(root.get("font-size")), y)
 
@@ -269,12 +264,8 @@ class Drawing(StairCase):
 
 class Solid(StairCase):
     def model(self):
-        self.assertEqual(self.problems(), [])
+        self.fine()
         return Model(gltf.render(self.house, KINDS))
-
-    def close(self, got, wanted):
-        for a, b in zip(got, wanted, strict=True):
-            self.assertAlmostEqual(a, b, delta=1e-5, msg=f"{got} != {wanted}")
 
     def test_a_straight_stair_stands_at_its_foot_and_ends_a_riser_below_the_upper_floor(self):
         self.edit("structure.yml", "    elevation: 0 m\n", "    elevation: 0.3 m\n")  # 2.5 m to climb

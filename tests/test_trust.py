@@ -5,14 +5,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from support import git
+
 from tools.house import decisions, trust
 
 READERS = "houses/x/sealed/human.recipients"
-
-
-def git(root, *args):
-    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
-                    "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args], check=True, capture_output=True)
 
 
 class Repo(unittest.TestCase):

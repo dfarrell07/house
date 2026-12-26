@@ -1,18 +1,13 @@
 """Water: pipes that name the next one toward the street, valves, what feeds a fixture, where it drains, and what is refused."""
 
 import json
-import sys
 import tomllib
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, ROOT, SEALED
+from test_states import StateCase
 
-from test_schema import KINDS  # noqa: E402
-from test_states import SEALED, StateCase  # noqa: E402
-
-from tools.house import export, query, spec  # noqa: E402
+from tools.house import export, query, spec
 
 SINK_HOT = "  - id: pipe-sink-hot\n    carries: hot\n    branch_of: pipe-hot-main\n"
 HOT_MAIN = "  - id: pipe-hot-main\n    carries: hot\n    source: eq-water-heater\n"
@@ -22,27 +17,13 @@ HEATER = "    supply: [pipe-heater-cold]\n"
 class WaterCase(StateCase):
     """The kitchen of the example house: a cold main, a heater, a sink with a stop on each pipe, and its drain."""
 
-    def add(self, kind, *items):
-        path = self.house / "spec" / f"{kind}-more.yml"
-        path.write_text(f"schema_version: 1\n{kind}:\n" + "".join(f"  - {{{i}}}\n" for i in items))
-
     def water(self, old, new):
         self.edit("systems.yml", old, new)
 
-    def one(self, *words):
-        """The one problem there is."""
-        found = self.problems()
-        self.assertEqual(len(found), 1, found)
-        for w in words:
-            self.assertIn(w, found[0])
-
-    def fine(self):
-        self.assertEqual(self.problems(), [])
-
     def recirculate(self, *feeds):
         self.water(HEATER, f"    supply: [{', '.join((*feeds, 'pipe-return'))}]\n")
-        self.add("pipes", "id: pipe-return, carries: hot, branch_of: pipe-hot-main")
-        self.add("valves", "id: vlv-return, pipe: pipe-return")
+        self.more("pipes", "id: pipe-return, carries: hot, branch_of: pipe-hot-main")
+        self.more("valves", "id: vlv-return, pipe: pipe-return")
 
     def misshape(self):
         """Seven values of the wrong shape."""
@@ -65,7 +46,7 @@ class Checks(WaterCase):
         self.one("systems.yml:", "pipe-sink-hot carries hot water from nowhere")
 
     def test_an_old_hot_pipe_may_outlive_its_heater(self):
-        self.add("pipes", "id: pipe-old, carries: hot, status: demolish")
+        self.more("pipes", "id: pipe-old, carries: hot, status: demolish")
         self.fine()
 
     def test_what_feeds_a_heater_may_be_unknown_or_outside(self):
@@ -76,7 +57,7 @@ class Checks(WaterCase):
         self.water("    branch_of: pipe-drain-main\n", "    branch_of: pipe-cold-main\n")
         self.one("pipe-sink-drain carries drain but pipe-cold-main carries cold")
         self.water("    carries: drain\n    branch_of: pipe-cold-main\n", "    carries: drain\n    branch_of: pipe-drain-main\n")
-        self.add("pipes", "id: pipe-tap, carries: cold, branch_of: pipe-drain-main")
+        self.more("pipes", "id: pipe-tap, carries: cold, branch_of: pipe-drain-main")
         self.one("pipe-tap carries cold but pipe-drain-main carries drain")
 
     def test_a_swap_of_supply_and_drain_is_refused(self):
@@ -87,7 +68,7 @@ class Checks(WaterCase):
         self.assertEqual(len(self.problems()), 2)
 
     def test_a_device_is_checked_like_equipment(self):
-        self.add("devices", "id: dev-dishwasher, room: rm-kitchen, supply: [pipe-sink-drain]")
+        self.more("devices", "id: dev-dishwasher, room: rm-kitchen, supply: [pipe-sink-drain]")
         self.one("dev-dishwasher.supply: pipe-sink-drain is a drain")
 
     def test_a_pipe_starts_at_one_place(self):
@@ -114,8 +95,8 @@ class Checks(WaterCase):
         self.one("pipe-sink-drain falls further than its `length`")
 
     def test_dangling_references_are_refused(self):
-        self.add("valves", "id: vlv-x, pipe: pipe-none")
-        self.add("pipes", "id: pipe-x, carries: cold, branch_of: pipe-gone", "id: pipe-y, carries: hot, source: eq-gone")
+        self.more("valves", "id: vlv-x, pipe: pipe-none")
+        self.more("pipes", "id: pipe-x, carries: cold, branch_of: pipe-gone", "id: pipe-y, carries: hot, source: eq-gone")
         self.assertEqual(len(self.problems()), 3)
         for words in ("vlv-x.pipe: no element 'pipe-none'", "pipe-x.branch_of: no element 'pipe-gone'", "pipe-y.source: no element 'eq-gone'"):
             self.has(words)
@@ -126,17 +107,17 @@ class Checks(WaterCase):
 
     def test_a_sink_is_not_fed_by_water_that_only_goes_round(self):
         self.water(HEATER, "    supply: [pipe-sink-hot]\n")  # mistyped: the heater drinks what it heats
-        self.add("equipment", "id: eq-bath, room: rm-living, supply: [pipe-sink-hot], drain: pipe-drain-main")
+        self.more("equipment", "id: eq-bath, room: rm-living, supply: [pipe-sink-hot], drain: pipe-drain-main")
         self.one("the water of pipe-sink-hot only goes round (eq-water-heater, pipe-hot-main, pipe-sink-hot)", "add the pipe that feeds the loop")
         self.assertIn("shut off pipe-sink-hot (hot) at: vlv-sink-hot (Hot stop under the sink, rm-kitchen); water that goes round reaches it",
                       query.show(self.house, KINDS, "eq-sink-kitchen"))
 
     def test_a_drain_that_is_not_for_the_water_of_a_heating_loop_is_fine(self):
-        self.add("equipment", "id: eq-chiller, room: rm-kitchen, supply: [pipe-back]",
+        self.more("equipment", "id: eq-chiller, room: rm-kitchen, supply: [pipe-back]",
                  "id: eq-coil-a, room: rm-living, supply: [pipe-flow], drain: pipe-drain-main",  # for what condenses on it
                  "id: eq-coil-b, room: rm-kitchen, supply: [pipe-flow], drain: pipe-drain-main",  # nobody wrote its way back
                  "id: eq-tank, room: rm-kitchen, supply: [pipe-heater-cold, pipe-flow], drain: pipe-drain-main")
-        self.add("pipes", "id: pipe-flow, carries: cold, source: eq-chiller", "id: pipe-back, carries: cold, source: eq-coil-a")
+        self.more("pipes", "id: pipe-flow, carries: cold, source: eq-chiller", "id: pipe-back, carries: cold, source: eq-coil-a")
         self.fine()
 
     def test_values_of_the_wrong_shape_are_reported_by_the_schema_only(self):
@@ -174,11 +155,11 @@ class Show(WaterCase):
             "feeds: pipe-cold-main, pipe-heater-cold, pipe-sink-cold, eq-water-heater, eq-sink-kitchen, pipe-hot-main, pipe-sink-hot"])
 
     def test_a_sealed_heating_loop_is_fine_and_a_valve_on_the_pipe_itself_or_its_way_from_the_loop_is_known(self):
-        self.add("equipment", "id: eq-boiler, room: rm-kitchen, supply: [pipe-back], drain: pipe-drain-main",
+        self.more("equipment", "id: eq-boiler, room: rm-kitchen, supply: [pipe-back], drain: pipe-drain-main",
                  "id: eq-radiator, room: rm-living, supply: [pipe-flow]", "id: eq-towel-rail, room: rm-living, supply: [pipe-rail]")
-        self.add("pipes", "id: pipe-flow, carries: hot, source: eq-boiler", "id: pipe-back, carries: hot, source: eq-radiator",
+        self.more("pipes", "id: pipe-flow, carries: hot, source: eq-boiler", "id: pipe-back, carries: hot, source: eq-radiator",
                  "id: pipe-up, carries: hot, branch_of: pipe-flow", "id: pipe-rail, carries: hot, branch_of: pipe-up")
-        self.add("valves", "id: vlv-flow, pipe: pipe-flow", "id: vlv-up, pipe: pipe-up")
+        self.more("valves", "id: vlv-flow, pipe: pipe-flow", "id: vlv-up, pipe: pipe-up")
         end = "; water that goes round reaches it, and the spec does not say where that comes in"
         for eid, wanted in (("eq-radiator", "pipe-flow (hot) at: vlv-flow"), ("eq-boiler", "pipe-back (hot) at: no valve known"),
                             ("eq-towel-rail", "pipe-rail (hot) at: vlv-up, or vlv-flow")):
@@ -187,8 +168,8 @@ class Show(WaterCase):
     def test_a_valve_does_not_count_while_a_loop_still_feeds_the_pipe(self):
         self.water(HEATER, "    supply: [pipe-sink-hot]\n")
         self.water("    supply: [pipe-sink-cold, pipe-sink-hot]\n", "    supply: [pipe-mixed]\n")
-        self.add("equipment", "id: eq-mixer, room: rm-kitchen, supply: [pipe-sink-cold, pipe-sink-hot]")
-        self.add("pipes", "id: pipe-mixed, carries: cold, source: eq-mixer")
+        self.more("equipment", "id: eq-mixer, room: rm-kitchen, supply: [pipe-sink-cold, pipe-sink-hot]")
+        self.more("pipes", "id: pipe-mixed, carries: cold, source: eq-mixer")
         self.assertIn("shut off pipe-mixed (cold) at: no valve known; water that goes round", self.shown("eq-sink-kitchen")[0])
         self.assertTrue(self.shown("pipe-sink-cold")[0].endswith("rm-kitchen)"))  # nothing goes round there
 
@@ -202,17 +183,17 @@ class Show(WaterCase):
                                                          "runs out through: pipe-drain-main (slope unknown)"])
 
     def test_a_device_with_water_is_answered_like_equipment(self):
-        self.add("devices", "id: dev-dishwasher, room: rm-kitchen, supply: [pipe-sink-hot], drain: pipe-sink-drain")
+        self.more("devices", "id: dev-dishwasher, room: rm-kitchen, supply: [pipe-sink-hot], drain: pipe-sink-drain")
         self.assertIn("shut off pipe-sink-hot (hot) at: vlv-sink-hot", "\n".join(self.shown("dev-dishwasher")))
         self.assertIn("feeds: dev-dishwasher, eq-sink-kitchen", self.shown("pipe-sink-hot"))
 
     def test_a_valve_on_one_of_two_ways_in_does_not_shut_the_water_off(self):
-        self.add("equipment", "id: eq-mixer, room: rm-kitchen, supply: [pipe-sink-cold, pipe-sink-hot]")
-        self.add("pipes", "id: pipe-warm, carries: hot, source: eq-mixer")
+        self.more("equipment", "id: eq-mixer, room: rm-kitchen, supply: [pipe-sink-cold, pipe-sink-hot]")
+        self.more("pipes", "id: pipe-warm, carries: hot, source: eq-mixer")
         self.assertEqual(self.shown("pipe-warm")[0], f"shut off pipe-warm (hot) at: {self.MAIN}")
 
     def test_a_pipe_without_a_valve_says_so(self):
-        self.add("pipes", "id: pipe-well, carries: cold", "id: pipe-hose, carries: cold, branch_of: pipe-well")
+        self.more("pipes", "id: pipe-well, carries: cold", "id: pipe-hose, carries: cold, branch_of: pipe-well")
         self.assertEqual(self.shown("pipe-hose"), ["shut off pipe-hose (cold) at: no valve known", "feeds: nothing"])
 
     def test_circulating_water_does_not_hide_the_valves_before_the_heater(self):

@@ -1,24 +1,17 @@
 """Furniture in a room (tools/house/furnishings.py), its drawing and the furnishing_detail switch."""
 
-import sys
 import tempfile
 import unittest
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, SVG, HouseCase
 
-from test_schema import KINDS, HouseCase  # noqa: E402
-
-from tools.house import decisions, furnishings, plan  # noqa: E402
-
-SVG = "{http://www.w3.org/2000/svg}"
+from tools.house import decisions, furnishings
 
 
 class Checks(HouseCase):
     def test_the_fictional_office_is_valid(self):
-        self.assertEqual(self.problems(), [])
+        self.fine()
 
     def test_the_centre_must_be_in_the_room(self):
         self.edit("structure.yml", "at: [-1.5 m, 1.2 m]", "at: [1.5 m, 1.2 m]")
@@ -26,7 +19,7 @@ class Checks(HouseCase):
 
     def test_a_piece_may_touch_a_wall_face_but_not_cross_it(self):
         self.edit("structure.yml", "at: [-1.5 m, 0.48 m]", "at: [-1.5 m, 0.47 m]")  # back exactly on the face at y = 0.07
-        self.assertEqual(self.problems(), [])
+        self.fine()
         self.edit("structure.yml", "at: [-1.5 m, 0.47 m]", "at: [-1.5 m, 0.46 m]")
         self.has("fur-desk crosses the face of 'wall-n-03'")
 
@@ -73,7 +66,7 @@ class Checks(HouseCase):
                 self.edit("structure.yml", "furnishings:\n", "furnishings:\n" + piece)
                 self.has(why)
                 self.edit("structure.yml", piece, gone := piece.replace("new", "demolish"))
-                self.assertEqual(self.problems(), [])
+                self.fine()
                 self.edit("structure.yml", gone, "")
 
     def test_the_turn_counts_at_a_wall(self):
@@ -115,7 +108,7 @@ class Checks(HouseCase):
         self.edit("structure.yml", "  - id: fur-desk\n", "  - id: fur-desk\n    status: demolish\n")
         self.has("fur-lamp stands on 'fur-desk', which is to be demolished")
         self.edit("structure.yml", "  - id: fur-lamp\n", "  - id: fur-lamp\n    status: demolish\n")
-        self.assertEqual(self.problems(), [])
+        self.fine()
 
     def test_a_stacked_piece_is_in_the_same_room(self):
         self.edit("structure.yml", "    room: rm-office\n    form: lamp", "    room: rm-kitchen\n    form: lamp")
@@ -165,7 +158,7 @@ class Checks(HouseCase):
 
 class Drawing(HouseCase):
     def parsed(self):
-        return ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
+        return self.drawn()[0]
 
     def groups(self):
         return [g for g in self.parsed().iter(f"{SVG}g") if (g.get("class") or "").startswith("furnishing")]
@@ -189,7 +182,7 @@ class Drawing(HouseCase):
         piece = (f"  - {{id: fur-test, room: rm-living, form: table, name: {name}, at: [6.2 m, 2.5 m], width: {size[0]}, "
                  f"depth: {size[1]}, rotation: {turn} deg{more}}}\n")
         self.edit("structure.yml", "furnishings:\n", "furnishings:\n" + piece)
-        self.assertEqual(self.problems(), [])
+        self.fine()
         found = next(g for g in self.groups() if g.get("id") == "fur-test").find(f"{SVG}text")
         (self.house / "spec" / "structure.yml").write_text(text)
         return found

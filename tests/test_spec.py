@@ -160,10 +160,8 @@ class WholeCheck(HouseCase):
 
     def setUp(self):
         super().setUp()
-        self.root = self.tmp / "root"
-        shutil.copytree(self.house, self.root / "fixtures" / "example", ignore=shutil.ignore_patterns("states"))  # they take the longest
-        shutil.copytree(ROOT / "schemas", self.root / "schemas")
-        shutil.copy(ROOT / "policy.toml", self.root / "policy.toml")
+        shutil.rmtree(self.house / "states")  # they take the longest
+        self.root = self.checkout()
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
 
     def checked(self, only=None):

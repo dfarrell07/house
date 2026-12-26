@@ -5,6 +5,7 @@ import io
 import math
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -22,6 +23,12 @@ from tools.house import plan, spec  # noqa: E402
 KINDS = spec.load_kinds(ROOT / "schemas" / "kinds.toml")
 SEALED = {"camera", "address", "latitude", "lat", "zip", "door_code", "true_north", "alarm_code"}
 SVG = "{http://www.w3.org/2000/svg}"
+
+
+def git(root, *args):
+    """Run git in a made-up repository, without the settings of whoever runs the tests."""
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+                    "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args], check=True, capture_output=True)
 
 
 def pts(*xy):
@@ -79,6 +86,17 @@ class HouseCase(unittest.TestCase):
     def add(self, kind, text):
         self.edit("structure.yml", f"\n{kind}:\n", f"\n{kind}:\n  - {{{text}}}\n")
 
+    def more(self, kind, *items):
+        """Elements of a kind in a file of their own, in place of what an earlier call put there."""
+        (self.house / "spec" / f"{kind}-more.yml").write_text(f"schema_version: 1\n{kind}:\n" + "".join(f"  - {{{i}}}\n" for i in items))
+
+    def piece(self, form, extra="", at="[2 m, 1.5 m]", room="rm-kitchen"):
+        self.edit("structure.yml", "products:", f"  - id: fur-test\n    room: {room}\n    form: {form}\n    at: {at}\n{extra}products:")
+
+    def close(self, got, wanted, delta=1e-5):
+        for a, b in zip(got, wanted, strict=True):
+            self.assertAlmostEqual(a, b, delta=delta, msg=f"{got} != {wanted}")
+
     def problems(self, kinds=KINDS):
         return spec.validate_house(self.house, kinds, SEALED)
 
@@ -108,14 +126,18 @@ class HouseCase(unittest.TestCase):
         root = ET.fromstring(self.svg(**kw))
         return root, {e.get("id"): e for e in root.iter() if e.get("id")}
 
-    def command(self, cmd, **args):
-        """(exit code, stdout, stderr) of a command on the house, in a checkout of its own at `self.tmp / "root"`."""
+    def checkout(self):
+        """A checkout with this house as its example, at `self.tmp / "root"`."""
         root = self.tmp / "root"
         shutil.rmtree(root, ignore_errors=True)
         shutil.copytree(self.house, root / "fixtures" / "example")
         shutil.copytree(ROOT / "schemas", root / "schemas")
         shutil.copy(ROOT / "policy.toml", root / "policy.toml")
+        return root
+
+    def command(self, cmd, root=None, **args):
+        """(exit code, stdout, stderr) of a command on the house in `root`, else in a new checkout."""
         given = SimpleNamespace(**{"cmd": cmd, "house": "example", "level": None, "state": None, "out": None, **args})
         with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
-            code = cli.run_query(given, root=root)
+            code = cli.run_query(given, root=root or self.checkout())
         return code, out.getvalue(), err.getvalue()

@@ -4,18 +4,13 @@ import csv
 import io
 import math
 import shutil
-import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, ROOT, SEALED, HouseCase
 
-from test_schema import KINDS, SEALED, HouseCase  # noqa: E402
-
-from tools.house import __main__ as cli  # noqa: E402
-from tools.house import quantities, states  # noqa: E402
+from tools.house import __main__ as cli
+from tools.house import quantities, states
 
 WALL = "    path: [[0 m, 0 m], [4 m, 0 m]]\n"  # wall-n-01, 2.4 m high, with the kitchen window (1.2 m x 1.2 m) on it
 KITCHEN = "    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n"
@@ -30,7 +25,7 @@ LAYERS = "    layers: [{material: drywall, thickness: 12.5 mm}, {material: cork,
 class QuantityCase(HouseCase):
     def table(self, name, house=None):
         """id (or material, thickness_mm, status) -> row, after the spec passed its checks."""
-        self.assertEqual(self.problems(), [])
+        self.fine()
         text = quantities.render(house or self.house, KINDS, name)
         rows = list(csv.DictReader(io.StringIO(text)))
         keys = [(r["material"], r["thickness_mm"], r["status"]) if name == "materials" else r["id"] for r in rows]
@@ -236,19 +231,6 @@ class Cells(QuantityCase):
 
 
 class Command(QuantityCase):
-    def root(self):
-        root = self.tmp / "root"
-        shutil.copytree(self.house, root / "fixtures" / "example")
-        shutil.copytree(ROOT / "schemas", root / "schemas")
-        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
-        return root
-
-    def run_in(self, root, **args):
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            code = cli.run_query(type("A", (), {"cmd": "quantities", "house": "example", "table": "openings", **args})(), root=root)
-        return code, out.getvalue(), err.getvalue()
-
     def test_the_command_prints_each_table_of_a_valid_spec(self):
         for name in quantities.TABLES:
             out = io.StringIO()
@@ -264,17 +246,16 @@ class Command(QuantityCase):
 
     def test_a_spec_that_fails_its_checks_is_refused(self):
         self.edit("systems.yml", "breaker: 20 A", "breaker: 20 V")
-        code, out, err = self.run_in(self.root())
+        code, out, err = self.command("quantities", table="openings")
         self.assertEqual((code, out), (1, ""))
         self.assertIn("breaker", err)
 
     def test_a_state_gives_the_numbers_of_the_state(self):
-        root = self.root()
-        code, out, _ = self.run_in(root, state="kitchen-reno")
+        code, out, _ = self.command("quantities", table="openings", state="kitchen-reno")
         self.assertEqual(code, 0)
         self.assertIn("op-i-passage,,wall-i-01,passage,,1.800,2.100,3.780,0.000\n", out)
-        self.assertIn("op-i-passage,,wall-i-01,passage,,1.000,2.100,2.100,0.000\n", self.run_in(root, state="as-built")[1])
-        self.assertEqual(self.run_in(root, state="nothing")[:2], (1, ""))
+        self.assertIn("op-i-passage,,wall-i-01,passage,,1.000,2.100,2.100,0.000\n", self.command("quantities", table="openings", state="as-built")[1])
+        self.assertEqual(self.command("quantities", table="openings", state="nothing")[:2], (1, ""))
         with states.derived_house(self.house, KINDS, SEALED, "kitchen-reno") as view:
             found = self.table("materials", view)
         self.assertEqual(found["drywall", "12.500", ""]["net_area_m2"], "25.738")

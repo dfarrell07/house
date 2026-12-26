@@ -1,26 +1,17 @@
 """Systems (domain, nesting, members), panels (feeding, spaces, load) and the JSON export (deterministic, plain only, derived values, refuses a bad spec)."""
 
-import io
 import json
-import shutil
-import sys
 import tomllib
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, ROOT, HouseCase
 
-from test_schema import KINDS, HouseCase  # noqa: E402
-
-from tools.house import __main__ as cli  # noqa: E402
-from tools.house import export, spec  # noqa: E402
+from tools.house import export, spec
 
 
 class Systems(HouseCase):
     def test_fixture_is_valid(self):
-        self.assertEqual(self.problems(), [])
+        self.fine()
 
     def test_a_parent_must_share_the_domain(self):
         self.edit("systems.yml", "    domain: electrical\n    parent:", "    domain: plumbing\n    parent:")
@@ -54,7 +45,7 @@ class Systems(HouseCase):
 
     def test_members_may_name_any_plain_element_but_not_unknown_ones(self):
         self.edit("systems.yml", "members: [dev-fridge]", "members: [dev-fridge, rm-kitchen, wall-n-01]")
-        self.assertEqual(self.problems(), [])
+        self.fine()
         self.edit("systems.yml", "members: [dev-fridge, rm-kitchen, wall-n-01]", "members: [dev-fridge, dev-nothing]")
         self.has("sys-kitchen-power.members[1]")
 
@@ -70,17 +61,13 @@ class Systems(HouseCase):
 class Panels(HouseCase):
     """A main panel (240 V, 100 A) with cir-07 on it, and tests that hang a subpanel and more circuits on it."""
 
-    def add(self, kind, *items):
-        path = self.house / "spec" / f"{kind}-more.yml"
-        path.write_text(f"schema_version: 1\n{kind}:\n" + "".join(f"  - {{{i}}}\n" for i in items))
-
     def subpanel(self):
-        self.add("panels", "id: pnl-sub, main: 60 A, voltage: 240 V, room: rm-office, fed_from: pnl-main")
-        self.add("circuits", "id: cir-20, breaker: 30 A, voltage: 240 V, panel: pnl-sub, poles: 2")
-        self.add("devices", "id: dev-heater, room: rm-office, circuit: cir-20, load: 3 kW", "id: dev-loose, room: rm-office, load: 9 kW")
+        self.more("panels", "id: pnl-sub, main: 60 A, voltage: 240 V, room: rm-office, fed_from: pnl-main")
+        self.more("circuits", "id: cir-20, breaker: 30 A, voltage: 240 V, panel: pnl-sub, poles: 2")
+        self.more("devices", "id: dev-heater, room: rm-office, circuit: cir-20, load: 3 kW", "id: dev-loose, room: rm-office, load: 9 kW")
 
     def derived(self):
-        self.assertEqual(self.problems(), [])
+        self.fine()
         return export.build(self.house, KINDS)["derived"]
 
     def test_a_panel_carries_its_circuits(self):
@@ -96,14 +83,14 @@ class Panels(HouseCase):
 
     def test_a_subpanel_of_a_subpanel_reaches_the_main_panel(self):
         self.subpanel()
-        self.add("circuits", "id: cir-20, breaker: 30 A, voltage: 240 V, panel: pnl-deep")
-        self.add("panels", "id: pnl-sub, main: 60 A, voltage: 240 V, fed_from: pnl-main",
+        self.more("circuits", "id: cir-20, breaker: 30 A, voltage: 240 V, panel: pnl-deep")
+        self.more("panels", "id: pnl-sub, main: 60 A, voltage: 240 V, fed_from: pnl-main",
                  "id: pnl-deep, main: 40 A, voltage: 240 V, fed_from: pnl-sub")
         self.assertEqual([self.derived()[p]["load"]["si"] for p in ("pnl-main", "pnl-sub", "pnl-deep")], [3700.0, 3000.0, 3000.0])
 
     def test_what_goes_and_what_replaces_it_are_not_both_a_load(self):
         self.edit("systems.yml", "    load: 700 W\n", "    load: 700 W\n    status: demolish\n")
-        self.add("devices", "id: dev-new, room: rm-kitchen, circuit: cir-07, load: 200 W, status: new",
+        self.more("devices", "id: dev-new, room: rm-kitchen, circuit: cir-07, load: 200 W, status: new",
                  "id: dev-kept, room: rm-kitchen, circuit: cir-07, load: 50 W")
         self.assertEqual([self.derived()[e]["load"]["si"] for e in ("cir-07", "pnl-main")], [250.0, 250.0])
         self.edit("systems.yml", "    breaker: 20 A\n", "    breaker: 20 A\n    status: demolish\n")
@@ -128,32 +115,32 @@ class Panels(HouseCase):
 
     def test_circuits_may_fill_a_panel_but_not_overfill_it(self):
         self.edit("systems.yml", "spaces: 20", "spaces: 3")
-        self.add("circuits", "id: cir-20, breaker: 30 A, voltage: 240 V, panel: pnl-main, poles: 2")
-        self.assertEqual(self.problems(), [])
+        self.more("circuits", "id: cir-20, breaker: 30 A, voltage: 240 V, panel: pnl-main, poles: 2")
+        self.fine()
         self.edit("systems.yml", "spaces: 3", "spaces: 2")
         self.has("systems.yml:", "pnl-main has 2 spaces but its circuits take 3 (a tandem slot counts as two)")
 
     def test_a_circuit_to_be_removed_takes_no_space(self):
         self.edit("systems.yml", "spaces: 20", "spaces: 1")
-        self.add("circuits", "id: cir-20, breaker: 20 A, voltage: 120 V, panel: pnl-main, status: new")
+        self.more("circuits", "id: cir-20, breaker: 20 A, voltage: 120 V, panel: pnl-main, status: new")
         self.has("pnl-main has 1 spaces but its circuits take 2")
         self.edit("systems.yml", "  - id: cir-07\n", "  - id: cir-07\n    status: demolish\n")
-        self.assertEqual(self.problems(), [])
+        self.fine()
 
     def test_the_circuits_of_a_subpanel_take_no_space_in_the_main_panel(self):
         self.subpanel()
         self.edit("systems.yml", "spaces: 20", "spaces: 1")
-        self.assertEqual(self.problems(), [])
+        self.fine()
 
     def test_a_panel_without_spaces_is_not_counted(self):
         self.edit("systems.yml", "    spaces: 20\n", "")
-        self.add("circuits", *(f"id: cir-{i}, breaker: 15 A, voltage: 120 V, panel: pnl-main" for i in range(20, 70)))
-        self.assertEqual(self.problems(), [])
+        self.more("circuits", *(f"id: cir-{i}, breaker: 15 A, voltage: 120 V, panel: pnl-main" for i in range(20, 70)))
+        self.fine()
 
     def test_a_breaker_of_four_modules_takes_four_spaces(self):
         self.edit("systems.yml", "spaces: 20", "spaces: 5")
-        self.add("circuits", "id: cir-20, breaker: 16 A, voltage: 400 V, panel: pnl-main, poles: 4")  # three phases and the neutral
-        self.assertEqual(self.problems(), [])
+        self.more("circuits", "id: cir-20, breaker: 16 A, voltage: 400 V, panel: pnl-main, poles: 4")  # three phases and the neutral
+        self.fine()
         self.edit("systems.yml", "spaces: 5", "spaces: 4")
         self.has("pnl-main has 4 spaces but its circuits take 5")
 
@@ -201,7 +188,7 @@ class Export(HouseCase):
 
     def test_utilisation_is_shown_not_enforced(self):
         self.edit("systems.yml", "load: 700 W", "load: 5000 W")
-        self.assertEqual(self.problems(), [])
+        self.fine()
         self.assertGreater(self.build()["derived"]["cir-07"]["utilisation"]["si"], 1)
 
     def test_two_runs_are_byte_identical_and_valid_json(self):
@@ -234,7 +221,7 @@ class Export(HouseCase):
 
     def test_out_of_range_float_in_a_free_form_field_exports_as_null(self):
         self.edit("systems.yml", "    domain: electrical\n    members: [cir-07]", f"    domain: electrical\n    x-big: 1{'0' * 400}.0\n    members: [cir-07]")
-        self.assertEqual(self.problems(), [])
+        self.fine()
         systems = json.loads(export.render(self.house, KINDS))["elements"]["systems"]
         self.assertIsNone(next(s for s in systems if s["id"] == "sys-power")["x-big"])
 
@@ -253,23 +240,12 @@ class Export(HouseCase):
 
     def test_the_command_refuses_a_spec_that_fails_its_checks(self):
         self.edit("systems.yml", "breaker: 20 A", "breaker: 20 V")
-        root = self.tmp / "root"
-        shutil.copytree(self.house, root / "fixtures" / "example")
-        shutil.copytree(ROOT / "schemas", root / "schemas")
-        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            code = cli.run_query(type("A", (), {"cmd": "export", "house": "example"})(), root=root)
-        self.assertEqual(code, 1)
-        self.assertEqual(out.getvalue(), "")
-        self.assertIn("breaker", err.getvalue())
+        code, out, err = self.command("export")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("breaker", err)
 
     def test_the_command_prints_the_export_of_a_valid_spec(self):
-        out = io.StringIO()
-        with redirect_stdout(out):
-            code = cli.run_query(type("A", (), {"cmd": "export", "house": "example"})(), root=ROOT)
-        self.assertEqual(code, 0)
-        self.assertEqual(out.getvalue(), export.render(ROOT / "fixtures" / "example", KINDS))
+        self.assertEqual(self.command("export")[:2], (0, export.render(self.house, KINDS)))
 
 
 if __name__ == "__main__":

@@ -1,19 +1,14 @@
 """Roofs: which outlines, heights and overhangs fit a form, what is derived from them, and the solid."""
 
 import math
-import sys
 import unittest
 from collections import Counter
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, SEALED, HouseCase
+from test_gltf import Model
+from test_ifc import Building
 
-from test_gltf import Model  # noqa: E402
-from test_ifc import Building  # noqa: E402
-from test_schema import KINDS, SEALED, HouseCase  # noqa: E402
-
-from tools.house import export, geometry, gltf, ifc, quantities, query, roofs, states  # noqa: E402
+from tools.house import export, geometry, gltf, ifc, quantities, query, roofs, states
 
 RECT = "[[0 m, 0 m], [8 m, 0 m], [8 m, 6 m], [0 m, 6 m]]"  # side 1 is 8 m long: a gable over it has a run of 3 m
 ELL = "[[0 m, 0 m], [8 m, 0 m], [8 m, 3 m], [4 m, 3 m], [4 m, 6 m], [0 m, 6 m]]"
@@ -249,10 +244,6 @@ class Solid(RoofCase):
     def model(self, **fields):
         self.fine(**fields)
         return Model(gltf.render(self.house, KINDS))
-
-    def close(self, got, wanted):
-        for a, b in zip(got, wanted, strict=True):
-            self.assertAlmostEqual(a, b, delta=1e-5, msg=f"{got} != {wanted}")
 
     def test_planes_share_their_corners_exactly(self):
         square = "[[187.5 in, 251.625 in], [300.625 in, 251.625 in], [300.625 in, 364.75 in], [187.5 in, 364.75 in]]"

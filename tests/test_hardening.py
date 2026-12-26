@@ -1,16 +1,14 @@
 import json
 import shutil
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import ROOT
 
-from tools.foundation import policy, scan  # noqa: E402
-from tools.house import __main__ as cli  # noqa: E402
-from tools.house import spec  # noqa: E402
+from tools.foundation import policy, scan
+from tools.house import __main__ as cli
+from tools.house import spec
 
 SEALED_POLICY = tuple(policy.load(ROOT / "policy.toml")["spec"]["sealed_fields"])
 

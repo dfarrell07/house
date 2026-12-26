@@ -4,23 +4,17 @@ import io
 import math
 import random
 import re
-import shutil
-import sys
 import unittest
 import xml.etree.ElementTree as ET
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stdout
 from fractions import Fraction
-from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, HouseCase
+from test_stairs import DOGLEG, ELL, StairCase
 
-from test_schema import KINDS, HouseCase  # noqa: E402
-from test_stairs import DOGLEG, ELL, StairCase  # noqa: E402
-
-from tools.house import __main__ as cli  # noqa: E402
-from tools.house import drawing, dxf, geometry, ifc, plan, walls  # noqa: E402
+from tools.house import __main__ as cli
+from tools.house import drawing, dxf, geometry, ifc, plan, walls
 
 NORTH = "    path: [[0 m, 0 m], [4 m, 0 m]]\n"  # wall-n-01, 140 mm thick, with the kitchen window at offset 1 m, 1.2 m wide
 WINDOW = "offset: 1 m\n    width: 1.2 m"
@@ -158,7 +152,7 @@ class Shapes(Drawing):
 
     def test_a_hole_is_an_outline_of_its_own_and_leaves_the_area(self):
         self.edit("structure.yml", "    area: 12 m2\n", "    holes: [[[1 m, 1 m], [2 m, 1 m], [2 m, 1.5 m], [1 m, 1.5 m]]]\n")
-        self.assertEqual(self.problems(), [])
+        self.fine()
         self.assertIn([(1000, -1000, 0), (2000, -1000, 0), (2000, -1500, 0), (1000, -1500, 0)], self.lines("ROOMS"))
         self.assertIn("11.50 m2", self.texts())
 
@@ -303,7 +297,7 @@ class Stairs(StairCase):
     def each(self):
         for path, risers, flights, width in self.CASES:
             self.stair(path, risers, f"    flights: {flights}\n" if flights else "", width)
-            self.assertEqual(self.problems(), [])
+            self.fine()
             for level in ("lv-1", "lv-2"):
                 yield level, entities(dxf.render(self.house, "x", KINDS, level=level)), {"path": path, "width": width, "level": level}
 
@@ -465,15 +459,9 @@ class Whole(unittest.TestCase):
 class Status(Drawing):
     """What is new and what is to be demolished, each on a layer of its own over the house that stays."""
 
-    def mark(self, eid, status):
-        self.edit("structure.yml", f"  - id: {eid}\n", f"  - id: {eid}\n    status: {status}\n")
-
-    def add(self, kind, text):
-        self.edit("structure.yml", f"\n{kind}:\n", f"\n{kind}:\n  - {{{text}}}\n")
-
     def on(self, layer, **kw):
         """(the lines, the texts) on a layer."""
-        self.assertEqual(self.problems(), [])
+        self.fine()
         found = [e for e in entities(self.text(**kw)) if e[1] == layer]
         return [pts for name, _, pts, _ in found if name == "POLYLINE"], [got[1] for name, _, _, got in found if name == "TEXT"]
 
@@ -616,12 +604,12 @@ class Names(Drawing):
                 self.setUp()
                 self.edit("structure.yml", "name: Bedroom", f"name: {name}")
                 self.edit("structure.yml", "name: Desk", f"name: {name}")
-                self.assertEqual(self.problems(), [])
+                self.fine()
                 self.assertEqual([(n, on, len(p)) for n, on, p, _ in entities(self.text())], plain)
 
     def test_a_name_with_no_printable_character_leaves_no_empty_text(self):
         self.edit("structure.yml", "name: Bedroom", 'name: "\\x01"')
-        self.assertEqual(self.problems(), [])
+        self.fine()
         self.assertNotIn("", self.texts())
 
 
@@ -678,32 +666,20 @@ class RoomNames(Drawing):
 
 
 class Command(Drawing):
-    def command(self, **kw):
-        root = self.tmp / "root"
-        shutil.rmtree(root, ignore_errors=True)
-        shutil.copytree(self.house, root / "fixtures" / "example")
-        shutil.copytree(ROOT / "schemas", root / "schemas")
-        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
-        args = type("A", (), {"cmd": "dxf", "house": "example", "level": None, "state": None, **kw})()
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            code = cli.run_query(args, root=root)
-        return code, out.getvalue(), err.getvalue()
-
     def test_the_command_prints_the_drawing_and_a_future_state(self):
-        self.assertEqual(self.command()[:2], (0, self.text()))
-        code, out, _ = self.command(state="kitchen-reno")
+        self.assertEqual(self.command("dxf")[:2], (0, self.text()))
+        code, out, _ = self.command("dxf", state="kitchen-reno")
         self.assertEqual(code, 0)
         self.assertIn("future state kitchen-reno", out)
         self.assertIn([(1000, 0, 0), (2800, 0, 0)], [p for _, on, p, _ in entities(out) if on == "WINDOWS"])
 
     def test_it_refuses_a_spec_that_fails_its_checks_and_an_unknown_level_as_plan_does(self):
-        self.assertEqual(self.command(level="lv-9"), self.command(level="lv-9", cmd="plan"))
+        self.assertEqual(self.command("dxf", level="lv-9"), self.command("plan", level="lv-9"))
         self.edit("structure.yml", WINDOW, "offset: 9 m\n    width: 1.2 m")
-        code, out, err = self.command()
+        code, out, err = self.command("dxf")
         self.assertEqual((code, out), (1, ""))
         self.assertIn("op-n-window", err)
-        self.assertEqual((code, out, err), self.command(cmd="plan"))
+        self.assertEqual((code, out, err), self.command("plan"))
 
     def test_the_arguments_are_those_of_plan(self):
         out = io.StringIO()
