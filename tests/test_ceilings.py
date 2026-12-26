@@ -12,8 +12,9 @@ sys.path.insert(0, str(ROOT))
 
 from support import KINDS, SEALED, HouseCase  # noqa: E402
 from test_gltf import Model, overlaid  # noqa: E402
+from test_ifc import Building  # noqa: E402
 
-from tools.house import export, gltf, quantities, query, states  # noqa: E402
+from tools.house import export, gltf, ifc, quantities, query, states  # noqa: E402
 
 OUTLINE = "    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n"  # of the kitchen: 4 m along its side 1 and 3 m deep
 SHED = {"id": "ceil-test", "room": "rm-kitchen", "form": "shed", "low_side": 1, "height": "1 m", "pitch": "45 deg"}  # 1 m to 4 m
@@ -316,6 +317,74 @@ class InAModel(CeilingCase):
             with self.subTest(each):
                 found = overlaid(self.model(*each), ("ceil-", "roof-", "wall-", "rm-"))
                 self.assertEqual({pair for pair in found if any("ceil" in n for n in pair)}, set())
+
+
+class InABuildingModel(CeilingCase):
+    def built(self, *each):
+        self.sound(*each)
+        return Building(ifc.render(self.house, KINDS))
+
+    def solids(self, b, product):
+        """[(whether it is closed, its volume, its faces in world coordinates)] of flat faces."""
+        out = []
+        for item in b.shape(product):
+            points, closed, faces, _ = b.all[item][1]
+            at = [b.world(product[5], p) for p in b.all[points][1][0]]
+            rings = [[at[n - 1] for n in b.all[f][1][0]] for f in faces]
+            edges = [e for ring in rings for e in zip(ring, ring[1:] + ring[:1], strict=True)]
+            self.assertEqual(closed == ".T.", sorted(edges) == sorted(e[::-1] for e in edges))
+            out.append((closed, sum(ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx) for (ax, ay, az), *rest in rings
+                                    for (bx, by, bz), (cx, cy, cz) in zip(rest, rest[1:], strict=False)) / 6, rings))
+        return out
+
+    def sizes(self, b, number):
+        [given] = [b.all[v[5]] for v in b.of("IfcRelDefinesByProperties").values() if number in v[4] and b.all[v[5]][0] == "IFCELEMENTQUANTITY"]
+        return {b.all[q][1][0]: b.all[q][1][3] for q in given[1][5]}
+
+    def test_a_ceiling_covers_its_space(self):
+        b = self.built({**GABLE, "thickness": "0.2 m", "holes": MIDDLE, "name": "Slope", "status": "new"})
+        number, ceiling = b.one("IfcCovering", "ceil-test")
+        space = b.one("IfcSpace", "rm-kitchen", 2)[0]
+        self.assertEqual((ceiling[2], ceiling[8]), ("Slope", ".CEILING."))
+        self.assertEqual(b.related("IfcRelCoversSpaces", 4, 5)[space], [number])
+        self.assertIn(number, b.related("IfcRelContainedInSpatialStructure")[space])
+        solids = self.solids(b, ceiling)
+        self.assertEqual({closed for closed, *_ in solids}, {".T."})
+        self.assertAlmostEqual(sum(volume for _, volume, _ in solids), 10 * 0.2 * RISE, places=4)
+        self.close(self.sizes(b, number).values(), [0.2, 10 * RISE])
+        [status] = [v for v in b.of("IfcPropertySet").values() if v[2] == "Pset_CoveringCommon"]
+        self.assertIn("IFCLABEL('NEW')", b.text)
+        self.assertEqual(len(status[4]), 1)
+
+    def test_without_a_thickness_it_is_one_sheet_that_faces_the_room(self):
+        [(closed, _, faces)] = self.solids(b := self.built(GABLE), b.one("IfcCovering", "ceil-test")[1])
+        self.assertEqual((closed, len(faces)), (".F.", 2))
+        for a, p, q, *_ in faces:
+            self.assertLess((p[0] - a[0]) * (q[1] - a[1]) - (p[1] - a[1]) * (q[0] - a[0]), 0)
+        self.assertIsNone(self.built({"height": None}).one("IfcCovering", "ceil-test")[1][6])
+
+    def test_a_space_goes_up_to_its_ceilings(self):
+        flat, soffit = {**FLAT, "id": "ceil-b", "height": "2 m"}, {**FLAT, "outline": STRIP}
+        for each, volume, height, solids in (([{}], 30, None, 1), ([GABLE], 33, None, 1), ([{"height": "0 m"}], 18, None, 1), ([FLAT], 28.8, 2.4, 1),
+                                             ([{}, flat], 22, None, 1), ([soffit], 2.4 * 4 + 4 * 8, None, 2),
+                                             ([{"height": None, "high": "2.8 m"}], 15.68, None, 1)):
+            with self.subTest(each):
+                b = self.built(*each)
+                number, space = b.one("IfcSpace", "rm-kitchen", 2)
+                self.assertAlmostEqual(b.volume(space), volume, places=4)
+                self.assertEqual(len(b.solids(space)), solids)
+                sizes = self.sizes(b, number)
+                self.assertAlmostEqual(sizes["NetVolume"], volume)
+                self.assertEqual((sizes.get("Height"), sizes["NetFloorArea"]), (height, 12))
+        b = self.built({"height": None})
+        number, space = b.one("IfcSpace", "rm-kitchen", 2)
+        self.assertAlmostEqual(b.volume(space), 48)
+        self.assertEqual(self.sizes(b, number), {"Height": 4, "NetFloorArea": 12})
+
+    def test_without_a_height_beside_its_ceilings_a_space_is_its_outline(self):
+        self.no_height()
+        b = self.built({**FLAT, "outline": STRIP})
+        self.assertEqual(b.shape(b.one("IfcSpace", "rm-kitchen", 2)[1]), [])
 
 
 if __name__ == "__main__":
