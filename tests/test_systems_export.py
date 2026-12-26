@@ -45,7 +45,8 @@ class Panels(HouseCase):
     def subpanel(self):
         self.more("panels", "id: pnl-sub, main: 60 A, voltage: 240 V, room: rm-office, fed_from: pnl-main")
         self.more("circuits", "id: cir-20, breaker: 30 A, voltage: 240 V, panel: pnl-sub, poles: 2")
-        self.more("devices", "id: dev-heater, room: rm-office, circuit: cir-20, load: 3 kW", "id: dev-loose, room: rm-office, load: 9 kW")
+        self.more("devices", "id: dev-heater, room: rm-office, circuit: cir-20, load: 3 kW", "id: dev-loose, room: rm-office, load: 9 kW",
+                  "id: dev-lamp, room: rm-office, circuit: cir-20")  # nobody knows its load
 
     def derived(self):
         self.fine()

@@ -163,6 +163,9 @@ class Openings(HouseCase):
         self.fine()
         self.edit("structure.yml", "offset: 2.2 m", "offset: 2.1 m")
         self.one("op-next overlaps op-n-window on wall-n-01")
+        self.edit("structure.yml", "offset: 2.1 m", "offset: 2.2 m")
+        self.beside("id: op-last, offset: 3 m, width: 0.5 m")
+        self.one("op-last overlaps op-next on wall-n-01")
 
     def test_a_long_opening_hides_nothing_behind_a_short_one(self):
         self.edit("structure.yml", "offset: 1 m\n    width: 1.2 m", "offset: 3.6 m\n    width: 0.2 m")

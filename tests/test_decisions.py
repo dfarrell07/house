@@ -52,6 +52,7 @@ class Layout(Tree):
     def test_nothing_slips_past_as_identity(self):
         for name, text in ((f"{UNIT}/house.yml", "id: h\nnotes: four metres by three\n"),
                            (f"{UNIT}/spec/r.yml", "schema_version: 1\n# rooms: a kitchen\n"),
+                           (f"{UNIT}/spec/notes.md", "schema_version: 1\n"), (f"{UNIT}/rooms.yml", "schema_version: 1\n"),
                            ("houses/layout.md", "a plan\n"), ("Houses/h/spec/r.yml", "schema_version: 1\n")):
             with self.subTest(path=name):
                 self.paths.clear()
@@ -65,9 +66,11 @@ class Layout(Tree):
                            (f"{UNIT}/sealed/notes.age", "age-encryption.org/v1\nin the closet\n"),
                            (f"{UNIT}/sealed/human.age", "age-encryption.org/v1\nin the closet\n"),
                            (f"{UNIT}/sealed/human.age", header + "the combination is twelve thirty four fifty six"),
+                           (f"{UNIT}/sealed/human.age", header + "\t\r\n" * 11),
                            (f"{UNIT}/sealed/human.age", header + "\x00" * 31),
                            (f"{UNIT}/sealed/human.sealed-to", "a note\n"),
-                           (f"{UNIT}/sealed/human.recipients", "# the safe is in the closet\n")):
+                           (f"{UNIT}/sealed/human.recipients", "# the safe is in the closet\n"),
+                           (f"{UNIT}/sealed/human.recipients", "# alpha primary\n# the safe is in the closet\n")):
             with self.subTest(path=name, text=text):
                 self.paths.clear()
                 self.write(name, text)
@@ -147,6 +150,7 @@ class Furniture(Tree):
         change = "operations:\n  - {op: set, id: fur-desk, expect: {}, to: {%s}}\n"
         self.says(change % "name: x", "a change names detail of a furnishing")
         self.says(change % "rotation: 90 deg", None)
+        self.says((change % "name: x").replace("fur-desk", "rm-a"), None)
         self.says("operations:\n  - {op: remove, id: pd-a, expect: {}}\n", "a product names a maker and model")
         self.says("operations:\n  - {op: add, kind: furnishings, element: {id: fur-desk, form: desk, name: x}}\n", "a furnishing has a name")
 

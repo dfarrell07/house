@@ -18,13 +18,23 @@ class Units(unittest.TestCase):
     def test_a_size_is_exact_in_si(self):
         for text, dim, si in (
                 ("36 in", "length", 36 * INCH), ("1/2 in", "length", INCH / 2), ("3 1/2 in", "length", INCH * Fraction(7, 2)),
-                ("-1/4 in", "length", -INCH / 4), ("1 gal", "volume", Fraction(3785411784, 10**12)), ("2 kVA", "apparent_power", 2000),
-                ("100 kPa", "pressure", 100000), ("90 deg", "angle", 90), ("6 L/min", "flow", Fraction(1, 10000)),
+                ("-1/4 in", "length", -INCH / 4), ("1.5 m", "length", Fraction(3, 2)),
                 ("0 degC", "temperature", Fraction(27315, 100)), ("32 degF", "temperature", Fraction(27315, 100)),
-                ("212 degF", "temperature", Fraction(37315, 100)), ("300 K", "temperature", 300)):
+                ("212 degF", "temperature", Fraction(37315, 100))):
             self.assertEqual(units.to_si(text, dim), si, text)
-        self.assertAlmostEqual(float(units.to_si("14.5 psi", "pressure")), 99974.0, delta=1)
-        self.assertAlmostEqual(float(units.to_si("1 gpm", "flow")), 6.30902e-5, delta=1e-10)
+
+    def test_each_unit_is_the_size_its_definition_says(self):
+        si = units.to_si
+        defined = {
+            "length": {"m": 1, "cm": si("10 mm"), "mm": si("1 m") / 1000, "in": si("25.4 mm"), "ft": si("12 in")},
+            "area": {"m2": 1, "ft2": si("1 ft") ** 2},
+            "volume": {"m3": 1, "L": Fraction(1, 1000), "gal": 231 * si("1 in") ** 3},
+            "flow": {"L/min": si("1 L") / 60, "gpm": si("1 gal") / 60},
+            "mass": {"kg": 1, "lb": Fraction("0.45359237")},
+            "pressure": {"Pa": 1, "kPa": 1000, "bar": 100000, "psi": si("1 lb") * Fraction("9.80665") / si("1 in") ** 2},
+            "current": {"A": 1}, "voltage": {"V": 1}, "power": {"W": 1, "kW": 1000}, "apparent_power": {"VA": 1, "kVA": 1000}, "angle": {"deg": 1},
+            "temperature": {"K": 1, "degC": 1 + Fraction("273.15"), "degF": (1 + Fraction("459.67")) / Fraction("1.8")}}
+        self.assertEqual({dim: {unit: si(f"1 {unit}") for unit, (its, _) in units.UNITS.items() if its == dim} for dim in units.DIMENSIONS}, defined)
 
     def test_a_tolerance_in_degrees_is_a_difference(self):
         self.assertEqual(units.delta_si("0.5 degC", "temperature"), units.to_si("0.5 K", "temperature"))
@@ -125,7 +135,7 @@ class SealedWords(HouseCase):
         self.has("example/.yaml", "sealed data only")
 
     def test_a_key_made_of_a_sealed_word_is_refused_at_any_depth(self):
-        for key in ("address", "street_address", "homeaddress", "Address", "x-address", "zip", "door-code", "doorcode", "true-north", "truenorth"):
+        for key in ("address", "street_address", "homeaddress", "Address", "x-address", "zip", "x-zip", "my_zip", "housealarm", "door-code", "doorcode", "true-north", "truenorth"):
             for value in (f"{key}: x", f"notes: {{{key}: x}}", f"x-tags: [{{{key}: 1}}]"):
                 with self.subTest(value=value), self.edited("structure.yml", "    elevation: 0 m\n", f"    elevation: 0 m\n    {value}\n"):
                     self.has("structure.yml", repr(key.lower()), "belongs in sealed data only")

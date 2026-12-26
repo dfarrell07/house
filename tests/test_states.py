@@ -1,6 +1,7 @@
 """Future states: compare-and-swap change sets, derived specs under the same validator, diff, export and refusals."""
 
 import json
+import math
 import shutil
 import unittest
 from functools import partial
@@ -96,6 +97,7 @@ class States(StateCase):
                                                "path: [[5 m, 2 m], [8 m, 2 m]], width: 0.8 m, risers: 16}\nrooms:\n")
         op = "  - {op: set, id: lv-2, expect: {elevation: 2.8 m}, to: {elevation: 3.2 m}}\n"
         self.assertEqual(self.touched("higher", op), {"st-up": "to -> lv-2"})
+        self.assertEqual(self.touched("wider", "  - {op: set, id: st-up, expect: {width: 0.8 m}, to: {width: 0.9 m}}\n"), {})
 
     def test_nothing_is_touched_without_a_change(self):
         self.assertEqual(states.diff(self.house, KINDS, "as-built"), [])
@@ -143,7 +145,9 @@ class States(StateCase):
 
     def test_malformed_checks_are_refused(self):
         for bad, word in (("  - {id: cir-08, field: breaker, is: near, value: 15 A}\n", "`is` must be one of"),
-                          ("  - {id: cir-08, field: breaker, is: lt}\n", "takes exactly"),
+                          ("  - {id: cir-08, field: breaker, is: [lt], value: 15 A}\n", "`is` must be one of"),
+                          ("  - {id: cir-08, field: breaker, is: lt}\n", "takes exactly"), ("  - 7\n", "takes exactly"),
+                          ("  - {id: [cir-08], field: breaker, is: lt, value: 15 A}\n", "no element"),
                           ("  - {id: cir-99, field: breaker, is: lt, value: 15 A}\n", "no element"),
                           ("  - {id: cir-08, field: nothing, is: lt, value: 15 A}\n", "has no field"),
                           ("  - {id: cir-08, field: breaker, is: lt, value: 3 m}\n", "is a current"),
@@ -159,8 +163,10 @@ class States(StateCase):
         self.assertEqual(self.found(), [])
 
     def test_an_empty_checks_list_is_refused(self):
-        self.check("  []\n")
-        self.refused("checks must be a non-empty list")
+        for checks in ("[]", "none"):
+            self.check(f"  {checks}\n")
+            self.refused("checks must be a non-empty list")
+            shutil.rmtree(self.house / "states" / "chk")
 
     def state_checks(self, checks):
         self.make("dchk", "  - {op: set, id: cir-08, expect: {breaker: 20 A}, to: {breaker: 15 A}}\n", base="kitchen-reno")
@@ -169,6 +175,7 @@ class States(StateCase):
 
     def test_state_checks_on_derived_values_hold(self):
         self.state_checks("  - {id: cir-08, derived: utilisation, is: le, value: 0.8}\n"
+                          "  - {id: cir-08, derived: utilisation, is: eq, value: 0.6666666667}\n"
                           "  - {id: cir-08, derived: load, is: eq, value: 1.2 kW}\n"
                           "  - {id: rm-kitchen, derived: area, is: ge, value: 12 m2}\n"
                           "  - {id: rm-kitchen, derived: area, is: gt, value: 11 m2}\n")
@@ -198,6 +205,8 @@ class States(StateCase):
                           ("  - {id: cir-08, derived: utilisation, is: lt, value: 50 %}\n", "plain number"),
                           ("  - {id: cir-08, derived: load, is: lt, value: 3 m}\n", "does not fit"),
                           ("  - {id: cir-99, derived: load, is: lt, value: 1 W}\n", "no derived value"),
+                          ("  - {id: [cir-08], derived: load, is: lt, value: 1 W}\n", "no derived value"),
+                          ("  - {id: cir-08, derived: [load], is: lt, value: 1 W}\n", "no derived value"),
                           (f"  - {{id: cir-08, derived: load, is: lt, value: 1{'0' * 400} W}}\n", "does not fit"),
                           ("  - {id: cir-08, derived: load, is: lt}\n", "takes exactly"),
                           ("  - {id: cir-08, derived: utilisation, is: lt, value: true}\n", "plain number")):
@@ -207,10 +216,18 @@ class States(StateCase):
                 self.refused(word)
 
     def test_set_fails_on_a_mismatch_as_written(self):
+        self.more("slabs", "id: slab-t, level: lv-1, layers: [{material: drywall, thickness: 12.5 mm}], x-n: {a: [1, 2]}")
         for wrong in ("1.3 m", "120 cm"):  # the same length written another way is a mismatch too
             self.change(LAYOUT, "width: 1.2 m, sill", f"width: {wrong}, sill")
             self.refused("cs-kitchen-layout.yml", "op-n-window", "'width'")
             self.change(LAYOUT, f"width: {wrong}, sill", "width: 1.2 m, sill")
+        parts = (("layers", "[{material: drywall, thickness: 0.0125 m}]"), ("layers", "[{material: drywall}]"),
+                 *(("x-n", f"{{a: {a}}}") for a in ("[1.0, 2]", "[true, 2]", "[1, 2, 2]", "1")))
+        for n, (field, was) in enumerate(parts):
+            self.make(f"in-{n}", f"  - {{op: set, id: slab-t, expect: {{{field}: {was}}}, to: {{{field}: null}}}}\n")
+        found = self.found()
+        for n, (field, was) in enumerate(parts):
+            self.assertTrue(any(f"cs-in-{n}.yml" in p and f"'slab-t' is not what `expect` says (fields: '{field}')" in p for p in found), (was, found))
 
     def test_remove_expects_the_whole_element(self):
         self.change(FITTINGS, "drain: pipe-sink-drain, flow: 8 L/min}", "drain: pipe-sink-drain}")
@@ -238,21 +255,30 @@ class States(StateCase):
 
     def test_operation_errors(self):
         cases = {
+            "text": ("remove", "needs `op`"),
             "unknown-id": ("{op: set, id: cir-99, expect: {notes: null}, to: {notes: x}}", "no element 'cir-99'"),
+            "listed-id": ("{op: remove, id: [cir-07], expect: {}}", "no element"),
             "exists": ("{op: add, kind: circuits, element: {id: cir-07}}", "already exists"),
             "prefix": ("{op: add, kind: circuits, element: {id: dev-x}}", "needs an id starting cir-"),
+            "bare": ("{op: add, kind: circuits, element: cir-9}", "needs an id starting cir-"),
             "kind": ("{op: add, kind: nothing, element: {id: cir-9}}", "unknown kind"),
+            "listed-kind": ("{op: add, kind: [circuits], element: {id: cir-9}}", "unknown kind"),
             "opname": ("{op: move, id: cir-07}", "add, set or remove"),
+            "listed-op": ("{op: [remove], id: cir-07, expect: {}}", "add, set or remove"),
             "key": ("{op: remove, id: cir-07, expect: {}, why: x}", "takes exactly"),
             "whole": ("{op: remove, id: cir-07, expect: all}", "must be the element's fields"),
             "fields": ("{op: set, id: cir-07, expect: {breaker: 20 A}, to: {voltage: 1 V}}", "same fields"),
+            "from": ("{op: set, id: cir-07, expect: 20 A, to: {breaker: 15 A}}", "same fields"),
+            "onto": ("{op: set, id: cir-07, expect: {breaker: 20 A}, to: 15 A}", "same fields"),
+            "nothing": ("{op: set, id: cir-07, expect: {}, to: {}}", "at least one"),
             "rename": ("{op: set, id: cir-07, expect: {id: cir-07}, to: {id: cir-9}}", "never `id`"),
         }
         for sid, (op, _) in cases.items():
             self.make(sid, f"  - {op}\n")
         problems = self.found()
-        for sid, (_, words) in cases.items():
-            self.assertTrue(any(f"cs-{sid}.yml" in p and words in p for p in problems), (sid, problems))
+        for sid, (op, words) in cases.items():  # at the line of the operation, else of `operations:`
+            where = f"cs-{sid}.yml:{5 if op.startswith('{') else 4}: operation 1: "
+            self.assertTrue(any(where in p and words in p for p in problems), (sid, problems))
 
     def test_sealed_words_and_sealed_kinds_are_refused(self):
         self.make("cam", "  - {op: add, kind: cameras, element: {id: cam-1, room: rm-kitchen}}\n")
@@ -290,6 +316,7 @@ class States(StateCase):
     def test_a_change_set_says_what_it_is_for_and_does_something(self):
         for old, new, why in (("intent: i", "intent: ' '", "intent must be a sentence, got a text of 1 characters"), ("rationale: r", "rationale: TODO", "rationale must be a sentence"),
                               ("intent: i", "intent: 7", "intent must be a sentence, got a number"), ("operations:\n", "operations: []\n", "operations must be a non-empty list"),
+                              ("operations:\n", "operations: none\n", "operations must be a non-empty list"),
                               ("schema_version: 1", "schema_version: 2", "needs schema_version: 1")):
             with self.subTest(new=new):
                 self.make("odd", "")
@@ -313,16 +340,17 @@ class States(StateCase):
             "empty: needs a state.yml", "linked: states/ holds one folder per state", "notes.yml: states/ holds one folder per state"])
 
     def test_path_traversal_and_links_are_refused(self):
-        for listed in ("[../../spec/structure]", "[cs-../x]", "[/etc/passwd]"):
+        for listed in ("[../../spec/structure]", "[cs-../x]", "[/etc/passwd]", "[cs-kitchen-layout, 7]", "7"):
             self.change("kitchen-reno/state.yml", "[cs-kitchen-layout, cs-kitchen-fittings]", listed)
             self.refused("changes must be a list of change-set ids")
             self.change("kitchen-reno/state.yml", listed, "[cs-kitchen-layout, cs-kitchen-fittings]")
-        self.change("kitchen-reno/state.yml", "base: as-built", "base: ../..")
-        self.refused("base must be")
+        for base in ("[as-built]", "../states/kitchen-reno"):
+            self.change("kitchen-reno/state.yml", "base: as-built", f"base: {base}")
+            self.refused("base must be")
+            self.change("kitchen-reno/state.yml", f"base: {base}", "base: as-built")
         for sid, why in (("../spec", "plain slug"), ("a/b", "plain slug"), ("", "plain slug"), ("/etc", "plain slug"), ("nope", "no state 'nope'")):
             with self.assertRaisesRegex(states.StateError, why, msg=sid):
                 states.apply(self.house, KINDS, sid)
-        self.change("kitchen-reno/state.yml", "base: ../..", "base: as-built")
         for name in (FITTINGS, "kitchen-reno/changes", ""):  # and what holds an earlier one stays a link
             path = self.house / "states" / name
             target = self.tmp / f"outside-{path.name}"
@@ -350,12 +378,14 @@ class States(StateCase):
             p.write_text(text)
 
     def test_awkward_scalars_survive_the_derived_spec(self):
-        values = '{x-a: "no", x-b: "2026-01-01", x-c: "0 m", x-d: 0.0000001, x-e: "a: b", x-f: "12", x-g: true, x-h: -0.5}'
+        values = '{x-a: "no", x-b: "2026-01-01", x-c: "0 m", x-d: 0.0000001, x-e: "a: b", x-f: "12", x-g: true, x-h: -0.5, ' \
+                 f'x-i: 1{"0" * 400}.0, x-j: -1{"0" * 400}.0, x-k: 1{"0" * 20}.0, x-l: 1{"0" * 20}}}'
         self.make("odd", f"  - {{op: add, kind: circuits, element: {{id: cir-09, breaker: 1 A, voltage: 1 V, notes: \"1.5\", x-v: {values}}}}}\n")
         with states.derived_house(self.house, KINDS, SEALED, "odd") as view:
             written = next(c for c in spec.load_yaml(view / "spec" / "circuits.yml")["circuits"] if c["id"] == "cir-09")
-        self.assertEqual(written["x-v"], {"x-a": "no", "x-b": "2026-01-01", "x-c": "0 m", "x-d": 1e-7, "x-e": "a: b",
-                                          "x-f": "12", "x-g": True, "x-h": -0.5})
+        self.assertEqual(repr(dict(written["x-v"])), repr({
+            "x-a": "no", "x-b": "2026-01-01", "x-c": "0 m", "x-d": 1e-7, "x-e": "a: b", "x-f": "12", "x-g": True, "x-h": -0.5,
+            "x-i": math.inf, "x-j": -math.inf, "x-k": 1e20, "x-l": 10**20}))
         self.assertEqual(written["notes"], "1.5")
 
 

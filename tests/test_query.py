@@ -109,7 +109,12 @@ class Query(HouseCase):
         for head in ('"rooms":', "'rooms':", "rooms :", "rooms: []", "rooms: [ ]  # none yet"):
             text, doc = self.scaffold_into(f"schema_version: 1\n{head}\nwalls: []\n")
             self.assertEqual(text.count("rooms"), 1, head)
-            self.assertEqual(len(doc["rooms"]), 1, head)
+            self.assertEqual(doc, {"schema_version": 1, "rooms": [{"id": "rm-den", "level": "TODO"}], "walls": []}, head)
+
+    def test_new_leaves_every_other_line_as_it_is(self):
+        before = "schema_version: 1\nlevels:\n    - id: lv-1\nrooms:  # by floor\n  - id: rm-a\n\n# upstairs\n  - id: rm-b\n    level: lv-1\n"
+        after = "\n\nwalls: []\n"
+        self.assertEqual(self.scaffold_into(before + after)[0], before + "  - id: rm-den\n    level: TODO\n" + after)
 
     def test_new_refuses_and_leaves_the_file_alone_when_the_result_would_not_load(self):
         f = self.house / "spec" / "structure.yml"

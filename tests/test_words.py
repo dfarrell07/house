@@ -34,6 +34,10 @@ class Screening(Repo):
         self.assertEqual(found, [f"a.md:{n}: a private word" for n in (2, 3, 4)])
         self.assertNotIn("zyxwood", "\n".join(found).lower())
 
+    def test_any_one_of_the_words_is_enough(self):
+        self.commit("a.md", f"at {WORD}\nwith Quennell\n")
+        self.assertEqual(words.screen_files(self.root, ["a.md"], [WORD, "Quennell"]), ["a.md:1: a private word", "a.md:2: a private word"])
+
     def test_a_longer_word_does_not_hit(self):
         self.commit("a.md", "the annual report\n")
         self.assertEqual(words.screen_files(self.root, ["a.md"], ["Ann"]), [])
@@ -48,6 +52,10 @@ class Screening(Repo):
         self.commit("x.age", WORD)
         self.assertEqual(words.screen_files(self.root, ["policy.toml", "x.age"], [WORD]), [])
         self.assertEqual(words.screen_history(self.root, [WORD]), [])
+
+    def test_a_list_of_words_in_any_other_file_is_screened(self):
+        self.commit("other.toml", f'[scan]\nwords = ["{WORD}"]\n')
+        self.assertEqual(words.screen_files(self.root, ["other.toml"], [WORD]), ["other.toml:2: a private word"])
 
     def test_the_rest_of_the_policy_is_screened(self):
         self.commit("policy.toml", f'[scan]\nwords = [\n  "{WORD}",\n]\nowners = ["{WORD}"]\n')
@@ -112,6 +120,11 @@ class List(Repo):
         path.write_text("kept\n")
         self.assertEqual(words.init(self.root), (path, False))
         self.assertEqual(path.read_text(), "kept\n")
+
+    def test_a_linked_worktree_uses_the_list_of_its_repository(self):
+        self.commit("a.md", "clean\n")
+        git(self.root, "worktree", "add", "-q", "side")
+        self.assertTrue(words.list_path(self.root / "side").samefile(words.init(self.root)[0]))
 
 
 if __name__ == "__main__":

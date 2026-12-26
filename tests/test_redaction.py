@@ -54,6 +54,7 @@ class Redaction(HouseCase):
                          ("of: [wall-n-01, rm-kitchen]", "of: [med-hunter" + "x" * 60 + "]"),
                          ("of: [wall-n-01, rm-kitchen]", "of: [cam-hunter, cam-hunter]"),  # a sealed id
                          ("of: [wall-n-01, rm-kitchen]", "of: [hunter, rm-kitchen]"),  # a word is no id
+                         ("of: [wall-n-01, rm-kitchen]", "of: [rm-Hunter 2, rm-kitchen]"),  # nor is a text that only starts like one
                          ("thickness: 140 mm", "thickness: !Hunter2Secret 140 mm")):
             with self.subTest(new=new), self.edited("structure.yml", old, new):
                 self.quiet(self.problems())
