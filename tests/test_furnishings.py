@@ -1,12 +1,10 @@
-"""Furniture in a room (tools/house/furnishings.py), its drawing and the furnishing_detail switch."""
+"""Furniture in a room (tools/house/furnishings.py) and its drawing."""
 
-import tempfile
 import unittest
-from pathlib import Path
 
-from support import KINDS, SVG, HouseCase
+from support import SVG, HouseCase
 
-from tools.house import decisions, furnishings
+from tools.house import furnishings
 
 
 class Checks(HouseCase):
@@ -223,64 +221,6 @@ class Drawing(HouseCase):
         chair = next(g for g in self.groups() if g.get("id") == "fur-chair")
         self.assertEqual(chair[1].text, "A chair with a very long name")
 
-
-class Switch(unittest.TestCase):
-    def check(self, text, choice):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "houses" / "first" / "spec" / "a.yml"
-            path.parent.mkdir(parents=True)
-            path.write_text(text)
-            return decisions.detail_problems(tmp, "houses/first", ["houses/first/spec/a.yml"], choice)
-
-    def test_form_size_and_place_pass_until_the_switch_says_full(self):
-        text = "furnishings:\n  - {id: fur-desk-2, room: rm-a, form: desk, at: [0 m, 0 m], width: 1 m}\n"
-        for choice in ("open", "size", "full"):
-            self.assertEqual(self.check(text, choice), [])
-
-    def test_what_says_more_is_refused_until_full(self):
-        for body in ("{id: fur-desk, form: desk, name: x}", "{id: fur-desk, form: desk, notes: x}", "{id: fur-desk, form: desk, x-a: 1}",
-                     "{id: fur-desk, form: desk, finish: oak}", "{id: fur-desk, form: desk, product: pd-a}",
-                     "{id: fur-gun-cabinet, form: cabinet}", "{id: pd-a, maker: x, model: y}"):
-            for choice in ("open", "size"):
-                self.assertEqual(len(self.check(f"furnishings:\n  - {body}\n", choice)), 1, body)
-            self.assertEqual(self.check(f"furnishings:\n  - {body}\n", "full"), [], body)
-
-    def test_a_change_set_cannot_add_detail_either(self):
-        self.assertEqual(len(self.check("operations:\n  - {op: set, id: fur-desk, expect: {}, to: {name: x}}\n", "open")), 1)
-        self.assertEqual(self.check("operations:\n  - {op: set, id: fur-desk, expect: {}, to: {rotation: 90 deg}}\n", "open"), [])
-        self.assertEqual(len(self.check("operations:\n  - {op: add, kind: furnishings, element: {id: fur-desk, form: desk, name: x}}\n",
-                                        "open")), 1)
-
-    def test_records_about_a_piece_say_nothing_either(self):
-        for body in ("measurements:\n  - {id: ms-1, of: fur-desk.width, notes: x}\n",
-                     "measurements:\n  - {id: ms-gun-safe, of: fur-desk.width}\n",
-                     "media:\n  - {id: med-1, of: [rm-a, fur-desk], name: x}\n",
-                     "furnishings:\n  - {id: fur-desk, form: desk, device: eq-1}\n",
-                     "retired:\n  - {id: fur-gun-safe, on: '2026-12-01'}\n",
-                     "media:\n  - {id: med-1, of: [fur-desk]}\noperations:\n  - {op: set, id: med-1, expect: {}, to: {name: x}}\n"):
-            self.assertEqual(len(self.check(body, "size")), 1, body)
-            self.assertEqual(self.check(body, "full"), [], body)
-        self.assertEqual(self.check("measurements:\n  - {id: ms-7, of: fur-desk.width}\nretired:\n  - {id: fur-desk-2}\n", "size"), [])
-
-    def test_a_change_may_repoint_a_numbered_measurement_but_not_hide_a_named_one(self):
-        repoint = ("operations:\n  - {op: set, id: ms-1, expect: {of: fur-desk.width}, to: {of: fur-desk.depth}}\n")
-        self.assertEqual(self.check(repoint, "size"), [])
-        named = ("measurements:\n  - {id: ms-gun-safe, of: rm-a.width}\n"
-                 "operations:\n  - {op: set, id: ms-gun-safe, expect: {of: rm-a.width}, to: {of: fur-desk.width}}\n")
-        self.assertEqual(len(self.check(named, "size")), 1)
-
-    def test_the_switch_reaches_a_real_house_through_the_whole_check(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = "houses/first/spec/a.yml"
-            (Path(tmp) / path).parent.mkdir(parents=True)
-            (Path(tmp) / path).write_text("furnishings:\n  - {id: fur-desk, form: desk, name: x}\n")
-            for choice, count in (("open", 1), ("size", 1), ("full", 0)):
-                found = decisions.problems(tmp, tmp, {"decisions": {"layout": "B", "furnishing_detail": choice}}, [path])
-                self.assertEqual(len([p for p in found if "furnishing" in p]), count, (choice, found))
-
-    def test_the_forms_the_switch_knows_are_the_schema_forms(self):
-        self.assertEqual(decisions.FORMS.split("|"), KINDS["furnishings"]["fields"]["form"]["enum"])
-        self.assertEqual(decisions.RECOMMENDED["furnishing_detail"], "full")
 
 if __name__ == "__main__":
     unittest.main()

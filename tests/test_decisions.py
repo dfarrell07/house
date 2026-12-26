@@ -5,9 +5,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tools.house import decisions, spec
+from support import KINDS, ROOT, git
 
-REPO = Path(__file__).resolve().parents[1]
+from tools.foundation import policy
+from tools.house import decisions
+
 UNIT = "houses/h"
 
 
@@ -27,6 +29,11 @@ class Tree(unittest.TestCase):
     def check(self, **chosen):
         return decisions.problems(self.root, self.root, {"decisions": chosen}, self.paths)
 
+    def one(self, word, **chosen):
+        """The only problem there is with these answers, which holds the word; none for None."""
+        found = self.check(**chosen)
+        self.assertEqual([word in p for p in found] if word else found, [True] if word else [], (word, chosen, found))
+
 
 class Layout(Tree):
     def test_undecided_and_c_allow_only_the_identity(self):
@@ -37,9 +44,9 @@ class Layout(Tree):
         self.assertEqual(self.check(), [])
         self.write(f"{UNIT}/spec/rooms.yml", "schema_version: 1\nrooms:\n  - {id: rm-a, level: lv-1}\n")
         self.write(f"{UNIT}/notes.md", "a note\n")
-        for chosen in ({}, {"layout": "C"}):
-            found = self.check(**chosen)
-            self.assertEqual([p.split(":")[0] for p in found], [f"{UNIT}/notes.md", f"{UNIT}/spec/rooms.yml"], chosen)
+        for chosen, why in (({}, "is undecided"), ({"layout": "C"}, "is C (everything sealed)")):
+            self.assertEqual(self.check(**chosen), [f"{UNIT}/{name}: nothing from a real house goes into plain files while layout {why} "
+                                                    "(policy.toml [decisions]; docs/owner-decisions.md 1)" for name in ("notes.md", "spec/rooms.yml")])
         self.assertEqual(self.check(layout="B"), [])
 
     def test_nothing_slips_past_as_identity(self):
@@ -58,6 +65,7 @@ class Layout(Tree):
                            (f"{UNIT}/sealed/notes.age", "age-encryption.org/v1\nin the closet\n"),
                            (f"{UNIT}/sealed/human.age", "age-encryption.org/v1\nin the closet\n"),
                            (f"{UNIT}/sealed/human.age", header + "the combination is twelve thirty four fifty six"),
+                           (f"{UNIT}/sealed/human.age", header + "\x00" * 31),
                            (f"{UNIT}/sealed/human.sealed-to", "a note\n"),
                            (f"{UNIT}/sealed/human.recipients", "# the safe is in the closet\n")):
             with self.subTest(path=name, text=text):
@@ -71,12 +79,13 @@ class Layout(Tree):
         self.assertEqual(self.check(layout="B"), [])
 
     def test_sealed_takes_the_bundles_the_vendored_engine_has_and_no_others(self):
-        for name, text in ((f"{UNIT}/sealed/inventory.sealed-to", f"{'0' * 64} {'1' * 64}\n"),
-                           (f"{UNIT}/sealed/inventory.recipients", "# alpha primary\n")):
-            self.write(name, text)
-        for bundles, refused in ((("human", "agent"), 2), (("human", "agent", "inventory"), 0)):
+        misplaced = [f"{UNIT}/Sealed/human.recipients", f"{UNIT}/sealed/human.age/human.recipients"]
+        inventory = [f"{UNIT}/sealed/inventory.recipients", f"{UNIT}/sealed/inventory.sealed-to"]
+        for name in (*misplaced, *inventory):
+            self.write(name, f"{'0' * 64} {'1' * 64}\n" if name.endswith("to") else "# alpha primary\n")
+        for bundles, refused in ((("human", "agent"), [*misplaced, *inventory]), (("human", "agent", "inventory"), misplaced)):
             with mock.patch.object(decisions.seal, "BUNDLES", bundles):
-                self.assertEqual(len(self.check(layout="B")), refused, bundles)
+                self.assertEqual([p.split(": not a file")[0] for p in self.check(layout="B")], refused)
 
     def test_another_house_under_fixtures_is_refused(self):
         self.write("fixtures/mine/house.yml", "id: mine\n")
@@ -91,17 +100,19 @@ class Media(Tree):
         self.write(where, f"schema_version: 1\nmedia:\n  - {{id: med-a, form: {form}, sha256: '{'0' * 64}', taken: 2026-01-01}}\n")
 
     def test_each_choice(self):
-        expected = {("open", "invoice"): 1, ("b", "invoice"): 1, ("a", "invoice"): 0, ("a", "manual"): 0, ("a", "photo"): 1,
-                    ("a", "permit"): 1, ("c", "permit"): 0}
-        for (choice, form), count in expected.items():
+        for choice, form, sealed in (("open", "invoice", True), ("b", "invoice", True), ("a", "invoice", False), ("a", "manual", False),
+                                     ("a", "photo", True), ("a", "permit", True), ("c", "permit", False)):
             with self.subTest(choice=choice, form=form):
                 self.media(form)
-                self.assertEqual(len(self.check(layout="B", media_hashes=choice)), count)
+                self.one(f"m.yml:3: this file fingerprint belongs in sealed data (policy.toml [decisions] media_hashes = {choice};" if sealed else None,
+                         layout="B", media_hashes=choice)
 
-    def test_a_fingerprint_inside_a_change_set_counts(self):
+    def test_a_fingerprint_inside_a_change_set_counts_and_one_in_an_unlocked_bundle_does_not(self):
+        self.media("photo", f"{UNIT}/unlocked/human/m.yml")
+        self.one(None, layout="B", media_hashes="a")
         self.write(f"{UNIT}/states/s/changes/c.yml",
                    f"ops:\n  - add: media\n    element: {{id: med-b, form: photo, sha256: '{'0' * 64}'}}\n")
-        self.assertEqual(len(self.check(layout="B", media_hashes="a")), 1)
+        self.one("changes/c.yml:3: this file fingerprint", layout="B", media_hashes="a")
 
     def test_the_fictional_house_runs_with_the_recommended_answer_whatever_stands_beside_it(self):
         for name in ("example", "another"):
@@ -111,45 +122,89 @@ class Media(Tree):
                               "media_hashes = a; docs/owner-decisions.md 1b)"], name)
 
 
+class Furniture(Tree):
+    """What plain files may say about furniture until the switch furnishing_detail is full."""
+
+    def says(self, text, why):
+        self.write(f"{UNIT}/spec/a.yml", text)
+        for choice in ("open", "size", "full"):
+            with self.subTest(text=text, choice=choice):
+                self.one(None if choice == "full" else why, layout="B", furnishing_detail=choice)
+
+    def test_form_size_and_place_pass(self):
+        self.says("furnishings:\n  - {id: fur-desk-2, room: rm-a, form: desk, at: [0 m, 0 m], width: 1 m}\n", None)
+        self.says("measurements:\n  - {id: ms-7, of: fur-desk.width}\nretired:\n  - {id: fur-desk-2}\n", None)
+
+    def test_what_says_more_is_refused(self):
+        for more in ("name: x", "notes: x", "x-a: 1", "finish: oak", "product: pd-a", "device: eq-1"):
+            self.says(f"furnishings:\n  - {{id: fur-desk, form: desk, {more}}}\n", "a furnishing has a name, notes, finish")
+        for text in ("furnishings:\n  - {id: fur-gun-cabinet, form: cabinet}\n", "furnishings:\n  - {id: fur-desk, form: bed}\n",
+                     "retired:\n  - {id: fur-gun-safe, on: '2026-12-01'}\n"):
+            self.says(text, "a furnishing id is fur-<form>")
+        self.says("products:\n  - {id: pd-a, maker: x, model: y}\n", "a product names a maker and model")
+
+    def test_a_change_set_cannot_add_detail_either(self):
+        change = "operations:\n  - {op: set, id: fur-desk, expect: {}, to: {%s}}\n"
+        self.says(change % "name: x", "a change names detail of a furnishing")
+        self.says(change % "rotation: 90 deg", None)
+        self.says("operations:\n  - {op: remove, id: pd-a, expect: {}}\n", "a product names a maker and model")
+        self.says("operations:\n  - {op: add, kind: furnishings, element: {id: fur-desk, form: desk, name: x}}\n", "a furnishing has a name")
+
+    def test_records_about_a_piece_say_nothing_either(self):
+        for text in ("measurements:\n  - {id: ms-1, of: fur-desk.width, notes: x}\n", "measurements:\n  - {id: ms-gun-safe, of: fur-desk.width}\n",
+                     "media:\n  - {id: med-1, of: [rm-a, fur-desk], name: x}\n",
+                     "measurements:\n  - {id: ms-gun-safe, of: rm-a.width}\n"  # a change makes it one about a piece
+                     "operations:\n  - {op: set, id: ms-gun-safe, expect: {of: rm-a.width}, to: {of: fur-desk.width}}\n"):
+            self.says(text, "a record about a furnishing takes no name")
+        self.says("media:\n  - {id: med-1, of: [fur-desk]}\noperations:\n  - {op: set, id: med-1, expect: {}, to: {name: x}}\n",
+                  "a change names detail of a furnishing")
+        self.says("operations:\n  - {op: set, id: ms-1, expect: {of: fur-desk.width}, to: {of: fur-desk.depth}}\n", None)
+
+    def test_the_forms_the_switch_knows_are_the_schema_forms(self):
+        self.assertEqual(decisions.FORMS.split("|"), KINDS["furnishings"]["fields"]["form"]["enum"])
+        self.assertEqual(decisions.RECOMMENDED["furnishing_detail"], "full")
+
+
 class Owners(Tree):
     def test_review_needs_both_owners_and_consent_guards_the_second(self):
-        self.assertEqual(len(self.check(trust_review="A")), 1)
-        self.write(decisions.CODEOWNERS, decisions.codeowners("@alpha-example", "@beta-example"))
-        self.assertEqual(self.check(trust_review="A", consent="A"), [])
-        found = self.check(trust_review="A", consent="B")
-        self.assertEqual(len(found), 1)
-        self.assertIn("consent", found[0])
-
-    def test_one_owner_is_not_review(self):
-        self.write(decisions.CODEOWNERS, "".join(f"{p} @alpha-example\n" for p in decisions.REVIEWED))
-        self.assertEqual(len(self.check(trust_review="A")), 1)
+        needs = "trust_review = A needs both owners on: *.recipients *.sealed-to"
+        self.one(needs, trust_review="A")
+        one = "".join(f"{p} @alpha-example\n" for p in decisions.REVIEWED)
+        self.write(decisions.CODEOWNERS, one + "# /docs/ @beta-example\n")  # a comment names nobody
+        self.one(needs, trust_review="A")
+        both = decisions.codeowners("@alpha-example", "@beta-example")
+        self.write(decisions.CODEOWNERS, both)
+        self.one(None, trust_review="A", consent="A")
+        self.one("names a second account, but consent is not recorded", trust_review="A", consent="B")
+        self.write(decisions.CODEOWNERS, both.replace("/tools/ @alpha-example @beta-example", "/tools/ @alpha-example @alpha-example"))
+        self.one("needs both owners on: /tools/ (make codeowners)", trust_review="A", consent="A")
 
     def test_bad_handles(self):
-        for pair in (("alpha", "@b"), ("@a", "@A"), ("@a b", "@c")):
-            with self.assertRaises(ValueError):
-                decisions.codeowners(*pair)
+        for first, second, why in (("alpha", "@b", "GitHub handle"), ("@", "@b", "GitHub handle"), ("@a b", "@c", "GitHub handle"), ("@a", "@A", "two different")):
+            with self.assertRaisesRegex(ValueError, why):
+                decisions.codeowners(first, second)
+
+    def test_the_address_of_a_commit(self):
+        git(self.root, "init", "-q")
+        for email, word in (("a@example.invalid", "not a GitHub noreply address"), ("1+A@users.noreply.GitHub.com", None),
+                            ("a@users.noreply.github.com.example.invalid", "not a GitHub noreply address")):
+            git(self.root, "config", "user.email", email)
+            self.one(word, email="noreply")
+            self.one(None, email="any")
 
 
 class Switches(Tree):
     def test_unknown_names_and_values_are_problems(self):
-        self.assertEqual(len(self.check(layout="A", colour="red")), 2)
+        self.assertEqual(self.check(layout="A", colour="red"),
+                         ["policy.toml [decisions] layout: one of open, B, C", "policy.toml [decisions]: unknown decision 'colour'"])
 
     def test_the_repository_leaves_every_decision_open_or_valid(self):
-        chosen, found = decisions.load(spec_policy())
-        self.assertEqual(found, [])
-        self.assertEqual(set(chosen), set(decisions.SWITCHES))
+        chosen, found = decisions.load(policy.load(ROOT / "policy.toml"))
+        self.assertEqual((found, set(chosen)), ([], set(decisions.SWITCHES)))
 
-
-def spec_policy():
-    import tomllib
-    return tomllib.loads((REPO / "policy.toml").read_text())
-
-
-class SealedKinds(unittest.TestCase):
     def test_security_devices_are_sealed_kinds(self):
-        kinds = spec.load_kinds(REPO / "schemas" / "kinds.toml")
         for kind in ("cameras", "alarms", "safes", "locks"):
-            self.assertTrue(kinds[kind].get("sealed"), kind)
+            self.assertTrue(KINDS[kind].get("sealed"), kind)
 
 
 if __name__ == "__main__":
