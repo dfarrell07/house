@@ -180,6 +180,30 @@ def solid(item):
     return under, [e for e in edges if e not in inner], None if thick is None else thick * math.hypot(1.0, slope)
 
 
+def _sound(item):
+    """Whether the form is known and no field has a problem of its own (`spec.Check.element`); an empty `x-` key is no problem."""
+    return item.get("form") is not None and all(v is not None or k.startswith("x-") for k, v in item.items())
+
+
+def underside(item, up=0.0):
+    """The underside with its overhang, `up` metres higher, as pieces of (convex plan ring, its height there: see `geometry.height`); none
+    while it is not known or does not fit."""
+    if not _sound(item) or {*unmeasured(item)} - {"thickness"}:
+        return []
+    try:
+        planes, wide = layout(item)
+    except Misfit:  # `check` reports it
+        return []
+    slope, _, low = _slope(item, planes)
+    if slope < 0:  # and this
+        return []
+    out = []
+    for ring, side in wide:
+        plane = (low + up + slope * _depth((0.0, 0.0), side), slope * side[1][0], slope * side[1][1]) if side else low + up
+        out += [([ring[n] for n in ear], plane) for ear in geometry.triangles(ring) or []]
+    return out
+
+
 def lines(item):
     """What `show` adds for a roof."""
     try:
@@ -196,9 +220,9 @@ def lines(item):
 def check(eid, item, f, err):
     def wrong(key, why):
         err(f, item, key, f"{eid}.{key} {why}")
-    form = item.get("form")
-    if form is None or any(v is None for k, v in item.items() if not k.startswith("x-")):  # a field with a problem of its own
+    if not _sound(item):
         return
+    form = item["form"]
     eaves, ridge, thick = (_size(item, key) for key in ("eaves", "ridge", "thickness"))
     pitch = _size(item, "pitch", "angle")
     if form == "flat":

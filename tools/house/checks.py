@@ -4,12 +4,13 @@ They run after the per-field checks, on elements in which a field with a problem
 mistake is reported once. What only one kind has to check is in its own module (doors, furnishings, stairs, roofs, water).
 """
 
+import math
 import re
 from collections import Counter, defaultdict
 from fractions import Fraction
 from itertools import combinations, pairwise
 
-from . import doors, furnishings, geometry, phase, roofs, stairs, units, water
+from . import doors, furnishings, geometry, phase, roofs, stairs, units, walls, water
 from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
@@ -18,6 +19,7 @@ BOUNDS_SLACK_M = Fraction(3, 4)  # between the face of a wall and a room it boun
 # Two rooms may share 5 % of the smaller one, or AREA_SLACK_M2: more than a stated area may be off, because each outline rounds the
 # shared wall on its own (an inch along a corridor) and cuts the corners of a curved one with its own points.
 OVERLAP_TOLERANCE = Fraction(5, 100)
+FAR_M = 3  # a roof this far outside a wall that rises to it is another roof, whatever overhang nobody measured
 LAYER_SLACK_M = Fraction(5, 1000)  # layers, each rounded by its maker, may add up to 5 mm more than the wall read off a tape
 
 OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
@@ -178,7 +180,22 @@ def _wall(eid, item, f, elements, err):
     if why:
         err(f, item, "bulges", f"{eid}.bulges {why}")
         return None
+    _up_to(eid, item, f, elements, geometry.flatten(path, sagittas), err)
     return path, sagittas, geometry.curved_length(path, sagittas)
+
+
+def _up_to(eid, item, f, elements, line, err):
+    """The roof that a wall rises to may be over it, and is not wholly below its height."""
+    roof, thickness, height = walls.over(item, elements), units.size(item, "thickness"), units.size(item, "height")
+    if None in (roof, thickness, height):
+        return
+    reach = thickness / 2 + FAR_M + (units.size(roof, "overhang") or 0)
+    if roof.get("outline") is not None and not geometry.near(line, geometry.points(roof["outline"], 3, "polygon"), reach):
+        err(f, item, "up_to", f"{eid}.up_to names a roof that is nowhere over it: correct it, the wall's path or the roof's outline")
+        return
+    highest = max(max(top[2:]) for top in walls.tops(item, -math.inf, walls.cover(item, elements)))
+    if highest > -math.inf and highest + roofs.DEEP_M < height:
+        err(f, item, "up_to", f"{eid}.up_to names a roof that is wholly below its `height`: correct one of them, or leave it out")
 
 
 def _layers(eid, item, f, err):
@@ -200,9 +217,12 @@ def _opening(eid, item, f, elements, paths, err):
         err(f, item, "status", f"{eid}.status is {item['status']} but {item['wall']} is to be demolished: "
                                "mark the opening `demolish` too, or put it on a wall that stays")
     height = units.size(wall, "height")
-    if None not in (head, height) and head > height:
-        err(f, item, "head", f"{eid}.head {item['head']} is above the height of {item['wall']} ({wall['height']})")
     offset, width = units.size(item, "offset"), units.size(item, "width")
+    if None not in (head, height) and head > height:
+        if "up_to" not in wall:
+            err(f, item, "head", f"{eid}.head {item['head']} is above the height of {item['wall']} ({wall['height']})")
+        elif paths[item["wall"]] and None not in (offset, width) and head > (top := _top(item, wall, elements)) + roofs.SLACK_M:
+            err(f, item, "head", f"{eid}.head is above the top of {item['wall']}, which is {top:.2f} m there at its lowest")
     if paths[item["wall"]] and None not in (offset, width):
         path, sagittas, length = paths[item["wall"]]
         if offset + width > length + geometry.FIT_SLACK_M:
@@ -210,6 +230,18 @@ def _opening(eid, item, f, elements, paths, err):
                                    f"{item['wall']} ({length:.3f} m long; offsets count from its first point)")
         elif geometry.corner_between(path, offset, offset + width, sagittas=sagittas):
             err(f, item, "offset", f"{eid} runs across a bend of {item['wall']}: split the wall at the corner")
+
+
+def _top(opening, wall, elements):
+    """How high a wall that rises to a roof is over an opening, at its lowest. Without end where nobody knows, as past the outline of a
+    roof whose overhang is not measured."""
+    wall = {**wall, "status": phase.status(opening, elements)}  # one to be demolished is under the roof there is until then
+    if not (cover := walls.cover(wall, elements)):
+        return math.inf
+    place = walls.span(opening, walls.line(wall)[0])
+    top = min((min(top[2:]) for top in walls.tops(wall, -math.inf, cover, *place)), default=math.inf)
+    unknown = top == -math.inf and "overhang" not in walls.over(wall, elements)
+    return math.inf if unknown else max(top, float(units.size(wall, "height")))
 
 
 def _openings_overlap(openings, err):

@@ -49,6 +49,7 @@ level = { ref = "lv" }
 bounds = { ref = "rm", many = true }
 thickness = { dim = "length", min = "1 mm" }
 height = { dim = "length", min = "1 mm" }
+up_to = { ref = "roof" }  # above `height` the wall goes on to the underside of this roof
 path = { type = "polyline2" }
 bulges = { dim = "length", min = "-1000 m", max = "1000 m", many = true }  # a curved wall: one per segment of `path`
 layers = { many = true, items = { required = ["material", "thickness"], fields = { material = { type = "text" }, thickness = { dim = "length", min = "0.1 mm" } } } }
