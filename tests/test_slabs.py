@@ -7,8 +7,9 @@ from fractions import Fraction
 
 from support import KINDS, HouseCase
 from test_gltf import Model, overlaid
+from test_ifc import Building
 
-from tools.house import export, geometry, gltf, quantities, query, slabs, walls
+from tools.house import export, geometry, gltf, ifc, quantities, query, slabs, walls
 
 RECT = "[[20 m, 0 m], [28 m, 0 m], [28 m, 6 m], [20 m, 6 m]]"  # beside the example house
 OUTER = "[[19.9 m, -0.1 m], [28.1 m, -0.1 m], [28.1 m, 6.1 m], [19.9 m, 6.1 m]]"  # over walls of 0.2 m along it
@@ -248,6 +249,36 @@ class InTheModel(SlabCase):
         for fields, treads in (({"holes": f"[{WELL}]"}, 14), ({}, 13), ({"thickness": "2.7 m"}, 0)):  # the last tread and the slab have one underside
             m = self.model(**{"level": "lv-2", "thickness": "0.36 m", **fields})
             self.assertAlmostEqual(m.volume("st-test") if "mesh" in m.nodes["st-test"] else 0, treads * tread, places=4)
+
+
+class InABuildingModel(SlabCase):
+    def one_of(self, **fields):
+        self.built(**fields)
+        b = Building(ifc.render(self.house, KINDS))
+        return b, *b.one("IfcSlab", "slab-test")
+
+    def test_the_solid_is_that_of_the_3d_model(self):
+        b, _, slab = self.one_of(holes=f"[{WELL}]", top="-0.15 m", form="ground")
+        self.assertEqual((slab[8], [len(rings) for rings, _, _ in b.solids(slab)]), (".BASESLAB.", [2]))
+        self.assertAlmostEqual(b.volume(slab), 11, places=5)
+        self.close(sum(b.box(slab), []), [20, -6, -0.4, 28, 0, -0.15])
+        self.assertEqual([self.one_of(form=form)[2][8] for form in ("floor", None)], [".FLOOR.", ".NOTDEFINED."])
+
+    def test_its_sizes_layers_status_and_level(self):
+        b, number, _ = self.one_of(holes=f"[{WELL}]", status="new", layers=BOARDS)
+        given = {b.all[one][1][2]: b.all[one] for one, many in b.related("IfcRelDefinesByProperties").items() if number in many}
+        self.assertEqual({b.all[q][1][0]: b.all[q][1][3] for q in given["Qto_SlabBaseQuantities"][1][5]},
+                         {"Width": 0.25, "NetArea": 44.0, "NetVolume": 11.0})
+        self.assertEqual(b.all[given["Pset_SlabCommon"][1][4][0]][1][2], [("IFCLABEL", ["NEW"])])
+        [layers] = [b.all[one][1][0] for one, many in b.related("IfcRelAssociatesMaterial").items() if number in many]
+        self.assertEqual([(b.all[b.all[n][1][0]][1][0], b.all[n][1][1]) for n in layers], [("drywall", 0.0125), ("drywall", 0.01)])
+        self.assertEqual([b.all[one][1][2] for one, many in b.related("IfcRelContainedInSpatialStructure").items() if number in many], ["lv-1"])
+
+    def test_without_a_thickness_it_is_its_outline_and_without_an_outline_it_has_no_shape(self):
+        b, _, slab = self.one_of(thickness=None, top="-0.15 m", holes=f"[{WELL}]")
+        self.assertEqual((b.shape(slab), len(b.shape(slab, "FootPrint"))), ([], 2))
+        self.close(b.world(slab[5], (0.0, 0.0, 0.0)), (0.0, 0.0, -0.15))
+        self.assertIsNone(self.one_of(outline=None)[2][6])
 
 
 if __name__ == "__main__":

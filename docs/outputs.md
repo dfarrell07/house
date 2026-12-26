@@ -155,6 +155,8 @@ An IFC4 file (ISO 16739-1:2018), `build/<house>[_<state>].ifc`, for programs tha
   that wall whole.
 - A room is a solid as high as its `height`, or its outline without one, with its net floor area. A stair is its flights and
   landings, a roof the solid of the 3D model with its area, furniture its few boxes.
+- A slab is its outline less its holes, as thick as it is (a `BASESLAB` when its form is `ground`), or that outline alone without
+  a `thickness`, with its area, volume and `layers`. Walls that run into it overlap it here.
 - `Status`, in the standard property set of an element, or in a set `House_Common` for a building, level or room, is the status in
   force; a void and the parts of a stair have it too. What is to be demolished is there with its shape, and still cuts its wall:
   filter on `Status`. Hiding an old window leaves its hole; delete the void to close it.
