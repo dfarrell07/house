@@ -30,29 +30,6 @@ def _si(text):
     return float(units.to_si(text, "length"))
 
 
-def _triangulate(poly):
-    """Index triples of a simple polygon with a positive shoelace area, each of positive area too (ear clipping), or None."""
-    left, out = list(range(len(poly))), []
-    while len(left) > 2:
-        for n, b in enumerate(left):
-            a, c = left[n - 1], left[(n + 1) % len(left)]
-            corners = poly[a], poly[b], poly[c]
-            if geometry.cross(*corners) > 1e-12 and not any(
-                    all(geometry.cross(corners[i - 1], corners[i], poly[p]) >= -1e-12 for i in range(3))
-                    for p in left if p not in (a, b, c) and poly[p] not in corners):  # a bridge repeats vertices
-                out.append((a, b, c))
-                del left[n]
-                break
-        else:  # no ear: a vertex on a straight stretch adds no area
-            for n, b in enumerate(left):
-                if abs(geometry.cross(poly[left[n - 1]], poly[b], poly[left[(n + 1) % len(left)]])) <= 1e-12:
-                    del left[n]
-                    break
-            else:
-                return None
-    return out
-
-
 def _meets(a, b, c, d):
     """True when the segments ab and cd share any point (touching counts)."""
     d1, d2, d3, d4 = geometry.cross(c, d, a), geometry.cross(c, d, b), geometry.cross(a, b, c), geometry.cross(a, b, d)
@@ -114,22 +91,22 @@ class _Mesh:
             poly = _bridged(poly, holes)
             if poly is None:
                 raise GltfError(f"{self.name}: its holes cannot be joined to its outline to model it")
-        found = _triangulate(poly)
+        found = geometry.triangles(poly)
         if found is None:
             raise GltfError(f"{self.name}: its outline is too fine to model")
         for i, j, k in found:
-            a, b, c = ((micro(poly[n][0]), micro(height), micro(poly[n][1])) for n in (i, j, k))
+            a, b, c = ((micro(poly[n][0]), micro(geometry.height(height, poly[n])), micro(poly[n][1])) for n in (i, j, k))
             self.triangle(a, c, b) if up else self.triangle(a, b, c)
 
     def prism(self, poly, low, high):
-        """A plan polygon (either direction) filled from height `low` to `high`, faces outward."""
+        """A plan polygon (either direction) filled from height `low` to `high` (see `geometry.height`), faces outward."""
         poly = geometry.positive([(micro(x), micro(y)) for x, y in poly])
-        low, high = micro(low), micro(high)
         self.cap(poly, high, up=True)
         self.cap(poly, low, up=False)
-        for (px, py), (qx, qy) in geometry.sides(poly):
-            self.triangle((px, low, py), (px, high, py), (qx, high, qy))
-            self.triangle((px, low, py), (qx, high, qy), (qx, low, qy))
+        edges = [((x, micro(geometry.height(low, (x, y))), y), (x, micro(geometry.height(high, (x, y))), y)) for x, y in poly]
+        for (p, over_p), (q, over_q) in geometry.sides(edges):
+            self.triangle(p, over_p, over_q)
+            self.triangle(p, over_q, q)
 
     def prisms(self, blocks):
         for block in blocks:
@@ -143,7 +120,7 @@ def _roof(mesh, item):
     def at(p, lift):
         return p[0], micro(p[2] + (lift or 0.0)), p[1]
     for ring in under:
-        found = _triangulate([p[:2] for p in ring])
+        found = geometry.triangles([p[:2] for p in ring])
         if found is None and len(under) > 1:  # a plane of a gable or a hip turns one way; rounding can fold it by a micrometre
             found = [(0, n, n + 1) for n in range(1, len(ring) - 1)]
         if found is None:

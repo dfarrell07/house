@@ -10,7 +10,7 @@ from typing import NamedTuple
 from . import geometry, units
 
 SAME = 1e-7  # points closer than this are one point
-LEAST = 1e-6  # shorter than this is nothing: the models are written to the micrometre
+LEAST = geometry.SLIVER_M  # shorter than this is nothing
 MITRE = 4  # wall widths: a longer mitre is bevelled
 
 
@@ -282,15 +282,8 @@ def _box(block):
 def _parted(one, two):
     """Two blocks as (blocks of the first, blocks of the second) that share no space and fill what they filled, or None when they are
     apart already. Of all the ways the one that leaves the fewest blocks, then the first whole."""
-    low, high = max(one[2], two[2]), min(one[3], two[3])
-
-    def cut(block, pieces):
-        owner, poly, bottom, top = block
-        if pieces == [poly]:
-            return [block]
-        bands = [(poly, bottom, low), *((piece, low, high) for piece in pieces), (poly, high, top)]
-        return [(owner, *band) for band in bands if band[2] - band[1] > LEAST]
-    ways = [(cut(one, a), cut(two, b)) for a, b in geometry.partings(one[1], two[1])] if high - low > LEAST else []
+    shared = geometry.filled(geometry.common(one[1], two[1]), [one[2], two[2]], [one[3], two[3]])
+    ways = [(_left(one, two, a), _left(two, one, b)) for a, b in geometry.partings(one[1], two[1])] if shared else []
     return min(ways, key=lambda way: (len(way[0] + way[1]), way[0] != [one]), default=None)
 
 
@@ -309,3 +302,15 @@ def apart(blocks):
         else:
             done.append((block, (x0, x1, y0, y1)))
     return [block for block, _ in done]
+def _left(block, other, pieces):
+    """What is left of a block (owner, polygon, underside, top) when it keeps only `pieces` of its ground beside another, that is between
+    the underside and the top of that; over and under the other it stays whole."""
+    owner, ground, bottom, top = block
+    if pieces == [ground]:
+        return [block]
+    low, high = other[2:]
+    parts = [(ground, [bottom], [low, top]), *((piece, [bottom, low], [high, top]) for piece in pieces),
+             (ground, [bottom, low, high], [top])]  # past the other's own ground its `low` may be over its `high`
+    return [(owner, *found) for part in parts for found in geometry.filled(*part)]
+
+

@@ -267,11 +267,9 @@ def shared_area(first, second):
 SLIVER_M = 1e-6  # thinner than this is nothing: the model is written to the micrometre
 
 
-def clip(poly, a, b):
-    """The part of a polygon to the left of the line a -> b (where `cross` is positive); a corner within 1 nm of the line is on it."""
-    slack = 1e-9 * math.dist(a, b)
-    signs = [0.0 if abs(s) <= slack else s for s in (cross(a, b, p) for p in poly)]
-    out = []
+def _kept(poly, values, slack):
+    """The part of a polygon where a value is not below 0, given at each corner and even in between; within `slack` it is 0."""
+    signs, out = [0.0 if abs(s) <= slack else s for s in values], []
     for p, q, s, t in zip(poly, poly[1:] + poly[:1], signs, signs[1:] + signs[:1], strict=True):
         if s >= 0:
             out.append(p)
@@ -280,9 +278,37 @@ def clip(poly, a, b):
     return out
 
 
+def clip(poly, a, b):
+    """The part of a polygon to the left of the line a -> b (where `cross` is positive); a corner within 1 nm of the line is on it."""
+    return _kept(poly, [cross(a, b, p) for p in poly], 1e-9 * math.dist(a, b))
+
+
 def convex_area(poly):
     """Area in m2; from the first corner on, so that it stays exact far from the origin."""
     return sum(cross(poly[0], p, q) for p, q in zip(poly[1:], poly[2:], strict=False)) / 2
+
+
+def triangles(poly):
+    """Index triples of a simple polygon with a positive shoelace area, each of positive area too (ear clipping), or None."""
+    left, out = list(range(len(poly))), []
+    while len(left) > 2:
+        for n, b in enumerate(left):
+            a, c = left[n - 1], left[(n + 1) % len(left)]
+            corners = poly[a], poly[b], poly[c]
+            if cross(*corners) > 1e-12 and not any(
+                    all(cross(corners[i - 1], corners[i], poly[p]) >= -1e-12 for i in range(3))
+                    for p in left if p not in (a, b, c) and poly[p] not in corners):  # a bridge repeats vertices
+                out.append((a, b, c))
+                del left[n]
+                break
+        else:  # no ear: a vertex on a straight stretch adds no area
+            for n, b in enumerate(left):
+                if abs(cross(poly[left[n - 1]], poly[b], poly[left[(n + 1) % len(left)]])) <= 1e-12:
+                    del left[n]
+                    break
+            else:
+                return None
+    return out
 
 
 def _solid(poly):
@@ -298,21 +324,62 @@ def _less(poly, other):
     return [piece for piece in out if _solid(piece)]
 
 
+def common(one, two):
+    """What two convex polygons share, [] for nothing."""
+    for a, b in sides(two):
+        one = clip(one, a, b)
+    return one if _solid(one) else []
+
+
 def partings(one, two):
     """The ways to part two convex polygons that overlap so that their pieces cover the same ground once: a list of (pieces of `one`,
     pieces of `two`), empty when they do not overlap. `one` or `two` is whole, or one line through the overlap cuts both."""
-    common = one
-    for a, b in sides(two):
-        common = clip(common, a, b)
-    if not _solid(common):
+    both = common(one, two)
+    if not both:
         return []
     out = [([one], _less(two, one)), (_less(one, two), [two])]
-    ground = convex_area(one) + convex_area(two) - convex_area(common)
-    for a, b in permutations(common, 2):
+    ground = convex_area(one) + convex_area(two) - convex_area(both)
+    for a, b in permutations(both, 2):
         halves = clip(one, a, b), clip(two, b, a)
         if sum(map(convex_area, halves)) > ground - 1e-9:
             out.append(tuple([half] if _solid(half) else [] for half in halves))
     return out
+
+
+# Heights over the plan: a level is a number, a slope a plane (metres over the origin, metres up per metre of x, of y).
+
+def height(slope, p):
+    """The height of a level or a slope over a plan point."""
+    return slope[0] + slope[1] * p[0] + slope[2] * p[1] if isinstance(slope, tuple) else slope
+
+
+def parted(poly, one, two):
+    """Convex ground in two by which of two heights is the higher there: (where `one` is, or they are the same all over, where `two` is),
+    [] for no ground."""
+    over = [height(one, p) - height(two, p) for p in poly]
+    if min(over, default=0.0) >= -1e-9:
+        return poly, []
+    halves = _kept(poly, over, 1e-9), _kept(poly, [-s for s in over], 1e-9)
+    return next(((poly, []) if n else ([], poly) for n in (0, 1) if not _solid(halves[n])), halves)
+
+
+def lowest(poly, heights, highest=False):
+    """Convex ground cut so that one of the heights is the lowest (or the highest) all over each piece: [(piece, that height)]."""
+    out = []
+    for i, own in enumerate(heights):
+        piece = poly
+        for j, other in enumerate(heights):
+            pair = (own, other) if highest else (other, own)
+            if i != j:
+                piece = parted(piece, *pair)[0] if i < j else parted(piece, *pair[::-1])[1]
+        out += [(piece, own)] if piece else []
+    return out
+
+
+def filled(poly, lows, highs):
+    """Convex ground filled from the highest of `lows` to the lowest of `highs`, as blocks (convex ground, its underside, its top)."""
+    found = [(parted(piece, high, low)[0], low, high) for ground, high in lowest(poly, highs) for piece, low in lowest(ground, lows, True)]
+    return [(piece, low, high) for piece, low, high in found if any(height(high, p) - height(low, p) > SLIVER_M for p in piece)]
 
 
 def point_gap(p, a, b):
