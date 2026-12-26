@@ -34,7 +34,7 @@ def view(house_dir, house_name, kinds, level=None, state=None):
     elements = query.plain_index(house_dir, kinds)
     level = _level([e for e, _ in query.of(elements, "levels")], level)
     here = query.of(elements, "rooms", level=level)
-    rooms = {e: [mm(ring) for ring in (geometry.points(d["outline"], 3, "polygon"), *geometry.room_holes(d))]
+    rooms = {e: [mm(ring) for ring in geometry.room_rings(d)]
              for e, d in here if "outline" in d}
     lines = {e: walls.line(d) for e, d in query.of(elements, "walls", level=level) if "path" in d}
     flights = [(e, d) for e, d in query.of(elements, "stairs") if level in (d["level"], d["to"])]

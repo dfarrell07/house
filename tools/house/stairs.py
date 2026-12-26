@@ -9,34 +9,27 @@ from bisect import bisect_right
 from itertools import pairwise
 
 from . import geometry, units
+from .geometry import Misfit
 from .redact import shown_id
 
 SLACK_M = 0.005  # landings may overlap by this much: a width in inches beside a path in centimetres
 LEAST_GOING_M = 0.01  # a shallower tread is a mistake in the path or the counts
 
 
-class StairError(geometry.GeometryError):
-    """What does not fit together, and the field to blame."""
-
-    def __init__(self, key, why):
-        super().__init__(why)
-        self.key = key
-
-
 def _counts(item, segments):
     """The risers of each flight."""
     risers = item["risers"]
     if segments > 1 and "flights" not in item:
-        raise StairError("flights", f"is missing: count the risers in each of the {segments} segments of the path")
+        raise Misfit("flights", f"is missing: count the risers in each of the {segments} segments of the path")
     flights = item.get("flights", [risers])
     if len(flights) != segments:
-        raise StairError("flights", f"has one count per segment of the path ({segments}), got {len(flights)}")
+        raise Misfit("flights", f"has one count per segment of the path ({segments}), got {len(flights)}")
     if sum(flights) != risers:
         # a number typed here by mistake is not repeated
         total = f"adds up to {sum(flights)} risers" if sum(flights) <= 1000 else "adds up to far more"
-        raise StairError("flights", f"{total}, but `risers` is {risers}")
+        raise Misfit("flights", f"{total}, but `risers` is {risers}")
     if not flights[0] or not flights[-1]:
-        raise StairError("flights", "needs a riser in the first and the last flight: the path starts and ends at one")
+        raise Misfit("flights", "needs a riser in the first and the last flight: the path starts and ends at one")
     return flights
 
 
@@ -58,12 +51,12 @@ def layout(item):
     for i, (count, size) in enumerate(zip(flights, sizes, strict=True)):
         low, high = run + reach[i], run + size - reach[i + 1]
         if high < low - SLACK_M:
-            raise StairError("path", f"segment {i + 1} is {size:.3f} m long, but its landings take {reach[i] + reach[i + 1]:.3f} m")
+            raise Misfit("path", f"segment {i + 1} is {size:.3f} m long, but its landings take {reach[i] + reach[i + 1]:.3f} m")
         high = max(low, high)
         if count > 1:
             goings.append((high - low) / (count - 1))
             if goings[-1] < LEAST_GOING_M:
-                raise StairError("path", f"segment {i + 1} has {high - low:.3f} m, less its landings, for {count - 1} treads")
+                raise Misfit("path", f"segment {i + 1} has {high - low:.3f} m, less its landings, for {count - 1} treads")
             risers += [low + goings[-1] * k for k in range(count - 1)] + [high]
         elif count:  # a lone riser: at the end of the path, or midway between two landings
             risers.append(low if i == 0 else run + size if i == len(flights) - 1 else (low + high) / 2)
@@ -134,5 +127,5 @@ def check(eid, item, f, elements, err):
     if None not in (*map(item.get, ("path", "width", "risers")), item.get("flights", [])):
         try:
             layout(item)
-        except StairError as e:
+        except Misfit as e:
             err(f, item, e.key, f"{eid}.{e.key} {e}")

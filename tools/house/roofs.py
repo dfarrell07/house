@@ -8,19 +8,12 @@ import math
 from fractions import Fraction
 
 from . import geometry, units
+from .geometry import Misfit
 
 SLACK_M = 0.05  # a stated ridge and pitch agree when the ridge is off by this or less ...
 SLACK_DEG = 1.0  # ... or the pitch is
 DEEP_M = 1.0  # a roof whose thickness nobody measured may reach this far up from its underside
 SAME_M = 3e-6  # corners of two planes this near are one corner
-
-
-class RoofError(geometry.GeometryError):
-    """What does not fit together, and the field to blame."""
-
-    def __init__(self, key, why):
-        super().__init__(why)
-        self.key = key
 
 
 def _size(item, key, dim="length"):
@@ -32,21 +25,21 @@ def _outline(item):
     """The corners as exact metres; raises when the form does not fit them."""
     pts, form = geometry.points(item["outline"], 3, "polygon"), item["form"]
     if min(math.dist(p, q) for p, q in geometry.sides(pts)) < 0.001:
-        raise RoofError("outline", "has a side shorter than 1 mm")
+        raise Misfit("outline", "has a side shorter than 1 mm")
     turns = {geometry.cross(a, b, c) > 0 if geometry.cross(a, b, c) else None
              for a, b, c in zip(pts, pts[1:] + pts[:1], pts[2:] + pts[:2], strict=True)}
     if form in ("gable", "hip") and None in turns:
-        raise RoofError("outline", f"of a {form} roof has a point on a straight side: leave it out")
+        raise Misfit("outline", f"of a {form} roof has a point on a straight side: leave it out")
     if form == "gable" and (len(pts) != 4 or len(turns) > 1):
-        raise RoofError("outline", "of a gable roof has four corners: write one roof per wing, or a shed roof per plane")
+        raise Misfit("outline", "of a gable roof has four corners: write one roof per wing, or a shed roof per plane")
     if form == "hip" and len(turns) > 1:
-        raise RoofError("outline", "of a hip roof turns the same way at every corner: write one roof per wing, or a shed roof per plane")
+        raise Misfit("outline", "of a hip roof turns the same way at every corner: write one roof per wing, or a shed roof per plane")
     if form in ("gable", "shed"):
         if "low_side" not in item:
-            raise RoofError("low_side", f"is missing: a {form} roof says which side of its outline is low (1 is from the first point to "
-                                        "the second)")
+            raise Misfit("low_side", f"is missing: a {form} roof says which side of its outline is low (1 is from the first point to "
+                                     "the second)")
         if item["low_side"] > len(pts):
-            raise RoofError("low_side", f"is more than the {len(pts)} sides of the outline")
+            raise Misfit("low_side", f"is more than the {len(pts)} sides of the outline")
     return pts
 
 
@@ -104,12 +97,12 @@ def layout(item):
     ring, over = pts[::turn], _size(item, "overhang") or 0.0
     across = min(max(_depth(p, side) for p in pts) for side in sides)
     if across < 0.001:
-        raise RoofError("outline", "is less than 1 mm wide")
+        raise Misfit("outline", "is less than 1 mm wide")
     if over > across:
-        raise RoofError("overhang", "is wider than the roof's outline: draw the outline at the roof's own edge and leave `overhang` out")
+        raise Misfit("overhang", "is wider than the roof's outline: draw the outline at the roof's own edge and leave `overhang` out")
     wide = _grown(ring, over) if over else ring
     if wide is None or over and geometry.polygon_problem([(Fraction(x), Fraction(y)) for x, y in wide]):
-        raise RoofError("overhang", "closes a notch in the outline: draw the outline at the roof's own edge and leave `overhang` out")
+        raise Misfit("overhang", "closes a notch in the outline: draw the outline at the roof's own edge and leave `overhang` out")
     form, first = item["form"], item.get("low_side", 1) - 1
     if form == "flat":
         return [(ring, None)], [(wide, None)]
@@ -219,7 +212,7 @@ def check(eid, item, f, err):
         return
     try:
         found = derived(item)
-    except RoofError as e:
+    except Misfit as e:
         wrong(e.key, str(e))
         return
     top = found.get("ridge", ridge)

@@ -40,7 +40,7 @@ class Placement(unittest.TestCase):
             self.assertEqual(geometry.holes_problems(outline, holes), found)
 
     def test_net_area_is_exact(self):
-        self.assertEqual(geometry.net_area(BIG, [square(2, 2, 2), square(6, 6, 1)]), 95)
+        self.assertEqual(geometry.net_area([BIG, square(2, 2, 2), square(6, 6, 1)]), 95)
 
 
 class Fields(HouseCase):

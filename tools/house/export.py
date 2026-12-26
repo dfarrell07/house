@@ -73,10 +73,9 @@ def _carried(near, circuits, amps, volts):
 def _derived(eid, kind, item, elements):
     """The values that follow from the spec for one element: name -> (value, unit), a value of None where it has none."""
     if kind == "rooms" and "outline" in item:
-        return {"area": (geometry.net_area(geometry.points(item["outline"], 3, "polygon"), geometry.room_holes(item)), "m2")}
+        return {"area": (geometry.net_area(geometry.room_rings(item)), "m2")}
     if kind == "walls" and "path" in item:
-        path = geometry.points(item["path"], 2, "polyline")
-        return {"length": (geometry.curved_length(path, geometry.bulges(item, len(path) - 1)), "m")}
+        return {"length": (geometry.wall_length(item), "m")}
     if kind == "openings":
         opens = doors.opens(item, elements)
         return {} if opens is None else {"opens": (opens, "deg")}

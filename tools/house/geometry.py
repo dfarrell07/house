@@ -14,14 +14,22 @@ from itertools import combinations, permutations
 from . import units
 from .redact import shown_value
 
-
 MAX_POINTS = 500  # per shape: a house outline has dozens; the simplicity test is quadratic
 MAX_QUANTITY_CHARS = 24  # a coordinate's text: bounds the digits, so exact-fraction arithmetic stays fast
-MAX_COORD_M = 100_000 # |x| and |y| in metres: a level's local frame is a building, not a country (also keeps floats finite)
+MAX_COORD_M = 100_000  # |x| and |y| in metres: a level's local frame is a building, not a country (also keeps floats finite)
+FIT_SLACK_M = 0.001  # an opening may run this far past a bend or the end of its wall: rounding
 
 
 class GeometryError(ValueError):
     pass
+
+
+class Misfit(GeometryError):
+    """What does not fit together in an element, and the field to blame."""
+
+    def __init__(self, key, why):
+        super().__init__(why)
+        self.key = key
 
 
 def point(value):
@@ -140,7 +148,7 @@ def polyline_problem(pts):
     return _edges_problem(list(zip(pts, pts[1:], strict=False)), closed=False)
 
 
-def corner_between(pts, lo, hi, slack=0.001, sagittas=None):
+def corner_between(pts, lo, hi, sagittas=None):
     """True when the stretch lo..hi (metres along the path) runs across a bend, i.e. a vertex lies strictly inside it.
 
     A vertex between two straight segments in line is not a bend; one next to a curved segment always is (its tangent is not known)."""
@@ -148,7 +156,7 @@ def corner_between(pts, lo, hi, slack=0.001, sagittas=None):
     curved = sagittas or [0] * (len(pts) - 1)
     for i, ((x1, y1), (x2, y2)) in enumerate(zip(pts, pts[1:], strict=False)):
         at += arc_length((x1, y1), (x2, y2), curved[i])
-        if i + 2 < len(pts) and float(lo) + slack < at < float(hi) - slack and (
+        if i + 2 < len(pts) and float(lo) + FIT_SLACK_M < at < float(hi) - FIT_SLACK_M and (
                 curved[i] or curved[i + 1] or cross(pts[i], pts[i + 1], pts[i + 2]) != 0):
             return True
     return False
@@ -211,9 +219,14 @@ def room_holes(item):
     return [points(hole, 3, "polygon") for hole in item.get("holes") or []]
 
 
-def net_area(outline, holes):
-    """Area in m2 of the outline less its holes (exact); the holes are taken to be valid."""
-    return area(outline) - sum(area(h) for h in holes)
+def room_rings(item):
+    """The outline of a room and its holes."""
+    return [points(item["outline"], 3, "polygon"), *room_holes(item)]
+
+
+def net_area(rings):
+    """Area in m2 of an outline less its holes (exact); the holes are taken to be valid."""
+    return area(rings[0]) - sum(map(area, rings[1:]))
 
 
 def _strips(rings):
@@ -221,9 +234,8 @@ def _strips(rings):
     strips under them. The signs follow the turn of each ring, which a hole reverses."""
     out = []
     for i, ring in enumerate(rings):
-        edges = sides(ring)
-        turn = 1 if (sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in edges) > 0) == (i == 0) else -1
-        out += [(x1, x2, y1, y2, turn) if x1 < x2 else (x2, x1, y2, y1, -turn) for (x1, y1), (x2, y2) in edges if x1 != x2]
+        sign = turn(ring) if i == 0 else -turn(ring)
+        out += [(x1, x2, y1, y2, sign) if x1 < x2 else (x2, x1, y2, y1, -sign) for (x1, y1), (x2, y2) in sides(ring) if x1 != x2]
     return out
 
 
@@ -512,6 +524,12 @@ def _cusp(one, two):
     """True when `two` leaves the shared vertex straight back along the way `one` came: a spike of no angle."""
     (ux, uy), (vx, vy) = heading(one, True), heading(two, False)
     return abs(ux * vy - uy * vx) < 1e-9 and ux * vx + uy * vy < 0
+
+
+def wall_length(wall):
+    """The length of a wall along its path in metres, as a float."""
+    path = points(wall["path"], 2, "polyline")
+    return curved_length(path, bulges(wall, len(path) - 1))
 
 
 def curve_clash(path, sagittas):

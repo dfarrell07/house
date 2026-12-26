@@ -30,10 +30,6 @@ def _si(text):
     return float(units.to_si(text, "length"))
 
 
-def _xy(value, least, what):
-    return [(float(x), float(y)) for x, y in geometry.points(value, least, what)]
-
-
 def _triangulate(poly):
     """Index triples of a simple polygon with a positive shoelace area, each of positive area too (ear clipping), or None."""
     left, out = list(range(len(poly))), []
@@ -181,13 +177,13 @@ def _opening_node(item, wall):
 
 def _furnishing_node(item, elements):
     """(node fields, mesh in the piece's own frame or None)."""
-    at = _xy([item["at"]], 1, "point")[0]
+    x, y = map(micro, geometry.point(item["at"]))
     base = furnishings.base(item, elements)
     shape = furnishings.local_shape(item, elements)
     high = furnishings.size(item, elements, "height")
     missing = [k for k in ("width", "depth") if shape is None and furnishings.size(item, elements, k) is None]
     missing += [k for k, v in (("height", high), ("base", base)) if v is None]
-    node = {"translation": [micro(at[0]), micro(base or 0.0), micro(at[1])], "rotation": _yaw(furnishings.degrees(item)),
+    node = {"translation": [x, micro(base or 0.0), y], "rotation": _yaw(furnishings.degrees(item)),
             "extras": {"form": item["form"], **({"unmeasured": missing} if missing else {})}}
     if shape is None or base is None:
         return node, None
@@ -249,8 +245,7 @@ def _anchored(item, key, mesh, **extras):
 def _room_node(eid, room):
     if "outline" not in room:
         return {}, None
-    outline, *holes = [[(micro(x), micro(y)) for x, y in ring]
-                       for ring in (geometry.points(room["outline"], 3, "polygon"), *geometry.room_holes(room))]
+    outline, *holes = [[(micro(x), micro(y)) for x, y in ring] for ring in geometry.room_rings(room)]
     mesh = _Mesh(eid)
     mesh.cap(geometry.positive(outline), 0.0, up=True, holes=holes)
     return _anchored(room, "outline", mesh)

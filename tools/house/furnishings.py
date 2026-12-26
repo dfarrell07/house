@@ -66,7 +66,7 @@ def _overlap_area(shape, box):
     """The area of any simple polygon that lies within a convex one (Sutherland-Hodgman clipping)."""
     for a, b in geometry.sides(geometry.positive(box)):
         shape = geometry.clip(shape, a, b)
-    return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in geometry.sides(shape))) / 2
+    return geometry.area(shape)
 
 
 def _wall_boxes(wall):

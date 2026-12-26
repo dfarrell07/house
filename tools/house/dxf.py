@@ -184,9 +184,8 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     (left, top, right, bottom), font, status, out = view.extent, view.font, view.status, []
     for eid in sorted(view.rooms, key=view.stays):
         room = view.elements[eid][1]
-        area = geometry.net_area(geometry.points(room["outline"], 3, "polygon"), geometry.room_holes(room))
         drawn = [_polyline("ROOMS", ring) for ring in view.rooms[eid]]
-        out += _marked([*drawn, *_room_name(eid, f"{float(area):.2f} m2", view)], status[eid])
+        out += _marked([*drawn, *_room_name(eid, f"{float(geometry.net_area(geometry.room_rings(room))):.2f} m2", view)], status[eid])
         if not view.stays(eid):  # the name of the room that takes its place keeps off this one, its area and its id
             x, y, size, up, _ = drawing.room_label(eid, view, below=1.4)
             a, b, c, d = drawing.label_box(drawing.name(eid, view), x, y, size, up)
