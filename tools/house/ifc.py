@@ -15,11 +15,11 @@ import uuid
 from itertools import pairwise
 from typing import NamedTuple
 
-from . import dxf, furnishings, geometry, gltf, phase, query, roofs, spec, stairs, units
+from . import furnishings, geometry, phase, query, roofs, spec, stairs, units, walls
+from .geometry import micro
 
 MAGIC = b"ISO-10303-21;"
 MARGIN = 0.02  # metres an opening sticks out of each face of its wall: subtracting two faces in one place may leave a skin
-MITRE = 3.87  # tan(turn / 2) at the sharpest bend that is still mitred, as in the plan
 _DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
 _FURNITURE = {"desk": "DESK", "table": "TABLE", "chair": "CHAIR", "seating": "SOFA", "bed": "BED", "shelving": "SHELF"}
 _STATUS_SETS = {"walls": "Pset_WallCommon", "door": "Pset_DoorCommon", "window": "Pset_WindowCommon",
@@ -54,13 +54,9 @@ class _Frame(NamedTuple):
 _PLAN = _Frame()
 
 
-class _Blocks(list):
-    """Stands in for a glTF mesh and keeps the prisms it is given as (ring, underside, top)."""
-
-    box = gltf._Mesh.box
-
-    def prism(self, poly, low, high):
-        self.append(([(x, y, 0.0) for x, y in poly], low, high))
+def _flat(blocks):
+    """Blocks of a model (plan polygon, underside, top), their polygons as lines without arcs."""
+    return [([(x, y, 0.0) for x, y in polygon], low, high) for polygon, low, high in blocks]
 
 
 def guid(house, key):
@@ -106,12 +102,12 @@ def _on_arc(p, q, sweep, part):
 def _outline(pieces, half):
     """A wall as one closed line, `[x, y, sweep to the next point]`, or None where one line cannot be trusted to hold all of it: at a
     bend over the mitre limit, a stretch shorter than its bends need, or a line that meets itself (an arc tighter than half the wall)."""
-    needs = [0.0, *(half * abs(stairs._bend(p.v, q.u)) for p, q in pairwise(pieces)), 0.0]
+    needs = [0.0, *(half * abs(geometry.bend(p.v, q.u)) for p, q in pairwise(pieces)), 0.0]
     short = any(p.length() < a + b for p, (a, b) in zip(pieces, pairwise(needs), strict=True))
-    if short or max(needs) > MITRE * half:
+    if short or max(needs) > half * math.sqrt(walls.MITRE ** 2 - 1):
         return None
-    ring, flat = [(x / 1000, y / 1000, sweep) for x, y, sweep in dxf._outline(pieces, half)], []
-    for p, q in zip(ring, ring[1:] + ring[:1], strict=True):
+    ring, flat = walls.outline(pieces, half), []
+    for p, q in geometry.sides(ring):
         steps = math.ceil(abs(p[2]) / math.pi * geometry.ARC_STEPS)
         flat += [p[:2], *(_on_arc(p, q, p[2], k / steps) for k in range(1, steps))]
     return None if geometry.polygon_problem(flat) else ring
@@ -121,8 +117,8 @@ def _gap(pieces, half):
     """The outline of an opening, a little deeper than its wall. An arc tighter than that has no inner face: it is cut to its centre."""
     reach, arc = half + MARGIN, pieces[0].arc
     if arc and arc[2] <= reach + 0.001:
-        return [*dxf._face(pieces, -math.copysign(reach, arc[4])), (*arc[:2], 0.0)]
-    return [(x / 1000, y / 1000, sweep) for x, y, sweep in dxf._outline(pieces, reach)]
+        return [*walls.face(pieces, -math.copysign(reach, arc[4])), (*arc[:2], 0.0)]
+    return walls.outline(pieces, reach)
 
 
 class _File:
@@ -145,7 +141,7 @@ class _File:
 
     def axes(self, x, y, z, way=(1.0, 0.0)):
         turn = [] if math.dist(way, (1.0, 0.0)) < 1e-9 else [self.add("IfcDirection", d) for d in ((0.0, 0.0, 1.0), (*way, 0.0))]
-        return self.add("IfcAxis2Placement3D", self.add("IfcCartesianPoint", [gltf._r(v) for v in (x, y, z)]), *(turn or (None, None)))
+        return self.add("IfcAxis2Placement3D", self.add("IfcCartesianPoint", [micro(v) for v in (x, y, z)]), *(turn or (None, None)))
 
     def placement(self, parent, frame=_PLAN, z=0.0, within=_PLAN):
         """Where `frame` stands, `z` above the placement `parent`, whose own frame is `within`."""
@@ -153,7 +149,7 @@ class _File:
 
     def curve(self, frame, ring, closed=True):
         """A line on the plan, `[x, y, sweep to the next point]`, in a frame; None when nothing is left of it in micrometres."""
-        found = [(tuple(map(gltf._r, frame.local(p))), p) for p in ring]
+        found = [(tuple(map(micro, frame.local(p))), p) for p in ring]
         found = [f for f, after in zip(found, found[1:] + (found[:1] if closed else [(None, None)]), strict=True) if f[0] != after[0]]
         points, segments, run = [], [], [1]
         for i, (at, p) in enumerate(found):
@@ -163,7 +159,7 @@ class _File:
                 break
             q, here = found[(i + 1) % len(found)][1], len(points)
             if abs(math.dist(p[:2], q[:2]) * math.tan(p[2] / 4)) > 1e-5:  # else it is as good as straight
-                points.append(tuple(map(gltf._r, frame.local(_on_arc(p, q, p[2], 0.5)))))
+                points.append(tuple(map(micro, frame.local(_on_arc(p, q, p[2], 0.5)))))
                 follows = 1 if last else len(points) + 1
                 segments += [("IFCLINEINDEX", run), ("IFCARCINDEX", [here, here + 1, follows])]
                 run = [follows]
@@ -185,7 +181,7 @@ class _File:
         """Blocks of (outline or [outline, *holes], underside, top) as solids; one too small to see is left out."""
         out = []
         for rings, low, high in blocks:
-            low, high = gltf._r(low), gltf._r(high)
+            low, high = micro(low), micro(high)
             outer, *inner = [self.curve(frame, ring) for ring in (rings if isinstance(rings[0], list) else [rings])]
             if outer is None or high <= low:
                 continue
@@ -222,10 +218,6 @@ class _File:
         return f"{MAGIC.decode()}\nHEADER;\n{header}ENDSEC;\nDATA;\n{data}ENDSEC;\nEND-ISO-10303-21;\n"
 
 
-def _size(item, key):
-    return units.to_si(item[key], "length") if key in item else None
-
-
 def _name(eid, item):
     return _label(item.get("name", "")) or eid
 
@@ -244,12 +236,12 @@ def _project(out, house, state):
 
 def _opening(out, oid, item, wall, place):
     """What stands in the opening (a door, a window or None) and the void itself. `place` is (the wall's placement, its frame, its pieces,
-    half its thickness, where the opening starts and ends along them), or None when the wall has no path."""
-    form, sill, head = item["form"], float(_size(item, "sill") or 0), float(_size(item, "head"))
+    half its thickness), or None when the wall has no path."""
+    form, sill, head = item["form"], float(units.size(item, "sill") or 0), float(units.size(item, "head"))
     at = shape = frame = None
     if place:
-        parent, within, pieces, half, (low, high) = place
-        pieces = [p for p in dxf._between(pieces, low, high) if p.length() > 1e-6]
+        parent, within, pieces, half = place
+        pieces = walls.gap(item, pieces)
         if not pieces:
             raise IfcError(f"{oid}: too small to model")
         (ax, ay), (bx, by) = ends = pieces[0].a, pieces[-1].b
@@ -269,7 +261,7 @@ def _opening(out, oid, item, wall, place):
         turned = _Frame(ends[1], (-frame.way[0], -frame.way[1])) if item.get("swing") == "right" else frame
         at = out.placement(at, turned, 0.0, frame)
     found = out.root(oid, "IfcDoor" if form == "door" else "IfcWindow", _name(oid, item), None, None, at, None, oid, head - sill,
-                     _size(item, "width"), None, operation, None)
+                     units.size(item, "width"), None, operation, None)
     out.root(f"{oid}#fills", "IfcRelFillsElement", None, None, void, found)
     out.status(form, item, found)
     return found
@@ -277,36 +269,33 @@ def _opening(out, oid, item, wall, place):
 
 def _wall(out, eid, wall, openings, storey):
     """The wall and what fills its openings. A wall without a path keeps its sizes and has no place."""
-    at = shape = length = None
-    places = [None] * len(openings)
+    at = shape = length = place = None
     if "path" in wall:
-        pieces, half = dxf._pieces(wall)
-        frame, high = _Frame(pieces[1].a, pieces[1].u), float(_size(wall, "height"))
+        pieces, half = walls.line(wall)
+        frame, high = _Frame(pieces[1].a, pieces[1].u), float(units.size(wall, "height"))
         at = out.placement(storey, frame)
         ring = _outline(pieces, half)
-        blocks = _Blocks([(ring, 0.0, high)] if ring else [])
-        if not ring:
-            gltf._wall(blocks, wall, [])
+        blocks = [(ring, 0.0, high)] if ring else _flat(walls.blocks(wall, half, high))
         axis = [(*p.a, p.sweep()) for p in pieces[1:-1]] + [(*pieces[-2].b, 0.0)]
         shape = out.shape(eid, ("Axis", "Curve2D", [out.curve(frame, axis, closed=False)]), out.body(frame, blocks))
-        places = [(at, frame, pieces, half, span) for span in dxf._spans(openings, pieces, half)]
+        place = at, frame, pieces, half
         points = geometry.points(wall["path"], 2, "polyline")
         length = geometry.curved_length(points, geometry.wall_sagittas(wall, points))
     element = out.root(eid, "IfcWall", _name(eid, wall), None, None, at, shape, eid, None)
     out.quantities(eid, element, "Qto_WallBaseQuantities", [(name, "IfcQuantityLength", v) for name, v in (
-        ("Length", length), ("Width", _size(wall, "thickness")), ("Height", _size(wall, "height")))])
-    layers = [out.add("IfcMaterialLayer", out.add("IfcMaterial", _label(layer["material"]), None, None), _size(layer, "thickness"),
+        ("Length", length), ("Width", units.size(wall, "thickness")), ("Height", units.size(wall, "height")))])
+    layers = [out.add("IfcMaterialLayer", out.add("IfcMaterial", _label(layer["material"]), None, None), units.size(layer, "thickness"),
                       *[None] * 5) for layer in wall.get("layers", [])]
     if layers:
         out.relate(f"{eid}#material", "IfcRelAssociatesMaterial", out.add("IfcMaterialLayerSet", layers, None, None), [element])
     out.status("walls", wall, element)
-    fills = [_opening(out, oid, item, element, place) for (oid, item), place in zip(openings, places, strict=True)]
+    fills = [_opening(out, oid, item, element, place) for oid, item in openings]
     return [element, *(f for f in fills if f)]
 
 
 def _room(out, eid, room, storey):
     """(the space, its placement). Without a height it is its outline on the floor."""
-    at, shape, area, height = out.placement(storey), None, None, _size(room, "height")
+    at, shape, area, height = out.placement(storey), None, None, units.size(room, "height")
     if "area" in room:
         area = units.to_si(room["area"], "area")
     if "outline" in room:
@@ -333,10 +322,7 @@ def _stair(out, eid, item, elements, storey):
     stair = out.root(eid, "IfcStair", _name(eid, item), None, None, at, None, eid, straight)
 
     def part(key, entity, steps, *more):
-        found = _Blocks()
-        for step in steps:
-            found.prism(*step)
-        shape = out.shape(eid, out.body(frame, found)) if found else None  # a lone riser has no tread
+        shape = out.shape(eid, out.body(frame, _flat(steps))) if steps else None  # a lone riser has no tread
         parts.append(out.root(f"{eid}#{key}", entity, f"{eid} {key}", None, None, out.placement(at), shape, eid, *more))
         out.status(entity, item, parts[-1])
 
@@ -360,7 +346,7 @@ def _roof(out, eid, item, storey):
         faces = [[(x, y, z + (up or 0.0)) for x, y, z in ring[::-1]] for ring in under]
         if up:
             faces += [*under, *([p, (*p[:2], p[2] + up), (*q[:2], q[2] + up), q] for p, q in rim)]
-        faces = [[tuple(map(gltf._r, (*frame.local(p), p[2]))) for p in face] for face in faces]
+        faces = [[tuple(map(micro, (*frame.local(p), p[2]))) for p in face] for face in faces]
         number = {p: n for n, p in enumerate(dict.fromkeys(p for face in faces for p in face), 1)}
         solid = out.add("IfcPolygonalFaceSet", out.add("IfcCartesianPointList3D", list(number)), _Raw(".T." if up else ".F."),
                         [out.add("IfcIndexedPolygonalFace", [number[p] for p in face]) for face in faces], None)
@@ -376,12 +362,11 @@ def _furnishing(out, eid, item, elements, floor):
     """A piece as the few boxes of the glTF model: its footprint without a height, a place only when more is unknown."""
     (x, y), turn = geometry.point(item["at"]), math.radians(furnishings.degrees(item))
     low, high = furnishings.base(item, elements), furnishings.size(item, elements, "height")
-    outline, shape, blocks = furnishings.local_shape(item, elements), None, _Blocks()
+    outline, shape = furnishings.local_shape(item, elements), None
     if outline and low is not None and high is None:
         shape = out.shape(eid, out.footprint(_PLAN, [[(*p, 0.0) for p in outline]]))
     elif outline and low is not None:
-        gltf._model(blocks, item, outline, high)
-        shape = out.shape(eid, out.body(_PLAN, blocks))
+        shape = out.shape(eid, out.body(_PLAN, _flat(furnishings.model(item, outline, high))))
     at = out.placement(floor, _Frame((float(x), float(y)), (math.cos(turn), math.sin(turn))), low or 0.0)
     piece = out.root(eid, "IfcFurniture", _name(eid, item), None, item["form"], at, shape, eid,
                      _Raw(f".{_FURNITURE.get(item['form'], 'USERDEFINED')}."))
@@ -393,28 +378,25 @@ def _build(house_dir, kinds, state):
     house = spec.load_yaml(house_dir / "house.yml")
     elements = query.plain_index(house_dir, kinds)
 
-    def of(kind, key=None, ref=None):
-        return [(e, d) for e, (k, d, _) in elements.items() if k == kind and (key is None or d.get(key) == ref)]
-
     out = _File(house["uuid"], elements)
     project, ground = _project(out, house, state), out.placement(None)
     site = out.root("site", "IfcSite", "Site", None, None, ground, None, None, _Raw(".ELEMENT."), *[None] * 5)
     out.relate("project#parts", "IfcRelAggregates", project, [site])
     buildings = []
-    for bid, building in of("buildings"):
+    for bid, building in query.of(elements, "buildings"):
         base, storeys = out.placement(ground), []
-        for lid, level in sorted(of("levels", "building", bid), key=lambda found: _size(found[1], "elevation")):
-            high, spaces, holds = _size(level, "elevation"), [], []
+        for lid, level in sorted(query.of(elements, "levels", building=bid), key=lambda found: units.size(found[1], "elevation")):
+            high, spaces, holds = units.size(level, "elevation"), [], []
             floor = out.placement(base, z=high)
-            for rid, room in of("rooms", "level", lid):
+            for rid, room in query.of(elements, "rooms", level=lid):
                 space, at = _room(out, rid, room, floor)
                 spaces.append(space)
                 out.relate(f"{rid}#holds", "IfcRelContainedInSpatialStructure", space,
-                           [_furnishing(out, eid, item, elements, at) for eid, item in of("furnishings", "room", rid)])
-            for wid, wall in of("walls", "level", lid):
-                holds += _wall(out, wid, wall, of("openings", "wall", wid), floor)
-            holds += [_stair(out, sid, item, elements, floor) for sid, item in of("stairs", "level", lid)]
-            holds += [_roof(out, rid, item, floor) for rid, item in of("roofs", "level", lid)]
+                           [_furnishing(out, eid, item, elements, at) for eid, item in query.of(elements, "furnishings", room=rid)])
+            for wid, wall in query.of(elements, "walls", level=lid):
+                holds += _wall(out, wid, wall, query.of(elements, "openings", wall=wid), floor)
+            holds += [_stair(out, sid, item, elements, floor) for sid, item in query.of(elements, "stairs", level=lid)]
+            holds += [_roof(out, rid, item, floor) for rid, item in query.of(elements, "roofs", level=lid)]
             storeys.append(out.root(lid, "IfcBuildingStorey", lid, None, None, floor, None, _name(lid, level), _Raw(".ELEMENT."), high))
             out.relate(f"{lid}#rooms", "IfcRelAggregates", storeys[-1], spaces)
             out.relate(f"{lid}#holds", "IfcRelContainedInSpatialStructure", storeys[-1], holds)

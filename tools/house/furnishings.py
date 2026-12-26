@@ -6,7 +6,7 @@ piece itself, else from its `product`, and is never guessed. Rotated corners are
 
 import math
 
-from . import geometry, phase, units
+from . import geometry, phase, units, walls
 from .redact import shown_id
 
 SIZES = ("width", "depth", "height")
@@ -17,29 +17,19 @@ RECESS_M = 0.1  # an underside this near the ceiling is a piece built into it (a
 
 
 def _metres(item, key):
-    try:
-        v = units.to_si(item[key], "length") if key in item else None
-    except units.UnitError:
-        return None  # its own check reports that
-    return None if v is None else float(v)
+    found = units.size(item, key)
+    return None if found is None else float(found)
 
 
 def size(item, elements, key):
     """The piece's own `key`, else its product's, in metres, or None."""
     own = _metres(item, key)
-    if own is not None:
-        return own
-    product = elements.get(item.get("product")) if isinstance(item.get("product"), str) else None
-    return _metres(product[1], key) if product and product[0] == "products" else None
+    return _metres(elements[item["product"]][1], key) if own is None and item.get("product") is not None else own
 
 
 def own_outline(item):
     """The `outline` in the piece's own frame (metres, relative to `at` before the turn), or None."""
-    try:
-        pts = geometry.points(item["outline"], 3, "polygon") if "outline" in item else None
-    except geometry.GeometryError:
-        return None
-    return None if pts is None or geometry.polygon_problem(pts) else [(float(x), float(y)) for x, y in pts]
+    return [(float(x), float(y)) for x, y in geometry.points(item["outline"], 3, "polygon")] if item.get("outline") is not None else None
 
 
 def local_shape(item, elements):
@@ -51,112 +41,55 @@ def local_shape(item, elements):
         return None
     if item.get("shape") == "round":
         return [(width / 2 * math.cos(i * math.pi / 16), depth / 2 * math.sin(i * math.pi / 16)) for i in range(32)]
-    return [(-width / 2, -depth / 2), (width / 2, -depth / 2), (width / 2, depth / 2), (-width / 2, depth / 2)]
+    return _rectangle(-width / 2, width / 2, -depth / 2, depth / 2)
 
 
 def degrees(item):
     """The turn, clockwise as drawn."""
-    try:
-        return float(units.to_si(item["rotation"], "angle")) if "rotation" in item else 0.0
-    except units.UnitError:
-        return 0.0
+    return float(units.size(item, "rotation", "angle") or 0)
 
 
 def footprint(item, elements):
     """The corners in the level's frame (metres), or None when the position or the size is unknown."""
     shape = local_shape(item, elements)
-    try:
-        cx, cy = (float(v) for v in geometry.point(item["at"]))
-    except (KeyError, geometry.GeometryError):
+    if shape is None or item.get("at") is None:
         return None
-    if shape is None:
-        return None
-    cos, sin = math.cos(math.radians(degrees(item))), math.sin(math.radians(degrees(item)))
-    return [(cx + x * cos - y * sin, cy + x * sin + y * cos) for x, y in shape]
+    (cx, cy), turn = map(float, geometry.point(item["at"])), math.radians(degrees(item))
+    return [(cx + x * math.cos(turn) - y * math.sin(turn), cy + x * math.sin(turn) + y * math.cos(turn)) for x, y in shape]
+
+
+def _rectangle(x0, x1, y0, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
 
 def _overlap_area(shape, box):
     """The area of any simple polygon that lies within a convex one (Sutherland-Hodgman clipping)."""
-    turn = 1 if sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(box, box[1:] + box[:1], strict=True)) > 0 else -1
-    for a, b in zip(box, box[1:] + box[:1], strict=True):
-        shape = geometry.clip(shape, a, b) if turn > 0 else geometry.clip(shape, b, a)
-    return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(shape, shape[1:] + shape[:1], strict=True))) / 2
-
-
-def _clockwise(polygon):
-    """The orientation `_overlap_area` expects of the clipping polygon: negative signed area."""
-    area = sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(polygon, polygon[1:] + polygon[:1], strict=True))
-    return polygon if area < 0 else polygon[::-1]
+    for a, b in geometry.sides(geometry.positive(box)):
+        shape = geometry.clip(shape, a, b)
+    return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in geometry.sides(shape))) / 2
 
 
 def _wall_boxes(wall):
-    """Convex pieces covering a wall as the plan draws it, pulled in by the slack: a rectangle per straight stretch and, at
-    each bend, the join on the outside (a mitre up to SVG's default limit of 4, else a bevel). Open ends run on by half the
-    thickness, as the drawn square caps do; a closed path is joined at its first point too."""
-    try:
-        points = geometry.points(wall["path"], 2, "polyline")
-        path = [(float(x), float(y)) for x, y in geometry.flatten(points, geometry.wall_sagittas(wall, points))]
-    except (KeyError, geometry.GeometryError):
+    """Convex pieces covering a wall as it is drawn, pulled in by the slack."""
+    if wall.get("path") is None or wall.get("thickness") is None:
         return []
-    thickness = _metres(wall, "thickness")
-    if thickness is None or thickness <= 2 * SLACK_M:
-        return []
-    half = thickness / 2 - SLACK_M
-    stretches = [(a, b, math.hypot(b[0] - a[0], b[1] - a[1])) for a, b in zip(path, path[1:], strict=False) if a != b]
-    ways = [((b[0] - a[0]) / n, (b[1] - a[1]) / n) for a, b, n in stretches]
-    closed = len(stretches) > 2 and path[0] == path[-1]
-    out = []
-    for i, ((a, b, length), (ux, uy)) in enumerate(zip(stretches, ways, strict=True)):
-        start = 0.0 if i or closed else -half  # the cap of an open end
-        end = 0.0 if i < len(stretches) - 1 or closed else -half
-        if length <= start + end:
-            continue
-        x1, y1, x2, y2 = a[0] + ux * start, a[1] + uy * start, b[0] - ux * end, b[1] - uy * end
-        dx, dy = -uy * half, ux * half
-        out.append([(x1 + dx, y1 + dy), (x2 + dx, y2 + dy), (x2 - dx, y2 - dy), (x1 - dx, y1 - dy)])
-    return out + [join for _, join in wall_joins(stretches, ways, closed, half)]
-
-
-def wall_joins(stretches, ways, closed, half):
-    """(i, the convex piece on the outside of the bend where stretch i starts) for each bend of a wall of half-thickness `half`, from
-    its stretches and their directions."""
-    out = []
-    for i in range(0 if closed else 1, len(stretches)):
-        (ux, uy), (vx, vy), (px, py) = ways[i - 1], ways[i], stretches[i][0]
-        cross, dot = ux * vy - uy * vx, ux * vx + uy * vy
-        if abs(cross) < 1e-9:
-            continue
-        side = -half if cross > 0 else half
-        first, second = (px - uy * side, py + ux * side), (px - vy * side, py + vx * side)
-        join = [(px, py), first, second]
-        if (1 + dot) / 2 >= 1 / 16:  # cos²(turn / 2): the mitre is at most 4 wall widths long
-            tip = (px - (uy + vy) * side / (1 + dot), py + (ux + vx) * side / (1 + dot))
-            join = [(px, py), first, tip, second]
-        out.append((i, _clockwise(join)))
-    return out
+    half = float(units.size(wall, "thickness")) / 2 - SLACK_M
+    return [box for box, _, _ in walls.blocks(wall, half, 1.0)] if half > 0 else []
 
 
 def _inside(point, outline):
     """True when the point is in the polygon or within the slack of its edge."""
-    x, y = point
-    inside = False
-    for (x1, y1), (x2, y2) in zip(outline, outline[1:] + outline[:1], strict=True):
-        if geometry.point_gap(point, (x1, y1), (x2, y2)) <= SLACK_M:
-            return True
-        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) / (y2 - y1) * (x2 - x1):
-            inside = not inside
-    return inside
+    return geometry.within(point, outline) or any(geometry.point_gap(point, a, b) <= SLACK_M for a, b in geometry.sides(outline))
 
 
 def base(item, elements):
     """The height of the underside above the floor: its own `base`, or the top of the piece it stands `on`. None if unknown."""
     seen, height = set(), 0.0
     while "on" in item:
-        below = elements.get(item["on"]) if isinstance(item.get("on"), str) else None
-        if not below or below[0] != "furnishings" or item["on"] in seen:
+        if item["on"] is None or item["on"] in seen:
             return None
         seen.add(item["on"])
-        item = below[1]
+        item = elements[item["on"]][1]
         own = size(item, elements, "height")
         if own is None:
             return None
@@ -167,7 +100,63 @@ def base(item, elements):
 def _disputed(item, elements, key):
     """True when the piece's own `key` and its product's differ by more than rounding."""
     own, maker = _metres(item, key), size({"product": item.get("product")}, elements, key)
-    return own is not None and maker is not None and abs(own - maker) > PRODUCT_SLACK_M
+    return None not in (own, maker) and abs(own - maker) > PRODUCT_SLACK_M
+
+
+def _legs(shape, side):
+    """A square leg just inside every outward corner of the footprint, or all of it when one would poke out."""
+    turn, out = geometry.turn(shape), []
+    for (a, _), (v, b) in zip(geometry.sides(shape[-1:] + shape[:-1]), geometry.sides(shape), strict=True):
+        if turn * geometry.cross(a, v, b) <= 1e-12:
+            continue
+        ux, uy = (sum((p[n] - v[n]) / math.dist(p, v) for p in (a, b)) for n in (0, 1))
+        size = math.hypot(ux, uy) or 1.0
+        x, y = v[0] + ux / size * side, v[1] + uy / size * side
+        out.append(_rectangle(x - side / 2, x + side / 2, y - side / 2, y + side / 2))
+    return out if all(_overlap_area(shape, leg) >= side * side * (1 - 1e-9) for leg in out) else [shape]
+
+
+def model(item, shape, h):
+    """A simple parametric model of one piece in its own frame, as blocks (plan polygon, underside, top): the footprint `shape` (front
+    toward +y), 0 to `h` high."""
+    (x0, *_, x1), (y0, *_, y1) = map(sorted, zip(*shape, strict=True))
+    w, d, form = x1 - x0, y1 - y0, item["form"]
+    top = min(0.03, h / 4)  # a board
+    leg = min(0.05, w / 4, d / 4)
+    back = min(0.06, d / 4)  # a back or headboard
+    round_ = item.get("shape") == "round" and "outline" not in item
+
+    def scaled(k):
+        return [(x * k, y * k) for x, y in shape]
+
+    if form in ("desk", "table"):
+        stand = ([(scaled(0.5), 0, top), (scaled(0.12), top, h - top)] if round_ else [(part, 0, h - top) for part in _legs(shape, leg)])
+        return [*stand, (shape, h - top, h)]
+    if form == "lamp":
+        return [(scaled(0.6), 0, h * 0.05), (scaled(0.1), h * 0.05, h * 0.7), (shape, h * 0.7, h)]
+    if "outline" in item or round_:  # which side is the back of an odd shape is not said: its outline, filled
+        return [(shape, 0, h)]
+    if form == "shelving":
+        side, count = min(0.03, w / 4), item.get("shelves", 2)
+        board = min(top, h / (2 * max(count, 1)))  # however many, they do not run into each other
+        lows = [(h - board) * (n / (count - 1) if count > 1 else 1) for n in range(count)]
+        return [*((_rectangle(x, x + side, y0, y1), 0, h) for x in (x0, x1 - side)),
+                *((_rectangle(x0 + side, x1 - side, y0, y1), low, low + board) for low in lows)]
+    if form == "chair":
+        seat = h * 0.45
+        return [(shape, seat - top, seat), *((part, 0, seat - top) for part in _legs(shape, leg)),
+                (_rectangle(x0, x1, y0, y0 + back), seat, h)]
+    if form == "seating":
+        seat, arm = h * 0.45, min(0.15, w / 8)
+        return [(shape, 0, seat), (_rectangle(x0, x1, y0, y0 + d / 4), seat, h),
+                *((_rectangle(x, x + arm, y0 + d / 4, y1), seat, h * 0.65) for x in (x0, x1 - arm))]
+    if form == "bed":  # the headboard and the bed
+        return [(_rectangle(x0, x1, y0, y0 + back), 0, h), (_rectangle(x0, x1, y0 + back, y1), 0, h * 0.6)]
+    if form in ("cabinet", "wardrobe"):
+        door, gap = min(0.02, d / 4), min(0.004, w / 10)
+        return [(_rectangle(x0, x1, y0, y1 - door), 0, h), (_rectangle(x0, (x0 + x1 - gap) / 2, y1 - door, y1), 0, h),
+                (_rectangle((x0 + x1 + gap) / 2, x1, y1 - door, y1), 0, h)]
+    return [(shape, 0, h)]  # appliance, rug, other
 
 
 def check(eid, item, f, elements, err):
@@ -175,55 +164,48 @@ def check(eid, item, f, elements, err):
         if _disputed(item, elements, key):
             err(f, item, key, f"{eid}.{key} and its product {item['product']} differ by more than 1 cm: "
                               "correct one, or name another product")
-    if "on" in item:
+    if item.get("on") is not None:
         _check_stack(eid, item, f, elements, err)
-    linked = elements.get(item.get("device")) if isinstance(item.get("device"), str) else None
-    if linked and linked[0] not in ("devices", "equipment"):
+    linked, linked_to = elements[item["device"]][:2] if item.get("device") is not None else (None, {})
+    if linked not in (None, "devices", "equipment"):
         err(f, item, "device", f"{eid}.device: {shown_id(item['device'])} is not a dev- or eq- element")
-    shape = own_outline(item)
-    if shape:
-        for key, values in (("width", [x for x, _ in shape]), ("depth", [y for _, y in shape])):
-            stated = size(item, elements, key)
-            if abs(max(values) + min(values)) > PRODUCT_SLACK_M:
-                err(f, item, "outline", f"{eid}.outline must be centred on the piece: its {key} is not balanced around 0")
-            elif stated is not None and abs(max(values) - min(values) - stated) > PRODUCT_SLACK_M:
-                err(f, item, "outline", f"{eid}.outline and {key} differ by more than 1 cm")
-    room = elements.get(item.get("room")) if isinstance(item.get("room"), str) else None
-    if not room or room[0] != "rooms":
+        linked_to = {}
+    for key, values in zip(("width", "depth"), zip(*own_outline(item) or [], strict=True), strict=False):
+        stated = size(item, elements, key)
+        if abs(max(values) + min(values)) > PRODUCT_SLACK_M:
+            err(f, item, "outline", f"{eid}.outline must be centred on the piece: its {key} is not balanced around 0")
+        elif stated is not None and abs(max(values) - min(values) - stated) > PRODUCT_SLACK_M:
+            err(f, item, "outline", f"{eid}.outline and {key} differ by more than 1 cm")
+    if item.get("room") is None:
         return
-    where = linked[1].get("room") if linked and linked[0] in ("devices", "equipment") else None
-    known = isinstance(where, str) and elements.get(where, ("",))[0] == "rooms"
-    if known and where != item["room"] and "demolish" not in (item.get("status"), linked[1].get("status")):
+    room, where = elements[item["room"]][1], linked_to.get("room")
+    if where not in (None, item["room"]) and "demolish" not in (item.get("status"), linked_to.get("status")):
         err(f, item, "device", f"{eid}.device: {shown_id(item['device'])} is in {where} but the piece is in {item['room']}: "
                                "correct the room of one of them, or leave `device` off this piece")
         return  # the room is in doubt, so nothing is measured against it
-    gone = item.get("status") == "demolish"  # it may be left behind by the new outline or ceiling of its room, as a wall may
-    if not gone and not _disputed(item, elements, "height"):
-        _check_height(eid, item, f, room[1], elements, err)
-    try:
-        centre = tuple(float(v) for v in geometry.point(item["at"]))
-    except (KeyError, geometry.GeometryError):
-        return
-    if "outline" in room[1] and not gone:
-        try:
-            outline = [(float(x), float(y)) for x, y in geometry.points(room[1]["outline"], 3, "polygon")]
-        except geometry.GeometryError:
-            outline = None
-        if outline and not geometry.polygon_problem(outline) and not _inside(centre, outline):
-            err(f, item, "at", f"{eid}.at is outside the outline of {item['room']}")
-        elif outline:
-            exact = geometry.point(item["at"])
-            for n, hole in enumerate(geometry.room_holes(room[1]), 1):
-                if geometry.locate(exact, hole) == "in":  # exactly: a centre on a hole's edge is on the room's boundary, as allowed
-                    err(f, item, "at", f"{eid}.at is inside hole {n} of {item['room']}")
-                    break
+    if item.get("status") != "demolish":  # it may be left behind by the new outline or ceiling of its room, as a wall may
+        _check_room(eid, item, f, room, elements, err)
     corners = footprint(item, elements)
     if not corners:
         return
     for wid, (kind, wall, _) in sorted(elements.items()):
-        if kind == "walls" and wall.get("level") == room[1].get("level") and phase.meets(item.get("status"), phase.status(wall, elements)):
+        if kind == "walls" and wall.get("level") == room.get("level") and phase.meets(item.get("status"), phase.status(wall, elements)):
             if any(_overlap_area(corners, box) > 1e-9 for box in _wall_boxes(wall)):
                 err(f, item, "at", f"{eid} crosses the face of {shown_id(wid)}: move, turn or resize it")
+
+
+def _check_room(eid, item, f, room, elements, err):
+    if not _disputed(item, elements, "height"):
+        _check_height(eid, item, f, room, elements, err)
+    if item.get("at") is None or room.get("outline") is None:
+        return
+    centre = geometry.point(item["at"])
+    if not _inside(tuple(map(float, centre)), [(float(x), float(y)) for x, y in geometry.points(room["outline"], 3, "polygon")]):
+        err(f, item, "at", f"{eid}.at is outside the outline of {item['room']}")
+        return
+    # exactly: a centre on a hole's edge is on the room's boundary, as allowed
+    if hole := next((n for n, hole in enumerate(geometry.room_holes(room), 1) if geometry.locate(centre, hole) == "in"), None):
+        err(f, item, "at", f"{eid}.at is inside hole {hole} of {item['room']}")
 
 
 def _check_height(eid, item, f, room, elements, err):
@@ -231,7 +213,7 @@ def _check_height(eid, item, f, room, elements, err):
     not reported again. Of a piece with a `base` only its own height counts: a maker's includes the whole cord of a hanging lamp."""
     ceiling, own = _metres(room, "height"), _metres(item, "base")
     high = _metres(item, "height") if "base" in item else size(item, elements, "height")
-    if ("base" in item and ("on" in item or own is None or own < 0)) or ceiling is None or ceiling < 0.001 or high is None:
+    if None in (ceiling, high) or ("base" in item and ("on" in item or own is None)):
         return
     under = base(item, elements)
     if under is None or under + high <= ceiling + HEADROOM_SLACK_M or abs(under - ceiling) <= RECESS_M:
@@ -246,26 +228,20 @@ def _check_height(eid, item, f, room, elements, err):
 def _check_stack(eid, item, f, elements, err):
     if "base" in item:
         err(f, item, "base", f"{eid}: give `base` or `on`, not both")
-    below, seen = item.get("on"), {eid}
-    while isinstance(below, str) and below in elements and elements[below][0] == "furnishings":
+    below, seen = item["on"], {eid}
+    while below is not None:
         if below in seen:
             err(f, item, "on", f"{eid}.on loops back")
             return
         seen.add(below)
         below = elements[below][1].get("on")
-    direct = elements.get(item.get("on")) if isinstance(item.get("on"), str) else None
-    if not direct or direct[0] != "furnishings":
-        return
-    if direct[1].get("room") != item.get("room"):
+    direct = elements[item["on"]][1]
+    if direct.get("room") != item.get("room"):
         err(f, item, "on", f"{eid}.on: {shown_id(item['on'])} is in another room")
         return
-    if direct[1].get("status") == "demolish" != item.get("status"):
+    if direct.get("status") == "demolish" != item.get("status"):
         err(f, item, "on", f"{eid} stands on {shown_id(item['on'])}, which is to be demolished: mark it `demolish` too, or move it")
         return
-    under = footprint(direct[1], elements)
-    try:
-        centre = tuple(float(v) for v in geometry.point(item["at"]))
-    except (KeyError, geometry.GeometryError):
-        return
-    if under and not _inside(centre, under):
+    under = footprint(direct, elements)
+    if under and item.get("at") is not None and not _inside(tuple(map(float, geometry.point(item["at"]))), under):
         err(f, item, "at", f"{eid}.at is not over {shown_id(item['on'])}, which it stands on")

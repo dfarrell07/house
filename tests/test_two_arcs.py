@@ -4,7 +4,7 @@ import math
 import unittest
 from itertools import pairwise
 
-from support import KINDS
+from support import KINDS, points
 from test_gltf import Built, turned
 
 from tools.house import export
@@ -86,10 +86,10 @@ class TwoArcs(Built):
         def check(path, bulges, windows):
             _, by_id = self.drawn()
             for eid, offset in windows.items():
-                gap = next(e for e in by_id[eid].iter() if e.tag.endswith("polyline")).get("points").split()
+                gap = points(by_id[eid][0])
                 for k, point in enumerate(gap):
                     x, y, _ = walk(path, bulges, offset + 1.2 * k / (len(gap) - 1))
-                    self.assertLess(math.dist((x * 1000, y * 1000), map(float, point.split(","))), 0.1, (eid, k))  # mm, drawn to 0.1
+                    self.assertLess(math.dist((x * 1000, y * 1000), point), 0.1, (eid, k))  # mm, drawn to 0.1
 
         self.each(check)
 

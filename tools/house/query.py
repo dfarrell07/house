@@ -63,6 +63,11 @@ def plain_index(house_dir, kinds):
     return {e: found for e, found in sorted(index(house_dir).items()) if found[0] in kinds and not kinds[found[0]].get("sealed")}
 
 
+def of(elements, kind, **where):
+    """(id, element) for every element of a kind in an index, or those whose fields are as given."""
+    return [(eid, item) for eid, (k, item, *_) in elements.items() if k == kind and all(item.get(f) == v for f, v in where.items())]
+
+
 def _refs_in(item, schema, path=""):
     """(field path, referenced id) for every reference field of an element, nested items and lists included."""
     for key, fs in schema.get("fields", {}).items():

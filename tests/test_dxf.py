@@ -20,7 +20,7 @@ from test_schema import KINDS, HouseCase  # noqa: E402
 from test_stairs import DOGLEG, ELL, StairCase  # noqa: E402
 
 from tools.house import __main__ as cli  # noqa: E402
-from tools.house import dxf, geometry, gltf, ifc, plan  # noqa: E402
+from tools.house import drawing, dxf, geometry, ifc, plan, walls  # noqa: E402
 
 NORTH = "    path: [[0 m, 0 m], [4 m, 0 m]]\n"  # wall-n-01, 140 mm thick, with the kitchen window at offset 1 m, 1.2 m wide
 WINDOW = "offset: 1 m\n    width: 1.2 m"
@@ -75,7 +75,7 @@ def circle(p, q):
 def box(got):
     """(left, bottom, right, top) of a centred text that reads across or up the page, by the plan's generous estimate of its width."""
     x, y, height = (float(got[code]) for code in (10, 20, 40))
-    long, up = plan._text_width(got[1]) * height / dxf.CAPITALS / 2, float(got[50]) == 90
+    long, up = drawing.text_width(got[1]) * height / dxf.CAPITALS / 2, float(got[50]) == 90
     assert up or float(got[50]) == 0
     tail = 0.8 * height  # to the bottom of a g
     return (x - height / 2, y - long, x + tail, y + long) if up else (x - long, y - tail, x + long, y + height / 2)
@@ -100,9 +100,8 @@ class Drawing(HouseCase):
         self.edit("structure.yml", NORTH, f"    path: {path}\n" + (f"    bulges: {bulges}\n" if bulges else ""))
         self.edit("structure.yml", WINDOW, window)
         self.assertEqual([p for p in self.problems() if "states" not in p], [])
-        view = plan.drawing(self.house, "x", KINDS)
-        out = dxf._wall("wall-n-01", view.walls["wall-n-01"], [(e, d) for e, d in view.openings if d["wall"] == "wall-n-01"], 50)
-        wrapped = "  0\nSECTION\n  2\nENTITIES\n" + "".join(out) + "  0\nENDSEC\n"
+        out = dxf._wall("wall-n-01", drawing.view(self.house, "x", KINDS))
+        wrapped = "  0\nSECTION\n  2\nENTITIES\n" + "".join(dxf._groups(*entity) for entity in out) + "  0\nENDSEC\n"
         found = entities(wrapped)
         return [p for _, on, p, _ in found if on == "WALLS"], [p for _, on, p, _ in found if on == "WINDOWS"]
 
@@ -146,7 +145,7 @@ class File(Drawing):
 
     def test_the_unit_and_the_title_are_written_on_the_drawing(self):
         self.assertIn("Example cottage - Ground floor", self.texts())
-        self.assertTrue(any("1 unit = 1 mm" in t and plan.NOTE in t for t in self.texts()))
+        self.assertTrue(any("1 unit = 1 mm" in t and drawing.NOTE in t for t in self.texts()))
 
 
 class Shapes(Drawing):
@@ -334,7 +333,7 @@ class Stairs(StairCase):
                     got = next(got for kind, on, _, got in found if kind == "TEXT" and on == layer and got[1] == text)
                     x, y, height, angle = (float(got[c]) for c in (10, 20, 40, 50))
                     self.assertTrue(-90 < angle <= 90, angle)
-                    c, s, long = math.cos(math.radians(angle)), math.sin(math.radians(angle)), plan._text_width(text) * height / dxf.CAPITALS / 2
+                    c, s, long = math.cos(math.radians(angle)), math.sin(math.radians(angle)), drawing.text_width(text) * height / dxf.CAPITALS / 2
                     corners = [(x + p * c - q * s, y + p * s + q * c) for p in (-long, long) for q in (-height / 2, height / 2)]
                     self.assertEqual({geometry.locate(p, outline) for p in corners}, {"in"}, (text, corners))
                     sides.append({(b[0] - a[0]) * (q - a[1]) - (b[1] - a[1]) * (p - a[0]) > 0 for p, q in corners})
@@ -422,14 +421,14 @@ class Whole(unittest.TestCase):
         """Points of the wall's blocks, 3 mm or less within their edges, that its outline does not go round."""
         wall = {"path": [[f"{x} m", f"{y} m"] for x, y in path], "thickness": f"{thickness} m", "height": "2.4 m"}
         wall |= {"bulges": [f"{b} m" for b in bulges]} if bulges else {}
-        line, blocks, found = dxf._outline(*dxf._pieces(wall)), ifc._Blocks(), []
-        flat = [(x / 1000, y / 1000) for a, b in zip(line, line[1:] + line[:1], strict=True)
+        pieces, half = walls.line(wall)
+        line, found = walls.outline(pieces, half), []
+        flat = [(x, y) for a, b in zip(line, line[1:] + line[:1], strict=True)
                 for x, y in (a[:2], *(ifc._on_arc(a, b, a[2], k / 200) for k in range(1, 200) if a[2]))]
-        gltf._wall(blocks, wall, [])
-        for ring, _, _ in blocks:
+        for ring, _, _ in walls.blocks(wall, half, 2.4):
             mx, my = (sum(p[i] for p in ring) / len(ring) for i in (0, 1))
             part = [max(1 - 0.003 / math.dist((mx, my), p[:2]), 0) for p in ring]
-            corners = [(mx + (x - mx) * k, my + (y - my) * k) for (x, y, _), k in zip(ring, part, strict=True)]
+            corners = [(mx + (x - mx) * k, my + (y - my) * k) for (x, y), k in zip(ring, part, strict=True)]
             found += [(a + (c - a) * k / 8, b + (d - b) * k / 8) for (a, b), (c, d) in zip(corners, corners[1:] + corners[:1], strict=True)
                       for k in range(8)]
         return [p for p in found if not self.turns(p, flat)]
@@ -672,7 +671,7 @@ class RoomNames(Drawing):
             self.assertTrue(-2000 < left and right < -1400, (left, right))
 
     def test_letters_are_as_tall_as_in_the_plan(self):
-        font = plan.drawing(self.house, "x", KINDS).font
+        font = drawing.view(self.house, "x", KINDS).font
         tall = {got[1]: float(got[40]) for kind, _, _, got in entities(self.text()) if kind == "TEXT"}
         self.assertAlmostEqual(tall["Kitchen"], 0.72 * font, places=3)  # the SVG gives the font height, a DXF text that of a capital
         self.assertAlmostEqual(tall["chair"], 0.72 * 0.6 * font, places=3)

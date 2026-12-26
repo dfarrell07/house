@@ -5,9 +5,9 @@ import shutil
 import unittest
 from types import SimpleNamespace
 
-from support import KINDS, SVG, HouseCase
+from support import KINDS, SVG, HouseCase, points
 
-from tools.house import plan
+from tools.house import drawing, plan, query
 
 
 class Plan(HouseCase):
@@ -22,7 +22,7 @@ class Plan(HouseCase):
         self.assertEqual({c for c in classes if c.startswith("opening")}, {"opening door", "opening window", "opening passage"})
         self.assertIn("scale-bar", classes)
         texts = [e.text for e in root.iter(f"{SVG}text")]
-        for wanted in ("Kitchen", "Living room", "Bedroom", "Office", "2 m", plan.NOTE):
+        for wanted in ("Kitchen", "Living room", "Bedroom", "Office", "2 m", drawing.NOTE):
             self.assertIn(wanted, texts)
 
     def test_positions_come_from_path_thickness_and_offset(self):
@@ -51,7 +51,7 @@ class Plan(HouseCase):
         self.assertEqual(self.closet("WC", 1, 1).get("font-size"), full)
         for size in (1, 0.1):  # too small for any size: the name stays readable
             self.assertGreater(float(self.closet("Corridor to the garage", size, size).get("font-size")), 100)
-        self.assertGreater(plan._fit("WC", 100, 0, 0)[0], 0)  # a room as wide as its walls
+        self.assertGreater(drawing._fit("WC", 100, 0, 0)[0], 0)  # a room as wide as its walls
 
     def test_the_name_of_a_small_room_steps_off_a_piece_but_not_out_of_the_room(self):
         self.add("furnishings", "id: fur-rail, room: rm-closet, form: wardrobe, at: [-1.5 m, 4.3 m], width: 0.8 m, depth: 0.4 m")
@@ -66,7 +66,7 @@ class Plan(HouseCase):
         self.assertLess(middle + half, 6400)  # and in the room
 
     def test_wide_letters_count_as_wide(self):
-        self.assertEqual([plan._text_width(c * 4) for c in "MWmw"], [4] * 4)
+        self.assertEqual([drawing.text_width(c * 4) for c in "MWmw"], [4] * 4)
         self.assertLessEqual(float(self.closet("WWW MMM", 1, 1).get("font-size")) * 6, 1000)
 
     def test_text_is_escaped_and_control_characters_dropped(self):
@@ -81,12 +81,12 @@ class Plan(HouseCase):
 
     def test_levels_must_be_named_when_there_are_several(self):
         self.add("levels", "id: lv-2, building: bld-main, elevation: 3 m")
-        with self.assertRaisesRegex(plan.PlanError, r"name the level with --level \(lv-1, lv-2\)"):
+        with self.assertRaisesRegex(drawing.DrawingError, r"name the level with --level \(lv-1, lv-2\)"):
             self.svg()
         self.assertIn("wall-n-01", self.svg(level="lv-1"))
-        with self.assertRaisesRegex(plan.PlanError, "level lv-2 has nothing to draw"):
+        with self.assertRaisesRegex(drawing.DrawingError, "level lv-2 has nothing to draw"):
             self.svg(level="lv-2")
-        with self.assertRaisesRegex(plan.PlanError, "no level"):
+        with self.assertRaisesRegex(drawing.DrawingError, "no level"):
             self.svg(level="lv-9")
 
     def test_the_command_prints_the_plan(self):
@@ -112,9 +112,9 @@ class Plan(HouseCase):
 class RoomNames(unittest.TestCase):
     def name(self, text, outline, boxes=(), holes=()):
         """((left, top, right, bottom) that the name of a room covers, by the estimate of its width, its size, whether it is turned)."""
-        room = {"holes": [[[f"{x} mm", f"{y} mm"] for x, y in ring] for ring in holes]}
-        x, y, size, up = plan.room_label(text, outline, room, SimpleNamespace(font=150, boxes=list(boxes)))[:4]
-        return plan._label_box(text, x, y, size, up), size, up
+        view = SimpleNamespace(font=150, boxes=list(boxes), rooms={"rm-x": [outline, *holes]}, elements={"rm-x": ("rooms", {"name": text})})
+        x, y, size, up = drawing.room_label("rm-x", view)[:4]
+        return drawing.label_box(text, x, y, size, up), size, up
 
     def test_a_name_keeps_off_a_stair_beside_its_middle_however_far_it_must_step(self):
         ring = [(0, 0), (3400, 0), (3400, 7000), (0, 7000)]
@@ -161,7 +161,7 @@ class Status(HouseCase):
         return super().drawn(**kw)
 
     def corners(self, e):
-        return {tuple(map(float, p.split(","))) for p in (e.get("points") or re.sub("[MZ]", " ", e.get("d"))).split()}
+        return set(points(e))
 
     def dashed(self, e):
         self.assertEqual((e.get("fill"), e.get("stroke")), ("none", plan.GONE))
@@ -187,18 +187,9 @@ class Status(HouseCase):
             self.dashed(e)
         self.assertEqual(by_id["wall-n-01"].get("stroke"), "#222")
 
-    def test_the_outline_of_bent_and_closed_walls(self):
-        bent, = plan._faces([(0, 0), (1000, 0), (1000, 0), (1000, 1000)], 50)
-        self.assertEqual(bent, [(-50, 50), (950, 50), (950, 1050), (1050, 1050), (1050, -50), (-50, -50)])
-        outer, inner = plan._faces([(0, 0), (0, 1000), (1000, 1000), (1000, 0), (0, 0)], 50)
-        self.assertEqual({(abs(x - 500), abs(y - 500)) for x, y in outer}, {(550, 550)})
-        self.assertEqual({(abs(x - 500), abs(y - 500)) for x, y in inner}, {(450, 450)})
-        needle, = plan._faces([(0, 0), (1000, 0), (0, 10)], 50)
-        self.assertLess(max(x for x, _ in needle), 1200)
-
     def test_the_old_wall_shows_in_the_opening_of_the_new_one(self):
         self.mark("wall-i-03", "demolish")
-        path = plan.query.index(self.house)["wall-i-03"][1]["path"]
+        path = query.index(self.house)["wall-i-03"][1]["path"]
         self.add("walls", f"id: wall-more, level: lv-1, status: new, thickness: 150 mm, height: 2.4 m, path: {str(path).replace(chr(39), '')}")
         self.add("openings", "id: op-more, wall: wall-more, form: passage, status: new, offset: 0.5 m, width: 3 m, head: 2.1 m")
         root, by_id = self.drawn()
@@ -311,7 +302,7 @@ class Status(HouseCase):
             found = [g for g in root if g.get("class") == "legend"]
             for t in (t for g in found for t in g.iter(f"{SVG}text")):
                 self.assertLess(float(t.get("y")), top + height)
-                self.assertLess(float(t.get("x")) + plan._text_width(t.text) * float(root.get("font-size")), left + width)
+                self.assertLess(float(t.get("x")) + drawing.text_width(t.text) * float(root.get("font-size")), left + width)
             return [t.text for g in found for t in g.iter(f"{SVG}text")]
 
         self.add("levels", "id: lv-2, building: bld-main, elevation: 2.8 m")

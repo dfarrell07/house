@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 
 from test_schema import KINDS, HouseCase  # noqa: E402
 
-from tools.house import doors, export, geometry, plan  # noqa: E402
+from tools.house import doors, export, geometry, plan, walls  # noqa: E402
 
 HUNG = "    hinge: start\n    swing: left\n"  # the office door, the only one that swings left
 
@@ -100,7 +100,7 @@ class Swing(HouseCase):
         wall = {"path": [["0 m", "0 m"], ["4 m", "0 m"]], "bulges": ["2 m"], "thickness": "140 mm"}  # 2 m about (2, 0), bowing up
         for hinge, swing, radius in (("start", "left", 2.07), ("end", "left", 2.07), ("start", "right", 1.93), ("end", "right", 1.93)):
             door = {"offset": "4 m", "width": "0.8 m", "hinge": hinge, "swing": swing}
-            hung = doors.hang(door, wall)
+            hung = doors.hang(door, *walls.line(wall))
             shut, opened = doors.tips(hung)
             for (x, y), along in ((hung[0], 4 if hinge == "start" else 4.8), (shut, 4.8 if hinge == "start" else 4)):
                 angle = math.pi + along / 2
@@ -113,8 +113,8 @@ class Swing(HouseCase):
     def test_a_bend_tighter_than_the_wall_is_thick_has_no_leaf_inside_it(self):
         wall = {"path": [["0 m", "0 m"], ["100 mm", "0 m"]], "bulges": ["50 mm"], "thickness": "140 mm"}
         door = {"offset": "0 m", "width": "150 mm", "hinge": "start", "swing": "right"}
-        self.assertIsNone(doors.hang(door, wall))
-        self.assertIsNotNone(doors.hang({**door, "swing": "left"}, wall))
+        self.assertIsNone(doors.hang(door, *walls.line(wall)))
+        self.assertIsNotNone(doors.hang({**door, "swing": "left"}, *walls.line(wall)))
 
 
 def meets(hung, shape, degrees):

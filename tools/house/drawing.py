@@ -1,0 +1,215 @@
+"""What a drawing of one level shows and where its labels go, for the SVG plan (plan.py) and the CAD drawing (dxf.py): in mm of the
+level's local frame, x to the right and y down the page. The caller checks the spec first."""
+
+import math
+from types import SimpleNamespace
+
+from . import doors, furnishings, geometry, phase, query, stairs, walls
+
+NOTE = "Schematic only: not for construction."
+LEAST = 0.45  # the smallest label, in font heights
+
+
+class DrawingError(ValueError):
+    pass
+
+
+def mm(line):
+    """Points in metres, or a line of [x, y, sweep to the next point], in mm."""
+    return [(float(x * 1000), float(y * 1000), *sweep) for x, y, *sweep in line]
+
+
+def _level(levels, level):
+    if level is None:
+        if len(levels) != 1:
+            raise DrawingError("name the level with --level (" + (", ".join(levels) or "the spec has none") + ")")
+        return levels[0]
+    if level not in levels:
+        raise DrawingError(f"no level {level!r}; levels: " + ", ".join(levels))
+    return level
+
+
+def view(house_dir, house_name, kinds, level=None, state=None):
+    """What a drawing of one level shows; raises `DrawingError` when there is nothing."""
+    elements = query.plain_index(house_dir, kinds)
+    level = _level([e for e, _ in query.of(elements, "levels")], level)
+    here = query.of(elements, "rooms", level=level)
+    rooms = {e: [mm(ring) for ring in (geometry.points(d["outline"], 3, "polygon"), *geometry.room_holes(d))]
+             for e, d in here if "outline" in d}
+    lines = {e: walls.line(d) for e, d in query.of(elements, "walls", level=level) if "path" in d}
+    flights = [(e, d) for e, d in query.of(elements, "stairs") if level in (d["level"], d["to"])]
+    if not (rooms or lines or flights):
+        raise DrawingError(f"level {level} has nothing to draw: no wall has a `path`, no room an `outline` and no stair meets it")
+    openings = [(e, d) for e, d in query.of(elements, "openings") if d["wall"] in lines]
+    # rugs lie under everything, then from the floor up, so a piece on a desk is drawn over the desk
+    pieces = sorted(((e, d) for e, d in query.of(elements, "furnishings") if d["room"] in dict(here)),
+                    key=lambda p: (p[1]["form"] != "rug", _level_in_stack(p[1], elements), p[0]))
+    corners = [p for outline, *_ in rooms.values() for p in outline]
+    for run, half in lines.values():
+        ends = [end for piece in run[1:-1] for stretch in piece.stretches() for end in stretch[:2]]
+        corners += mm((x + s * half, y + s * half) for x, y in ends for s in (-1, 1))
+    for _, d in openings:
+        if hung := doors.hang(d, *lines[d["wall"]]):
+            corners += mm(doors.reach(hung))
+    wells = []
+    for _, d in flights:
+        path, width, risers, _ = stairs.layout(d)
+        wells.append(stairs.strip(path, width, risers[0], risers[-1]))
+        corners += mm(wells[-1])
+    (left, *_, right), (top, *_, bottom) = map(sorted, zip(*corners, strict=True))
+    solid = [furnishings.footprint(d, elements) for _, d in pieces if d["form"] != "rug"]
+    title = [house_name, str(elements[level][1].get("name", level)), *([f"future state {state}"] if state else [])]
+    drawn = (*rooms, *lines, *dict(flights), *dict(openings), *dict(pieces))
+    status = {e: phase.status(elements[e][1], elements) for e in drawn}
+    return SimpleNamespace(title=" - ".join(title), level=level, elements=elements, rooms=rooms, lines=lines, openings=openings,
+                           pieces=pieces, flights=flights, status=status, stays=lambda e: status[e] != "demolish",
+                           boxes=[_box(c) for c in solid + wells if c], extent=(left, top, right, bottom),
+                           font=max(max(right - left, bottom - top) / 45, 100.0))
+
+
+def name(eid, view):
+    return str(view.elements[eid][1].get("name", eid))
+
+
+def door(item, line):
+    """(hinge, end of the shut leaf, its end when open at 90 degrees, leaf length, 1 when it opens clockwise as drawn or else -1); None
+    when the spec does not say how the door hangs. `line` is what `walls.line` gives."""
+    hung = doors.hang(item, *line)
+    if hung is None:
+        return None
+    (ux, uy), (vx, vy) = hung[1:3]
+    return *mm([hung[0], *doors.tips(hung)]), hung[3] * 1000, 1 if ux * vy > uy * vx else -1
+
+
+def stair(item, up, font):
+    """What a stair is drawn with: its outline, a line at every riser between the ends, an arrow the way one walks (`up` from
+    the foot, else down from the top), the arrow's head, and the word by its first steps as (text, degrees, 1 when it runs along the
+    arrow or -1 when that would be upside down, font height)."""
+    path, width, risers, _ = stairs.layout(item)
+    outline = mm(stairs.strip(path, width, risers[0], risers[-1]))
+    treads = [mm(stairs.sections(path, width, at, at)[0]) for at in risers[1:-1]]
+    way = mm(path if up else path[::-1])
+    (ax, ay), (bx, by), (cx, cy), (dx, dy) = *way[:2], *way[-2:]
+    size = math.dist((cx, cy), (dx, dy))
+    wing = min(font / 2, width * 250, size / 2)
+    ux, uy = (dx - cx) / size * wing, (dy - cy) / size * wing
+    head = [(dx - ux - uy / 2, dy - uy + ux / 2), (dx, dy), (dx - ux + uy / 2, dy - uy - ux / 2)]
+    word, turn = "up" if up else "down", math.degrees(math.atan2(by - ay, bx - ax))
+    flip = -1 if turn >= 90 or turn < -90 else 1  # never upside down
+    room = math.dist((ax, ay), (bx, by)) - wing  # the word stands on the first steps, along the arrow and clear of its head
+    size = min(font * 0.8, width * 400, room / (1 + 0.7 * len(word)))
+    return outline, treads, way, head, (word, turn if flip > 0 else turn - 180, flip, size)
+
+
+def text_width(text):
+    """A generous width of a label in font heights: the renderer picks the font, so it is estimated from the wide common ones."""
+    return max(sum(1 if c > "\u2e7f" or c in "MWmw" else 0.75 if c.isupper() else 0.6 for c in text), 1)
+
+
+def _fit(text, size, w, d, turn=0.0, oval=False):
+    """(the largest font height up to `size` at which a label stays on a w by d piece turned by `turn` degrees, whether it then
+    reads up the page). It reads across unless a quarter turn makes it clearly larger."""
+    wide, far, w, d = text_width(text), math.hypot if oval else max, max(w, 1), max(d, 1)
+
+    def largest(angle):  # two corners of the label in the piece's frame; the other two mirror them
+        cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+        return min(size, 1 / max(far(abs(wide * cos - k * sin) / w, abs(wide * sin + k * cos) / d) for k in (1, -1)))
+
+    across, up = largest(turn), largest(turn + 90)
+    return (up, True) if up > 1.1 * across else (across, False)
+
+
+def label_box(text, x, y, size, up):
+    """The (left, top, right, bottom) a label covers."""
+    long = text_width(text) * size / 2
+    return (x - size / 2, y - long, x + size / 2, y + long) if up else (x - long, y - size, x + long, y + size / 4)
+
+
+def _box(corners):
+    """The (left, top, right, bottom) of corners in metres."""
+    xs, ys = zip(*mm(corners), strict=True)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def piece_label(item, view):
+    """(the name of a piece, its font height, whether it reads up the page): as large as fits on the piece, if its size is known."""
+    text, shape = str(item.get("name", item["form"])), furnishings.local_shape(item, view.elements)
+    if shape is None:
+        return text, view.font * 0.6, False
+    w, d = (1000 * (max(v) - min(v)) for v in zip(*shape, strict=True))
+    round_ = "outline" not in item and item.get("shape") == "round"
+    return text, *_fit(text, view.font * 0.6, w, d, furnishings.degrees(item), round_)
+
+
+def hidden(item, view):
+    """True when the name of a piece to be demolished would run over a piece that stays."""
+    [(x, y)], (text, size, up) = mm([geometry.point(item["at"])]), piece_label(item, view)
+    left, top, right, bottom = label_box(text, x, y if up else y + size / 2.4, size, up)
+    others = (furnishings.footprint(d, view.elements) for e, d in view.pieces if view.stays(e) and d["form"] != "rug")
+    return any(left < c and a < right and top < d and b < bottom for a, b, c, d in (_box(o) for o in others if o))
+
+
+def _level_in_stack(item, elements):
+    """(height, how many pieces are under it): the drawing order, also when a height below is unknown."""
+    height, hops = 0.0, 0
+    while True:
+        height = max(height, furnishings.base(item, elements) or 0.0)
+        if "on" not in item:
+            return height, hops
+        hops, item = hops + 1, elements[item["on"]][1]
+
+
+def _centre(pts):
+    """Area centroid of a simple polygon."""
+    ox, oy = pts[0]
+    rel = [(x - ox, y - oy) for x, y in pts]
+    cross = [(x1 * y2 - x2 * y1, x1 + x2, y1 + y2) for (x1, y1), (x2, y2) in geometry.sides(rel)]
+    total = 3 * sum(c for c, _, _ in cross)
+    return ox + sum(c * x for c, x, _ in cross) / total, oy + sum(c * y for c, _, y in cross) / total
+
+
+def _floor(rings, at):
+    """The (left, right) stretches of floor on the row `at` of an outline and its holes: even-odd, so between crossings 0-1, 2-3, ..."""
+    crossings = sorted(x1 + (at - y1) * (x2 - x1) / (y2 - y1) for ring in rings
+                       for (x1, y1), (x2, y2) in geometry.sides(ring) if (y1 > at) != (y2 > at))
+    return list(zip(crossings[0::2], crossings[1::2], strict=True))
+
+
+def _label_at(rings):
+    """Where the name of a room goes, and the floor that it has there: the middle of the widest stretch on the row of the centroid, as
+    (y, (left, right), (top, bottom))."""
+    y = _centre(rings[0])[1]
+    across = max(_floor(rings, y), key=lambda s: s[1] - s[0])
+    turned = [[(y, x) for x, y in ring] for ring in rings]
+    return y, across, min(_floor(turned, sum(across) / 2), key=lambda s: max(s[0] - y, y - s[1]))
+
+
+def _clear_of(x, y, font, boxes, floor, above, below, across):
+    """Where a room's name goes: the centre, or the nearest step up or down where pieces cover less of it, best none. The name reaches
+    `above` and `below` that point and `across` to either side, and a step keeps it between the top and bottom of the `floor`."""
+    def covered(at):
+        return round(sum(max(min(at + below, bottom) - max(at - above, top), 0) for left, top, right, bottom in boxes
+                         if left - across < x < right + across))
+
+    first, last = floor[0] + above, floor[1] - below
+    if first > last:  # it fits nowhere
+        return y
+    steps = [0, *(step for k in range(2, int((last - first) / font) + 2) for step in (k, -k))]
+    return min((min(max(y + step * font, first), last) for step in steps), key=covered)
+
+
+def room_label(eid, view, below=0.5):
+    """(x, y, size, up, (width, depth) of the floor there): where the name of a room goes and how large, on its floor and clear of the
+    furniture when it can be. `below` is how far what is written there reaches under that point when it reads across, in font heights."""
+    text, rings = name(eid, view), view.rooms[eid]
+    y, (left, right), (top, bottom) = _label_at(rings)
+    x, font = (left + right) / 2, view.font
+    # the outline may run along the middle of the walls, so half a font height is left for them
+    size, up = _fit(text, font, right - left - font / 2, bottom - top - font / 2)
+    size = max(size, LEAST * font)  # a room always keeps its name
+    along = text_width(text) * size / 2
+    above, below, across = (along, along, below * size) if up else (size, below * size, along)
+    # a step past a corner could take half the name into the next room, so the room's edges that are upright, or nearly, count as pieces
+    edges = [(min(a, c), min(b, d), max(a, c), max(b, d)) for ring in rings
+             for (a, b), (c, d) in geometry.sides(ring) if abs(a - c) < font / 4]
+    return x, _clear_of(x, y, font, view.boxes + edges, (top, bottom), above, below, across), size, up, (right - left, bottom - top)

@@ -19,7 +19,7 @@ from test_gltf import Model  # noqa: E402
 from test_schema import KINDS, HouseCase  # noqa: E402
 
 from tools.house import __main__ as cli  # noqa: E402
-from tools.house import doors, gltf, ifc, query, spec, states  # noqa: E402
+from tools.house import doors, gltf, ifc, query, spec, states, walls  # noqa: E402
 
 UUID = "d17955e1-e678-4893-8514-a10b849594e3"  # of the example house
 TOKEN = re.compile(r"\s*(?:#(\d+)|'((?:[^']|'')*)'|(\.\w+\.)|([A-Z]\w*)(?=\()|(-?\d+\.\d*(?:E-?\d+)?|-?\d+)|([(),$*]))")
@@ -366,7 +366,7 @@ class Shape(Built):
     def test_everything_stands_where_the_gltf_model_has_it(self):
         self.edit("structure.yml", "    elevation: 0 m\n", "    elevation: 0.3 m\n")
         self.edit("structure.yml", "    rotation: 180 deg\n", "    rotation: 30 deg\n")
-        with mock.patch.object(gltf, "_apart", list):  # each wall whole, as in the IFC file
+        with mock.patch.object(walls, "apart", list):  # each wall whole, as in the IFC file
             b, m, count = self.built(), Model(gltf.render(self.house, KINDS)), 0
         for kind in ("IfcWall", "IfcFurniture", "IfcSpace"):
             for v in b.of(kind).values():
@@ -403,7 +403,7 @@ class Shape(Built):
                 b, idx = self.built(), query.index(self.house)
                 for oid in ("op-front-door", "op-i-door", "op-bay-window"):
                     item = idx[oid][1]
-                    (hx, hy), _, (ox, oy), _ = doors.hang(item, idx[item["wall"]][1])
+                    (hx, hy), _, (ox, oy), _ = doors.hang(item, *walls.line(idx[item["wall"]][1]))
                     _, door = b.one("IfcDoor", oid)
                     (x, y, _), (ax, ay, _), (fx, fy, _) = (b.world(door[5], p) for p in ((0, 0, 0), (0, 1, 0), (door[9], 0, 0)))
                     self.close((ax - x, ay - y), (ox, -oy), 1e-5)
@@ -449,7 +449,7 @@ class Shape(Built):
                            ("[[0 m, -3 m], [3 m, -3 m], [3.1 m, -3 m]]", "    bulges: [0 m, 0.05 m]\n")):  # a tight arc
             self.setUp()
             b, wall, _ = self.north(path, more=more)
-            with mock.patch.object(gltf, "_apart", list):  # blocks that overlap at the bends
+            with mock.patch.object(walls, "apart", list):  # blocks that overlap at the bends
                 blocks, m = b.solids(wall), Model(gltf.render(self.house, KINDS))
             self.assertGreater(len(blocks), 1)
             low, high = m.box("wall-n-01")
