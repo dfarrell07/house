@@ -259,10 +259,10 @@ class Guards(InventoryCase):
         shutil.copytree(self.house, root / "fixtures" / "example")
         shutil.copytree(ROOT / "schemas", root / "schemas")
         args = self.parser.parse_args(["inv", "where", "it-none"])
-        args.house = "example"
+        args.house, args.cmd = "example", "inv"
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            code = cli.run_inventory(args, root=root)
+            code = cli.run_query(args, root=root)
         self.assertEqual((code, out.getvalue()), (1, ""))
         self.assertIn("no container or item", err.getvalue())
 

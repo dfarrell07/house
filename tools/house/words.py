@@ -22,7 +22,7 @@ WORD_ARRAY = re.compile(r"(?m)^(\[(?:scan|identifiers)\][ \t]*\n(?:(?:#.*)?\n)*w
 SKIP_SUFFIXES = (".age",)  # ciphertext: a short word would match by chance
 
 
-class WordsError(Exception):
+class WordsError(ValueError):
     """The list or the repository could not be read; callers treat it as a refusal."""
 
 

@@ -27,7 +27,7 @@ ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # no 0/o, 1/i/l: an id is written 
 CHANGING = ("add", "mv", "count", "lend", "return", "rm")
 
 
-class InventoryError(Exception):
+class InventoryError(ValueError):
     pass
 
 
