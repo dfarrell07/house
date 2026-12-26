@@ -14,8 +14,8 @@ check its own work; it never opens the locked part.
 ## What is public and what is locked
 
 This repository is public: anyone on the internet can read every plain file and every old version of it, forever. Locking is
-done by encryption, not by hiding the repository. The checks catch most slips, and the other owner reads every change, but
-neither is a guarantee, so the habit below matters.
+done by encryption, not by hiding the repository. The checks and a review by other agents catch most
+slips, but neither is a guarantee, so the habit below matters.
 
 | What | Where | Who can read it |
 | --- | --- | --- |
@@ -103,8 +103,8 @@ Most pull requests are plain spec changes. Open the pull request on GitHub, then
 
 These must never change unless both of you have agreed in person or on a call, whoever sent them:
 
-- the lists of keys and the rules: `*.recipients`, `policy.toml`, `tools/`, `.claude/`, `.github/`, `.githooks/`, `foundation.mk`,
-  `foundation.manifest` and `AGENTS.md`;
+- the lists of keys and the rules: `*.recipients`, `policy.toml`, `trust/`, `tools/foundation/`, `tools/house/trust.py`, `.claude/`,
+  `.github/`, `.githooks/`, `foundation.mk`, `foundation.manifest`, `AGENTS.md` and what else [trust.md](trust.md) protects;
 - any locked file (`.age`) you did not both expect.
 
 A change to who can read the data also needs a signature from your hardware key: see [trust.md](trust.md).
