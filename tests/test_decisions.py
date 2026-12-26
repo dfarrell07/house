@@ -103,9 +103,12 @@ class Media(Tree):
                    f"ops:\n  - add: media\n    element: {{id: med-b, form: photo, sha256: '{'0' * 64}'}}\n")
         self.assertEqual(len(self.check(layout="B", media_hashes="a")), 1)
 
-    def test_fixtures_run_with_the_recommended_answer(self):
-        self.media("photo", "fixtures/f/spec/m.yml")
-        self.assertEqual(len(self.check(media_hashes="c")), 1)
+    def test_the_fictional_house_runs_with_the_recommended_answer_whatever_stands_beside_it(self):
+        for name in ("example", "another"):
+            self.media("photo", f"fixtures/{name}/spec/m.yml")
+            self.assertEqual([p for p in self.check(media_hashes="c") if "fingerprint" in p],
+                             ["fixtures/example/spec/m.yml:3: this file fingerprint belongs in sealed data (policy.toml [decisions] "
+                              "media_hashes = a; docs/owner-decisions.md 1b)"], name)
 
 
 class Owners(Tree):
