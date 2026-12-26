@@ -195,7 +195,7 @@ class KindsFile(unittest.TestCase):
                 self.load(text)
 
     def test_a_plain_kind_declares_no_field_made_of_a_sealed_word(self):
-        fields = {"door_code": {"type": "text"}, "f": {"items": {"fields": {"zip": {"type": "text"}}}}}
+        fields = {"door_code": {"type": "text"}, "f": {"items": {"fields": {"zip": {"type": "text"}}}}, "g": "not a table"}
         self.assertEqual(spec.sealed_word_fields(self.kinds(fields=fields), SEALED), ["kind c.door_code", "kind c.f.zip"])
         self.assertEqual(spec.sealed_word_fields(self.kinds(fields=fields, sealed=True), SEALED), [])
 
