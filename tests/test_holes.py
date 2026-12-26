@@ -31,7 +31,7 @@ class Placement(unittest.TestCase):
     def test_a_hole_lies_inside_the_outline_and_apart_from_the_others(self):
         outside, touches = "is not inside the outline", "touches or crosses "
         for outline, holes, found in (
-                (BIG, [square(2, 2, 2), square(6, 6, 2)], []),
+                (BIG, [square(2, 2, 2), square(6, 6, 2)], []), (pts((0, 0), (10, 0), (0, 10)), [square(1, 6, 1)], []),  # near a slope
                 (BIG, [square(20, 20, 2)], [(0, outside)]), (BIG, [square(-1, -1, 12)], [(0, outside)]), (ELL, [square(F(5, 2), 3, F(1, 2))], [(0, outside)]),
                 (BIG, [square(0, 2, 2)], [(0, touches + "the outline")]), (BIG, [square(9, 9, 3)], [(0, touches + "the outline")]),
                 (BIG, [square(2, 2, 2), square(4, 2, 2)], [(1, touches + "holes[0]")]), (BIG, [square(2, 2, 3), square(4, 4, 3)], [(1, touches + "holes[0]")]),
