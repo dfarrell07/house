@@ -22,6 +22,11 @@ SLUG = re.compile(r"^[a-z][a-z0-9-]*$", re.ASCII)
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.ASCII)
 
 
+def is_id(v, *prefixes):
+    """Whether `v` is an element id that starts with one of these kind prefixes."""
+    return isinstance(v, str) and bool(ID.fullmatch(v)) and v.split("-")[0] in prefixes
+
+
 class Loader(yaml.SafeLoader):
     """YAML 1.2-style scalars: only true/false are booleans, decimal integers and floats, no dates, no base-60, no merge
     keys, no aliases, no duplicate keys, only text keys. Everything else stays a string (quantities are strings)."""
@@ -416,7 +421,7 @@ def _retired(path, kinds, sealed, problems):
         return found
     for entry in entries:
         rid = entry.get("id") if isinstance(entry, dict) else None
-        if not isinstance(rid, str) or not ID.fullmatch(rid) or rid.split("-")[0] not in prefixes:
+        if not is_id(rid, *prefixes):
             problems.append(f"{path}: every entry needs an `id` with a known kind prefix, got {shown_id(rid)}")
         elif rid in found:
             problems.append(f"{path}: {shown_id(rid)} is listed twice")
@@ -487,7 +492,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
             prefix = kinds[kind]["prefix"]
             for item in items:
                 eid = item.get("id") if isinstance(item, dict) else None
-                if not isinstance(eid, str) or not ID.fullmatch(eid) or eid.split("-")[0] != prefix:
+                if not is_id(eid, prefix):
                     problems.append(f"{_loc(f, getattr(item, 'line', None))}: {kind} element needs an id starting "
                                     f"{prefix}-, got {shown_id(eid)}")
                 elif eid in elements:
@@ -509,7 +514,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
                 if not isinstance(item, dict):
                     problems.append(f"{_loc(f, getattr(items, 'line', None))}: {kind} element {i} is not a mapping")
                     continue
-                label = item["id"] if isinstance(item.get("id"), str) else f"{kind}[{i}]"
+                label = item["id"] if is_id(item.get("id"), kinds[kind]["prefix"]) else f"{kind}[{i}]"
                 check.item(f, item, kinds[kind], label, top=True)
     checks.run(data, lambda f, item, key, msg: problems.append(f"{_loc(f, item.lines.get(key) or item.line)}: {msg}"), kinds)
     return sorted(problems)

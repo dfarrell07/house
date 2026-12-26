@@ -150,7 +150,7 @@ def new(house_dir, kinds, kind, eid):
     if schema.get("sealed"):
         raise QueryError(f"kind {kind!r} is sealed: create it in a sealed bundle, not in plain spec")
     prefix = schema["prefix"]
-    if not spec.ID.fullmatch(eid) or eid.split("-")[0] != prefix:
+    if not spec.is_id(eid, prefix):
         raise QueryError(f"a {kind} id looks like {prefix}-<slug> (lowercase letters, digits, hyphens), got {eid!r}")
     idx = index(house_dir)
     if eid in idx:

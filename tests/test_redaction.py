@@ -90,6 +90,13 @@ class NameShapedValues(HouseCase):
     def test_element_id_with_the_wrong_prefix(self):
         self.planted("  - id: wall-n-01\n", "  - id: zz-correct-horse\n")
 
+    def test_an_id_that_is_refused_is_not_the_label_of_the_other_problems(self):
+        for bad in ("Hunter2Secret", "zz-correct-horse"):
+            with self.subTest(bad=bad):
+                self.planted("  - id: wall-n-01\n    level: lv-1\n", f"  - id: {bad}\n    level: lv-9\n")
+                self.has("walls[0].level")
+                self.edit("structure.yml", f"  - id: {bad}\n    level: lv-9\n", "  - id: wall-n-01\n    level: lv-1\n")
+
     def test_retired_id_listed_twice_and_a_reused_one(self):
         (self.house / "retired.yml").write_text(
             "schema_version: 1\nretired:\n  - {id: dev-oven}\n  - {id: dev-oven}\n  - {id: zz-hunter2secret}\n")

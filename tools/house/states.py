@@ -137,7 +137,7 @@ def _operate(op, elements, gone, kinds):
         if kinds[kind].get("sealed"):
             return f"kind {kind!r} is sealed: its elements belong in sealed bundles only"
         eid = element.get("id") if isinstance(element, dict) else None
-        if not isinstance(eid, str) or not spec.ID.fullmatch(eid) or eid.split("-")[0] != kinds[kind]["prefix"]:
+        if not spec.is_id(eid, kinds[kind]["prefix"]):
             return f"the element needs an id starting {kinds[kind]['prefix']}-, got {shown_id(eid)}"
         if eid in elements:
             return f"{shown_id(eid)} already exists"

@@ -142,7 +142,7 @@ def problems(house, kinds, data):
     retired = set()
     prefixes = tuple(kinds[k]["prefix"] for k in KINDS)
     for i, r in enumerate(data["retired"]):
-        if isinstance(r, str) and spec.ID.fullmatch(r) and r.split("-")[0] in prefixes:
+        if spec.is_id(r, *prefixes):
             retired.add(r)
         else:
             out.append(f"{where}: retired element {i} must be the id of a removed container or item")
@@ -150,7 +150,7 @@ def problems(house, kinds, data):
         prefix = kinds[kind]["prefix"]
         for i, item in enumerate(data[kind]):
             eid = item.get("id") if isinstance(item, dict) else None
-            if not isinstance(eid, str) or not spec.ID.fullmatch(eid) or eid.split("-")[0] != prefix:
+            if not spec.is_id(eid, prefix):
                 out.append(f"{where}: {kind} element {i} needs an id starting {prefix}-, got {shown_id(eid)}")
                 continue
             if eid in seen:
