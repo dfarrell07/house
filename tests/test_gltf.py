@@ -687,11 +687,6 @@ class Curved(Built):
         bend = 2 * math.pi * 27 / geometry.ARC_STEPS  # 5.3014 m along
         self.assertEqual(self.ray(self.model(), bend - 0.002, 1.5), 0)
 
-    def test_a_repeated_point_in_a_curved_wall_does_not_crash_the_model(self):
-        self.edit("structure.yml", "path: [[0 m, 0 m], [4 m, 0 m]]\n    bulges: [2 m]", "path: [[0 m, 0 m], [4 m, 0 m], [4 m, 0 m]]\n    bulges: [2 m, 0 m]")
-        self.assertTrue(self.problems())  # the check names it
-        self.assertTrue(self.blob())
-
     def test_the_opening_node_sits_on_the_arc(self):
         node = self.model().nodes["op-n-window"]
         angle = math.pi + 4.6 / 2

@@ -84,8 +84,6 @@ def line(wall):
     out = []
     for a, b, s in zip(path, path[1:], geometry.wall_sagittas(wall, path) or [0] * (len(path) - 1), strict=False):
         ends = tuple(tuple(map(float, p)) for p in (a, b))
-        if ends[0] == ends[1]:  # apart only in exact numbers
-            continue
         segment = (*ends, geometry.circle(a, b, s) if s else None)
         out.append(Piece(*ends, geometry.heading(segment, False), geometry.heading(segment, True), segment[2]))
     (ax, ay), (ux, uy), (bx, by), (vx, vy) = out[0].a, out[0].u, out[-1].b, out[-1].v

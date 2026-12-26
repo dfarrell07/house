@@ -399,10 +399,6 @@ class Bends(Drawing):
         self.edit("structure.yml", self.BENT.replace("[4 m", "[0.05 m, -2 m], [4 m"), "[[0 m, 0 m], [4 m, 0 m]]")
         self.assertEqual(self.north(self.BENT.replace("[4 m", "[0.05 m, -2 m], [4 m"), window="offset: 3 m\n    width: 1.2 m")[0], plain)
 
-    def test_points_apart_only_in_exact_numbers_are_one_point(self):
-        (first, _), _ = self.north("[[0 m, 0 m], [4 m, 0 m], [4.00000000000000001 m, 0 m], [4 m, 1 m]]")
-        self.assertEqual({p[:2] for p in first}, {(-70, -70), (-70, 70), (1000, 70), (1000, -70)})
-
     def test_openings_that_touch_leave_no_wall_between_them(self):
         self.edit("structure.yml", "zones:\n", "  - id: op-n-second\n    wall: wall-n-01\n    form: door\n    offset: 2.2 m\n    width: 0.8 m\n    head: 2 m\nzones:\n")
         self.assertEqual(len(self.north("[[0 m, 0 m], [4 m, 0 m]]")[0]), 2)

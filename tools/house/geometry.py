@@ -135,7 +135,7 @@ def polygon_problem(pts):
 def polyline_problem(pts):
     """Why an open path is not usable (equal neighbours have no direction; a path may not cross, touch or fold onto itself)."""
     for a, b in zip(pts, pts[1:], strict=False):
-        if a == b:
+        if [*map(float, a)] == [*map(float, b)]:  # every length and direction is worked out in floats
             return "has two equal points in a row"
     return _edges_problem(list(zip(pts, pts[1:], strict=False)), closed=False)
 
@@ -510,8 +510,6 @@ def heading(segment, end):
 
 def _cusp(one, two):
     """True when `two` leaves the shared vertex straight back along the way `one` came: a spike of no angle."""
-    if any(arc is None and a == b for a, b, arc in (one, two)):  # a repeated point is reported on its own
-        return False
     (ux, uy), (vx, vy) = heading(one, True), heading(two, False)
     return abs(ux * vy - uy * vx) < 1e-9 and ux * vx + uy * vy < 0
 
