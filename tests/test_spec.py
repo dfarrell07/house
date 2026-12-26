@@ -134,6 +134,13 @@ class Spec(unittest.TestCase):
             (self.house / "spec" / "k.yml").write_text(f"schema_version: 1\nrooms:\n  - id: rm-k\n    {key}: 1\n")
             self.assertTrue(any("k.yml" in p and "sealed data only" in p for p in self.run_check()), key)
 
+    def test_a_file_called_only_by_its_extension_is_read(self):
+        (self.house / "spec" / ".yml").write_text("schema_version: 1\nrooms:\n  - {id: rm-h, level: lv-1, address: x}\n")
+        (self.house / ".yaml").write_text("door_code: 1\n")
+        problems = self.run_check()
+        self.assertTrue(any("spec/.yml" in p and "sealed data only" in p for p in problems), problems)
+        self.assertTrue(any("example/.yaml" in p and "sealed data only" in p for p in problems), problems)
+
     def test_sealed_key_in_other_plain_yaml_of_the_house_is_found(self):
         (self.house / "notes.yml").write_text("owner:\n  - door_code: 1\n")
         self.assertTrue(any("notes.yml" in p and "door_code" in p for p in self.run_check()))

@@ -91,6 +91,15 @@ def load_yaml(path):
         return yaml.load(f, Loader=Loader)  # noqa: S506 - Loader subclasses SafeLoader
 
 
+def is_yaml(name):
+    return name.lower().endswith((".yml", ".yaml"))
+
+
+def yaml_files(folder):
+    """Every YAML file under a folder at any depth, one that is called only `.yml` included."""
+    return sorted(p for p in folder.rglob("*") if is_yaml(p.name) and p.is_file())
+
+
 KIND_NAME = re.compile(r"^[a-z][a-z_]*$", re.ASCII)
 ANY = "*"  # a reference field may name `*`: any element of a plain kind
 PREFIX = re.compile(r"^[a-z]+$", re.ASCII)
@@ -458,14 +467,11 @@ def validate_house(house_dir, kinds, sealed_fields=()):
     elements = {}  # id -> (kind, file)
     data = {}  # id -> (kind, item, file)
     docs = []
-    for other in sorted(house_dir.rglob("*")):  # any other plain YAML in the house is scanned for sealed keys too
-        rel = other.relative_to(house_dir).parts
-        if (other.suffix.lower() in (".yml", ".yaml") and other.is_file() and rel[0] not in ("spec", "unlocked", "sealed")
+    for other in yaml_files(house_dir):  # any other plain YAML in the house is scanned for sealed keys too
+        if (other.relative_to(house_dir).parts[0] not in ("spec", "unlocked", "sealed")
                 and other not in (meta_path, house_dir / RETIRED)):
-            extra = _read(other, problems)
-            _sealed_keys(extra, sealed, str(other), problems)
-    files = sorted(f for f in (house_dir / "spec").rglob("*") if f.suffix.lower() in (".yml", ".yaml") and f.is_file())
-    for f in files:
+            _sealed_keys(_read(other, problems), sealed, str(other), problems)
+    for f in yaml_files(house_dir / "spec"):
         doc = _read(f, problems)
         if doc is None:
             if not any(p.startswith(f"{f}:") for p in problems):
