@@ -5,6 +5,7 @@ roofs:
     level: lv-1
     form: gable
     outline: [[-0.07 m, -0.07 m], [8.57 m, -0.07 m], [8.57 m, 5.07 m], [-0.07 m, 5.07 m]]  # the outer faces of the walls
+    holes: [[[6 m, 3 m], [6.8 m, 3 m], [6.8 m, 4.2 m], [6 m, 4.2 m]]]  # a skylight over the living room
     low_side: 1
     eaves: 2.4 m
     pitch: 30 deg

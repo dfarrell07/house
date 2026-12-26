@@ -126,14 +126,14 @@ def _slope(item, planes):
 
 def derived(item):
     """What is known of `pitch` (deg), `ridge` (the underside at its highest over the outline, metres above the floor) and `area` (m2 along
-    the slopes, overhang included)."""
+    the slopes, with the overhang and less the holes)."""
     if "outline" not in item:
         return {}
     planes, wide = layout(item)
     slope, run, eaves = _slope(item, planes)
     if slope is None:
         return {}
-    plan = sum(geometry.area(ring) for ring, _ in wide)
+    plan = sum(geometry.area(ring) for ring, _ in wide) - float(sum(map(geometry.area, geometry.room_holes(item))))
     found = {"pitch": math.degrees(math.atan(slope)), "ridge": None if eaves is None else eaves + slope * run,
              "area": plan * math.hypot(1.0, slope)}
     return {k: round(v, 9) for k, v in found.items() if v is not None}
@@ -156,9 +156,9 @@ def _sound(item):
     return item.get("form") is not None and all(v is not None or k.startswith("x-") for k, v in item.items())
 
 
-def underside(item, up=0.0):
-    """The underside with its overhang, `up` metres higher, as pieces of (convex plan ring, its height there: see `geometry.height`); none
-    while it is not known or does not fit."""
+def underside(item, up=0.0, holes=()):
+    """The underside with its overhang and less `holes`, `up` metres higher, as pieces of (convex plan ring, its height there: see
+    `geometry.height`); none while it is not known or does not fit."""
     if not _sound(item) or {*unmeasured(item)} - {"thickness"}:
         return []
     try:
@@ -171,7 +171,7 @@ def underside(item, up=0.0):
     out = []
     for ring, side in wide:
         plane = (low + up + slope * _depth((0.0, 0.0), side), slope * side[1][0], slope * side[1][1]) if side else low + up
-        out += [(piece, plane) for piece in geometry.convex([ring])]
+        out += [(piece, plane) for piece in geometry.convex([ring, *holes])]
     return out
 
 
@@ -184,7 +184,7 @@ def thick(surface, item, thin):
 
 def blocks(item, thin):
     """The roof as `thick` blocks, one or more per plane, plumb at its edge; none while it is not known."""
-    return thick(underside(item), item, thin)
+    return thick(underside(item, holes=geometry.room_holes(item)), item, thin)
 
 
 def lines(item, figures=derived):
