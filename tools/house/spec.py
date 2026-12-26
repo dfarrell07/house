@@ -16,9 +16,8 @@ from pathlib import Path
 import yaml
 
 from . import checks, geometry, units
-from .redact import known_prefixes, shown_id, shown_name, shown_value
+from .redact import ID, known_prefixes, shown_id, shown_name, shown_value
 
-ID = re.compile(r"^[a-z]+(?:-[a-z0-9]+)+$", re.ASCII)
 SLUG = re.compile(r"^[a-z][a-z0-9-]*$", re.ASCII)
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.ASCII)
 

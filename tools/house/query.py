@@ -80,8 +80,10 @@ def _refs_in(item, schema, path=""):
 def references(kind, item, kinds):
     """(field path, referenced id) for everything an element points at. A measurement names its element inside `of` (<element id>.<field>),
     which is text, not a ref field."""
-    named = checks.OF.match(item["of"]) if kind == "measurements" and isinstance(item.get("of"), str) else None
-    return [*_refs_in(item, kinds[kind]), *([("of", named.group(1))] if named else [])]
+    found = list(_refs_in(item, kinds[kind]))
+    if kind == "measurements" and (named := checks.OF.fullmatch(str(item.get("of")))):
+        found.append(("of", named.group(1)))
+    return found
 
 
 def refs(house_dir, kinds, eid):
@@ -115,10 +117,6 @@ def listing(house_dir, kinds, kind=None):
         kind = match[0]
     return [f"{eid}\t{found}\t{item.get('name', '')}" for eid, (found, item, _) in sorted(index(house_dir).items())
             if kind in (None, found)]
-
-
-def _placeholder(fs):
-    return "[TODO]" if fs.get("many") else "TODO"
 
 
 def _holder(house_dir, kind):
@@ -163,23 +161,17 @@ def new(house_dir, kinds, kind, eid):
     eol = "\r\n" if "\r\n" in raw else "\n"
     lines = raw.splitlines()
     head = re.compile(rf"""(["']?){kind}\1\s*:\s*(\[\s*\])?\s*(#.*)?""")
-    start = next((i for i, t in enumerate(lines) if head.fullmatch(t)), None)
-    end = None if start is None else start + 1
-    indent = "  "
-    if start is not None:
-        lines[start] = f"{kind}:" if head.fullmatch(lines[start]).group(2) else lines[start]
-        while end < len(lines) and (not lines[end].strip() or lines[end][0] in " -#"):
-            end += 1
-        while end > start + 1 and not lines[end - 1].strip():
-            end -= 1
-        first = next((re.match(r"(\s*)-\s", t) for t in lines[start + 1:end] if re.match(r"\s*-\s", t)), None)
-        indent = first.group(1) if first else indent
-    block = [f"{indent}- id: {eid}"] + [f"{indent}  {key}: {_placeholder(schema['fields'][key])}"
-                                        for key in schema.get("required", [])]
-    if start is None:
-        lines += [f"{kind}:"] + block
-    else:
-        lines[end:end] = block
+    start = next((i for i, t in enumerate(lines) if head.fullmatch(t)), len(lines))
+    if start == len(lines) or head.fullmatch(lines[start]).group(2):  # no such key yet, or an empty `[]`
+        lines[start:start + 1] = [f"{kind}:"]
+    end = start + 1
+    while end < len(lines) and (not lines[end].strip() or lines[end][0] in " -#"):
+        end += 1
+    while not lines[end - 1].strip():
+        end -= 1
+    indent = next((m.group(1) for t in lines[start + 1:end] if (m := re.match(r"(\s*)-\s", t))), "  ")  # as the other items have it
+    stub = [f"{key}: {'[TODO]' if schema['fields'][key].get('many') else 'TODO'}" for key in schema.get("required", [])]
+    lines[end:end] = [f"{indent}- id: {eid}", *(f"{indent}  {line}" for line in stub)]
     text = eol.join(lines) + eol
     try:  # re-parse before writing: a scaffold must never leave a file that does not load
         doc = yaml.load(text, Loader=spec.Loader)  # noqa: S506 - Loader subclasses SafeLoader
