@@ -310,12 +310,13 @@ def problems(root, git_root, pol, paths):
     units = pol.get("repo", {}).get("units_dir", "houses")
     out += layout_problems(root, units, paths, chosen["layout"]) + sealed_problems(root, units, paths)
     out += inventory_problems(root, units, paths)
-    for base, choice in ((units, chosen), ("fixtures", RECOMMENDED)):
+    for base in (units, "fixtures"):
         folder = Path(root) / base
         for house in sorted(p for p in folder.glob("*") if p.is_dir()) if folder.is_dir() else []:
-            if base == "fixtures" and house.name not in FICTIONAL:
+            fiction = base == "fixtures" and house.name in FICTIONAL
+            if base == "fixtures" and not fiction:
                 out.append(f"fixtures/{house.name}: only the fictional {', '.join(FICTIONAL)} belongs under fixtures/")
-                choice = chosen
+            choice = RECOMMENDED if fiction else chosen
             out += media_problems(root, f"{base}/{house.name}", paths, choice["media_hashes"])
             out += detail_problems(root, f"{base}/{house.name}", paths, choice["furnishing_detail"])
     return out + codeowners_problems(root, chosen) + email_problems(git_root, chosen["email"])
