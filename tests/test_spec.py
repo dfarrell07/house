@@ -69,7 +69,9 @@ class Files(HouseCase):
         (self.house / "spec" / "x.yml").write_bytes(b"\xff\xfe")
         self.one("x.yml", "codec can't decode")
 
-    def test_every_yaml_file_is_read_whatever_the_case_of_its_suffix(self):
+    def test_every_yaml_file_is_read_whatever_the_case_of_its_suffix_and_no_other(self):
+        self.put("notes.txt", "rooms: not a spec")
+        self.fine()
         for name in ("x.yaml", "X.YML", "deep/x.yml"):
             (self.house / "spec" / name).parent.mkdir(exist_ok=True)
             self.put(name, "schema_version: 1\nrooms:\n  - {id: rm-q, level: lv-9}\n")
@@ -89,7 +91,7 @@ class Files(HouseCase):
         self.has("dev-fridge.room", "'cir-07' is not a rm- id")
 
     def test_a_kind_is_known_and_holds_a_list(self):
-        self.put("x.yml", "schema_version: 1\nroomz: []\nrooms: {}\nwalls: [7]\n")
+        self.put("x.yml", "schema_version: 1\nroomz: []\nrooms: 7\nwalls: [7]\n")
         self.has("x.yml:2: unknown kind 'roomz'")
         self.has("x.yml:3: rooms must be a list")
         self.has("x.yml", "walls element 0 is not a mapping")
