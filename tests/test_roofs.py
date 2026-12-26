@@ -304,7 +304,7 @@ class Solid(RoofCase):
         self.assertEqual(m.doc["materials"][prim["material"]]["name"], "roof")
         for path in (self.path, self.house / "spec" / "roofs.yml"):
             path.unlink(missing_ok=True)
-        self.assertEqual([x["name"] for x in Model(gltf.render(self.house, KINDS)).doc["materials"]], ["wall", "floor", "furniture"])
+        self.assertEqual([x["name"] for x in Model(gltf.render(self.house, KINDS)).doc["materials"]], ["wall", "floor", "furniture", "slab"])
 
     def test_what_is_missing_is_named_and_not_made_up(self):
         m = self.model()

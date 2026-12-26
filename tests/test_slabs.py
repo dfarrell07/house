@@ -24,7 +24,7 @@ class SlabCase(HouseCase):
 
     def setUp(self):
         super().setUp()
-        (self.house / "spec" / "slabs.yml").unlink(missing_ok=True)
+        (self.house / "spec" / "slabs.yml").unlink()
         self.add("levels", "id: lv-2, building: bld-main, order: 2, elevation: 2.7 m")
 
     def slab(self, *others, **fields):

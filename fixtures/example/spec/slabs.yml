@@ -1,0 +1,11 @@
+schema_version: 1
+slabs:
+  - id: slab-ground
+    name: Ground slab
+    level: lv-1
+    form: ground
+    # the outer faces of the walls; the curved bay is written point by point, as in the outline of the living room
+    outline: [[-3.07 m, -0.07 m], [4.98 m, -0.07 m], [5.4 m, -0.31 m], [5.8 m, -0.43 m], [6.2 m, -0.47 m], [6.6 m, -0.43 m],
+              [7 m, -0.31 m], [7.42 m, -0.07 m], [8.57 m, -0.07 m], [8.57 m, 5.07 m], [-0.07 m, 5.07 m], [-0.07 m, 3.07 m],
+              [-3.07 m, 3.07 m]]
+    thickness: 250 mm

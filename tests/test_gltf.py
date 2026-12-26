@@ -130,7 +130,7 @@ class Gltf(Built):
             got = vectors(doc, data, number)
             self.assertEqual(a["min"], [min(v[i] for v in got) for i in range(3)])
             self.assertEqual(a["max"], [max(v[i] for v in got) for i in range(3)])
-        self.assertEqual([x["name"] for x in doc["materials"]], ["wall", "floor", "furniture", "roof"])
+        self.assertEqual([x["name"] for x in doc["materials"]], ["wall", "floor", "furniture", "roof", "slab"])
         for mesh in doc["meshes"]:
             prim = mesh["primitives"][0]
             self.assertLess(prim["material"], len(doc["materials"]))
@@ -150,9 +150,9 @@ class Gltf(Built):
     def test_floors_walls_and_the_plan_axes(self):
         m = self.model()
         low, high = m.box("rm-office")  # west of the kitchen: negative x
-        self.close(low, (-3, 0, 0))
-        self.close(high, (0, 0, 3))
-        self.close(m.box("rm-bedroom")[0], (0, 0, 3))  # further down the page: larger z
+        self.close(low, (-3, gltf.FLOOR_LIFT, 0))  # off the slab under it
+        self.close(high, (0, gltf.FLOOR_LIFT, 3))
+        self.close(m.box("rm-bedroom")[0], (0, gltf.FLOOR_LIFT, 3))  # further down the page: larger z
         low, high = m.box("wall-n-01")
         self.close(low, (0.07, 0, -0.07))  # the corner is in the gable end, which is the higher
         self.close(high, (4.07, 2.4, 0.07))
@@ -160,7 +160,7 @@ class Gltf(Built):
     def test_a_level_stands_at_its_elevation(self):
         self.edit("structure.yml", "elevation: 0 m", "elevation: -2.5 m")
         m = self.model()
-        self.close(m.box("rm-kitchen")[0], (0, -2.5, 0))
+        self.close(m.box("rm-kitchen")[0], (0, -2.5 + gltf.FLOOR_LIFT, 0))
         self.assertAlmostEqual(m.box("wall-n-01")[1][1], -0.1, delta=1e-5)
         self.assertAlmostEqual(m.box("fur-lamp")[0][1], -1.75, delta=1e-5)
 
@@ -440,6 +440,7 @@ class Gltf(Built):
             self.blob()
         (self.house / "spec" / "structure.yml").write_text("schema_version: 1\nbuildings:\n  - id: bld-main\n    name: B\n")
         (self.house / "spec" / "systems.yml").unlink()
+        (self.house / "spec" / "slabs.yml").unlink()
         with self.assertRaisesRegex(gltf.GltfError, "nothing to draw"):
             self.blob()
 
