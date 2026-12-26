@@ -57,6 +57,12 @@ class Layout(unittest.TestCase):
                     self.assertGreater(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(ring, ring[1:] + ring[:1], strict=True)), 0)
                     self.assertTrue(side is None or all(roofs._depth(p, side) >= -1e-9 for p in ring))
 
+    def test_no_plane_is_lost_far_from_the_origin(self):
+        outline = "[[517.952581 m, -275.964509 m], [475.617727 m, -317.478695 m], [482.732529 m, -324.532315 m]]"
+        item = roof(form="hip", low_side=None, outline=outline, pitch="80 deg")
+        self.assertAlmostEqual(sum(map(geometry.convex_area, (ring for ring, _ in roofs.underside(item)))),
+                               float(geometry.area(geometry.points(item["outline"], 3, "polygon"))), places=4)
+
     def test_a_shed_rises_from_the_side_it_names(self):
         for side, high in ((1, (8, 6)), (2, (0, 0)), (3, (0, 0)), (4, (8, 6))):
             (_, low), = roofs.layout(roof(form="shed", low_side=side))[0]
@@ -90,6 +96,9 @@ class Derived(unittest.TestCase):
         self.close(roof(form="flat", low_side=None, pitch=None), pitch=0, ridge=2.4, area=48)
         self.close(roof(overhang="0.5 m"), pitch=45, ridge=5.4, area=63 * root)  # the overhang adds area, not height
         self.close(roof(form="hip", low_side=None, outline=SIX), pitch=45, ridge=2.4 + 3, area=36 * root)
+        open_ = roof(holes=[[["1 m", "1 m"], ["3 m", "1 m"], ["3 m", "2 m"]]])
+        self.close(open_, pitch=45, ridge=5.4, area=47 * root)
+        self.assertEqual(roofs.underside(open_), roofs.underside(roof()))  # for a wall under it the hole is not there
 
     def test_a_stated_ridge_gives_the_pitch_and_outranks_a_stated_one(self):
         self.close(roof(pitch=None, ridge="5.4 m"), pitch=45, ridge=5.4, area=48 * math.sqrt(2))
@@ -104,7 +113,8 @@ class Derived(unittest.TestCase):
     def test_a_ridge_and_a_pitch_give_the_eaves(self):
         item = roof(eaves=None, ridge="5.4 m", thickness="0.3 m")
         self.close(item, pitch=45, ridge=5.4, area=48 * math.sqrt(2))
-        self.assertEqual((roofs.unmeasured(item), roofs.solid(item)), ([], roofs.solid(roof(thickness="0.3 m"))))
+        self.assertEqual(roofs.unmeasured(item), [])
+        self.assertAlmostEqual(roofs.eaves(item), 2.4)
 
 
 class Checks(RoofCase):
@@ -200,6 +210,14 @@ class Checks(RoofCase):
             self.assertEqual(len(found), 1, (fields, found))
 
 
+    def test_a_hole_lies_inside_the_outline_not_only_in_the_overhang(self):
+        self.fine(holes="[[[1 m, 1 m], [2 m, 1 m], [2 m, 2 m]]]")
+        self.roof(overhang="1 m", holes="[[[-0.5 m, 1 m], [-0.2 m, 1 m], [-0.2 m, 2 m]]]")
+        self.assertIn("roof-test.holes[0] is not inside the outline", self.has("roof-test"))
+        self.roof(outline=None, holes="[[[1 m, 1 m], [2 m, 1 m], [2 m, 2 m]]]")
+        self.assertIn("roof-test.holes: a roof with holes needs an `outline`", self.has("roof-test"))
+
+
 class Shown(RoofCase):
     def derived(self):
         return export.build(self.house, KINDS)["derived"].get("roof-test")
@@ -253,12 +271,6 @@ class Solid(RoofCase):
         self.fine(**fields)
         return Model(gltf.render(self.house, KINDS))
 
-    def test_planes_share_their_corners_exactly(self):
-        square = "[[187.5 in, 251.625 in], [300.625 in, 251.625 in], [300.625 in, 364.75 in], [187.5 in, 364.75 in]]"
-        long = "[[206.75 in, -9.5 in], [592.625 in, -9.5 in], [592.625 in, 274 in], [206.75 in, 274 in]]"
-        for item, sides in ((roof(form="hip", low_side=None, outline=square), 4), (roof(outline=long, low_side=4), 6)):
-            self.assertEqual(len(roofs.solid(item)[1]), sides)  # the outer edges only, none along a ridge or a hip
-
     def test_the_solid_is_closed_and_as_thick_as_said(self):
         for fields, plan in (({}, 48), ({"low_side": 2}, 48), ({"overhang": "0.5 m"}, 63), ({"form": "hip", "low_side": None}, 48),
                              ({"form": "hip", "low_side": None, "outline": SIX, "overhang": "0.4 m"}, None),
@@ -275,6 +287,21 @@ class Solid(RoofCase):
                 edges.update(((a, b), (b, c), (c, a)))
                 self.assertAlmostEqual(math.hypot(*normal), 1, places=5)
             self.assertEqual({e: n for e, n in edges.items() if edges[e[::-1]] != n}, {}, fields)
+
+    def test_a_hole_is_cut_plumb_through_every_plane_it_meets(self):
+        sky, ridge = "[[1 m, 0.5 m], [1.8 m, 0.5 m], [1.8 m, 1.7 m], [1 m, 1.7 m]]", "[[3.4 m, 2.5 m], [4.2 m, 2.5 m], [3.9 m, 3.4 m]]"
+        for fields, plan, holes in (({}, 48, 1.32), ({"overhang": "0.5 m"}, 63, 1.32), ({"form": "hip", "low_side": None}, 48, 1.32),
+                                    ({"form": "shed"}, 48, 1.32), ({"form": "shed", "outline": ELL}, 36, 0.96)):
+            m = self.model(thickness="0.3 m", holes=f"[{sky}]" if fields.get("outline") else f"[{sky}, {ridge}]", **fields)
+            self.assertAlmostEqual(m.volume("roof-test"), (plan - holes) * 0.3 * math.sqrt(2), delta=1e-3, msg=fields)
+            self.assertEqual(m.hits("roof-test", (1.41, 0, 1.1), (0, 1, 0)), 0)  # straight up through the skylight
+            self.assertGreater(m.hits("roof-test", (2.01, 0, 1.13), (0, 1, 0)), 0)
+
+    def test_a_hole_beside_a_seam_leaves_the_roof_whole(self):
+        outline = "[[0 m, 0 m], [12.417213 m, 0 m], [6.208607 m, 1.51396 m], [6.208607 m, 3.02792 m], [0 m, 3.02792 m]]"
+        m = self.model(form="flat", low_side=None, pitch=None, outline=outline, holes="[[[1.8 m, 0.9 m], [1.8 m, 1.2 m], [1.5 m, 1.2 m]]]",
+                       thickness="0.3 m")
+        self.assertAlmostEqual(m.volume("roof-test"), (6.208607 * 3.02792 + 6.208606 * 1.51396 / 2 - 0.045) * 0.3, delta=1e-3)
 
     def test_a_turret_whose_planes_meet_within_a_micrometre_is_closed_too(self):
         corners = ((22.04030, 31.66626), (19.77669, 33.92986), (16.57546, 33.92986), (14.31186, 31.66626), (14.31186, 28.46503),
@@ -333,13 +360,15 @@ class InABuildingModel(RoofCase):
                              ({"form": "shed", "outline": ELL}, "SHED"), ({"form": "flat", "low_side": None, "pitch": None}, "FLAT")):
             b, roof = self.roofs(thickness="0.3 m", **fields)
             self.assertEqual(roof[8], f".{kind}_ROOF.")
-            [solid] = b.shape(roof)
-            points, closed, faces, _ = b.all[solid][1]
-            at = [b.world(roof[5], p) for p in b.all[points][1][0]]
-            faces = [[at[n - 1] for n in b.all[f][1][0]] for f in faces]
-            edges = Counter(e for face in faces for e in zip(face, face[1:] + face[:1], strict=True))
-            self.assertEqual((closed, set(edges.values())), (".T.", {1}))
-            self.assertEqual(set(edges), {e[::-1] for e in edges})
+            at = []
+            for solid in b.shape(roof):  # one or more to a plane
+                points, closed, faces, _ = b.all[solid][1]
+                here = [b.world(roof[5], p) for p in b.all[points][1][0]]
+                faces = [[here[n - 1] for n in b.all[f][1][0]] for f in faces]
+                edges = Counter(e for face in faces for e in geometry.sides(face))
+                self.assertEqual((closed, set(edges.values())), (".T.", {1}))
+                self.assertEqual(set(edges), {e[::-1] for e in edges})
+                at += here
             low, high = Model(gltf.render(self.house, KINDS)).box("roof-test")
             for i, (sign, a, z) in enumerate(((1, low[0], high[0]), (-1, high[2], low[2]), (1, low[1], high[1]))):  # y up the page
                 self.assertAlmostEqual(min(p[i] for p in at), sign * a, delta=1e-5)
@@ -351,6 +380,7 @@ class InABuildingModel(RoofCase):
         self.assertEqual((b.all[face][1][1], len(b.all[face][1][2])), (".F.", 2))
         self.assertIn("IFCROOF", {b.all[e][0] for v in b.of("IfcRelDefinesByProperties").values() for e in v[4]})
         self.assertIn("Pset_RoofCommon", b.text)
+        self.assertRegex(b.text, r"IFCQUANTITYAREA\('NetArea',\$,\$,67\.88")
         self.assertIsNone(self.roofs(eaves=None)[1][6])
 
 

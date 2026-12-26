@@ -148,6 +148,13 @@ class Pieces(unittest.TestCase):
                     0 < h < 0.5 and geometry.within(p, star) and not geometry.within(p, hole))
                 self.assertEqual(sum(geometry.within(p, g) and low < h < geometry.height(high, p) for _, g, low, high in after), held)
 
+    def test_no_piece_is_a_sliver_far_from_the_origin(self):
+        corners = ((-1426.790095, 1166.516776), (-1415.262299, 1166.516776), (-1415.262299, 1169.319197), (-1421.026197, 1169.319197),
+                   (-1421.026197, 1172.121618), (-1426.790095, 1172.121618))  # its triangles include one of no width
+        pieces = geometry.convex([corners])
+        self.assertGreater(min(map(geometry.convex_area, pieces)), 1)
+        self.assertAlmostEqual(sum(map(geometry.convex_area, pieces)), geometry.area(corners), places=5)
+
     def test_a_whole_block_stays_one(self):
         block = (None, [(0, 0), (4, 0), (4, 1), (0, 1)], 0, (3, 0.1, 0))
         for ground, low, high in (([(5, 0.5), (6, 0.4), (6, 0.9)], 0, 9), ([(1, 0), (2, 0), (2, 1)], -1, 0), ([(1, 0), (2, 0), (2, 1)], 4, 5)):

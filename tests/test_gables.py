@@ -305,7 +305,7 @@ class InTheModel(GableCase):
             self.assertAlmostEqual(m.volume("wall-0"), 0.14 * 6 * 2.4, places=4)
 
     def test_over_a_roof_without_a_thickness_no_face_of_a_wall_shows(self):
-        for up_to, lift in (("roof-a", 0.001), (None, 0.0)):
+        for up_to, lift in (("roof-a", 0.001 * math.hypot(1, TAN)), (None, 0.0)):
             for corners, _ in self.model(wall(up_to=up_to), thickness=None).triangles("roof-a"):
                 for _, y, z in corners:
                     self.assertAlmostEqual(y, 3.4 + lift + min(z, 6 - z) * TAN, places=5)

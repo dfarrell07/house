@@ -115,25 +115,10 @@ class _Mesh:
             self.prism(*block)
 
 
-def _roof(mesh, item, bare):
-    """The planes of a roof, plumb at the edge; without a thickness only their upper faces, `bare` metres up."""
-    under, rim, up = roofs.solid(item)
-
-    def at(p, lift):
-        return p[0], micro(p[2] + (bare if lift is None else lift)), p[1]
-    for ring in under:
-        found = geometry.triangles([p[:2] for p in ring])
-        if found is None and len(under) > 1:  # a plane of a gable or a hip turns one way; rounding can fold it by a micrometre
-            found = [(0, n, n + 1) for n in range(1, len(ring) - 1)]
-        if found is None:
-            raise GltfError(f"{mesh.name}: its outline is too fine to model")
-        for a, b, c in ([ring[n] for n in ear] for ear in found):
-            mesh.triangle(at(a, up), at(c, up), at(b, up))
-            if up:
-                mesh.triangle(at(a, 0), at(b, 0), at(c, 0))
-    for p, q in rim if up else ():
-        mesh.triangle(at(p, 0), at(p, up), at(q, up))
-        mesh.triangle(at(p, 0), at(q, up), at(q, 0))
+def _hung(mesh, item, blocks, up):
+    """The blocks of a roof or a ceiling; without a thickness only the faces seen from above (`up`) or below."""
+    for ground, low, high in blocks:
+        mesh.prism(ground, low, high) if "thickness" in item else mesh.cap(ground, high if up else low, up)
 
 
 def _yaw(clockwise):
@@ -285,15 +270,14 @@ def _stair_node(eid, item, elements, solid):
 
 
 def _roof_node(eid, item, elements):
-    missing = roofs.unmeasured(item)
+    mesh, missing = _Mesh(eid), roofs.unmeasured(item)
     extras = {"form": item["form"], **({"unmeasured": missing} if missing else {})}
-    if "outline" not in item:
+    if "outline" in missing:
         return {"extras": extras}, None
-    mesh, whole = _Mesh(eid), missing in ([], ["thickness"])
-    if whole:
-        _roof(mesh, item, FOOTPRINT_LIFT if query.of(elements, "walls", up_to=eid) else 0.0)  # off the walls that end in it
+    blocks = roofs.blocks(item, FOOTPRINT_LIFT if query.of(elements, "walls", up_to=eid) else 0.0)  # off the walls that end in it
+    _hung(mesh, item, blocks, up=True)
     node, mesh = _anchored(item, "outline", mesh, **extras)
-    return node, mesh if whole else None
+    return node, mesh if blocks else None
 
 
 def _ceiling_blocks(rooms, elements):
@@ -308,8 +292,7 @@ def _ceiling_node(eid, item, room, blocks):
     extras = {"form": item["form"], **({"unmeasured": missing} if missing else {})}
     if "outline" in missing:
         return {"extras": extras}, None
-    for ground, low, high in blocks:
-        mesh.prism(ground, low, high) if "thickness" in item else mesh.cap(ground, low, up=False)
+    _hung(mesh, item, blocks, up=False)
     node, mesh = _anchored(ceilings.as_roof(item, room), "outline", mesh, **extras)
     node["translation"] = [micro(at + by) for at, by in zip(node["translation"], NUDGE, strict=True)]
     return node, mesh if blocks else None

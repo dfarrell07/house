@@ -31,9 +31,7 @@ def surface(item, room):
 
 def blocks(item, room, thin):
     """The ceiling as blocks (convex ground, underside, top), `thin` metres thick when nobody has measured that."""
-    thickness = float(units.size(item, "thickness") or thin)
-    return [(ground, low, geometry.lifted(low, thickness * math.hypot(1.0, *(low[1:] if isinstance(low, tuple) else ()))))
-            for ground, low in surface(item, room)]
+    return roofs.thick(surface(item, room), item, thin)
 
 
 def unmeasured(item, room):
