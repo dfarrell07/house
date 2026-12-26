@@ -1,0 +1,104 @@
+"""The docs say what is so: their links lead somewhere, the make targets they name exist, and the examples in docs/spec-format.md pass the
+checks beside the example house."""
+
+import re
+import unittest
+
+import yaml
+from support import KINDS, ROOT, SEALED, HouseCase
+
+from tools.foundation import policy
+from tools.house import query, spec, states
+
+DOCS = {ROOT / name: (ROOT / name).read_text() for name in policy.tracked(ROOT) if re.fullmatch(r"(docs/)?[^/]+\.md", name)}
+TEXT = DOCS[ROOT / "docs" / "spec-format.md"]
+YAML = re.findall(r"(?ms)^```ya?ml\n(.*?)^```$", TEXT)
+OTHER = {"retired", "changes", "operations", "checks"}  # what a block holds that is no example of a kind; each has a test below
+UPSTAIRS = """\
+schema_version: 1
+levels:
+  - {id: lv-2, building: bld-main, elevation: 2.7 m, order: 2}
+rooms:
+  - {id: rm-attic, level: lv-2, height: 4 m, outline: [[0 m, 0 m], [6 m, 0 m], [6 m, 4 m], [0 m, 4 m]]}
+"""  # what the examples need and the example house has not
+
+
+def blocks(key):
+    """The YAML blocks that hold this key, as written."""
+    return [text for text in YAML if key in yaml.safe_load(text)]
+
+
+def commands(text):
+    """What the code of a page, in blocks and in lines, tells one to `make`; `make a|b` is two."""
+    code = "\n".join(m[1] or m[2] for m in re.finditer(r"(?ms)^```\w*\n(.*?)^```$|`([^`]+)`", text))
+    return {name for names in re.findall(r"(?m)(?:^|[ $])make (?:-s )?([a-z-]+(?:\|\s*[a-z-]+)*)", code) for name in re.split(r"\|\s*", names)}
+
+
+def anchors(text):
+    """The names that GitHub gives the headings of a page."""
+    return {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-") for heading in re.findall(r"(?m)^#+ (.+)$", text)}
+
+
+class Pages(unittest.TestCase):
+    def test_a_link_leads_to_a_file_and_a_heading_of_it(self):
+        for page, text in DOCS.items():
+            for link in re.findall(r"\]\((?!https?:)([^)\s]+)\)", text):
+                name, _, anchor = link.partition("#")
+                target = (page.parent / name).resolve() if name else page
+                self.assertTrue(target.exists(), f"{page.name}: {link}")
+                self.assertTrue(not anchor or anchor in anchors(DOCS[target]), f"{page.name}: {link}")
+
+    def test_the_code_names_a_heading_of_the_spec_format(self):
+        for path in (*(ROOT / "tools" / "house").glob("*.py"), ROOT / "schemas" / "kinds.toml"):
+            for heading in re.findall(r'spec-format\.md "([^"]+)"', path.read_text()):
+                self.assertRegex(TEXT, rf"(?m)^#+ {re.escape(heading)}$", path.name)
+
+    def test_a_make_target_exists(self):
+        rules = {name for path in ("Makefile", "foundation.mk") for name in re.findall(r"(?m)^([a-z-]+):", (ROOT / path).read_text())}
+        for page, text in DOCS.items():
+            if page.name != "decisions.md":  # a log: it names what there was
+                self.assertEqual(commands(text) - rules, set(), page.name)
+
+
+class Examples(HouseCase):
+    def drop(self, ids):
+        """Take elements out of the example house."""
+        for path in (self.house / "spec").iterdir():
+            doc = query.plain(spec.load_yaml(path))
+            for kind in doc.keys() & KINDS.keys():
+                doc[kind] = [item for item in doc[kind] if item["id"] not in ids]
+            path.write_text(yaml.safe_dump(doc))
+
+    def test_an_example_of_a_kind_passes_the_checks(self):
+        for text in YAML:
+            doc = yaml.safe_load(text)
+            if doc.keys() & OTHER:
+                continue
+            with self.subTest(text.splitlines()[0]):
+                self.setUp()
+                self.drop({item["id"] for items in doc.values() for item in items})
+                (self.house / "spec" / "upstairs.yml").write_text(UPSTAIRS)
+                (self.house / "spec" / "docs.yml").write_text("schema_version: 1\n" + text)
+                self.fine()
+
+    def test_the_example_of_a_state_holds(self):
+        state = self.house / "states" / "kitchen-reno"
+        (change,), (own, derived) = blocks("operations"), blocks("checks")
+        (state / "changes" / "cs-kitchen-layout.yml").write_text(change + own)
+        (state / "state.yml").write_text(blocks("changes")[0] + derived)
+        self.assertEqual(states.validate_states(self.house, KINDS, SEALED), [])
+
+    def test_a_retired_id_is_written_as_shown(self):
+        (self.house / "retired.yml").write_text(blocks("retired")[0])
+        self.fine()
+
+    def test_what_show_prints_is_what_it_prints(self):
+        shown = re.findall(r"(?ms)^\$ make show ID=(\S+) HOUSE=example\n(.*?)^```$", TEXT)
+        shown += re.findall(r"`make show ID=(\S+) HOUSE=example` ends with\s+`(.*?)`", TEXT)
+        self.assertGreaterEqual(len(shown), 2)
+        for eid, text in shown:
+            self.assertTrue(query.show(self.house, KINDS, eid).endswith(text.strip()), eid)
+
+
+if __name__ == "__main__":
+    unittest.main()
