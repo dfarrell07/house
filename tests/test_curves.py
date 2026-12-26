@@ -82,6 +82,7 @@ class Arcs(unittest.TestCase):
             for sign, spike in ((1, False), (-1, True)):
                 c = (b[0] + F(sign * 2 * ux), b[1] + F(sign * 2 * uy))
                 self.assertEqual(geometry.curves_cross([a, b, c], [s, F(0)]), spike, (s, sign))
+                self.assertEqual(geometry.curves_cross([c, b, a], [F(0), -s]), spike, (s, sign))  # the same path, walked the other way
         # an S of two arcs on one line meets smoothly: not a spike
         self.assertFalse(geometry.curves_cross(pts((0, 0), (4, 0), (8, 0)), [F(-1), F(1)]))
 

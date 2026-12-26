@@ -48,6 +48,7 @@ class Shapes(unittest.TestCase):
             c, d = pts(*ends)
             for one, two in (((a, b), (c, d)), ((b, a), (d, c)), ((c, d), (a, b))):
                 self.assertEqual(geometry.segments_meet(*one, *two), meet, ends)
+                self.assertEqual(geometry.segments_meet(*(p[::-1] for p in (*one, *two))), meet, ends)  # upright
 
     def test_an_outline_is_simple(self):
         for ring in (((0, 0), (4, 0), (4, 3), (0, 3)), ELL, ((0, 0), (2, 0), (4, 0), (4, 3), (0, 3)),  # a point on a straight side
