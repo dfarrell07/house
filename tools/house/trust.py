@@ -10,12 +10,16 @@ mistakes and an agent acting alone; docs/trust.md lists what it does not stop.
 
 Standard library only, and run alone: it imports nothing from this repository."""
 
+import sys
+
+if __name__ == "__main__" and not sys.flags.isolated:
+    sys.exit("trust: run it with python3 -I, or a file beside it could stand in for a module it imports")
+
 import argparse
 import hashlib
 import os
 import re
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -24,13 +28,15 @@ SIGNATURE = "trust/approval.sig"
 NAMESPACE = "house-trust"
 SELF = "tools/house/trust.py"
 HARDWARE = ("sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com")
-# Everything is protected except these: code, hooks, CI, pins, the schema and the policy all run on an owner's computer or decide
-# what is sealed, so a new file is protected until it is listed here. Recipients, symlinks and submodules are never free.
-FREE_DIRS = ("docs/", "fixtures/", "houses/", "tests/")
+# Everything is protected except these, so a new file is protected until it is listed here: the sealing code, the guard, hooks, CI,
+# pins, the policy, and the Makefile, which picks the Python that foundation.mk runs. Recipients, .gitattributes (it can change this
+# file at checkout), symlinks, submodules and names beyond ASCII (look-alikes) are never free.
+FREE_DIRS = ("docs/", "fixtures/", "houses/", "schemas/", "tests/", "tools/house/")
 FREE_FILES = ("readme.md",)
-# documents an owner follows when changing keys or signing: rewriting one is as good as changing what it describes
-GUIDES = ("docs/trust.md", "docs/security.md", "docs/keys-runbook.md", "docs/guard.md", "docs/foundation.md",
-          "docs/owners-guide.md", "docs/decisions.md", "docs/owner-decisions.md", "docs/restore-drill.md")
+# this check, and the documents an owner follows when changing keys or signing: rewriting one is as good as changing what it
+# describes
+NEVER_FREE = (SELF, "docs/trust.md", "docs/security.md", "docs/keys-runbook.md", "docs/guard.md", "docs/foundation.md",
+              "docs/owners-guide.md", "docs/owner-decisions.md", "docs/restore-drill.md")
 
 
 class TrustError(Exception):
@@ -46,7 +52,9 @@ def git(root, *args):
 
 def protected(path, mode="100644"):
     name = path.lower()
-    if mode in ("120000", "160000") or name.endswith(".recipients") or name in GUIDES:
+    if mode in ("120000", "160000") or not path.isascii() or name in NEVER_FREE:
+        return True
+    if name.endswith((".recipients", ".gitattributes")):
         return True
     return not (name.startswith(FREE_DIRS) or name in FREE_FILES)
 
