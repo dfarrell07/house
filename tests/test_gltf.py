@@ -154,7 +154,7 @@ class Gltf(Built):
         self.close(high, (0, 0, 3))
         self.close(m.box("rm-bedroom")[0], (0, 0, 3))  # further down the page: larger z
         low, high = m.box("wall-n-01")
-        self.close(low, (-0.07, 0, -0.07))
+        self.close(low, (0.07, 0, -0.07))  # the corner is in the gable end, which is the higher
         self.close(high, (4.07, 2.4, 0.07))
 
     def test_a_level_stands_at_its_elevation(self):
@@ -455,7 +455,7 @@ class Status(Built):
         return [m.nodes[e]["extras"].get("status") for e in ids]
 
     def test_a_window_to_be_demolished_leaves_its_wall_whole_and_a_new_one_cuts_it(self):
-        whole = 4.14 * 2.4 * 0.14
+        whole = 4 * 2.4 * 0.14  # one corner is in the gable end, which is higher
         ray = ((1.1, 1.5, -1.0), (0.0, 0.0, 1.0))  # through the old window, beside the new one
         self.assertEqual(self.model().hits("wall-n-01", *ray), 0)
         self.mark("op-n-window", "demolish")
