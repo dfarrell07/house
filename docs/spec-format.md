@@ -280,7 +280,9 @@ slabs:
 - Write one slab per thickness or height. Slabs may touch or run into each other, stick out over the walls below or end short of
   them.
 - `layers` may add up to less than the `thickness`, never to over 5 mm more.
-- Nothing compares a slab with what is on or under it, or says what it can carry: that is for a professional.
+- Derived: `area`, less the holes, and `volume`. `make show` says both, and names a stair that comes up under the slab where it
+  has no hole: a well that somebody forgot, or has not measured yet. Nothing else compares a slab with what is on or under it, or
+  says what it can carry: that is for a professional.
 - Not described: beams, single joists, footings, and slabs that slope or change in thickness.
 
 ## Furniture

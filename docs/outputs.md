@@ -38,6 +38,7 @@ They are shown, never enforced; a state that needs one to hold says so in its [c
 | door that says how it hangs | `opens` ([doors](spec-format.md#doors)) |
 | stair | `rise`, `going` ([stairs](spec-format.md#stairs)) |
 | roof | `pitch`, `ridge`, `area` ([roofs](spec-format.md#roofs)) |
+| slab with an `outline` | `area`, less its holes, and with a `thickness` its `volume` ([slabs](spec-format.md#slabs)) |
 | pipe with a `length` and a `fall` | `slope` ([water](spec-format.md#water)) |
 | circuit or panel | `load`, `capacity`, `utilisation` ([panels](spec-format.md#panels)) |
 
