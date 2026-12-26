@@ -70,6 +70,8 @@ class Layout(unittest.TestCase):
         self.assertAlmostEqual(sum(float(geometry.area(ring)) for ring, _ in inner), 48)
         ring = roofs.layout(roof(form="flat", outline=ELL, overhang="0.5 m"))[1][0][0]
         self.assertAlmostEqual(float(geometry.area(ring)), 9 * 4 + 5 * 3)  # the inner corner moves out with its sides
+        ring = roofs.layout(roof(form="shed", outline=RECT.replace("[8 m, 0 m]", "[4 m, 0 m], [8 m, 0 m]"), overhang="0.5 m"))[1][0][0]
+        self.assertEqual((float(geometry.area(ring)), len(ring)), (9 * 7, 5))  # two sides in one line move together
 
 
 class Derived(unittest.TestCase):
@@ -176,7 +178,9 @@ class Checks(RoofCase):
 
     def test_a_stated_ridge_and_pitch_agree_within_what_a_tape_and_a_level_can_tell(self):
         self.fine(ridge="5.4 m")
-        self.fine(ridge="5.44 m")  # 5 cm
+        narrow = "[[0 m, 0 m], [8 m, 0 m], [8 m, 1 m], [0 m, 1 m]]"  # 0.5 m from eaves to ridge, so 4 cm are 2 degrees
+        self.fine(ridge="2.94 m", outline=narrow)
+        self.one("pitch", "is 48.2 deg", ridge="2.96 m", outline=narrow)
         self.fine(ridge="5.4 m", pitch="44.1 deg")  # 9 cm, but within a degree
         self.one("pitch", "from `eaves` to `ridge` over this outline is 45.0 deg", ridge="5.4 m", pitch="43.5 deg")
         self.fine(ridge="5.4 m", eaves=None, pitch="10 deg")  # nothing to hold it against
