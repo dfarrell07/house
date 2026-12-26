@@ -48,14 +48,15 @@ out exactly and rounded once, to three decimals, so a product of two rounded cel
 where the spec does not say. `status` is the one in force ([what goes and what comes](spec-format.md#what-goes-and-what-comes)).
 
 - `rooms`: the floor area is that of the outline less its holes, else the stated `area`; the perimeter is that of the outline.
-- `walls`: `rooms` are those it `bounds`. Areas are of one face, measured on the centreline; corners are not adjusted, and the
-  real faces of a curved wall are a little longer and shorter. An opening to be demolished cuts nothing from a wall that stays, so
+- `walls`: `rooms` are those it `bounds`. Areas are of one face, measured on the centreline and up to the roof that the wall rises
+  to; corners are not adjusted, and the real faces of a curved wall are a little longer and shorter. An opening to be demolished cuts nothing from a wall that stays, so
   the patch that closes it counts as that wall, and a new one cuts it. A wall that is itself to be demolished has the openings it
   has until then.
 - `openings`: `height_m` is head less sill.
 - `materials`: one row per material, thickness and status of the wall, so what to buy (`new`), what is there and what is stripped
   out (`demolish`) stay apart. Each layer counts the net area of its wall, so drywall on both sides counts twice, with no
-  allowance for waste. `walls` lists the walls in a total, `walls_without_area` those left out for want of a `path`.
+  allowance for waste. `walls` lists the walls in a total, `walls_without_area` those left out for want of a `path`, or
+  of a measured roof to rise to.
 - `roofs`: the derived `pitch`, `ridge` and `area` beside the sizes as written. One roofing square is 100 ft2, or 9.29 m2.
 
 Text that a spreadsheet could run as a formula (it starts with `=`, `+`, `-` or `@`, full-width ones too, a tab or a line break)
