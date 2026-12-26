@@ -264,7 +264,7 @@ def shared_area(first, second):
 
 # Convex pieces of the 3D model, in floats: lists of corners with a positive shoelace area.
 
-SLIVER_M = 1e-6  # thinner than this is nothing: the model is written to the micrometre
+SLIVER_M = 3e-6  # thinner than this is nothing: rounded to the micrometre for a model it could fold over
 
 
 def _kept(poly, values, slack):
@@ -340,7 +340,7 @@ def _pieces(ring):
     """An outline with a positive shoelace area as convex pieces: itself when it is one."""
     if all(cross(a, b, c) >= 0 for a, b, c in zip(ring, ring[1:] + ring[:1], ring[2:] + ring[:2], strict=True)):
         return [ring]
-    return [[ring[n] for n in ear] for ear in triangles(ring) or []]
+    return [piece for ear in triangles(ring) or [] if _solid(piece := [ring[n] for n in ear])]
 
 
 def convex(rings):
