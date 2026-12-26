@@ -76,16 +76,12 @@ def _locked(where):
 def load(house):
     """{"containers": [...], "items": [...], "retired": [...]} as plain data."""
     path = folder(house) / FILE
-    doc = {}
-    if path.is_file():
-        try:
-            doc = spec.load_yaml(path)
-        except (yaml.YAMLError, UnicodeDecodeError, ValueError, RecursionError) as e:
-            raise InventoryError(f"{path}: not readable YAML ({type(e).__name__})") from None
-        if not isinstance(doc, dict) or not spec._is_one(doc.get("schema_version")):
-            raise InventoryError(f"{path}: needs schema_version: 1")
-        if set(doc) - {"schema_version", "retired", *KINDS}:
-            raise InventoryError(f"{path}: holds only schema_version, containers, items and retired")
+    found = []
+    doc = spec.document(path, found) if path.is_file() else {}
+    if found:
+        raise InventoryError(*found)
+    if set(doc) - {"schema_version", "retired", *KINDS}:
+        raise InventoryError(f"{path}: holds only schema_version, containers, items and retired")
     data = {k: query.plain(doc.get(k) or []) for k in (*KINDS, "retired")}
     if not all(isinstance(v, list) for v in data.values()):
         raise InventoryError(f"{path}: containers, items and retired are lists")
@@ -126,18 +122,11 @@ def _entries(data):
     return {e["id"]: e for kind in KINDS for e in data[kind] if isinstance(e, dict) and isinstance(e.get("id"), str)}
 
 
-def _node(value):
-    """Plain data as the validator reads it (mappings that know their lines; there are none to report here)."""
-    if isinstance(value, dict):
-        return spec.Map((k, _node(v)) for k, v in value.items())
-    return [_node(v) for v in value] if isinstance(value, list) else value
-
-
 def problems(house, kinds, data):
     """What is wrong with the inventory itself (an unplaced thing is not wrong: see `unplaced`)."""
     out = []
-    check = spec._Check(kinds, set(), {}, out)
     where = Path(house).name + "/" + FILE
+    check = spec.Check(where, kinds, set(), {}, out)
     seen = set()
     retired = set()
     prefixes = tuple(kinds[k]["prefix"] for k in KINDS)
@@ -158,7 +147,7 @@ def problems(house, kinds, data):
             seen.add(eid)
             if eid in retired:
                 out.append(f"{where}: id {shown_id(eid)} is retired and cannot be used again")
-            check.item(where, _node(item), kinds[kind], eid, top=True)
+            check.element(item, kinds[kind], eid)
             parent = item.get("in")
             if isinstance(parent, str) and not parent.startswith(HOLDERS):
                 out.append(f"{where}: {eid}.in must name a room, a piece of furniture or a container")

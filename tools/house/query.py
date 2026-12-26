@@ -46,7 +46,7 @@ def index(house_dir):
     found = {}
     for f in spec.yaml_files(Path(house_dir) / "spec"):
         problems = []
-        doc = spec._read(f, problems)
+        doc = spec.read(f, problems)
         if problems:
             raise QueryError(problems[0])
         if not isinstance(doc, dict):
@@ -124,7 +124,7 @@ def _placeholder(fs):
 def _holder(house_dir, kind):
     """The spec file that has a top-level `kind` key (even an empty one), else None."""
     for f in spec.yaml_files(Path(house_dir) / "spec"):
-        doc = spec._read(f, [])
+        doc = spec.read(f, [])
         if isinstance(doc, dict) and kind in doc:
             return f
     return None
@@ -155,9 +155,7 @@ def new(house_dir, kinds, kind, eid):
     idx = index(house_dir)
     if eid in idx:
         raise QueryError(f"{eid} already exists in {idx[eid][2]}")
-    problems = []
-    retired = spec._retired(Path(house_dir) / spec.RETIRED, kinds, set(), problems)
-    if eid in retired:
+    if eid in spec.retired(house_dir, kinds):
         raise QueryError(f"{eid} is retired and cannot be used again")
     path = _holder(house_dir, kind) or Path(house_dir) / "spec" / f"{kind}.yml"
     _refuse_links(house_dir, path)
