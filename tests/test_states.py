@@ -3,6 +3,7 @@
 import json
 import shutil
 import unittest
+from functools import partial
 
 from support import KINDS, ROOT, SEALED, HouseCase
 
@@ -128,6 +129,14 @@ class States(StateCase):
         self.refused("cs-chk.yml:", "check 1: check failed", "cir-08", "breaker", " gt ")
         self.assertFalse(any("15 A" in p for p in self.found()))
 
+    def test_each_comparison_above_at_and_below_the_value(self):
+        elements, derived = {"cir-1": ("circuits", {"breaker": "15 A"})}, {"cir-1": {"load": {"si": 15.0, "unit": "W"}}}
+        for how, holds in (("lt", [0, 0, 1]), ("le", [0, 1, 1]), ("eq", [0, 1, 0]), ("ge", [1, 1, 0]), ("gt", [1, 0, 0])):
+            for key, name, sides, unit in (("field", "breaker", partial(states._as_written, elements), "A"),
+                                           ("derived", "load", partial(states._worked_out, derived), "W")):
+                found = [states._check({"id": "cir-1", key: name, "is": how, "value": f"{n} {unit}"}, key, sides) for n in (14, 15, 16)]
+                self.assertEqual([why is None for why in found], [bool(h) for h in holds], (how, key, found))
+
     def test_a_check_sees_the_state_after_the_change_set_not_before(self):
         self.check("  - {id: cir-08, field: breaker, is: eq, value: 20 A}\n")
         self.refused("check failed")
@@ -188,6 +197,8 @@ class States(StateCase):
         for bad, word in (("  - {id: cir-08, derived: nothing, is: lt, value: 1}\n", "no derived value"),
                           ("  - {id: cir-08, derived: utilisation, is: lt, value: 50 %}\n", "plain number"),
                           ("  - {id: cir-08, derived: load, is: lt, value: 3 m}\n", "does not fit"),
+                          ("  - {id: cir-99, derived: load, is: lt, value: 1 W}\n", "no derived value"),
+                          (f"  - {{id: cir-08, derived: load, is: lt, value: 1{'0' * 400} W}}\n", "does not fit"),
                           ("  - {id: cir-08, derived: load, is: lt}\n", "takes exactly"),
                           ("  - {id: cir-08, derived: utilisation, is: lt, value: true}\n", "plain number")):
             with self.subTest(bad=bad):
@@ -233,6 +244,7 @@ class States(StateCase):
             "kind": ("{op: add, kind: nothing, element: {id: cir-9}}", "unknown kind"),
             "opname": ("{op: move, id: cir-07}", "add, set or remove"),
             "key": ("{op: remove, id: cir-07, expect: {}, why: x}", "takes exactly"),
+            "whole": ("{op: remove, id: cir-07, expect: all}", "must be the element's fields"),
             "fields": ("{op: set, id: cir-07, expect: {breaker: 20 A}, to: {voltage: 1 V}}", "same fields"),
             "rename": ("{op: set, id: cir-07, expect: {id: cir-07}, to: {id: cir-9}}", "never `id`"),
         }
@@ -275,6 +287,31 @@ class States(StateCase):
         (self.house / "states" / "kitchen-reno" / "changes" / "cs-kitchen-layout.yml").unlink()
         self.refused("cs-kitchen-layout.yml", "is missing")
 
+    def test_a_change_set_says_what_it_is_for_and_does_something(self):
+        for old, new, why in (("intent: i", "intent: ' '", "intent must be a sentence, got a text of 1 characters"), ("rationale: r", "rationale: TODO", "rationale must be a sentence"),
+                              ("intent: i", "intent: 7", "intent must be a sentence, got a number"), ("operations:\n", "operations: []\n", "operations must be a non-empty list"),
+                              ("schema_version: 1", "schema_version: 2", "needs schema_version: 1")):
+            with self.subTest(new=new):
+                self.make("odd", "")
+                path = self.house / "states" / "odd" / "changes" / "cs-odd.yml"
+                path.write_text((HEAD if "operations" in old else HEAD + "  - {op: remove, id: fur-lamp, expect: {}}\n").replace(old, new))
+                self.refused(f"cs-odd.yml: {why}")
+                shutil.rmtree(self.house / "states" / "odd")
+        self.change("kitchen-reno/state.yml", "[cs-kitchen-layout, ", "[cs-kitchen-layout, cs-kitchen-layout, ")
+        self.refused("state.yml: changes lists a change set twice")
+
+    def test_the_folder_of_states_holds_one_folder_per_state(self):
+        folder = self.house / "states"
+        (folder / "README.md").write_text("notes\n")
+        self.assertEqual(self.found(), [])
+        (folder / "notes.yml").write_text("schema_version: 1\n")
+        for name in ("Bad_Name", "as-built", "empty"):
+            (folder / name).mkdir()
+        (folder / "linked").symlink_to(folder / "kitchen-reno")
+        self.assertEqual([p.split("states/", 1)[1] for p in self.found()], [
+            "Bad_Name: a state folder is a lowercase slug other than `as-built`", "as-built: a state folder is a lowercase slug other than `as-built`",
+            "empty: needs a state.yml", "linked: states/ holds one folder per state", "notes.yml: states/ holds one folder per state"])
+
     def test_path_traversal_and_links_are_refused(self):
         for listed in ("[../../spec/structure]", "[cs-../x]", "[/etc/passwd]"):
             self.change("kitchen-reno/state.yml", "[cs-kitchen-layout, cs-kitchen-fittings]", listed)
@@ -282,15 +319,16 @@ class States(StateCase):
             self.change("kitchen-reno/state.yml", listed, "[cs-kitchen-layout, cs-kitchen-fittings]")
         self.change("kitchen-reno/state.yml", "base: as-built", "base: ../..")
         self.refused("base must be")
-        for sid in ("../spec", "a/b", "", "/etc"):
-            with self.assertRaises(states.StateError, msg=sid):
+        for sid, why in (("../spec", "plain slug"), ("a/b", "plain slug"), ("", "plain slug"), ("/etc", "plain slug"), ("nope", "no state 'nope'")):
+            with self.assertRaisesRegex(states.StateError, why, msg=sid):
                 states.apply(self.house, KINDS, sid)
         self.change("kitchen-reno/state.yml", "base: ../..", "base: as-built")
-        f = self.house / "states" / FITTINGS
-        target = self.tmp / "outside.yml"
-        shutil.move(f, target)
-        f.symlink_to(target)
-        self.refused("symlink")
+        for name in (FITTINGS, "kitchen-reno/changes", ""):  # and what holds an earlier one stays a link
+            path = self.house / "states" / name
+            target = self.tmp / f"outside-{path.name}"
+            shutil.move(path, target)
+            path.symlink_to(target)
+            self.assertEqual([p.split(self.house.name)[1] for p in self.found()], [f"/states/{name}".rstrip("/") + ": must not be a symlink"])
 
     def test_messages_never_repeat_a_value(self):
         cases = (("kitchen-reno/state.yml", "base: as-built", f"base: '{MARK}'"),
