@@ -60,6 +60,11 @@ def footprint(item, elements):
     return [(cx + x * math.cos(turn) - y * math.sin(turn), cy + x * math.sin(turn) + y * math.cos(turn)) for x, y in shape]
 
 
+def unmeasured(item, elements):
+    """The sizes that neither the piece nor its product gives; an `outline` gives the width and the depth."""
+    return [k for k in SIZES if size(item, elements, k) is None and (k == "height" or "outline" not in item)]
+
+
 def _rectangle(x0, x1, y0, y1):
     return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 

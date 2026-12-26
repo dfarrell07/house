@@ -6,6 +6,7 @@ What the tools make of the spec of a house ([spec-format.md](spec-format.md)): d
 | --- | --- |
 | `make export` | the whole plain spec as JSON on stdout |
 | `make quantities TABLE=rooms` | one CSV table on stdout: `rooms`, `walls`, `openings`, `materials`, `roofs`, `slabs` or `ceilings` |
+| `make unmeasured` | what nobody has measured yet, on stdout |
 | `make plan [LEVEL=lv-1]` | one level as an SVG floor plan on stdout |
 | `make dxf [LEVEL=lv-1]` | the same level as a CAD drawing (DXF) on stdout |
 | `make gltf [OUT=file.glb]` | a 3D model, in `build/` when `OUT` is left out |
@@ -67,6 +68,23 @@ where the spec does not say. `status` is the one in force ([what goes and what c
 
 Text that a spreadsheet could run as a formula (it starts with `=`, `+`, `-` or `@`, full-width ones too, a tab or a line break)
 gets a `'` in front, and a line break becomes a space.
+
+## Unmeasured
+
+The list to take along on a visit: a line for each element that lacks a size, with where it is and the fields, room by room and wall
+by wall. Nothing is printed when all is there.
+
+```text
+lv-1/rm-den	height
+lv-1/rm-den/fur-table	height
+lv-1/wall-n-01/op-n-window-2	sill
+```
+
+- These are the fields without which the drawings, models and tables leave the element out or stop short: a window without a `sill`
+  starts at the floor. For the `pitch` of a roof or a ceiling, the height at its highest does as well.
+- Left out is what may rightly be absent (`overhang`, `layers`, the `top` of a slab, the `base` of a piece), what the `product` of a
+  piece gives, what is `new` and so not there to be measured, and what has no position on the plan, such as pipes and panels.
+- A line stays for a door that hangs on no hinge and for a room without a ceiling: the spec has no word for either.
 
 ## Floor plans
 

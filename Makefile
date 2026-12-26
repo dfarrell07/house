@@ -52,7 +52,7 @@ refs: ## ID=cir-07  what refers to an element
 list: ## [KIND=rooms]  the elements, all or of one kind
 	@$(TOOL) list $(IN) $(KIND)
 
-export: ## the plain spec as JSON on stdout (this and the next six refuse a spec that fails check)
+export: ## the plain spec as JSON on stdout (this and the next seven refuse a spec that fails check)
 	@$(TOOL) export $(AS)
 
 plan: ## [LEVEL=lv-1]  one level as an SVG floor plan on stdout
@@ -69,6 +69,10 @@ ifc: ## [OUT=file.ifc]  a building model for architects' programs, in build/ by 
 
 quantities: ## TABLE=rooms|walls|openings|materials|roofs|slabs|ceilings  one CSV table on stdout
 	@$(TOOL) quantities $(AS) --table "$(TABLE)"
+
+.PHONY: unmeasured
+unmeasured: ## what nobody has measured yet, by place: the list to take along on a visit
+	@$(TOOL) unmeasured $(AS)
 
 state-diff: ## the ids that the future state STATE adds, changes, removes and touches
 	@$(TOOL) state-diff $(AS)

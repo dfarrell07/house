@@ -18,6 +18,7 @@ What the tools make of a spec, from drawings and models to tables, is in [output
 2. `make new KIND=rooms ID=rm-den` appends a stub to the file that already holds that kind, else to `spec/<kind>.yml`. Its
    required fields hold `TODO`, which `make check` refuses until each is filled in.
 3. Fill in real values with their units. A missing size: ask the owner, never estimate; leave the field out and say so.
+   `make unmeasured` lists what was left out.
 4. `make gate`. An error names the file, line and element, and the closest valid name of a misspelled field.
 
 Every YAML file under `spec/` is read. It starts with `schema_version: 1` and may hold several kinds, each a list of elements.
