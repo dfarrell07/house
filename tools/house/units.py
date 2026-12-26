@@ -7,6 +7,7 @@ Angle is the one exception to SI: its base is the degree, because radians would 
 
 import re
 from fractions import Fraction
+
 from .redact import shown_value
 
 # unit -> (dimension, factor to the SI base unit as an exact fraction); temperature also has an offset (_OFFSET)
@@ -78,6 +79,11 @@ def parse(text, dimension=None):
 def to_si(text, dimension=None):
     value, unit, _ = parse(text, dimension)
     return (value + _OFFSET.get(unit, 0)) * UNITS[unit][1]
+
+
+def size(item, key, dim="length"):
+    """The field `key` of an element in SI, exact, or None when the element leaves it out."""
+    return to_si(item[key], dim) if key in item else None
 
 
 def delta_si(text, dimension=None):

@@ -274,6 +274,13 @@ class UnitTable(unittest.TestCase):
             with self.assertRaises(units.UnitError):
                 units.parse(bad)
 
+    def test_size_reads_a_field_of_an_element(self):
+        item = {"width": "36 in", "area": "2 m2", "depth": "wide"}
+        self.assertEqual((units.size(item, "width"), units.size(item, "area", "area"), units.size(item, "height")), (Fraction(9144, 10000), 2, None))
+        for key in ("area", "depth"):
+            with self.assertRaises(units.UnitError):
+                units.size(item, key)
+
     def test_angle_is_documented_as_degrees(self):
         self.assertEqual(units.to_si("90 deg", "angle"), 90)
         self.assertIn("degree", units.__doc__)
