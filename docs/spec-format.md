@@ -55,6 +55,7 @@ invent a key.
 | [`openings`](#openings) | `op` | a [door](#doors), window or passage in a wall |
 | [`stairs`](#stairs) | `st` | a stair from one level to a higher one |
 | [`roofs`](#roofs) | `roof` | the planes over one simple shape |
+| [`slabs`](#slabs) | `slab` | the flat structure of a floor |
 | [`furnishings`](#furniture) | `fur` | what stands in a room |
 | [`products`](#furniture) | `pd` | an exact model whose published size was looked up |
 | `zones` | `zn` | rooms that belong together for a `purpose`: heating, fire, a Home Assistant area (`ha_area`), a work area |
@@ -95,10 +96,10 @@ them run `make unlock` and `make seal` ([owners-guide.md](owners-guide.md)).
 never in the house together, so they may take the same place. What stays or is new is measured against the house as it will stand,
 without what goes; what is to be demolished against the house until then, without what comes.
 
-An element without a `status` takes that of what it is part of: an opening its wall's; a wall, room, stair or roof its level's (a
-stair the level of its foot); a level its building's. Furniture takes none: that a room goes does not say what happens to the
-sofa. What stays may not hang on what goes: an opening marked `existing` or `new` may not sit in a wall that is to be demolished,
-nor a piece of furniture that stays stand `on` one that goes.
+An element without a `status` takes that of what it is part of: an opening its wall's; a wall, room, stair, roof or slab its
+level's (a stair the level of its foot); a level its building's. Furniture takes none: that a room goes does not say what happens
+to the sofa. What stays may not hang on what goes: an opening marked `existing` or `new` may not sit in a wall that is to be
+demolished, nor a piece of furniture that stays stand `on` one that goes.
 
 ## A new house
 
@@ -255,6 +256,32 @@ roofs:
   `pitch 30.0 deg (6.9 in 12), underside up to 3.88 m above the floor, 64.7 m2 along the slope`.
 - Not described: rafters, gutters, vents, skylights and chimneys, curved roofs. The triangle of a gable end stays open unless the
   wall under it says `up_to` ([walls](#walls)); nothing else compares a roof with what is under it.
+
+## Slabs
+
+A slab is the flat structure of a floor: concrete on the ground, joists and boards between two storeys, a deck, a porch.
+
+```yaml
+slabs:
+  - id: slab-upper
+    level: lv-2       # the level whose floor it carries
+    form: floor       # carried by walls, beams or posts; `ground` lies on the ground
+    outline: [[0 m, 0 m], [9 m, 0 m], [9 m, 6 m], [0 m, 6 m]]     # usually the outer faces of the walls below
+    holes: [[[1 m, 1 m], [4 m, 1 m], [4 m, 2 m], [1 m, 2 m]]]     # a stairwell, a chimney
+    thickness: 300 mm
+    layers:           # as far as they are known
+      - {material: floor boards, thickness: 20 mm}
+      - {material: joists and insulation, thickness: 240 mm}
+```
+
+- `top` is the height of the upper face above the level's floor: 0 when left out, `-0.15 m` for a porch a step down. Rooms, walls
+  and furniture stand on the level's floor whatever the slab does, so a sunken garage is better a level of its own.
+- `holes` follow the rules of a [room's](#rooms). A well at the edge of the slab is a notch in its outline.
+- Write one slab per thickness or height. Slabs may touch or run into each other, stick out over the walls below or end short of
+  them.
+- `layers` may add up to less than the `thickness`, never to over 5 mm more.
+- Nothing compares a slab with what is on or under it, or says what it can carry: that is for a professional.
+- Not described: beams, single joists, footings, and slabs that slope or change in thickness.
 
 ## Furniture
 

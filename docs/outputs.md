@@ -67,7 +67,7 @@ gets a `'` in front, and a line break becomes a space.
 Rooms with their names, walls, openings (door, window and passage look different), stairs, furniture and a scale bar; x runs right
 and y down the page. Not for construction. A door that says how it hangs is open at 90 degrees with the quarter circle its leaf
 passes over. A stair shows every riser, on both levels it joins, and an arrow the way one walks, with "up" or "down". Holes show
-the page. A piece of unknown size is a marker. Roofs are left out.
+the page. A piece of unknown size is a marker. Roofs and slabs are left out.
 
 A name is kept on its piece: turned a quarter or drawn a little smaller when that makes it fit, else left out (the shape and its
 id stay). A room always keeps its name, clear of stairs and furniture where it can be.

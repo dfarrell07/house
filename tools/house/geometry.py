@@ -162,7 +162,7 @@ def corner_between(pts, lo, hi, sagittas=None):
     return False
 
 
-MAX_HOLES = 32  # per room, and at most MAX_POINTS points over all of them, so the pairwise tests stay quick
+MAX_HOLES = 32  # per room or slab, and at most MAX_POINTS points over all of them, so the pairwise tests stay quick
 
 
 def locate(p, pts):
@@ -215,12 +215,12 @@ def too_many(raw):
 
 
 def room_holes(item):
-    """The holes of a room, as lists of points."""
+    """The holes of a room or a slab, as lists of points."""
     return [points(hole, 3, "polygon") for hole in item.get("holes") or []]
 
 
 def room_rings(item):
-    """The outline of a room and its holes."""
+    """The outline of a room or a slab and its holes."""
     return [points(item["outline"], 3, "polygon"), *room_holes(item)]
 
 
