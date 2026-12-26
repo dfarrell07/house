@@ -94,7 +94,8 @@ whether GitHub itself should demand the second owner's review on those files.
 **What it blocks.** Nothing else waits on it. Without it, the protection is the hardware-key signature on protected files
 ([trust.md](trust.md)) plus the rule in AGENTS.md that the other owner approves such a change. The house's pull requests 18 to
 22 touched protected paths and were merged without the second owner's review, on the first owner's instruction (recorded in
-[decisions.md](decisions.md)); a GitHub rule would have stopped that.
+[decisions.md](decisions.md)); a GitHub rule would have stopped that. Since 2026-12-26 neither covers the specs' own code
+(`tools/house/`, `schemas/`, `Makefile`) any more; option A as written would.
 
 **What exists today.**
 

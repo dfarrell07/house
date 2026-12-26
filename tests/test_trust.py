@@ -1,12 +1,14 @@
 """The signature guard over access-deciding files (tools/house/trust.py). Software keys stand in for hardware keys here."""
 
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from support import git
 
+from tools.foundation import guard
 from tools.house import decisions, trust
 
 READERS = "houses/x/sealed/human.recipients"
@@ -62,13 +64,17 @@ class Repo(unittest.TestCase):
 
 class Guard(Repo):
     def test_an_ordinary_change_needs_nothing(self):
-        self.branch("b", {"README.md": "bye\n", "houses/x/sealed/human.sealed-to": "h\n"})
+        free = ("README.md", "Makefile", "houses/x/sealed/human.sealed-to", "tools/house/plan.py", "schemas/kinds.toml",
+                "docs/decisions.md")
+        self.branch("b", dict.fromkeys(free, "x\n"))
         self.assertTrue(self.verdict()[0])
 
     def test_every_protected_file_needs_a_signature(self):
         for path in (READERS, "policy.toml", ".github/workflows/x.yml", "tools/house/trust.py", "tools/foundation/seal.py",
-                     ".claude/settings.json", "foundation.mk", "trust/approvers", "Makefile", ".gitattributes",
-                     ".copier-answers.yml", "schemas/kinds.toml", "extra.recipients", "docs/a.recipients", "new-file.py"):
+                     ".claude/settings.json", "foundation.mk", "trust/approvers", "makefile", "GNUmakefile", ".gitattributes",
+                     ".copier-answers.yml", "AGENTS.md", "tools/__init__.py", "tools/house/x.RECIPIENTS", "docs/Trust.md",
+                     "tools/house/Trust.py", "tools/house/tru\u017ft.py", "docs/foundation.md",
+                     "extra.recipients", "docs/a.recipients", "new-file.py"):
             with self.subTest(path=path):
                 self.branch("b", {path: self.line("other")})
                 ok, message = self.verdict()
@@ -76,11 +82,21 @@ class Guard(Repo):
                 self.assertIn(path, message)
 
     def test_the_reviewed_list_is_protected(self):
-        for pattern in decisions.REVIEWED:
-            if pattern == "*.sealed-to":  # changes at every reseal, by either owner
-                continue
+        # decision 2 is still open and may ask for a second owner's review of more than what needs a signature
+        unsigned = {"*.sealed-to", "/schemas/kinds.toml", "/Makefile", "/docs/decisions.md"}
+        for pattern in set(decisions.REVIEWED) - unsigned:
             name = pattern.lstrip("/").replace("*", "x")
             self.assertTrue(trust.protected(name + "x" if name.endswith(("/", "requirements")) else name), pattern)
+
+    def test_what_the_guard_keeps_from_agents_is_protected(self):
+        for own in guard.SELF_PROTECTED:
+            self.assertTrue(trust.protected("/".join(own)), own)
+            self.assertTrue(trust.protected("/".join((*own, "x"))), own)
+
+    def test_it_runs_only_alone(self):
+        for flags, refused in (([], True), (["-I"], False)):
+            done = subprocess.run([sys.executable, *flags, trust.__file__, "--help"], capture_output=True, text=True, check=False)
+            self.assertEqual("python3 -I" in done.stderr, refused)
 
     def test_links_and_submodules_are_protected_anywhere(self):
         self.assertTrue(trust.protected("docs/x", "120000"))

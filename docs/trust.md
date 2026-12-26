@@ -3,11 +3,11 @@
 Green checks are not enough for a change that can affect who reads the sealed data. A pull request that changes a protected file
 passes the **Trust approval** check only with an owner's signature, made with a hardware key that takes a touch.
 
-Protected is every file but `README.md` and what is under `docs/`, `tests/`, `fixtures/` and `houses/`: code, git hooks, CI, pinned
-packages, the schema, `policy.toml` and `trust/` each run on an owner's computer or decide what is sealed. Protected wherever they are:
-recipients files, symlinks and submodules, and the documents an owner follows about keys and trust (`GUIDES` in
-`tools/house/trust.py`: this file, the owners' guide, the runbook, the decisions and the like). `make trust-check` names the
-protected files of your branch.
+Protected is every file but `README.md`, `Makefile` and what is under `docs/`, `fixtures/`, `houses/`, `schemas/`, `tests/` and
+`tools/house/`: the sealing code and the guard (`tools/foundation/`), git hooks, CI, pinned packages, agent settings, `AGENTS.md`,
+`policy.toml` and `trust/`. Protected wherever they are: recipients files, symlinks, submodules, names beyond ASCII, this check
+(`tools/house/trust.py`), and the documents an owner follows about keys and trust (`NEVER_FREE` there: this file, the owners'
+guide, the runbook, the open decisions and the like). `make trust-check` names the protected files of your branch.
 
 ## Owner: once
 
@@ -20,7 +20,8 @@ protected files of your branch.
 
 1. Switch to an up-to-date `main` and run `git fetch`. Never check out the pull request's branch to sign it: its hooks and its
    copy of the signing tool would run before your touch.
-2. Run `make approve-trust HEAD=origin/<branch> KEY=~/.ssh/<key>`. Read the files and the diff it prints, then touch the key.
+2. Run `python3 -I tools/house/trust.py sign --head origin/<branch> --key ~/.ssh/<key>`. Read the files and the diff it prints,
+   then touch the key. It is not a `make` target on purpose: the `Makefile` is not protected, so it could run something else.
 3. Run the `git push` line it prints. It adds `trust/approval.sig` to the branch as one commit. Any later change to a protected
    file needs a new signature.
 
@@ -33,6 +34,10 @@ protected files of your branch.
   it is on the default branch. If **Trust approval** never shows up, CI did not run (renamed, deleted, awaiting approval). It judges
   protected files only, so it is green for a change CI rejects: CI is its own required check.
 - A key type of `sk-` is meant for hardware, but the public key alone does not prove it. Add only a key you made yourself.
+- The specs' own code is not protected: `tools/house/` (every commit runs it, it reads an unlocked inventory, and with
+  `schemas/kinds.toml` it says what must be sealed) and the `Makefile` (`make approve`, `make seal` and `make unlock` go through
+  it). There a review panel and green CI are all that stands between a bad change and an owner's computer. Where security.md or
+  guard.md says that an owner reads every change to the `Makefile`, this page counts.
 - `tests/` is not protected, and `make gate` runs the tests: run it only on code you have read.
 - Any workflow can name a job **Trust approval**, and a pull request's own workflow runs as GitHub Actions too. Before merging
   a change under `.github/`, read it in full and treat any `checks: write` in a pull request workflow as hostile, since a later

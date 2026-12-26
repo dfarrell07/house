@@ -1,9 +1,9 @@
 PY ?= .venv/bin/python
 
-.PHONY: help install check test houses show refs list new new-house export plan dxf gltf ifc quantities state-diff inv words-init words-check trust-check approve-trust codeowners
+.PHONY: help install check test houses show refs list new new-house export plan dxf gltf ifc quantities state-diff inv words-init words-check trust-check codeowners
 
 help: ## list the targets
-	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey remove-key remove-owner recovery-key agent-key approve-trust foundation-update",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-17s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
+	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey remove-key remove-owner recovery-key agent-key foundation-update",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-17s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
 	@echo '  HOUSE=<id> names the house, from show to inv (HOUSE=example is the fictional one); STATE=<id> a future state, from export to state-diff.'
 
 PYTHON ?= python3
@@ -30,9 +30,6 @@ words-check: ## screen tracked files and all history for the private words
 
 trust-check: ## do the access-deciding files changed since origin/main carry an owner signature (CI: Trust approval)
 	$(PY) -I tools/house/trust.py check
-
-approve-trust: ## HEAD=origin/<branch> KEY=~/.ssh/<hardware key>  sign a protected change, from main (needs a touch)
-	$(PY) -I tools/house/trust.py sign --head "$$HEAD" --key "$$KEY"
 
 codeowners: ## A=@first B=@second  print .github/CODEOWNERS for owner decision 2, option A
 	@$(TOOL) codeowners "$(A)" "$(B)"

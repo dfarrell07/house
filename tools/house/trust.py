@@ -10,12 +10,16 @@ mistakes and an agent acting alone; docs/trust.md lists what it does not stop.
 
 Standard library only, and run alone: it imports nothing from this repository."""
 
+import sys
+
+if __name__ == "__main__" and not sys.flags.isolated:
+    sys.exit("trust: run it with python3 -I, or a file beside it could stand in for a module it imports")
+
 import argparse
 import hashlib
 import os
 import re
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -24,13 +28,14 @@ SIGNATURE = "trust/approval.sig"
 NAMESPACE = "house-trust"
 SELF = "tools/house/trust.py"
 HARDWARE = ("sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com")
-# Everything is protected except these: code, hooks, CI, pins, the schema and the policy all run on an owner's computer or decide
-# what is sealed, so a new file is protected until it is listed here. Recipients, symlinks and submodules are never free.
-FREE_DIRS = ("docs/", "fixtures/", "houses/", "tests/")
-FREE_FILES = ("readme.md",)
-# documents an owner follows when changing keys or signing: rewriting one is as good as changing what it describes
-GUIDES = ("docs/trust.md", "docs/security.md", "docs/keys-runbook.md", "docs/guard.md", "docs/foundation.md",
-          "docs/owners-guide.md", "docs/decisions.md", "docs/owner-decisions.md", "docs/restore-drill.md")
+# Everything is protected except these, so a new file is protected until it is listed here: the sealing code, the guard, hooks, CI,
+# pins and the policy. Recipients, symlinks, submodules and names beyond ASCII (look-alikes) are never free.
+FREE_DIRS = ("docs/", "fixtures/", "houses/", "schemas/", "tests/", "tools/house/")
+FREE_FILES = ("README.md", "Makefile")  # exact case: a `makefile` beside Makefile would replace its rules
+# this check, and the documents an owner follows when changing keys or signing: rewriting one is as good as changing what it
+# describes
+NEVER_FREE = (SELF, "docs/trust.md", "docs/security.md", "docs/keys-runbook.md", "docs/guard.md", "docs/foundation.md",
+              "docs/owners-guide.md", "docs/owner-decisions.md", "docs/restore-drill.md")
 
 
 class TrustError(Exception):
@@ -46,9 +51,9 @@ def git(root, *args):
 
 def protected(path, mode="100644"):
     name = path.lower()
-    if mode in ("120000", "160000") or name.endswith(".recipients") or name in GUIDES:
+    if mode in ("120000", "160000") or not path.isascii() or name.endswith(".recipients") or name in NEVER_FREE:
         return True
-    return not (name.startswith(FREE_DIRS) or name in FREE_FILES)
+    return not (name.startswith(FREE_DIRS) or path in FREE_FILES)
 
 
 def listing(root, rev):
@@ -129,7 +134,7 @@ def check(root, base, head, allow_software=False):
     if not allowed:
         return False, f"protected files change ({named}) and the base branch lists no approver: an owner merges this by hand"
     if SIGNATURE not in after:
-        return False, f"protected files change ({named}): an owner must sign (make approve-trust)"
+        return False, f"protected files change ({named}): an owner must sign (docs/trust.md)"
     name = verify(manifest(before, after), git(root, "show", f"{head}:{SIGNATURE}"), allowed)
     if name is None:
         return False, f"protected files change ({named}): {SIGNATURE} is not a current signature of a listed approver"
