@@ -120,7 +120,7 @@ class Fields(HouseCase):
 
 
 class Openings(HouseCase):
-    def more(self, *rows):
+    def beside(self, *rows):
         self.edit("structure.yml", "zones:\n", "".join(f"  - {{wall: wall-n-01, form: passage, head: 2.1 m, {row}}}\n" for row in rows) + "zones:\n")
 
     def test_it_fits_its_wall_to_the_millimetre(self):
@@ -142,19 +142,19 @@ class Openings(HouseCase):
         self.fine()
 
     def test_openings_may_touch_but_not_overlap(self):
-        self.more("id: op-next, offset: 2.2 m, width: 0.9 m")  # the window ends there
+        self.beside("id: op-next, offset: 2.2 m, width: 0.9 m")  # the window ends there
         self.fine()
         self.edit("structure.yml", "offset: 2.2 m", "offset: 2.1 m")
         self.one("op-next overlaps op-n-window on wall-n-01")
 
     def test_a_long_opening_hides_nothing_behind_a_short_one(self):
         self.edit("structure.yml", "offset: 1 m\n    width: 1.2 m", "offset: 3.6 m\n    width: 0.2 m")
-        self.more("id: op-a, offset: 0 m, width: 3 m", "id: op-b, offset: 1 m, width: 0.2 m", "id: op-c, offset: 2.9 m, width: 0.2 m")
+        self.beside("id: op-a, offset: 0 m, width: 3 m", "id: op-b, offset: 1 m, width: 0.2 m", "id: op-c, offset: 2.9 m, width: 0.2 m")
         self.has("op-b overlaps op-a")
         self.has("op-c overlaps op-a")
 
     def test_one_may_take_the_place_of_one_to_be_demolished(self):
-        self.more("id: op-next, status: new, offset: 1 m, width: 0.9 m")
+        self.beside("id: op-next, status: new, offset: 1 m, width: 0.9 m")
         self.one("op-next")
         self.mark("op-n-window", "demolish")
         self.fine()

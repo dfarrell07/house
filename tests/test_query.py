@@ -35,10 +35,10 @@ class Query(HouseCase):
         self.assertIn(("wall-n-01", "finish.room"), query.refs(self.house, kinds, "rm-kitchen"))
 
     def test_unknown_element_and_kind_are_reported(self):
-        for call in (lambda: query.show(self.house, KINDS, "rm-none"), lambda: query.refs(self.house, KINDS, "rm-none"),
-                     lambda: query.listing(self.house, KINDS, "nokind")):
-            with self.assertRaises(query.QueryError):
-                call()
+        for ask, name, why in ((query.show, "rm-none", "no element 'rm-none'"), (query.refs, "rm-none", "no element 'rm-none'"),
+                               (query.listing, "nokind", "no kind 'nokind'; kinds: buildings, ")):
+            with self.assertRaisesRegex(query.QueryError, why):
+                ask(self.house, KINDS, name)
 
     def test_list_by_kind_name_or_prefix(self):
         rooms = ["rm-bedroom\trooms\tBedroom", "rm-kitchen\trooms\tKitchen", "rm-living\trooms\tLiving room", "rm-office\trooms\tOffice"]
@@ -48,9 +48,22 @@ class Query(HouseCase):
 
     def test_find_house_by_name_or_only_one(self):
         self.assertEqual(query.find_house(ROOT, "example"), ROOT / "fixtures" / "example")
-        with self.assertRaises(query.QueryError):
-            query.find_house(ROOT, "nope")
-        self.assertEqual(query.find_house(ROOT).name, "first")
+        for name, why in (("nope", "no house 'nope'"), ("../fixtures/example", "must be a plain house id")):
+            with self.assertRaisesRegex(query.QueryError, why):
+                query.find_house(ROOT, name)
+        for number, name in enumerate(("one", "two")):
+            (self.tmp / "houses" / name).mkdir(parents=True)
+            (self.tmp / "houses" / name / "house.yml").write_text("")
+            if number:
+                with self.assertRaisesRegex(query.QueryError, r"name the house with --house \(one, two\)"):
+                    query.find_house(self.tmp)
+            else:
+                self.assertEqual(query.find_house(self.tmp).name, "one")
+
+    def test_a_file_that_does_not_load_is_named(self):
+        (self.house / "spec" / "a.yml").write_text("rooms: [\n")
+        with self.assertRaisesRegex(query.QueryError, "a.yml"):
+            query.show(self.house, KINDS, "rm-kitchen")
 
     def test_new_stub_fails_validation_until_filled_in(self):
         path = query.new(self.house, KINDS, "rooms", "rm-den")
@@ -68,6 +81,10 @@ class Query(HouseCase):
         problems = self.problems()
         self.assertTrue(any("zn-attic.rooms[0]" in p and "TODO" in p for p in problems), problems)
         self.assertTrue(any("zn-attic.purpose" in p for p in problems), problems)
+
+    def test_new_goes_to_the_file_that_holds_the_kind_whatever_its_suffix(self):
+        (self.house / "spec" / "structure.yml").rename(self.house / "spec" / "rest.yaml")
+        self.assertEqual(query.new(self.house, KINDS, "rooms", "rm-den").name, "rest.yaml")
 
     def test_new_kind_without_a_file_creates_one(self):
         (self.house / "spec" / "systems.yml").write_text("schema_version: 1\n")
@@ -98,7 +115,7 @@ class Query(HouseCase):
         f = self.house / "spec" / "structure.yml"
         for text in ("schema_version: 1\nrooms: [{id: rm-a}]\n", "schema_version: 1\nrooms: x\n"):
             f.write_text(text)
-            with self.assertRaises(query.QueryError):
+            with self.assertRaisesRegex(query.QueryError, "add it by hand"):
                 query.new(self.house, KINDS, "rooms", "rm-den")
             self.assertEqual(f.read_text(), text)
 
@@ -120,6 +137,10 @@ class Query(HouseCase):
             query.new(self.house, KINDS, "rooms", "rm-den")
         self.assertEqual(target.read_text(), "schema_version: 1\nrooms: []\n")
 
+    def test_new_does_not_write_outside_the_house(self):
+        with self.assertRaisesRegex(query.QueryError, "is outside the house"):
+            query._refuse_links(self.house, self.house / "spec" / ".." / ".." / "rooms.yml")
+
     def test_new_keeps_crlf_line_endings(self):
         f = self.house / "spec" / "structure.yml"
         f.write_bytes(f.read_bytes().replace(b"\n", b"\r\n"))
@@ -129,10 +150,11 @@ class Query(HouseCase):
         self.assertIn(b"rm-den", data)
 
     def test_new_refuses_bad_ids_duplicates_retired_and_sealed_kinds(self):
-        for kind, eid in (("rooms", "wall-x"), ("rooms", "Rm-X"), ("rooms", "rm-kitchen"), ("devices", "dev-oven"),
-                          ("cameras", "cam-x"), ("nokind", "no-x")):
-            before = (self.house / "spec" / "structure.yml").read_text()
-            with self.assertRaises(query.QueryError, msg=eid):
+        before = (self.house / "spec" / "structure.yml").read_text()
+        for kind, eid, why in (*(("rooms", eid, "a rooms id looks like rm-<slug>") for eid in ("wall-x", "Rm-X", "rm", "rm-", "rm-a_b", "rm-a\n")),
+                               ("rooms", "rm-kitchen", "already exists in"), ("devices", "dev-oven", "is retired"), ("cameras", "cam-x", "is sealed"),
+                               ("nokind", "no-x", "no kind 'nokind'")):
+            with self.assertRaisesRegex(query.QueryError, why, msg=eid):
                 query.new(self.house, KINDS, kind, eid)
             self.assertEqual((self.house / "spec" / "structure.yml").read_text(), before)
 
