@@ -56,6 +56,10 @@ class Reading(InventoryCase):
         self.assertTrue(lines[0].startswith("rm-office"))
         self.assertNotIn("fur-desk", "\n".join(lines))  # nothing is stored there
 
+    def test_a_piece_whose_room_nobody_wrote_yet_still_shows_what_is_in_it(self):
+        self.edit("structure.yml", "  - id: fur-shelving\n    room: rm-office\n", "  - id: fur-shelving\n")
+        self.assertTrue(self.out("ls").startswith("fur-shelving"))
+
     def test_ls_one_holder_lists_its_contents_and_tree_goes_down(self):
         self.assertNotIn("it-h3m9", self.out("ls", "box-s2h4"))
         self.assertIn("box-k7q3", self.out("ls", "box-s2h4"))

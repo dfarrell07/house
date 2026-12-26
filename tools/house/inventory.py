@@ -197,8 +197,8 @@ def label(eid, entries, known):
 
 
 def tree(root, entries, known, deep=True):
-    """Lines for a place and what is in it, or for every room; a piece of furniture counts when something is stored in it, at any depth.
-    A stack rather than recursion: containment has no depth limit."""
+    """Lines for a place and what is in it, or for every place that nothing holds: a room. A piece of furniture counts when something is
+    stored in it, at any depth. A stack rather than recursion: containment has no depth limit."""
     used, children = set(), {}
     for at in entries:
         while at and at not in used:
@@ -206,7 +206,7 @@ def tree(root, entries, known, deep=True):
             up = _holder(at, entries, known)
             children.setdefault(up, []).append(at)
             at = up
-    stack = [(e, 0) for e in ([root] if root else sorted((e for e in used if e.startswith("rm-")), reverse=True))]
+    stack = [(e, 0) for e in ([root] if root else sorted((e for e in used if e in known and not _holder(e, entries, known)), reverse=True))]
     out = []
     while stack:
         eid, depth = stack.pop()
