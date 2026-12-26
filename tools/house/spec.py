@@ -105,8 +105,13 @@ ANY = "*"  # a reference field may name `*`: any element of a plain kind
 PREFIX = re.compile(r"^[a-z]+$", re.ASCII)
 FIELD_NAME = re.compile(r"^[a-z][a-z0-9_]*$", re.ASCII)  # no hyphen: `x-...` keys stay a separate, free-form space
 TYPES = {"text", "int", "bool", "date", "sha256", "point2", "polyline2", "polygon2"}
-FIELD_KEYS = {"type", "dim", "ref", "min", "max", "enum", "items", "many"}
+SHAPES = {"type", "dim", "ref", "enum", "items"}
+FIELD_KEYS = SHAPES | {"min", "max", "many"}
 KIND_KEYS = {"prefix", "required", "fields", "sealed"}
+
+
+def _stray(table, known):
+    return ", ".join(sorted(set(table) - known))
 
 
 def load_kinds(path):
@@ -116,8 +121,8 @@ def load_kinds(path):
     if raw.pop("kinds_version", None) != 1:
         raise ValueError(f"{path}: kinds_version must be 1")
     common_table = raw.pop("common", {})
-    if set(common_table) - {"fields"}:
-        raise ValueError(f"{path}: [common] takes only `fields`, not {', '.join(sorted(set(common_table) - {'fields'}))}")
+    if stray := _stray(common_table, {"fields"}):
+        raise ValueError(f"{path}: [common] takes only `fields`, not {stray}")
     common = common_table.get("fields", {})
     for name, kind in raw.items():
         if isinstance(kind, dict):
@@ -128,69 +133,61 @@ def load_kinds(path):
     return raw
 
 
-def _schema_problems(schema, where, prefixes, problems, nested=False):
-    """Check one `fields`/`required` pair (a kind or a nested item schema)."""
-    if nested and set(schema) - {"fields", "required"}:
-        problems.append(f"{where}: items takes only fields and required, not {', '.join(sorted(set(schema) - {'fields', 'required'}))}")
-    fields = schema.get("fields", {})
+def _bounds_problem(fs):
+    """What is wrong with the `min` and `max` of a field, else None."""
+    bounds = [fs[b] for b in ("min", "max") if b in fs]
+    if bounds and "dim" not in fs and fs.get("type") != "int":
+        return "min and max apply to dim and int fields only"
+    if "dim" in fs:
+        try:
+            bounds = [units.to_si(b, fs["dim"]) for b in bounds]
+        except units.UnitError as e:
+            return f"min and max: {e}"
+    elif any(type(b) is not int for b in bounds):
+        return "min and max must be integers"
+    return "min is above max" if bounds != sorted(bounds) else None
+
+
+def _field_problem(fs, prefixes):
+    """What is wrong with the table of one field, else None (the fields of nested `items` aside)."""
+    if not isinstance(fs, dict) or set(fs) - FIELD_KEYS:
+        return f"a field is a table with only {', '.join(sorted(FIELD_KEYS))}"
+    if type(fs.get("many", False)) is not bool:
+        return "many must be true or false"
+    if len(SHAPES & set(fs)) != 1:
+        return f"needs exactly one of {', '.join(sorted(SHAPES))}"
+    if "type" in fs and fs["type"] not in TYPES:
+        return f"type must be one of {', '.join(sorted(TYPES))}"
+    if "dim" in fs and fs["dim"] not in units.DIMENSIONS:
+        return f"unknown dimension {fs['dim']!r}"
+    if "ref" in fs and fs["ref"] not in (ANY, *prefixes):
+        return f"ref {fs['ref']!r} is not a kind prefix"
+    if "enum" in fs and not (isinstance(fs["enum"], list) and fs["enum"] and all(isinstance(v, str) for v in fs["enum"])):
+        return "enum must be a non-empty list of text"
+    if "items" in fs and not isinstance(fs["items"], dict):
+        return "items must be a table"
+    if "items" in fs and (stray := _stray(fs["items"], {"fields", "required"})):
+        return f"items takes only fields and required, not {stray}"
+    return _bounds_problem(fs)
+
+
+def _schema_problems(schema, where, prefixes):
+    """Problems in the `fields` and `required` of a kind or of nested items."""
+    fields, required, problems = schema.get("fields", {}), schema.get("required", []), []
     if not isinstance(fields, dict):
-        problems.append(f"{where}: fields must be a table")
-        return
-    req = schema.get("required", [])
-    if not isinstance(req, list) or any(r not in fields for r in req):
+        return [f"{where}: fields must be a table"]
+    if not isinstance(required, list) or any(r not in fields for r in required):
         problems.append(f"{where}: required must list declared fields")
     for name, fs in fields.items():
-        w = f"{where}.{name}"
         if not FIELD_NAME.fullmatch(name) or name == "id":
-            problems.append(f"{w}: field names are lowercase words (letters, digits, _), and `id` is implicit")
-            continue
-        if not isinstance(fs, dict) or set(fs) - FIELD_KEYS:
-            problems.append(f"{w}: a field is a table with only {', '.join(sorted(FIELD_KEYS))}")
-            continue
-        if "many" in fs and not isinstance(fs["many"], bool):
-            problems.append(f"{w}: many must be true or false")
-        shapes = [k for k in ("dim", "ref", "enum", "items", "type") if k in fs]
-        if len(shapes) != 1:
-            problems.append(f"{w}: needs exactly one of type, dim, ref, enum, items")
-            continue
-        shape = shapes[0]
-        if shape == "type" and fs["type"] not in TYPES:
-            problems.append(f"{w}: type must be one of {', '.join(sorted(TYPES))}")
-        elif shape == "dim":
-            if fs["dim"] not in units.DIMENSIONS:
-                problems.append(f"{w}: unknown dimension {fs['dim']!r}")
-            for bound in ("min", "max"):
-                if bound in fs:
-                    try:
-                        units.parse(fs[bound], fs["dim"])
-                    except units.UnitError as e:
-                        problems.append(f"{w}: {bound}: {e}")
-        elif shape == "ref" and fs["ref"] != ANY and fs["ref"] not in prefixes:
-            problems.append(f"{w}: ref {fs['ref']!r} is not a kind prefix")
-        elif shape == "enum" and (not isinstance(fs["enum"], list) or not fs["enum"]
-                                  or not all(isinstance(v, str) for v in fs["enum"])):
-            problems.append(f"{w}: enum must be a non-empty list of text")
-        elif shape == "items":
-            if not isinstance(fs["items"], dict):
-                problems.append(f"{w}: items must be a table")
-            else:
-                _schema_problems(fs["items"], w, prefixes, problems, nested=True)
-        if shape in ("dim", "type") and "min" in fs and "max" in fs and not any(p.startswith(f"{w}:") for p in problems):
-            try:
-                low, high = ((units.to_si(fs[b], fs["dim"]) for b in ("min", "max")) if shape == "dim"
-                             else (fs["min"], fs["max"]))
-                if low > high:
-                    problems.append(f"{w}: min is above max")
-            except (units.UnitError, TypeError):
-                pass  # already reported
-        if ("min" in fs or "max" in fs) and shape not in ("dim", "type"):
-            problems.append(f"{w}: min and max apply to dim and int fields only")
-        if shape == "type" and fs["type"] == "int":
-            for bound in ("min", "max"):
-                if bound in fs and type(fs[bound]) is not int:
-                    problems.append(f"{w}: {bound} must be an integer")
-        elif shape == "type" and ("min" in fs or "max" in fs):
-            problems.append(f"{w}: min and max apply to dim and int fields only")
+            why = "field names are lowercase words (letters, digits, _), and `id` is implicit"
+        else:
+            why = _field_problem(fs, prefixes)
+        if why:
+            problems.append(f"{where}.{name}: {why}")
+        elif "items" in fs:
+            problems += _schema_problems(fs["items"], f"{where}.{name}", prefixes)
+    return problems
 
 
 def validate_kinds(kinds):
@@ -201,8 +198,8 @@ def validate_kinds(kinds):
         if not isinstance(kind, dict) or not KIND_NAME.fullmatch(name):
             problems.append(f"kind {name!r}: must be a table with a lowercase name")
             continue
-        if set(kind) - KIND_KEYS:
-            problems.append(f"kind {name}: unknown key(s) {', '.join(sorted(set(kind) - KIND_KEYS))}")
+        if stray := _stray(kind, KIND_KEYS):
+            problems.append(f"kind {name}: unknown key(s) {stray}")
         prefix = kind.get("prefix")
         if not isinstance(prefix, str) or not PREFIX.fullmatch(prefix):
             problems.append(f"kind {name}: prefix must be lowercase letters")
@@ -210,11 +207,11 @@ def validate_kinds(kinds):
             problems.append(f"kind {name}: prefix {prefix!r} already used by {seen[prefix]}")
         else:
             seen[prefix] = name
-        if "sealed" in kind and not isinstance(kind["sealed"], bool):
+        if type(kind.get("sealed", False)) is not bool:
             problems.append(f"kind {name}: sealed must be true or false")
     for name, kind in kinds.items():
         if isinstance(kind, dict):
-            _schema_problems(kind, f"kind {name}", seen, problems)
+            problems += _schema_problems(kind, f"kind {name}", seen)
     return sorted(problems)
 
 
