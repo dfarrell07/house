@@ -60,6 +60,7 @@ def _run(elements, err, kinds):
         stairs.check(eid, item, f, elements, err)
     for eid, (item, f) in of["roofs"].items():
         roofs.check(eid, item, f, err)
+        _floor(eid, item, f, err, "roof")
     for eid, (item, f) in of["slabs"].items():
         _layers(eid, item, f, err, "slab")
         _floor(eid, item, f, err, "slab")
@@ -84,7 +85,7 @@ def _leaving(item):
 
 
 def _floor(eid, item, f, err, what):
-    """The `[outline, *holes]` of a room or a slab, or None when it has none or a problem was found, reported here or before."""
+    """The `[outline, *holes]` of a room, a slab or a roof, or None when it has none or a problem was found, reported here or before."""
     if "holes" in item and "outline" not in item:
         err(f, item, "holes", f"{eid}.holes: a {what} with holes needs an `outline`")
     if item.get("outline") is None or item.get("holes", []) is None:
@@ -109,7 +110,7 @@ def _room(eid, item, f, err):
 
 
 def _holes(eid, item, outline, f, err):
-    """The holes of a room or a slab, or None after reporting the ones that are too many, outside or meeting each other."""
+    """The holes in an outline, or None after reporting the ones that are too many, outside or meeting each other."""
     if geometry.too_many(item["holes"]):
         err(f, item, "holes", f"{eid}.holes: at most {geometry.MAX_HOLES} holes and {geometry.MAX_POINTS} points in all")
         return None

@@ -416,7 +416,7 @@ def _roof(out, eid, item, storey):
     shape = _hung(out, eid, frame, item, roofs.blocks(item, 0.0), up=True)
     roof = out.root(eid, "IfcRoof", _name(eid, item), None, None, out.placement(storey, frame), shape, eid,
                     _Raw(f".{item['form'].upper()}_ROOF."))
-    out.quantities(eid, roof, "Qto_RoofBaseQuantities", [("GrossArea", "IfcQuantityArea", roofs.derived(item).get("area"))])
+    out.quantities(eid, roof, "Qto_RoofBaseQuantities", [("NetArea", "IfcQuantityArea", roofs.derived(item).get("area"))])
     out.status("roofs", item, roof)
     return roof
 

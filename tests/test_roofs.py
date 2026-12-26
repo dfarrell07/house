@@ -96,6 +96,9 @@ class Derived(unittest.TestCase):
         self.close(roof(form="flat", low_side=None, pitch=None), pitch=0, ridge=2.4, area=48)
         self.close(roof(overhang="0.5 m"), pitch=45, ridge=5.4, area=63 * root)  # the overhang adds area, not height
         self.close(roof(form="hip", low_side=None, outline=SIX), pitch=45, ridge=2.4 + 3, area=36 * root)
+        open_ = roof(holes=[[["1 m", "1 m"], ["3 m", "1 m"], ["3 m", "2 m"]]])
+        self.close(open_, pitch=45, ridge=5.4, area=47 * root)
+        self.assertEqual(roofs.underside(open_), roofs.underside(roof()))  # for a wall under it the hole is not there
 
     def test_a_stated_ridge_gives_the_pitch_and_outranks_a_stated_one(self):
         self.close(roof(pitch=None, ridge="5.4 m"), pitch=45, ridge=5.4, area=48 * math.sqrt(2))
@@ -207,6 +210,14 @@ class Checks(RoofCase):
             self.assertEqual(len(found), 1, (fields, found))
 
 
+    def test_a_hole_lies_inside_the_outline_not_only_in_the_overhang(self):
+        self.fine(holes="[[[1 m, 1 m], [2 m, 1 m], [2 m, 2 m]]]")
+        self.roof(overhang="1 m", holes="[[[-0.5 m, 1 m], [-0.2 m, 1 m], [-0.2 m, 2 m]]]")
+        self.assertIn("roof-test.holes[0] is not inside the outline", self.has("roof-test"))
+        self.roof(outline=None, holes="[[[1 m, 1 m], [2 m, 1 m], [2 m, 2 m]]]")
+        self.assertIn("roof-test.holes: a roof with holes needs an `outline`", self.has("roof-test"))
+
+
 class Shown(RoofCase):
     def derived(self):
         return export.build(self.house, KINDS)["derived"].get("roof-test")
@@ -276,6 +287,21 @@ class Solid(RoofCase):
                 edges.update(((a, b), (b, c), (c, a)))
                 self.assertAlmostEqual(math.hypot(*normal), 1, places=5)
             self.assertEqual({e: n for e, n in edges.items() if edges[e[::-1]] != n}, {}, fields)
+
+    def test_a_hole_is_cut_plumb_through_every_plane_it_meets(self):
+        sky, ridge = "[[1 m, 0.5 m], [1.8 m, 0.5 m], [1.8 m, 1.7 m], [1 m, 1.7 m]]", "[[3.4 m, 2.5 m], [4.2 m, 2.5 m], [3.9 m, 3.4 m]]"
+        for fields, plan, holes in (({}, 48, 1.32), ({"overhang": "0.5 m"}, 63, 1.32), ({"form": "hip", "low_side": None}, 48, 1.32),
+                                    ({"form": "shed"}, 48, 1.32), ({"form": "shed", "outline": ELL}, 36, 0.96)):
+            m = self.model(thickness="0.3 m", holes=f"[{sky}]" if fields.get("outline") else f"[{sky}, {ridge}]", **fields)
+            self.assertAlmostEqual(m.volume("roof-test"), (plan - holes) * 0.3 * math.sqrt(2), delta=1e-3, msg=fields)
+            self.assertEqual(m.hits("roof-test", (1.41, 0, 1.1), (0, 1, 0)), 0)  # straight up through the skylight
+            self.assertGreater(m.hits("roof-test", (2.01, 0, 1.13), (0, 1, 0)), 0)
+
+    def test_a_hole_beside_a_seam_leaves_the_roof_whole(self):
+        outline = "[[0 m, 0 m], [12.417213 m, 0 m], [6.208607 m, 1.51396 m], [6.208607 m, 3.02792 m], [0 m, 3.02792 m]]"
+        m = self.model(form="flat", low_side=None, pitch=None, outline=outline, holes="[[[1.8 m, 0.9 m], [1.8 m, 1.2 m], [1.5 m, 1.2 m]]]",
+                       thickness="0.3 m")
+        self.assertAlmostEqual(m.volume("roof-test"), (6.208607 * 3.02792 + 6.208606 * 1.51396 / 2 - 0.045) * 0.3, delta=1e-3)
 
     def test_a_turret_whose_planes_meet_within_a_micrometre_is_closed_too(self):
         corners = ((22.04030, 31.66626), (19.77669, 33.92986), (16.57546, 33.92986), (14.31186, 31.66626), (14.31186, 28.46503),
@@ -354,6 +380,7 @@ class InABuildingModel(RoofCase):
         self.assertEqual((b.all[face][1][1], len(b.all[face][1][2])), (".F.", 2))
         self.assertIn("IFCROOF", {b.all[e][0] for v in b.of("IfcRelDefinesByProperties").values() for e in v[4]})
         self.assertIn("Pset_RoofCommon", b.text)
+        self.assertRegex(b.text, r"IFCQUANTITYAREA\('NetArea',\$,\$,67\.88")
         self.assertIsNone(self.roofs(eaves=None)[1][6])
 
 
