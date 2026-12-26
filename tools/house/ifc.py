@@ -1,8 +1,8 @@
 """`python3 -m tools.house ifc`: the plain spec as a deterministic IFC4 building model (ISO 16739-1:2018, STEP text).
 
 Where glTF holds meshes, this holds a building: a project, a site, buildings, levels and rooms; walls with the openings that void them,
-doors and windows that fill those, stairs with their flights, roofs and furniture. The unit is the metre and z is up. The plan's y runs down
-the page, so plan `(x, y, height)` becomes `(x, -y, height)` and the model looks as drawn, not mirrored.
+doors and windows that fill those, stairs with their flights, roofs, slabs and furniture. The unit is the metre and z is up. The plan's y
+runs down the page, so plan `(x, y, height)` becomes `(x, -y, height)` and the model looks as drawn, not mirrored.
 
 A body is a plan outline pulled upward, and cut off along the planes of the roof when a wall rises to one; the arc of a curved wall stays an
 arc. A GlobalId is the UUIDv5 of an element's id in the namespace of the house's `uuid`, so it is the same in every export and state. The
@@ -15,7 +15,7 @@ import uuid
 from itertools import pairwise
 from typing import NamedTuple
 
-from . import furnishings, geometry, phase, query, roofs, spec, stairs, units, walls
+from . import furnishings, geometry, phase, query, roofs, slabs, spec, stairs, units, walls
 from .geometry import micro
 
 MAGIC = b"ISO-10303-21;"
@@ -220,11 +220,18 @@ class _File:
             self.root(key, entity, None, None, *((many, one) if entity != "IfcRelAggregates" else (one, many)))
 
     def quantities(self, eid, element, name, sizes):
-        """The known sizes of an element: (name, IfcQuantityLength or IfcQuantityArea, value)."""
+        """The known sizes of an element: (name, IfcQuantityLength, IfcQuantityArea or IfcQuantityVolume, value)."""
         found = [self.add(kind, label, None, None, value, None) for label, kind, value in sizes if value is not None]
         if found:
             self.relate(f"{eid}#quantities", "IfcRelDefinesByProperties",
                         self.root(f"{eid}#sizes", "IfcElementQuantity", name, None, None, found), [element])
+
+    def layers(self, eid, item, element):
+        """The `layers` of a wall or a slab as its material."""
+        found = [self.add("IfcMaterialLayer", self.add("IfcMaterial", _label(layer["material"]), None, None),
+                          units.size(layer, "thickness"), *[None] * 5) for layer in item.get("layers", [])]
+        if found:
+            self.relate(f"{eid}#material", "IfcRelAssociatesMaterial", self.add("IfcMaterialLayerSet", found, None, None), [element])
 
     def status(self, kind, item, element):
         if status := phase.status(item, self.elements):
@@ -320,10 +327,7 @@ def _wall(out, eid, wall, openings, storey):
     element = out.root(eid, "IfcWall", _name(eid, wall), None, None, at, shape, eid, None)
     out.quantities(eid, element, "Qto_WallBaseQuantities", [(name, "IfcQuantityLength", v) for name, v in (
         ("Length", length), ("Width", units.size(wall, "thickness")), ("Height", high))])
-    layers = [out.add("IfcMaterialLayer", out.add("IfcMaterial", _label(layer["material"]), None, None), units.size(layer, "thickness"),
-                      *[None] * 5) for layer in wall.get("layers", [])]
-    if layers:
-        out.relate(f"{eid}#material", "IfcRelAssociatesMaterial", out.add("IfcMaterialLayerSet", layers, None, None), [element])
+    out.layers(eid, wall, element)
     out.status("walls", wall, element)
     fills = [_opening(out, oid, item, element, place) for oid, item in openings]
     return [element, *(f for f in fills if f)]
@@ -394,6 +398,22 @@ def _roof(out, eid, item, storey):
     return roof
 
 
+def _slab(out, eid, item, storey):
+    """The outline less its holes, down from the upper face; that outline alone without a thickness."""
+    shape, known, (under, top) = None, slabs.derived(item), slabs.heights(item)
+    if "outline" in item:
+        rings = [[(float(x), float(y), 0.0) for x, y in ring] for ring in geometry.room_rings(item)]
+        shape = out.shape(eid, out.footprint(_PLAN, rings) if under is None else out.body(_PLAN, [(rings, under - top, 0.0)]))
+    form = {"ground": "BASESLAB", "floor": "FLOOR"}.get(item.get("form"), "NOTDEFINED")
+    slab = out.root(eid, "IfcSlab", _name(eid, item), None, None, out.placement(storey, z=top), shape, eid, _Raw(f".{form}."))
+    out.quantities(eid, slab, "Qto_SlabBaseQuantities", [
+        ("Width", "IfcQuantityLength", units.size(item, "thickness")),  # the name the standard gives a slab's thickness
+        ("NetArea", "IfcQuantityArea", known.get("area")), ("NetVolume", "IfcQuantityVolume", known.get("volume"))])
+    out.layers(eid, item, slab)
+    out.status("IfcSlab", item, slab)
+    return slab
+
+
 def _furnishing(out, eid, item, elements, floor):
     """A piece as the few boxes of the glTF model: its footprint without a height, a place only when more is unknown."""
     (x, y), turn = geometry.point(item["at"]), math.radians(furnishings.degrees(item))
@@ -433,6 +453,7 @@ def _build(house_dir, kinds, state):
                 holds += _wall(out, wid, wall, query.of(elements, "openings", wall=wid), floor)
             holds += [_stair(out, sid, item, elements, floor) for sid, item in query.of(elements, "stairs", level=lid)]
             holds += [_roof(out, rid, item, floor) for rid, item in query.of(elements, "roofs", level=lid)]
+            holds += [_slab(out, sid, item, floor) for sid, item in query.of(elements, "slabs", level=lid)]
             storeys.append(out.root(lid, "IfcBuildingStorey", lid, None, None, floor, None, _name(lid, level), _Raw(".ELEMENT."), high))
             out.relate(f"{lid}#rooms", "IfcRelAggregates", storeys[-1], spaces)
             out.relate(f"{lid}#holds", "IfcRelContainedInSpatialStructure", storeys[-1], holds)
