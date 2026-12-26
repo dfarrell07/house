@@ -5,7 +5,7 @@ What the tools make of the spec of a house ([spec-format.md](spec-format.md)): d
 | Command | Gives |
 | --- | --- |
 | `make export` | the whole plain spec as JSON on stdout |
-| `make quantities TABLE=rooms` | one CSV table on stdout: `rooms`, `walls`, `openings`, `materials` or `roofs` |
+| `make quantities TABLE=rooms` | one CSV table on stdout: `rooms`, `walls`, `openings`, `materials`, `roofs` or `slabs` |
 | `make plan [LEVEL=lv-1]` | one level as an SVG floor plan on stdout |
 | `make dxf [LEVEL=lv-1]` | the same level as a CAD drawing (DXF) on stdout |
 | `make gltf [OUT=file.glb]` | a 3D model, in `build/` when `OUT` is left out |
@@ -54,11 +54,12 @@ where the spec does not say. `status` is the one in force ([what goes and what c
   the patch that closes it counts as that wall, and a new one cuts it. A wall that is itself to be demolished has the openings it
   has until then.
 - `openings`: `height_m` is head less sill.
-- `materials`: one row per material, thickness and status of the wall, so what to buy (`new`), what is there and what is stripped
-  out (`demolish`) stay apart. Each layer counts the net area of its wall, so drywall on both sides counts twice, with no
-  allowance for waste. `walls` lists the walls in a total, `walls_without_area` those left out for want of a `path`, or
-  of a measured roof to rise to.
+- `materials`: one row per material, thickness and status of the wall or slab, so what to buy (`new`), what is there and what is
+  stripped out (`demolish`) stay apart. Each layer counts the net area of its wall or slab, so drywall on both sides counts twice,
+  with no allowance for waste. `elements` lists the walls and slabs in a total, `elements_without_area` those left out for want of a
+  `path`, an `outline` or a measured roof to rise to.
 - `roofs`: the derived `pitch`, `ridge` and `area` beside the sizes as written. One roofing square is 100 ft2, or 9.29 m2.
+- `slabs`: area and volume are less the holes. A cubic yard of concrete is 0.765 m3.
 
 Text that a spreadsheet could run as a formula (it starts with `=`, `+`, `-` or `@`, full-width ones too, a tab or a line break)
 gets a `'` in front, and a line break becomes a space.

@@ -1,5 +1,5 @@
-"""`python3 -m tools.house quantities --table T`: rooms, walls, openings, materials or roofs of one house as one CSV
-table, to plan and buy from.
+"""`python3 -m tools.house quantities --table T`: rooms, walls, openings, materials, roofs or slabs of one house as
+one CSV table, to plan and buy from.
 
 Values are exact until the one rounding to three decimals (a millimetre, a litre) when a cell is written, in the unit its column
 names. A cell is empty where the spec does not say. A wall's face is its centreline length times its height, or up to its roof, less its
@@ -11,7 +11,7 @@ import io
 import re
 from fractions import Fraction
 
-from . import geometry, phase, query, roofs, units, walls
+from . import geometry, phase, query, roofs, slabs, units, walls
 
 FORMULA = re.compile(r"[\s\x00]*[=+\-@\uff1d\uff0b\uff0d\uff20]|[\t\r\n]")  # text a spreadsheet may run, = + - @ also in full width
 
@@ -74,9 +74,9 @@ def _walls(found):
 
 
 def _materials(found):
-    net = {row[0]: row[-1] for row in _walls(found)}
-    totals = {}  # (material, thickness, status of the wall) -> [area, ids counted, ids with no known area]
-    for wid, w, status in _of_kind(found, "walls"):
+    net = {**{row[0]: row[-1] for row in _walls(found)}, **{row[0]: row[-2] for row in _slabs(found)}}
+    totals = {}  # (material, thickness, status of the wall or slab) -> [area, ids counted, ids with no known area]
+    for wid, w, status in _of_kind(found, "slabs") + _of_kind(found, "walls"):
         for layer in w.get("layers", []):
             total = totals.setdefault((layer["material"], units.size(layer, "thickness"), status or ""), [None, {}, {}])
             if net[wid] is None:
@@ -97,13 +97,20 @@ def _roofs(found):
         yield rid, r.get("name"), r["level"], r["form"], status, pitch, eaves, ridge, over, thick, area
 
 
+def _slabs(found):
+    for sid, s, status in _of_kind(found, "slabs"):
+        area, volume = map(slabs.derived(s).get, ("area", "volume"))
+        yield sid, s.get("name"), s["level"], s.get("form"), status, slabs.heights(s)[1], units.size(s, "thickness"), area, volume
+
+
 TABLES = {
     "rooms": (_rooms, ("id", "name", "level", "status", "floor_area_m2", "perimeter_m", "height_m", "volume_m3")),
     "walls": (_walls, ("id", "name", "level", "rooms", "status", "length_m", "height_m", "thickness_m", "gross_area_m2",
                        "openings_area_m2", "net_area_m2")),
     "openings": (_openings, ("id", "name", "wall", "form", "status", "width_m", "height_m", "area_m2", "sill_m")),
-    "materials": (_materials, ("material", "thickness_mm", "status", "net_area_m2", "volume_m3", "walls", "walls_without_area")),
+    "materials": (_materials, ("material", "thickness_mm", "status", "net_area_m2", "volume_m3", "elements", "elements_without_area")),
     "roofs": (_roofs, ("id", "name", "level", "form", "status", "pitch_deg", "eaves_m", "ridge_m", "overhang_m", "thickness_m", "area_m2")),
+    "slabs": (_slabs, ("id", "name", "level", "form", "status", "top_m", "thickness_m", "area_m2", "volume_m3")),
 }
 
 

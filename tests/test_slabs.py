@@ -5,7 +5,7 @@ from fractions import Fraction
 
 from support import KINDS, HouseCase
 
-from tools.house import export, query, slabs
+from tools.house import export, quantities, query, slabs
 
 RECT = "[[20 m, 0 m], [28 m, 0 m], [28 m, 6 m], [20 m, 6 m]]"  # beside the example house
 WELL = "[[21 m, 1 m], [25 m, 1 m], [25 m, 2 m], [21 m, 2 m]]"
@@ -91,6 +91,25 @@ class Figures(SlabCase):
             self.more("stairs", f"{STAIR}{path}, status: {status}")
             self.built(**{"level": "lv-2", **fields})
             self.assertEqual(self.last() == lacks, named, (path, status, fields))
+
+    def test_the_table_of_slabs(self):
+        self.built(holes=f"[{WELL}]", form="floor", top="-0.15 m", name="=Porch", status="new")
+        self.assertEqual(quantities.render(self.house, KINDS, "slabs"), "id,name,level,form,status,top_m,thickness_m,area_m2,volume_m3\n"
+                                                                        "slab-test,'=Porch,lv-1,floor,new,-0.150,0.250,44.000,11.000\n")
+        self.built(outline=None, thickness=None)
+        self.assertIn("\nslab-test,,lv-1,,,0.000,,,\n", quantities.render(self.house, KINDS, "slabs"))
+
+    def test_the_layers_count_among_the_materials(self):
+        def drywall():
+            return [row for row in quantities.render(self.house, KINDS, "materials").splitlines() if row.startswith("drywall,")]
+        [was] = drywall()
+        area = 48 + float(was.split(",")[3])
+        self.built(layers=BOARDS)
+        thin, thick = drywall()
+        self.assertEqual(thin, "drywall,10.000,,48.000,0.480,slab-test,")
+        self.assertEqual(thick, f"drywall,12.500,,{area:.3f},{area / 80:.3f},slab-test wall-e-01 wall-i-01 wall-n-02,")
+        self.built(layers=BOARDS, outline=None)
+        self.assertEqual(drywall(), ["drywall,10.000,,,,,slab-test", was + "slab-test"])
 
 
 if __name__ == "__main__":
