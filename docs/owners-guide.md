@@ -35,7 +35,7 @@ Do this once. Skip what you already have.
 2. `xcode-select --install` and accept the pop-up. It installs git and make. Wait until it says it is done.
 3. Install Homebrew from <https://brew.sh> (copy the one line shown there into Terminal). Follow the "Next steps" it prints.
 4. `brew install python age age-plugin-yubikey gh`.
-5. Close Terminal and open a new window, so it finds what you just installed. Check with `python3 --version`: it must say 3.11 or
+5. Close Terminal and open a new window, so it finds what you just installed. Check with `python3 --version`: it must say 3.12 or
    higher.
 6. Make a free GitHub account at <https://github.com> if you have none, and tell the other owner your user name. Then
    `gh auth login` and answer the questions (choose HTTPS and "Login with a web browser").
@@ -43,9 +43,9 @@ Do this once. Skip what you already have.
 
 ## First five minutes
 
-1. `make install` sets everything up. If it stops with a message about Python, redo step 4 and 5 above.
+1. `make install` sets everything up. If it stops with a message about Python, redo steps 4 and 5 above.
 2. `make help` lists what you can do. Targets marked "(owner)" are yours, not the assistant's.
-3. `make gate` runs every check. It should end with `OK`. Run it before you commit anything.
+3. `make gate` runs every check. When one fails, the last line starts with `make: ***`. Run it before you commit anything.
 
 If a command fails, read its last few lines first: they usually say what to do. It is safe to paste the errors from
 `make install` and `make gate` to the other owner or the assistant. Never paste anything you saw after `make unlock`: that
@@ -76,10 +76,10 @@ Needs your YubiKey (a PIN and a touch). Keys are set up once with [keys-runbook.
    it and try again.
 2. Once per computer: `mkdir -p ~/.config/house` and `age-plugin-yubikey --identity > ~/.config/house/identity-human.txt`
    (this is a public handle, not a secret).
-3. `make approve HOUSE=first` the first time, and whenever the keys change. It prints a fingerprint for each key: read them out
+3. `make approve UNIT=first` the first time, and whenever the keys change. It prints a fingerprint for each key: read them out
    to the other owner and continue only if they match.
-4. `make unlock HOUSE=first B=human`, enter the PIN, touch the key. The private files appear in `houses/first/unlocked/human/`.
-5. Edit them. Then `make seal HOUSE=first B=human` (locks them again into the `.age` file) and `make lock HOUSE=first B=human`
+4. `make unlock UNIT=first B=human`, enter the PIN, touch the key. The private files appear in `houses/first/unlocked/human/`.
+5. Edit them. Then `make seal UNIT=first B=human` (locks them again into the `.age` file) and `make lock UNIT=first B=human`
    (removes the open copy).
 6. Commit the changed `.age` file (and its `.sealed-to` file) and open a pull request. Never commit anything from `unlocked/`.
 

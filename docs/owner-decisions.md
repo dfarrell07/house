@@ -72,8 +72,8 @@ something from sealed to plain later is easy, the other way is not.
 
 **Sub-question 1b: file fingerprints.** Photos, manuals, permits and invoices are recorded by a SHA-256 fingerprint of the
 file. Anyone who has the same file (a published manual, a permit copied from a public record) can hash it and confirm it
-belongs to this house; a matched permit can tie the repository to a street address. The schema today allows every fingerprint in
-plain files (option c); the check, while this is open, refuses them all (acts like b).
+belongs to this house; a matched permit can tie the repository to a street address. While this is open the check refuses every
+plain fingerprint, as under b.
 
 - **a.** Seal the fingerprints of photos, scans, permits and drawings; manuals and invoices stay plain. Changes: set
   `media_hashes = "a"`. A plain measurement can no longer point at a sealed fingerprint, so the measurement and evidence checks
@@ -81,7 +81,7 @@ plain files (option c); the check, while this is open, refuses them all (acts li
 - **b.** Seal all fingerprints. Same changes as a, a little more sealed data.
 - **c.** Keep all plain. Nothing to build; a matched permit can name the address.
 
-Recommended: **a**. While 1b is open the check acts like **b**, so nothing fingerprinted can be committed in plain by accident.
+Recommended: **a**.
 
 **Decision:**
 
@@ -101,9 +101,8 @@ whether GitHub itself should demand the second owner's review on those files.
 - The Trust approval check on pull requests: a protected change passes only with an owner's hardware-key signature. It reports
   but does not block until the owner adds a key to `trust/approvers` and protects `main` (both are the owner's steps, in the
   to-do list).
-- `make codeowners A=<handle> B=<handle>` only prints the CODEOWNERS file for option A: GitHub enforces nothing until the
-  repository owner sets the ruleset below. The `trust_review` switch makes `make
-  check` insist on that file once A is chosen.
+- The `trust_review` switch makes `make check` insist on the CODEOWNERS file of option A once A is chosen. GitHub enforces nothing
+  until the repository owner sets the ruleset below.
 - An urgent change (a lost key must be removed) is itself such a change, so decide how that works. With option A and no bypass,
   the other owner must approve it quickly, or the repository owner changes the ruleset for a moment; without A, the owner who
   holds the key acts and tells the other.
@@ -111,11 +110,8 @@ whether GitHub itself should demand the second owner's review on those files.
 **Options.**
 
 - **A. Require the second owner's review on those files.** Changes:
-  - a `.github/CODEOWNERS` file naming both owners for `*.recipients`, `*.sealed-to`, `policy.toml`, `schemas/kinds.toml`,
-    `tools/`, `trust/`, `.claude/`, `.github/`, `.githooks/`, `Makefile`, `requirements*`, `.gitattributes`, `.gitignore`,
-    `foundation.mk`, `foundation.manifest`, `.foundation-managed`, `.copier-answers.yml`, `AGENTS.md`, `CLAUDE.md`,
-    `SECURITY.md`, `docs/foundation.md`, `docs/security.md`, `docs/guard.md`, `docs/keys-runbook.md`, `docs/decisions.md`,
-    `docs/owner-decisions.md`, `docs/trust.md`, `docs/owners-guide.md` and `docs/restore-drill.md`;
+  - the `.github/CODEOWNERS` file that `make codeowners A=<handle> B=<handle>` prints. It names both owners for the lists of keys, the
+    policy, the schema, the tools, the hooks, CI, the pinned packages and the documents about access;
   - repository settings, set by the repository owner: a ruleset that requires review from Code Owners (required approvals
     set to 0, so ordinary changes still merge alone), drops an approval when new commits are pushed and allows no bypass (otherwise the repository
     owner can merge past it);
@@ -177,7 +173,7 @@ account's email unless GitHub's privacy setting is on.
 **What it blocks.** Nothing; it only grows more costly each week, because each new commit and branch adds to what a later
 cleanup would rewrite.
 
-**What exists today.** The exposure has already happened: of the 65 commits on main, 64 carry the first owner's personal email
+**What exists today.** The exposure has already happened: of the 65 commits on main on 2026-12-22, 64 carried the first owner's personal email
 as author or committer (the author, who wrote it, is the noreply address on most; the committer, who recorded it, is the personal address where a
 merge was made on github.com while privacy was off), and the same holds on the other branches and pull-request references. The
 `Signed-off-by` lines already use the noreply address. Once `email` is set to `noreply`, `make check` fails on any computer whose git
@@ -190,7 +186,7 @@ there.
   "Block command line pushes that expose my email"; set git's `user.email` to the noreply address on each machine; set
   `email = "noreply"`. Cost: five minutes each. Limit: history already pushed keeps the old address.
 - **B. Do A, and also recreate the history without the old address.** Changes: rewrite the repository's commits (65 on main,
-  24 branches today, so cheap now and costlier each week) and replace the published copy by force; every clone must be re-cloned. It works only if it
+  24 branches on that day, so cheap now and costlier each week) and replace the published copy by force; every clone must be re-cloned. It works only if it
   covers every branch, and old pull-request references stay fetchable until GitHub Support purges them (or the repository is
   deleted and recreated). Copies already made keep the old commits.
 - **C. Do A and B, and use a separate pseudonymous GitHub account for this repository.** Changes: a new account owns the
