@@ -129,38 +129,8 @@ def layout_problems(root, units, paths, layout):
     return out
 
 
-def _fingerprints(node):
-    """Every mapping at any depth that holds a `sha256`, so elements added by a change set are covered too."""
-    if isinstance(node, dict):
-        if "sha256" in node:
-            yield node
-        for value in node.values():
-            yield from _fingerprints(value)
-    elif isinstance(node, list):
-        for value in node:
-            yield from _fingerprints(value)
-
-
-def media_problems(root, unit, paths, choice):
-    if choice == "c":
-        return []
-    allowed = PLAIN_UNDER_A if choice == "a" else ()  # open counts as b
-    out = []
-    for path in sorted(p for p in paths if p.startswith(f"{unit}/") and spec.is_yaml(p)):
-        if path[len(unit) + 1:].startswith(("sealed/", "unlocked/")):
-            continue
-        try:
-            doc = spec.load_yaml(Path(root) / path)
-        except Exception:  # noqa: BLE001,S112 - the validator reports an unreadable file
-            continue
-        for item in _fingerprints(doc):
-            if item.get("form") not in allowed:
-                out.append(f"{path}:{getattr(item, 'line', '?')}: this file fingerprint belongs in sealed data "
-                           f"(policy.toml [decisions] media_hashes = {choice}; docs/owner-decisions.md 1b)")
-    return out
-
-
 def _mappings(node):
+    """Every mapping in a document, at any depth, so elements added by a change set are covered too."""
     if isinstance(node, dict):
         yield node
         for value in node.values():
@@ -168,6 +138,21 @@ def _mappings(node):
     elif isinstance(node, list):
         for value in node:
             yield from _mappings(value)
+
+
+def _plain_mappings(root, unit, paths):
+    """(path, mapping) for all that the plain YAML files of a house hold. One that does not load is the validator's to report."""
+    plain = sorted(p for p in paths if p.startswith(f"{unit}/") and not p.startswith((f"{unit}/sealed/", f"{unit}/unlocked/")))
+    return [(p, node) for p in plain if spec.is_yaml(p) for node in _mappings(spec.read(Path(root) / p, []))]
+
+
+def media_problems(root, unit, paths, choice):
+    if choice == "c":
+        return []
+    allowed = PLAIN_UNDER_A if choice == "a" else ()  # open counts as b
+    return [f"{spec.at(path, node)}: this file fingerprint belongs in sealed data "
+            f"(policy.toml [decisions] media_hashes = {choice}; docs/owner-decisions.md 1b)"
+            for path, node in _plain_mappings(root, unit, paths) if "sha256" in node and node.get("form") not in allowed]
 
 
 def _says_more(keys):
@@ -211,25 +196,12 @@ def detail_problems(root, unit, paths, choice):
     change set or other records' free text: the private-word screen and the owners are the guard there."""
     if choice == "full":
         return []
-    docs = []
-    for path in sorted(p for p in paths if p.startswith(f"{unit}/") and spec.is_yaml(p)):
-        if path[len(unit) + 1:].startswith(("sealed/", "unlocked/")):
-            continue
-        try:
-            docs.append((path, spec.load_yaml(Path(root) / path)))
-        except Exception:  # noqa: BLE001,S112 - the validator reports an unreadable file
-            continue
-    referrers = {n["id"] for _, doc in docs for n in _mappings(doc) if isinstance(n.get("id"), str)
-                 and any(isinstance(p, dict) and _about_furniture(p) for p in (n, n.get("to"), n.get("expect")))
-                 and not n["id"].startswith(("fur-", "pd-"))}
-    out = []
-    for path, doc in docs:
-        for node in _mappings(doc):
-            why = _detail(node, referrers)
-            if why:
-                out.append(f"{path}:{getattr(node, 'line', '?')}: {why}; plain files hold only form, size and place "
-                           f"(policy.toml [decisions] furnishing_detail = {choice}; docs/owner-decisions.md 6)")
-    return out
+    nodes = _plain_mappings(root, unit, paths)
+    referrers = {n["id"] for _, n in nodes if isinstance(n.get("id"), str) and not n["id"].startswith(("fur-", "pd-"))
+                 and any(isinstance(p, dict) and _about_furniture(p) for p in (n, n.get("to"), n.get("expect")))}
+    return [f"{spec.at(path, node)}: {why}; plain files hold only form, size and place "
+            f"(policy.toml [decisions] furnishing_detail = {choice}; docs/owner-decisions.md 6)"
+            for path, node in nodes if (why := _detail(node, referrers))]
 
 
 PLAIN_INVENTORY = "fixtures/example/inventory/inventory.yml"
@@ -248,16 +220,9 @@ def inventory_problems(root, units, paths):
         if named and low.startswith((units.lower() + "/", "fixtures/")) and not bundle.fullmatch(low):
             out.append(f"{path}: inventory is sealed data: only {PLAIN_INVENTORY} (fiction) may be plain")
             continue
-        if not spec.is_yaml(low):
-            continue
-        try:
-            doc = spec.load_yaml(Path(root) / path)
-        except Exception:  # noqa: BLE001,S112 - the validator reports an unreadable file
-            continue
-        for node in _mappings(doc):
-            eid = node.get("id")
-            if isinstance(eid, str) and eid.startswith(("box-", "it-")):
-                out.append(f"{path}:{getattr(node, 'line', '?')}: a container or item belongs in sealed data only")
+        for node in _mappings(spec.read(Path(root) / path, [])) if spec.is_yaml(path) else []:
+            if str(node.get("id")).startswith(("box-", "it-")):
+                out.append(f"{spec.at(path, node)}: a container or item belongs in sealed data only")
     return out
 
 
