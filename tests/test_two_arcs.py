@@ -1,19 +1,13 @@
 """Openings on a wall of two arcs, alone or with a straight piece between them: the check, the export, the plan and the model."""
 
 import math
-import sys
 import unittest
-import xml.etree.ElementTree as ET
 from itertools import pairwise
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS
+from test_gltf import Built, turned
 
-from test_gltf import Built, turned  # noqa: E402
-from test_schema import KINDS  # noqa: E402
-
-from tools.house import export, plan  # noqa: E402
+from tools.house import export
 
 LONG, SHORT = 5 * math.asin(4 / 5), 2.6 * math.asin(12 / 13)  # 4 m chord bowing 1 m: radius 2.5 m; 2.4 m bowing 0.8 m: 1.3 m
 TWO, BENT, BACK = [(0, 0), (4, 0), (6.4, 0)], [(0, 0), (4, 0), (4, 1.5), (6.4, 1.5)], [(0, 0), (4, 0), (4, 1.5), (1.6, 1.5)]
@@ -40,11 +34,14 @@ def walk(path, bulges, along):
 
 
 class TwoArcs(Built):
+    def setUp(self):
+        super().setUp()
+        self.example = (self.house / "spec" / "structure.yml").read_text()
+
     def wall(self, name, second=None, first=None):
         """wall-n-01 as in WALLS, its window 1.2 m wide at offset `second` (by default 0.6 m into the second arc) and op-first at `first`."""
         path, bulges, starts = WALLS[name]
-        text = (ROOT / "fixtures" / "example" / "spec" / "structure.yml").read_text()
-        (self.house / "spec" / "structure.yml").write_text(text)
+        (self.house / "spec" / "structure.yml").write_text(self.example)
         points = ", ".join(f"[{x} m, {y} m]" for x, y in path)
         self.edit("structure.yml", "path: [[0 m, 0 m], [4 m, 0 m]]", f"path: [{points}]\n    bulges: [{', '.join(f'{s} m' for s in bulges)}]")
         second = f"{starts + 0.6:.2f}" if second is None else second
@@ -61,11 +58,11 @@ class TwoArcs(Built):
                     check(*self.wall(name, first=first))
 
     def test_openings_within_one_arc_or_touching_a_vertex_are_fine(self):
-        self.each(lambda *_: self.assertEqual(self.problems(), []))
+        self.each(lambda *_: self.fine())
         for name, (_, _, starts) in WALLS.items():  # one ends where the first arc does, the other starts where the second does
             with self.subTest(wall=name):
                 self.wall(name, first=f"{LONG - 1.2:.4f}", second=f"{starts:.4f}")
-                self.assertEqual(self.problems(), [])
+                self.fine()
 
     def test_an_opening_across_a_vertex_or_past_the_second_arc_is_refused(self):
         for name, (_, _, starts) in WALLS.items():
@@ -87,10 +84,9 @@ class TwoArcs(Built):
 
     def test_the_plan_draws_each_opening_on_its_own_arc(self):
         def check(path, bulges, windows):
-            root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS))
+            _, by_id = self.drawn()
             for eid, offset in windows.items():
-                group = next(e for e in root.iter() if e.get("id") == eid)
-                gap = next(e for e in group.iter() if e.tag.endswith("polyline")).get("points").split()
+                gap = next(e for e in by_id[eid].iter() if e.tag.endswith("polyline")).get("points").split()
                 for k, point in enumerate(gap):
                     x, y, _ = walk(path, bulges, offset + 1.2 * k / (len(gap) - 1))
                     self.assertLess(math.dist((x * 1000, y * 1000), map(float, point.split(","))), 0.1, (eid, k))  # mm, drawn to 0.1
