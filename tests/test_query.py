@@ -1,29 +1,14 @@
 """The agent commands: show, refs, list and new (a stub that fails validation until it is filled in)."""
 
 import shutil
-import sys
-import tempfile
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, ROOT, HouseCase
 
-from tools.house import query, spec  # noqa: E402
-
-KINDS = spec.load_kinds(ROOT / "schemas" / "kinds.toml")
+from tools.house import query, spec
 
 
-class Query(unittest.TestCase):
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
-        self.house = self.tmp / "example"
-        shutil.copytree(ROOT / "fixtures" / "example", self.house)
-
-    def problems(self):
-        return spec.validate_house(self.house, KINDS)
-
+class Query(HouseCase):
     def test_show_prints_the_element_and_what_points_at_it(self):
         out = query.show(self.house, KINDS, "cir-07")
         self.assertIn("systems.yml:3 (circuits)", out)
@@ -74,7 +59,7 @@ class Query(unittest.TestCase):
         self.assertTrue(any("rm-den.level" in p and "TODO" in p for p in problems), problems)
         text = path.read_text()
         path.write_text(text.replace("level: TODO", "level: lv-1"))
-        self.assertEqual(self.problems(), [])
+        self.fine()
         self.assertEqual(text.count("\nrooms:\n"), 1)
         self.assertLess(text.index("rm-den"), text.index("walls:"))
 

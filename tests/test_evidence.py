@@ -1,9 +1,8 @@
 """Evidence and measurements: media fingerprints, dated and hashed fields, measurements checked against adopted values."""
 
-import shutil
 import unittest
 
-from support import ROOT, HouseCase
+from support import HouseCase
 
 from tools.house import __main__ as cli
 
@@ -115,9 +114,7 @@ class Measurements(HouseCase):
 
 class FingerprintsAreNotWarnings(HouseCase):
     def test_a_media_hash_gives_no_value_shape_warning_but_a_loose_hex_run_does(self):
-        root = self.tmp / "root"
-        shutil.copytree(self.house, root / "fixtures" / "example")
-        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
+        root = self.checkout()
         rel = "fixtures/example/spec/structure.yml"
         self.assertEqual(cli.warnings(root, [rel]), [])
         path = root / rel

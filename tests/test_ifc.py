@@ -1,25 +1,16 @@
 """The IFC4 building model: sound STEP text, stable GlobalIds, and walls, rooms and doors where the plan and the glTF model have them."""
 
-import io
 import math
 import re
-import shutil
-import sys
 import unittest
 import uuid
 from collections import Counter
-from contextlib import redirect_stderr, redirect_stdout
-from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, HouseCase
+from test_gltf import Model
 
-from test_gltf import Model  # noqa: E402
-from test_schema import KINDS, HouseCase  # noqa: E402
-
-from tools.house import __main__ as cli  # noqa: E402
-from tools.house import doors, gltf, ifc, query, spec, states, walls  # noqa: E402
+from tools.house import doors, gltf, ifc, query, spec, states, walls
 
 UUID = "d17955e1-e678-4893-8514-a10b849594e3"  # of the example house
 TOKEN = re.compile(r"\s*(?:#(\d+)|'((?:[^']|'')*)'|(\.\w+\.)|([A-Z]\w*)(?=\()|(-?\d+\.\d*(?:E-?\d+)?|-?\d+)|([(),$*]))")
@@ -160,15 +151,14 @@ def arc(a, b, c, steps):
 
 class Built(HouseCase):
     def blob(self, **kw):
-        self.assertEqual(self.problems(), [])
+        self.fine()
         return ifc.render(self.house, KINDS, **kw)
 
     def built(self):
         return Building(self.blob())
 
     def close(self, got, wanted, delta=2e-6):
-        for a, b in zip(got, wanted, strict=True):
-            self.assertAlmostEqual(a, b, delta=delta, msg=f"{got} != {wanted}")
+        super().close(got, wanted, delta)  # text keeps more digits than the 3D model
 
     def north(self, path, window=WINDOW, more=""):
         """The wall wall-n-01, 140 mm thick and 2.4 m high, with another path, and the window in it."""
@@ -547,48 +537,33 @@ class Stairs(Built):
 
 
 class Command(HouseCase):
-    def command(self, *args):
-        root = self.tmp / "root"
-        shutil.rmtree(root, ignore_errors=True)
-        shutil.copytree(self.house, root / "fixtures" / "example")
-        shutil.copytree(ROOT / "schemas", root / "schemas")
-        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
-        out, err = io.StringIO(), io.StringIO()
-        real, cli.run_query.__defaults__ = cli.run_query.__defaults__, (root,)
-        try:
-            with redirect_stdout(out), redirect_stderr(err):
-                code = cli.main(["ifc", "--house", "example", *args])
-        finally:
-            cli.run_query.__defaults__ = real
-        return code, out.getvalue(), err.getvalue(), root
-
     def test_writes_under_build_by_default_or_to_the_named_file(self):
-        code, out, _, root = self.command()
-        path = root / "build" / "example.ifc"
+        code, out, _ = self.command("ifc")
+        path = self.tmp / "root" / "build" / "example.ifc"
         self.assertEqual((code, out), (0, f"{path}\n"))
         self.assertEqual(path.read_bytes(), ifc.render(self.house, KINDS))
-        code, _, _, root = self.command("--state", "kitchen-reno")
-        self.assertIn(b"'kitchen-reno'", (root / "build" / "example_kitchen-reno.ifc").read_bytes())
+        self.command("ifc", state="kitchen-reno")
+        self.assertIn(b"'kitchen-reno'", (self.tmp / "root" / "build" / "example_kitchen-reno.ifc").read_bytes())
         target = self.tmp / "x.ifc"
         for _ in range(2):  # and over an older one
-            self.assertEqual(self.command("--out", str(target))[0], 0)
+            self.assertEqual(self.command("ifc", out=str(target))[0], 0)
             self.assertEqual(target.read_bytes(), ifc.render(self.house, KINDS))
 
     def test_replaces_only_an_ifc_file_and_writes_no_other(self):
         other = self.tmp / "other.ifc"
         other.write_text("notes")
         for out, word in ((other, "not an IFC model"), (self.tmp / "x.glb", "must end in .ifc"), (self.tmp / "root" / "x.ifc", "under build/")):
-            code, _, err, _ = self.command("--out", str(out))
+            code, _, err = self.command("ifc", out=str(out))
             self.assertEqual(code, 1)
             self.assertIn(word, err)
         self.assertEqual(other.read_text(), "notes")
 
     def test_refuses_a_spec_that_fails_its_checks(self):
         self.edit("structure.yml", WINDOW, WINDOW.replace("1 m", "9 m"))
-        code, out, err, root = self.command()
+        code, out, err = self.command("ifc")
         self.assertEqual((code, out), (1, ""))
         self.assertIn("op-n-window", err)
-        self.assertFalse((root / "build").exists())
+        self.assertFalse((self.tmp / "root" / "build").exists())
 
 
 if __name__ == "__main__":

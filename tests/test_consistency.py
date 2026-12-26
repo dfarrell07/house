@@ -1,35 +1,18 @@
 """Checks that two fields which say the same thing in different ways agree (tools/house/checks.py, tools/house/furnishings.py)."""
 
-import sys
 import time
 import unittest
 from fractions import Fraction
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import HouseCase, pts
+from test_states import StateCase
 
-from test_schema import HouseCase  # noqa: E402
-from test_states import StateCase  # noqa: E402
-
-from tools.house import checks, geometry  # noqa: E402
+from tools.house import checks, geometry
 
 HUGE = "1" + "0" * 400
 
 
-class Consistency(HouseCase):
-    def one(self, *words):
-        """The only problem of the house, which names all the words."""
-        found = self.problems()
-        self.assertEqual(len(found), 1, found)
-        for w in words:
-            self.assertIn(w, found[0])
-
-    def fine(self):
-        self.assertEqual(self.problems(), [])
-
-
-class Layers(Consistency):
+class Layers(HouseCase):
     def with_layers(self, *thicknesses):
         rows = ", ".join(f"{{material: board, thickness: {t}}}" for t in thicknesses)
         self.edit("structure.yml", "  - id: wall-n-01\n", f"  - id: wall-n-01\n    layers: [{rows}]\n")
@@ -62,10 +45,6 @@ class Layers(Consistency):
     def test_a_huge_layer_is_a_problem_not_a_traceback(self):
         self.with_layers(f"{HUGE} mm")
         self.one("wall-n-01.layers add up to a huge value mm")
-
-
-def pts(*xy):
-    return [(Fraction(x), Fraction(y)) for x, y in xy]
 
 
 def box(x, y, width, depth):
@@ -107,7 +86,7 @@ class SharedArea(unittest.TestCase):
         self.assertEqual(self.both(around, around), 91)
 
 
-class RoomsOverlap(Consistency):
+class RoomsOverlap(HouseCase):
     OFFICE = "outline: [[-3 m, 0 m], [0 m, 0 m], [0 m, 3 m], [-3 m, 3 m]]"
     KITCHEN = "outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]"
 
@@ -171,7 +150,7 @@ class RoomsOverlap(Consistency):
         self.assertEqual(len(found), 1, found)
 
 
-class Bounds(Consistency):
+class Bounds(HouseCase):
     NORTH = "    bounds: [rm-kitchen]\n    thickness: 140 mm\n    height: 2.4 m\n    path: [[0 m, 0 m], [4 m, 0 m]]\n"
 
     def north(self, path, more=""):
@@ -259,7 +238,7 @@ class Near(unittest.TestCase):
         self.assertTrue(geometry.near(pts((-2, 1), (1, -2)), box(0, 0, 4, 3), 0.71))
 
 
-class Orders(Consistency):
+class Orders(HouseCase):
     def levels(self, *rows):
         """More levels: (id, order, elevation, anything else)."""
         text = "".join(f"  - {{id: {i}, building: bld-main, order: {o}, elevation: {e}{''.join(more)}}}\n" for i, o, e, *more in rows)
@@ -312,7 +291,7 @@ class Orders(Consistency):
                 self.one(f"lv-2.{key}")
 
 
-class Headroom(Consistency):
+class Headroom(HouseCase):
     SHELVING = "    height: 1.8 m\n    shelves: 4\n"
 
     def shelving(self, text):
@@ -386,7 +365,7 @@ class Headroom(Consistency):
         self.assertEqual(len(self.problems()), 1)
 
 
-class DeviceRoom(Consistency):
+class DeviceRoom(HouseCase):
     def fridge(self, more="", device="dev-fridge", room="rm-living", at="[6 m, 2 m]"):
         self.edit("structure.yml", "products:\n", f"  - {{id: fur-fridge, room: {room}, form: appliance, at: {at}, device: {device}{more}}}\nproducts:\n")
 
@@ -415,7 +394,7 @@ class DeviceRoom(Consistency):
                 self.edit("systems.yml", f"circuit: cir-07\n    room: {room}", "circuit: cir-07\n    room: rm-kitchen")
 
 
-class OpeningStatus(Consistency):
+class OpeningStatus(HouseCase):
     def statuses(self, wall, opening):
         self.edit("structure.yml", "    status: existing\n", f"    status: {wall}\n")
         self.edit("structure.yml", "    name: Kitchen window\n", f"    name: Kitchen window\n    status: {opening}\n")

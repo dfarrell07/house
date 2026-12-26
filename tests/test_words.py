@@ -1,18 +1,14 @@
 """Private-word screening (tools/house/words.py). Every word and name here is made up."""
 
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
+from support import git
+
 from tools.house import words
 
 WORD = "Zyxwood Lane"  # a made-up street
-
-
-def git(root, *args):
-    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
-                    "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args], check=True, capture_output=True)
 
 
 class Repo(unittest.TestCase):

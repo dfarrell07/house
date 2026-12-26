@@ -1,22 +1,14 @@
 """Future states: compare-and-swap change sets, derived specs under the same validator, diff, export and refusals."""
 
-import io
 import json
 import shutil
-import sys
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, ROOT, SEALED, HouseCase
 
-from test_schema import KINDS, HouseCase  # noqa: E402
+from tools.house import __main__ as cli
+from tools.house import export, spec, states
 
-from tools.house import __main__ as cli  # noqa: E402
-from tools.house import export, spec, states  # noqa: E402
-
-SEALED = {"address", "camera", "door_code", "code"}
 LAYOUT, FITTINGS = "kitchen-reno/changes/cs-kitchen-layout.yml", "kitchen-reno/changes/cs-kitchen-fittings.yml"
 MARK = "Hunter2Secret 7731"
 HEAD = "schema_version: 1\nintent: i\nrationale: r\noperations:\n"
@@ -330,41 +322,25 @@ class States(StateCase):
 
 
 class Commands(StateCase):
-    def run_cli(self, cmd, **kw):
-        root = self.tmp / "root"
-        shutil.rmtree(root, ignore_errors=True)
-        shutil.copytree(self.house, root / "fixtures" / "example", symlinks=True)
-        shutil.copytree(ROOT / "schemas", root / "schemas")
-        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
-        args = type("A", (), {"cmd": cmd, "house": "example", "level": None, "state": "kitchen-reno", **kw})()
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            code = cli.run_query(args, root=root)
-        return code, out.getvalue(), err.getvalue()
-
     def test_export_plan_and_diff_take_a_state(self):
         for cmd, word in (("export", '"state": "kitchen-reno"'), ("plan", "future state kitchen-reno"), ("state-diff", "added\tcir-08")):
-            code, out, err = self.run_cli(cmd)
+            code, out, err = self.command(cmd, state="kitchen-reno")
             self.assertEqual((code, err), (0, ""), cmd)
             self.assertIn(word, out)
-        self.assertEqual(self.run_cli("export", state="as-built")[1], self.run_cli("export", state=None)[1])
+        self.assertEqual(self.command("export", state="as-built")[1], self.command("export")[1])
 
     def test_a_bad_state_prints_no_output(self):
         self.change(LAYOUT, "width: 1.2 m, sill", "width: 1.3 m, sill")
         for cmd in ("export", "plan", "state-diff"):
-            code, out, err = self.run_cli(cmd)
+            code, out, err = self.command(cmd, state="kitchen-reno")
             self.assertEqual((code, out), (1, ""), cmd)
             self.assertIn("op-n-window", err)
-        self.assertEqual(self.run_cli("export", state="nope")[0], 1)
-        self.assertEqual(self.run_cli("export", state="../x")[0], 1)
+        self.assertEqual(self.command("export", state="nope")[0], 1)
+        self.assertEqual(self.command("export", state="../x")[0], 1)
 
     def test_check_validates_every_state(self):
         self.change(LAYOUT, "width: 1.2 m, sill", "width: 1.3 m, sill")
-        root = self.tmp / "root"
-        shutil.copytree(self.house, root / "fixtures" / "example")
-        shutil.copytree(ROOT / "schemas", root / "schemas")
-        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
-        problems = cli.check(root, git_root=ROOT)
+        problems = cli.check(self.checkout(), git_root=ROOT)
         self.assertTrue(any("op-n-window" in p for p in problems), problems)
 
 
