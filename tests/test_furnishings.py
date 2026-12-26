@@ -15,6 +15,12 @@ class Checks(HouseCase):
         self.edit("structure.yml", "at: [-1.5 m, 1.2 m]", "at: [1.5 m, 1.2 m]")
         self.has("fur-chair.at is outside the outline of rm-office")
 
+    def test_a_centre_may_be_on_the_edge_within_a_millimetre(self):
+        self.edit("structure.yml", "    width: 0.6 m\n    depth: 0.6 m\n", "")  # an unmeasured chair crosses no wall
+        for at, why in (("0 m, 1.2 m", None), ("1 mm, 1.2 m", None), ("1.1 mm, 1.2 m", "outside the outline of rm-office"), ("0 m, 0 m", None)):
+            with self.subTest(at=at), self.edited("structure.yml", "at: [-1.5 m, 1.2 m]", f"at: [{at}]"):
+                self.one(f"fur-chair.at is {why}") if why else self.fine()
+
     def test_a_piece_may_touch_a_wall_face_but_not_cross_it(self):
         self.edit("structure.yml", "at: [-1.5 m, 0.48 m]", "at: [-1.5 m, 0.47 m]")  # back exactly on the face at y = 0.07
         self.fine()
