@@ -8,11 +8,12 @@ every YAML file of a house. A problem never repeats a value from a file.
 """
 
 import contextlib
-import json
 import math
+import operator
 import re
 import tempfile
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 
 import yaml
@@ -23,12 +24,9 @@ from .redact import known_prefixes, shown_id, shown_name, shown_value
 AS_BUILT = "as-built"
 CHANGE_SET = re.compile(r"^cs(-[a-z0-9]+)+$", re.ASCII)
 STATE_KEYS = {"schema_version", "name", "notes", "base", "changes", "checks"}
-DERIVED_CHECK_KEYS = {"id", "derived", "is", "value"}
 CHANGE_KEYS = {"schema_version", "intent", "rationale", "operations", "checks"}
 CHANGE_REQUIRED = CHANGE_KEYS - {"checks"}
-CHECK_KEYS = {"id", "field", "is", "value"}
-COMPARE = {"lt": lambda a, b: a < b, "le": lambda a, b: a <= b, "eq": lambda a, b: a == b,
-           "ge": lambda a, b: a >= b, "gt": lambda a, b: a > b}
+COMPARE = {"lt": operator.lt, "le": operator.le, "eq": operator.eq, "ge": operator.ge, "gt": operator.gt}
 OP_KEYS = {"add": {"op", "kind", "element"}, "set": {"op", "id", "expect", "to"}, "remove": {"op", "id", "expect"}}
 CONTAINERS = {"buildings", "levels"}  # everything stands in them, so `diff` never counts them as touched or touching
 LIST_INDEX = re.compile(r"\[[0-9]+\]")
@@ -52,6 +50,8 @@ def _document(path, keys, required):
         raise StateError(*problems)
     problems = [f"{path}: unknown key {shown_name(k)}" for k in doc if k not in keys]
     problems += [f"{path}: missing key {k!r}" for k in sorted(required) if k not in doc]
+    if "checks" in doc and (not isinstance(doc["checks"], list) or not doc["checks"]):
+        problems.append(f"{path}: checks must be a non-empty list when present")
     if problems:
         raise StateError(*problems)
     return doc
@@ -65,8 +65,6 @@ def _state(house_dir, sid):
             raise StateError(f"{p}: must not be a symlink")
     path = folder / "state.yml"
     doc = _document(path, STATE_KEYS, {"base", "changes"})
-    if "checks" in doc and (not isinstance(doc["checks"], list) or not doc["checks"]):
-        raise StateError(f"{path}: checks must be a non-empty list when present")
     base, listed = doc["base"], doc["changes"]
     named = isinstance(base, str) and spec.SLUG.fullmatch(base) and (house_dir / "states" / base / "state.yml").is_file()
     if base != AS_BUILT and not named:
@@ -88,8 +86,6 @@ def _state(house_dir, sid):
                 raise StateError(f"{cs_path}: {key} must be a sentence, got {shown_value(cs[key])}")
         if not isinstance(cs["operations"], list) or not cs["operations"]:
             raise StateError(f"{cs_path}: operations must be a non-empty list")
-        if "checks" in cs and (not isinstance(cs["checks"], list) or not cs["checks"]):
-            raise StateError(f"{cs_path}: checks must be a non-empty list when present")
         changes.append((cs_path, cs))
     return base, changes
 
@@ -117,6 +113,11 @@ def _same(a, b):
     if isinstance(a, list):
         return isinstance(b, list) and len(a) == len(b) and all(map(_same, a, b))
     return type(a) is type(b) and a == b
+
+
+def _differ(a, b):
+    """The keys whose value is not the same in two mappings, or missing in one of them."""
+    return sorted(k for k in a.keys() | b.keys() if k not in a or k not in b or not _same(a[k], b[k]))
 
 
 def _operate(op, elements, gone, kinds):
@@ -149,12 +150,9 @@ def _operate(op, elements, gone, kinds):
     kind, data = elements[eid]
     expect = op["expect"]
     if name == "remove":
-        current = {k: v for k, v in data.items() if k != "id"}
         if not isinstance(expect, dict):
             return "`expect` must be the element's fields, all of them, without `id`"
-        fields = current.keys() | expect.keys()
-        differ = sorted(k for k in fields if k not in current or k not in expect or not _same(current[k], expect[k]))
-        if differ:
+        if differ := _differ({k: v for k, v in data.items() if k != "id"}, expect):
             return f"{shown_id(eid)} is not what `expect` says (fields: {', '.join(map(shown_name, differ))})"
         del elements[eid]
         gone.add(eid)
@@ -162,75 +160,65 @@ def _operate(op, elements, gone, kinds):
     to = op["to"]
     if not isinstance(expect, dict) or not isinstance(to, dict) or not to or expect.keys() != to.keys() or "id" in to:
         return "`expect` and `to` must name the same fields (at least one, never `id`)"
-    differ = sorted(k for k in expect if not _same(data.get(k), expect[k]))  # an absent field reads as null
-    if differ:
+    if differ := _differ({k: data.get(k) for k in expect}, expect):  # an absent field reads as null
         return f"{shown_id(eid)} is not what `expect` says (fields: {', '.join(map(shown_name, differ))})"
     new = {**data, **query.plain(to)}
     elements[eid] = (kind, {k: v for k, v in new.items() if v is not None or k not in to})  # `to: null` drops the field
     return None
 
 
-def _check(check, elements):
-    """Why a `checks:` entry does not hold after a change set, else None. Quantities compare in SI; other values compare as written."""
-    if not isinstance(check, dict) or set(check) != CHECK_KEYS:
-        return f"a check takes exactly {', '.join(sorted(CHECK_KEYS))}"
-    eid, field, how, want = check["id"], check["field"], check["is"], check["value"]
+def _check(check, key, sides):
+    """Why one entry of `checks:` does not hold, else None. `key` says what it is about, a `field` or a value that is `derived`;
+    `sides(id, name, how, value)` gives the two numbers to compare, or raises a ValueError that says why there are none."""
+    keys = {"id", key, "is", "value"}
+    if not isinstance(check, dict) or set(check) != keys:
+        return f"a check takes exactly {', '.join(sorted(keys))}"
+    eid, name, how = check["id"], check[key], check["is"]
     if not isinstance(how, str) or how not in COMPARE:
         return f"`is` must be one of {', '.join(COMPARE)}"
-    if not isinstance(field, str) or field == "id":
-        return "`field` must name a field other than `id`"
-    entry = elements.get(eid) if isinstance(eid, str) else None
-    if entry is None:
-        return f"check: no element {shown_id(eid)} after this change set"
-    have = entry[1].get(field)
-    if have is None:
-        return f"check: {shown_id(eid)} has no field {shown_name(field)}"
+    label = f"{shown_id(eid)}.{shown_name(name)}"
     try:
-        a, b = units.parse(have), units.parse(want)
-        if a[2] != b[2]:
-            return f"check: {shown_id(eid)}.{shown_name(field)} is a {a[2]}, the value is a {b[2]}"
-        a, b = units.to_si(have), units.to_si(want)
+        have, want = sides(eid, name, how, check["value"])
+    except ValueError as e:
+        return f"check: {label}: {e}"
+    return None if COMPARE[how](have, want) else f"check failed: {label} is not {how} the value"
+
+
+def _as_written(elements, eid, field, how, want):
+    """The sides of a check after a change set: in SI, exact. What is no quantity is only the same as written, or not."""
+    if not isinstance(eid, str) or eid not in elements:
+        raise ValueError("no element of this id after this change set")
+    if not isinstance(field, str) or field == "id":
+        raise ValueError("`field` must name a field other than `id`")
+    have = elements[eid][1].get(field)
+    if have is None:
+        raise ValueError("the element has no field of this name")
+    try:
+        dim, other = units.parse(have)[2], units.parse(want)[2]
     except units.UnitError:
         if how != "eq":
-            return f"check: `{how}` compares quantities, and {shown_id(eid)}.{shown_name(field)} or the value is not one"
-        a, b = None, None
-        if not _same(have, want):
-            return f"check failed: {shown_id(eid)}.{shown_name(field)} is {shown_value(have)}, expected {shown_value(want)}"
-    if a is not None and not COMPARE[how](a, b):
-        return (f"check failed: {shown_id(eid)}.{shown_name(field)} is {shown_value(have)}, "
-                f"expected it {how} {shown_value(want)}")
-    return None
+            raise ValueError(f"`{how}` compares quantities, and the field or the value is not one") from None
+        return _same(have, want), True
+    if dim != other:
+        raise ValueError(f"the field is a {dim}, the value is a {other}")
+    return units.to_si(have), units.to_si(want)
 
 
-def _derived_check(check, derived):
-    """Why a state-level check on a derived value does not hold, else None. `derived` is the export's `derived` mapping."""
-    if not isinstance(check, dict) or set(check) != DERIVED_CHECK_KEYS:
-        return f"a check takes exactly {', '.join(sorted(DERIVED_CHECK_KEYS))}"
-    eid, name, how, want = check["id"], check["derived"], check["is"], check["value"]
-    if not isinstance(how, str) or how not in COMPARE:
-        return f"`is` must be one of {', '.join(COMPARE)}"
-    entry = derived.get(eid) if isinstance(eid, str) else None
-    if not isinstance(name, str) or entry is None or name not in entry:
-        return f"check: {shown_id(eid)} has no derived value {shown_name(name)}"
-    shape = entry[name]
-    if not isinstance(shape, dict) or isinstance(shape.get("si"), bool) or not isinstance(shape.get("si"), int | float) \
-            or not isinstance(shape.get("unit"), str):
-        return f"check: {shown_id(eid)}.{shown_name(name)} has no number (a capacity of zero or an overflow)"
-    have, unit = float(shape["si"]), shape["unit"]
+def _worked_out(derived, eid, name, _, want):
+    """The sides of a check on the finished state. `derived` is the part of the export of that name: floats, so nearly equal is equal."""
+    found = derived.get(eid, {}).get(name) if isinstance(eid, str) and isinstance(name, str) else None
+    if found is None:
+        raise ValueError("there is no derived value of this name")
+    have, unit = found["si"], found["unit"]
+    if have is None:
+        raise ValueError("it has no number (a capacity of zero or an overflow)")
+    if unit == "1" and type(want) not in (int, float):
+        raise ValueError("it is a ratio: the value is a plain number")
     try:
-        if unit == "1":  # a ratio is written as a plain number
-            if isinstance(want, bool) or not isinstance(want, int | float) or not math.isfinite(want):
-                return f"check: {shown_id(eid)}.{shown_name(name)} is a ratio: the value is a plain number"
-            goal = float(want)
-        else:
-            goal = float(units.to_si(want, units.UNITS[unit][0]))
-    except (units.UnitError, KeyError, OverflowError):
-        return (f"check: the value does not fit {shown_id(eid)}.{shown_name(name)} "
-                "(a quantity of the same dimension, or a plain number for a ratio)")
-    near = math.isclose(have, goal, rel_tol=1e-9, abs_tol=1e-12)
-    holds = {"eq": near, "lt": have < goal and not near, "gt": have > goal and not near,
-             "le": have < goal or near, "ge": have > goal or near}[how]
-    return None if holds else f"check failed: {shown_id(eid)}.{shown_name(name)} is not {how} the value"
+        goal = float(want if unit == "1" else units.to_si(want, units.UNITS[unit][0]))
+    except (units.UnitError, OverflowError):
+        raise ValueError("the value does not fit: it is a quantity of the same dimension") from None
+    return have, have if math.isclose(have, goal, rel_tol=1e-9, abs_tol=1e-12) else goal
 
 
 def as_built(house_dir, kinds):
@@ -246,13 +234,11 @@ def apply(house_dir, kinds, sid):
     gone = spec.retired(house_dir, kinds)
     for path, doc in _chain(house_dir, sid):
         for number, op in enumerate(doc["operations"], 1):
-            why = _operate(op, elements, gone, kinds)
-            if why:
-                raise StateError(f"{path}:{getattr(op, 'line', doc.lines.get('operations'))}: operation {number}: {why}")
+            if why := _operate(op, elements, gone, kinds):
+                raise StateError(f"{spec.at(path, op if isinstance(op, dict) else doc, 'operations')}: operation {number}: {why}")
         for number, check in enumerate(doc.get("checks", []), 1):
-            why = _check(check, elements)
-            if why:
-                raise StateError(f"{path}:{getattr(check, 'line', doc.lines.get('checks'))}: check {number}: {why}")
+            if why := _check(check, "field", partial(_as_written, elements)):
+                raise StateError(f"{spec.at(path, check if isinstance(check, dict) else doc, 'checks')}: check {number}: {why}")
     return elements, gone
 
 
@@ -283,6 +269,7 @@ def derived_house(house_dir, kinds, sealed, sid):
         yield house_dir
         return
     elements, gone = apply(house_dir, kinds, sid)
+    label = f"{house_dir}/states/{sid}"
     with tempfile.TemporaryDirectory(prefix="house-state.") as tmp:
         folder = Path(tmp) / house_dir.name
         (folder / "spec").mkdir(parents=True)
@@ -293,13 +280,12 @@ def derived_house(house_dir, kinds, sealed, sid):
         problems = spec.validate_house(folder, kinds, sealed)
         if problems:  # the temporary file and line mean nothing to a reader: name the state instead
             where = re.compile("^" + re.escape(str(folder)) + r"[^:]*(:[0-9]+)?: ")
-            label = f"{house_dir}/states/{sid}: "
-            raise StateError(*sorted(label + where.sub("", p).replace(str(folder), str(house_dir)) for p in problems))
-        wanted = _document(house_dir / "states" / sid / "state.yml", STATE_KEYS, {"base", "changes"}).get("checks")
-        if wanted:
-            derived = json.loads(export.render(folder, kinds, sid))["derived"]
-            bad = [f"{house_dir}/states/{sid}: check {n}: {why}" for n, c in enumerate(wanted, 1) if (why := _derived_check(c, derived))]
-            if bad:
+            raise StateError(*sorted(f"{label}: {where.sub('', p).replace(str(folder), str(house_dir))}" for p in problems))
+        state = _document(house_dir / "states" / sid / "state.yml", STATE_KEYS, {"base", "changes"})
+        if "checks" in state:
+            sides = partial(_worked_out, export.build(folder, kinds)["derived"])
+            found = [(n, _check(check, "derived", sides)) for n, check in enumerate(state["checks"], 1)]
+            if bad := [f"{label}: check {n}: {why}" for n, why in found if why]:
                 raise StateError(*bad)
         yield folder
 
@@ -346,13 +332,12 @@ def _touched(before, after, moved, kinds):
 
 def diff(house_dir, kinds, sid):
     """Lines `added|changed|removed<TAB>id<TAB>kind or changed fields`, comparing the state with as-built, then `_touched`."""
-    before = {} if sid in (None, AS_BUILT) else as_built(house_dir, kinds)
-    after = {} if sid in (None, AS_BUILT) else apply(house_dir, kinds, sid)[0]
+    if sid in (None, AS_BUILT):
+        return []
+    before, after = as_built(house_dir, kinds), apply(house_dir, kinds, sid)[0]
     out = [f"added\t{e}\t{after[e][0]}" for e in sorted(after.keys() - before.keys())]
     for e in sorted(after.keys() & before.keys()):
-        old, new = before[e][1], after[e][1]
-        fields = sorted(k for k in old.keys() | new.keys() if k not in old or k not in new or not _same(old[k], new[k]))
-        if fields:
+        if fields := _differ(before[e][1], after[e][1]):
             out.append(f"changed\t{e}\t{', '.join(fields)}")
     out += [f"removed\t{e}\t{before[e][0]}" for e in sorted(before.keys() - after.keys())]
     return out + _touched(before, after, {line.split("\t")[1] for line in out}, kinds)
