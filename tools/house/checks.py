@@ -1,7 +1,7 @@
 """Checks that compare fields of different elements (a window must fit its wall, a room's area must match its outline).
 
 They run after the per-field checks, on elements in which a field with a problem of its own is None (`spec.Check.element`), so one
-mistake is reported once. Every check reads exact values (`geometry`, `units`); the tolerances are stated here, in one place.
+mistake is reported once. What only one kind has to check is in its own module (doors, furnishings, stairs, roofs, water).
 """
 
 import re
@@ -112,7 +112,7 @@ def _rooms_overlap(floors, elements, err):
     levels, rings, areas, done = {}, {}, {}, set()
     for rid, floor in floors.items():
         level = elements[rid][1].get("level")
-        if isinstance(level, str):
+        if level is not None:
             rings[rid] = [[(float(x), float(y)) for x, y in ring] for ring in floor]  # exact sums over two 500-point outlines take 8 s
             areas[rid] = geometry.net_area(floor[0], floor[1:])
             xs, ys = zip(*rings[rid][0], strict=True)

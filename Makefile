@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: help install check test houses show refs list new new-house export plan dxf gltf ifc quantities state-diff words-init words-check trust-check approve-trust codeowners
+.PHONY: help install check test houses show refs list new new-house export plan dxf gltf ifc quantities state-diff inv words-init words-check trust-check approve-trust codeowners
 
 help: ## list the targets
 	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey remove-key remove-owner recovery-key agent-key approve-trust foundation-update",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-17s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)

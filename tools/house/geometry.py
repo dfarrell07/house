@@ -2,8 +2,8 @@
 
 A point is `[x, y]`, two lengths with units ("3.5 m", "4 ft 2 in" is not a quantity: write "50 in"). The frame is local to
 the level: its origin and axes are the owner's choice, and nothing here ties it to a place on Earth. Areas and the touching and
-crossing tests are exact (`Fraction`, in metres), so they never depend on float rounding; only a path length is a float.
-The arcs of a curved wall (`curves_cross`, `flatten`) are the exception: they are checked in floats, to 1e-9 m.
+crossing tests of straight lines are exact (`Fraction`, in metres), so they never depend on float rounding. Lengths, arcs (tested to
+1e-9 m) and what only the drawings and models need (`within`, `clip`, `partings`) are floats.
 """
 
 import math

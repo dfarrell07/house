@@ -166,7 +166,7 @@ def _pipe(eid, item, items, say):
         say("branch_of", f"{eid} carries {own} but {main} carries {_carries(items, main)}: {hint}")
     elif own == "hot" and "branch_of" not in item and "source" not in item and item.get("status") != "demolish":
         say("carries", f"{eid} carries hot water from nowhere: name its heater (`source`) or the hot pipe it is a `branch_of`")
-    elif isinstance(item.get("source"), str) and item["source"] in items and not _target(items, item["source"], *FITTED):
+    elif item.get("source") is not None and not _target(items, item["source"], *FITTED):
         say("source", f"{eid}.source: {shown_id(item['source'])} must be a device or equipment")
     steep = slope(item)
     if steep is not None and steep > FALL_SLACK:

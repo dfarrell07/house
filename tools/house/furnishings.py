@@ -110,7 +110,7 @@ def _legs(shape, side):
         if turn * geometry.cross(a, v, b) <= 1e-12:
             continue
         ux, uy = (sum((p[n] - v[n]) / math.dist(p, v) for p in (a, b)) for n in (0, 1))
-        size = math.hypot(ux, uy) or 1.0
+        size = math.hypot(ux, uy)
         x, y = v[0] + ux / size * side, v[1] + uy / size * side
         out.append(_rectangle(x - side / 2, x + side / 2, y - side / 2, y + side / 2))
     return out if all(_overlap_area(shape, leg) >= side * side * (1 - 1e-9) for leg in out) else [shape]

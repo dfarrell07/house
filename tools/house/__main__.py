@@ -99,8 +99,7 @@ def _write(house, kinds, args, root):
     if problems := spec.validate_house(house, kinds, sealed):  # output from a spec that fails its checks would hide the problem: refuse
         print("\n".join(problems), file=sys.stderr)
         return 1
-    state = getattr(args, "state", None)
-    state = None if state == states.AS_BUILT else state
+    state = None if args.state == states.AS_BUILT else args.state
     with states.derived_house(house, kinds, sealed, state) as view:
         if args.cmd in ("plan", "dxf"):
             name = str(spec.load_yaml(view / "house.yml").get("name", house.name))
