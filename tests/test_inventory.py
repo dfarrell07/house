@@ -70,11 +70,17 @@ class Reading(InventoryCase):
         self.assertIn("it-u5c2", found)
         self.assertNotIn("it-h3m9", found)
         self.assertIn("in Electronics cabling < Middle shelf < Storage shelves < Office", found)
-        self.assertEqual(self.out("find", "nonesuch"), "nothing found")
+        self.assertEqual(self.out("find", "hdmi", "usb"), "nothing found")
 
     def test_a_loan_and_an_unplaced_thing_are_shown(self):
         self.assertIn("[lent to a neighbour since 2026-12-01]", self.out("where", "it-d8p6"))
         self.assertIn("nowhere (unplaced)", self.out("where", "it-w4n7"))
+        self.out("mv", "box-s2h4", "--unplaced")
+        self.assertEqual(self.out("where", "box-k7q3"), "box-k7q3  Electronics cabling   in Middle shelf (unplaced)")
+
+    def test_an_inventory_with_nothing_in_it_says_so(self):
+        (self.house / "inventory" / "inventory.yml").write_text("schema_version: 1\n")
+        self.assertEqual((self.out("ls"), self.out("ls", "--unplaced")), ("nothing stored yet", "nothing is unplaced"))
 
 
 class Changing(InventoryCase):
@@ -84,6 +90,22 @@ class Changing(InventoryCase):
         self.assertRegex(eid, r"^it-[a-z2-9]{4}$")
         self.assertRegex(eid[3:], r"[0-9]")
         self.assertIn("Patch cable x4 (3 m, category=6a)", self.out("ls", "box-k7q3"))
+        self.out("add", "item", "adapter", "--in", "box-k7q3", "--prop", "note=a=b")
+        self.assertEqual(inventory.load(self.house)["items"][-1]["props"], [{"name": "note", "value": "a=b"}])
+        self.assertEqual([line.split("  ")[-1] for line in self.out("ls", "box-k7q3").splitlines()],
+                         ["Electronics cabling", "adapter x1 (note=a=b)", "HDMI cable x3 (2 m, HDMI / HDMI)",
+                          "Patch cable x4 (3 m, category=6a)", "USB-C cable x2 (1 m, USB-C / USB-C, power=100 W)"])
+
+    def test_a_new_id_is_free_and_has_a_digit(self):
+        data = {"containers": [], "items": [{"id": "it-a2b3"}], "retired": ["it-a2b4"]}
+        with mock.patch.object(inventory.secrets, "choice", side_effect="a2b3" "a2b4" "self" "a2b5"):
+            self.assertEqual(inventory.new_id("it", data), "it-a2b5")
+
+    def test_only_the_owner_may_read_what_is_saved(self):
+        where = self.house / "inventory"
+        shutil.rmtree(where)
+        self.added("item", "Patch cable")
+        self.assertEqual([p.stat().st_mode & 0o777 for p in (where, where / "inventory.yml")], [0o700, 0o600])
 
     def test_move_count_lend_and_return(self):
         self.out("mv", "it-w4n7", "--to", "box-k7q3")
@@ -93,6 +115,7 @@ class Changing(InventoryCase):
         self.assertEqual(self.out("count", "it-h3m9", "-1"), "it-h3m9: 2")
         self.assertEqual(self.out("count", "it-h3m9", "+5"), "it-h3m9: 7")
         self.assertEqual(self.out("count", "it-h3m9", "0"), "it-h3m9: 0")
+        self.assertEqual(self.out("count", "it-w4n7", "+1"), "it-w4n7: 2")  # one thing until somebody counts
         self.out("lend", "it-h3m9", "--to", "a friend")
         self.assertIn(f"[lent to a friend since {datetime.date.today()}]", self.out("where", "it-h3m9"))
         self.out("return", "it-h3m9")
@@ -103,6 +126,7 @@ class Changing(InventoryCase):
         self.assertIn("it-h3m9", self.out("ls", "--unplaced"))
         self.assertEqual(inventory.load(self.house)["retired"], ["box-k7q3"])
         self.assertEqual(self.inv("check")[1], 0)
+        self.assertEqual(self.out("rm", "it-h3m9"), "removed it-h3m9")
 
     def test_removed_furniture_leaves_things_unplaced_not_lost(self):
         self.edit("structure.yml", "  - id: fur-shelving\n", "  - id: fur-shelving-2\n")
@@ -113,7 +137,8 @@ class Changing(InventoryCase):
         self.assertIn("loops back", self.refused("mv", "box-s2h4", "--to", "box-k7q3"))
         self.assertIn("is fixed", self.refused("add", "box", "Drawer", "--fixed", "--in", "box-k7q3"))
         self.assertIn("not a room", self.refused("mv", "it-w4n7", "--to", "it-h3m9"))
-        self.assertIn("not a room", self.refused("mv", "it-w4n7", "--to", "rm-none"))
+        for nowhere in ("rm-none", "box-none"):
+            self.assertIn("not a room", self.refused("mv", "it-w4n7", "--to", nowhere))
         self.assertIn("would leave -1", self.refused("count", "it-u5c2", "-3"))
         for argv in (("box-k7q3", "2"), ("it-u5c2", "+n"), ("it-u5c2", "+"), ("it-u5c2", "1.5"), ("it-u5c2", "1000000")):
             self.assertIn("count takes an item id and a number such as 3, +2 or -1", self.refused("count", *argv))
@@ -151,7 +176,7 @@ class Changing(InventoryCase):
 
     def test_control_characters_never_reach_the_terminal(self):
         for argv in (("add", "item", "bad\x1b[2Jname"), ("add", "item", "a\x85b"), ("add", "item", " "),
-                     ("add", "item", "x", "--tag", "a\nb"), ("lend", "it-h3m9", "--to", "")):
+                     ("add", "item", "x", "--tag", "a\nb"), ("add", "item", "x", "--prop", "a=\x1b"), ("lend", "it-h3m9", "--to", "")):
             self.assertIn("printable", self.refused(*argv))
         path = self.house / "inventory" / "inventory.yml"
         path.write_text(path.read_text().replace("id: it-h3m9\n", "id: it-h3m9\n  notes: n\n  x-colour: \"red\\e[2J\"\n"))

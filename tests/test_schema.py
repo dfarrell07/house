@@ -45,6 +45,8 @@ class Fields(HouseCase):
                 ("shelves: 4", "shelves: -1", "fur-shelving.shelves", "outside min 0")):
             with self.subTest(new=new), self.edited("structure.yml", old, new):
                 self.has(*words)
+        self.edit("structure.yml", "shelves: 4", "shelves: 50")  # a bound itself is allowed
+        self.fine()
 
     def test_a_field_of_a_mapping_is_checked_like_any_other(self):
         self.edit("structure.yml", "      - {material: timber frame, thickness: 75 mm}\n",
@@ -129,6 +131,7 @@ class Retired(HouseCase):
         for text, why in (("schema_version: 1\nretired: x\n", "must be a list"), ("retired: []\n", "needs schema_version: 1"),
                           ("schema_version: 1\nretired: []\nmore: 1\n", "a `retired` list only"),
                           ("schema_version: 1\nretired:\n  - {id: nope-x}\n", "known kind prefix"),
+                          ("schema_version: 1\nretired: [dev-a]\n", "known kind prefix"),
                           ("schema_version: 1\nretired:\n  - {id: cam-x}\n", "known kind prefix"),  # the file is public
                           ("schema_version: 1\nretired:\n  - {id: dev-a}\n  - {id: dev-a}\n", "'dev-a' is listed twice"),
                           ("schema_version: 1\nretired:\n  - {id: dev-a, why: x}\n", "only text `on` (date) and `by`"),

@@ -14,7 +14,8 @@ class Media(HouseCase):
     def test_the_hash_and_the_date_have_one_form(self):
         for good, bads, why in (
                 ("sha256: " + "0" * 64, ("abc", "G" * 64, "A" * 64, "0" * 63, "0" * 65, "'" + "0" * 64 + " '"), "64 lowercase hex"),
-                ("taken: 2026-12-01", ("2026-13-01", "2026-02-30", "01/12/2026", "2026-1-1", "20261201", "'2026-12-01T10:00'", "[]"), "YYYY-MM-DD")):
+                ("taken: 2026-12-01", ("2026-13-01", "2026-02-30", "01/12/2026", "2026-1-1", "20261201", "'20261201'", "'2026-W49-2'",
+                                       "'2026-12-01T10:00'", "[]"), "YYYY-MM-DD")):
             field = good.split(": ")[0]
             for bad in bads:
                 with self.subTest(bad=bad), self.edited("structure.yml", good, f"{field}: {bad}"):

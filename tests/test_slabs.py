@@ -89,6 +89,7 @@ class Figures(SlabCase):
         up, lacks = "[[21 m, 1.5 m], [25 m, 1.5 m]]", "no hole over st-test, which has a tread less than 1 m under the slab"
         half = "[[23.5 m, 0 m], [28 m, 0 m], [28 m, 6 m], [23.5 m, 6 m]]"
         for named, path, status, fields in ((True, up, "existing", {}), (True, up, "existing", {"thickness": "0.1 m", "outline": half}),
+                                            (True, up, "existing", {"top": "-4.5 m"}),  # low over the foot of the stair
                                             (False, up, "demolish", {}), (False, up, "new", {"status": "demolish"}),
                                             (False, up, "existing", {"holes": f"[{WELL}]"}),
                                             (False, "[[16 m, 1.5 m], [20.03 m, 1.5 m]]", "existing", {}),  # it ends at the edge, give or take

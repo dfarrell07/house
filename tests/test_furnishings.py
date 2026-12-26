@@ -92,6 +92,8 @@ class Checks(HouseCase):
         self.has("fur-chair.outline must be centred")
         self.edit("structure.yml", "[[0 m, 0 m], [0.6 m, 0 m], [0 m, 0.6 m]]", "[[-0.2 m, -0.3 m], [0.2 m, -0.3 m], [0 m, 0.3 m]]")
         self.has("fur-chair.outline and width differ")
+        self.edit("structure.yml", "[[-0.2 m, -0.3 m], [0.2 m, -0.3 m], [0 m, 0.3 m]]", "[[-0.296 m, -0.3 m], [0.296 m, -0.3 m], [0 m, 0.3 m]]")
+        self.fine()  # 0.592 m, where the width says 0.6 m
 
     def test_own_size_must_agree_with_the_product(self):
         self.edit("structure.yml", "    product: pd-desk-160\n", "    product: pd-desk-160\n    width: 1.4 m\n")

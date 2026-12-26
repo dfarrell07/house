@@ -21,7 +21,7 @@ from tools.house import __main__ as cli  # noqa: E402
 from tools.house import plan, spec  # noqa: E402
 
 KINDS = spec.load_kinds(ROOT / "schemas" / "kinds.toml")
-SEALED = {"camera", "address", "latitude", "lat", "zip", "door_code", "true_north", "alarm_code"}
+SEALED = {"camera", "address", "latitude", "lat", "zip", "door_code", "true_north", "alarm"}
 SVG = "{http://www.w3.org/2000/svg}"
 
 

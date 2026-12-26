@@ -124,13 +124,16 @@ class Checks(StairCase):
         self.edit("structure.yml", "levels:\n", "  - id: bld-garage\n    name: Garage\nlevels:\n")
         self.edit("structure.yml", UPPER, UPPER.replace("bld-main", "bld-garage"))
         self.fine()
+        self.edit("structure.yml", "elevation: 2.8 m", "elevation: 0.4 m")  # two steps up
+        self.stair("[[0 m, 0 m], [0.3 m, 0 m]]", 2)
+        self.fine()
 
     def test_the_flights_account_for_every_riser(self):
         self.stair(ELL, 17)
         self.has("st-main.flights is missing", "each of the 2 segments")
         for flights, why in (("[17]", "one count per segment of the path (2), got 1"), ("[8, 8]", "adds up to 16 risers, but `risers` is 17"),
                              ("[5551234567, 8]", "adds up to far more, but `risers` is 17"),
-                             ("[17, 0]", "a riser in the first and the last flight")):
+                             ("[17, 0]", "a riser in the first and the last flight"), ("[0, 17]", "a riser in the first and the last flight")):
             self.stair(ELL, 17, f"    flights: {flights}\n")
             self.has("st-main.flights", why)
 

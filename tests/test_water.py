@@ -55,7 +55,7 @@ class Checks(WaterCase):
 
     def test_no_pipe_is_fed_by_a_drain_and_no_drain_empties_into_a_supply(self):
         self.water("    branch_of: pipe-drain-main\n", "    branch_of: pipe-cold-main\n")
-        self.one("pipe-sink-drain carries drain but pipe-cold-main carries cold")
+        self.one("pipe-sink-drain carries drain but pipe-cold-main carries cold: correct one of them")
         self.water("    carries: drain\n    branch_of: pipe-cold-main\n", "    carries: drain\n    branch_of: pipe-drain-main\n")
         self.more("pipes", "id: pipe-tap, carries: cold, branch_of: pipe-drain-main")
         self.one("pipe-tap carries cold but pipe-drain-main carries drain")
@@ -151,6 +151,8 @@ class Show(WaterCase):
 
     def test_a_valve_names_all_it_feeds(self):
         self.assertEqual(self.shown("vlv-sink-hot"), ["feeds: pipe-sink-hot, eq-sink-kitchen"])
+        self.more("valves", "id: vlv-drain, pipe: pipe-sink-drain")
+        self.assertEqual(self.shown("vlv-drain"), [])
         self.assertEqual(self.shown("vlv-main"), [
             "feeds: pipe-cold-main, pipe-heater-cold, pipe-sink-cold, eq-water-heater, eq-sink-kitchen, pipe-hot-main, pipe-sink-hot"])
 
@@ -181,6 +183,12 @@ class Show(WaterCase):
     def test_a_drain_names_what_empties_into_it(self):
         self.assertEqual(self.shown("pipe-drain-main"), ["drains: pipe-sink-drain, eq-sink-kitchen",
                                                          "runs out through: pipe-drain-main (slope unknown)"])
+
+    def test_a_fall_that_cannot_be_is_no_slope(self):
+        for fall, slope in (("2.1 m", "105.0%"), ("2.2 m", "unknown"), ("0 m", "0.0%"), ("-5 mm", "unknown")):
+            self.water("fall: 50 mm", f"fall: {fall}")
+            self.assertIn(f"runs out through: pipe-sink-drain (slope {slope})", query.show(self.house, KINDS, "eq-sink-kitchen"))
+            self.water(f"fall: {fall}", "fall: 50 mm")
 
     def test_a_device_with_water_is_answered_like_equipment(self):
         self.more("devices", "id: dev-dishwasher, room: rm-kitchen, supply: [pipe-sink-hot], drain: pipe-sink-drain")
