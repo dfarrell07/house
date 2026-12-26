@@ -285,7 +285,8 @@ a ratio) for any pipe that has both, so a state may assert it in its `checks:`. 
 `check` refuses only what cannot be: pipes that loop, a branch that carries something else than the pipe it is on, hot water with neither
 a `source` nor a hot pipe before it (when it comes from outside the house, write the equipment where it enters), a drain among the
 `supply` or a supply as the `drain`, a drain that runs uphill (leave `fall` out for a pumped one), and a `fall` greater than the
-`length`. Water may go round: hot water that circulates, or a sealed heating loop, which has no valve that stops it.
+`length`, and a fixture with a `drain` fed by water that only goes round, since something must fill that loop. Hot water that circulates
+is fine, and so is a sealed heating loop: there `make show` names only the valves that close the pipe wherever the loop is filled.
 
 Not described: vents, traps, pumps on a drain, two pipes that join to feed one, and where pipes run. A valve outside the house has no
 `room`; do not say in its name or notes where it is, since that helps a stranger more than you: it belongs in the human bundle.
