@@ -11,7 +11,7 @@ lives only in sealed bundles and the password manager. Design: [docs/foundation.
    never hold a place name or a security device.
 2. **A sealed fact told to you goes nowhere.** If the owner mentions an address, code or coordinates in chat, write it in no
    file, commit, branch name, PR text, handoff, todo or search. Reply that it belongs in the human bundle and name the
-   target (`make unlock HOUSE=<id> B=human`, edit, `make seal HOUSE=<id> B=human`; the owner runs these).
+   target (`make unlock UNIT=<id> B=human`, edit, `make seal UNIT=<id> B=human`; the owner runs these).
 3. **Reviewers and side agents** (panels, delegate runs, subagents) get code, tests, schemas and `fixtures/example` only,
    never `houses/<id>/` real data or `unlocked/`.
 4. **You never touch keys or unlock.** The guard and deny rules block `make seal|unlock|lock|approve|add-yubikey|recovery-key|approve-trust|
