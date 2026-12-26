@@ -113,12 +113,12 @@ class _Mesh:
             self.prism(*block)
 
 
-def _roof(mesh, item):
-    """The planes of a roof, plumb at the edge; without a thickness only their upper faces."""
+def _roof(mesh, item, bare):
+    """The planes of a roof, plumb at the edge; without a thickness only their upper faces, `bare` metres up."""
     under, rim, up = roofs.solid(item)
 
     def at(p, lift):
-        return p[0], micro(p[2] + (lift or 0.0)), p[1]
+        return p[0], micro(p[2] + (bare if lift is None else lift)), p[1]
     for ring in under:
         found = geometry.triangles([p[:2] for p in ring])
         if found is None and len(under) > 1:  # a plane of a gable or a hip turns one way; rounding can fold it by a micrometre
@@ -234,19 +234,20 @@ def _wall_blocks(level, elements):
     for eid, wall in query.of(elements, "walls", level=level):
         if "path" in wall and phase.status(wall, elements) != "demolish":
             openings = [o for _, o in query.of(elements, "openings", wall=eid) if phase.status(o, elements) != "demolish"]
-            found[eid] = walls.blocks(wall, _si(wall["thickness"]) / 2, _si(wall["height"]), openings)
+            found[eid] = walls.blocks(wall, _si(wall["thickness"]) / 2, _si(wall["height"]), openings, walls.cover(wall, elements))
     out = {eid: [] for eid in found}
     for eid, *block in walls.apart([(eid, *block) for eid, blocks in found.items() for block in blocks]):
         out[eid].append(block)
     return {eid: blocks or (None if found[eid] else []) for eid, blocks in out.items()}
 
 
-def _wall_node(eid, wall, blocks):
+def _wall_node(eid, wall, blocks, elements):
     if "path" not in wall:
         return {}, None
     mesh = _Mesh(eid)
     mesh.prisms(blocks or [])
-    node, mesh = _anchored(wall, "path", mesh)
+    unknown = walls.over(wall, elements) and not walls.cover(wall, elements)
+    node, mesh = _anchored(wall, "path", mesh, **({"unmeasured": ["up_to"]} if unknown else {}))
     return node, None if blocks is None else mesh
 
 
@@ -256,14 +257,14 @@ def _stair_node(eid, item, elements):
     return _anchored(item, "path", mesh)
 
 
-def _roof_node(eid, item):
+def _roof_node(eid, item, elements):
     missing = roofs.unmeasured(item)
     extras = {"form": item["form"], **({"unmeasured": missing} if missing else {})}
     if "outline" not in item:
         return {"extras": extras}, None
     mesh, whole = _Mesh(eid), missing in ([], ["thickness"])
     if whole:
-        _roof(mesh, item)
+        _roof(mesh, item, FOOTPRINT_LIFT if query.of(elements, "walls", up_to=eid) else 0.0)  # off the walls that end in it
     node, mesh = _anchored(item, "outline", mesh, **extras)
     return node, mesh if whole else None
 
@@ -282,10 +283,10 @@ def _build(house_dir, kinds, state):
         rooms, blocks = query.of(elements, "rooms", level=level), _wall_blocks(level, elements)
         children = [add(eid, *_room_node(eid, room), FLOOR) for eid, room in rooms]
         for eid, wall in query.of(elements, "walls", level=level):
-            children.append(add(eid, *_wall_node(eid, wall, blocks.get(eid, [])), WALL))
+            children.append(add(eid, *_wall_node(eid, wall, blocks.get(eid, []), elements), WALL))
             children += [add(oid, _opening_node(opening, wall)) for oid, opening in query.of(elements, "openings", wall=eid)]
         children += [add(eid, *_stair_node(eid, item, elements), FLOOR) for eid, item in query.of(elements, "stairs", level=level)]
-        children += [add(eid, *_roof_node(eid, item), ROOF) for eid, item in query.of(elements, "roofs", level=level)]
+        children += [add(eid, *_roof_node(eid, item, elements), ROOF) for eid, item in query.of(elements, "roofs", level=level)]
         children += [add(eid, *_furnishing_node(item, elements), FURNITURE)
                      for eid, item in query.of(elements, "furnishings") if item["room"] in dict(rooms)]
         roots.append(add(level, {"translation": [0.0, micro(_si(data["elevation"])), 0.0], **({"children": children} if children else {})}))

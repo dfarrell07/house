@@ -7,15 +7,17 @@ import random
 import shutil
 import sys
 import unittest
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from support import KINDS, HouseCase  # noqa: E402
+from test_gltf import Model, overlaid  # noqa: E402
 from test_roofs import ELL, SIX, roof  # noqa: E402
 
-from tools.house import geometry, quantities, walls  # noqa: E402
+from tools.house import geometry, gltf, quantities, walls  # noqa: E402
 
 TAN = math.tan(math.radians(30))
 END, EAVES = "[[0.07 m, 0.07 m], [0.07 m, 5.93 m]]", "[[0.07 m, 0.07 m], [7.93 m, 0.07 m]]"  # under the 8 m x 6 m of `roof`
@@ -57,6 +59,10 @@ class GableCase(HouseCase):
             f"{kind}:\n" + "".join(f"  - {{{', '.join(f'{k}: {written(v)}' for k, v in item.items())}}}\n" for item in items)
             for kind, items in kinds.items() if items))
         return self.problems()
+
+    def model(self, *given, **fields):
+        self.assertEqual(self.build(*given, **fields), [])
+        return Model(gltf.render(self.house, KINDS))
 
     def refused(self, words, *given, **fields):
         [found] = self.build(*given, **fields)
@@ -218,6 +224,121 @@ class InTheTables(GableCase):
         for item, fields in ((wall(path=None), {}), (wall(), {"pitch": None})):  # nobody knows how far up it goes
             self.build(item, **fields)
             self.assertEqual(self.table()["wall-0"]["gross_area_m2"], "")
+
+
+class InTheModel(GableCase):
+    def close_to_the_roof(self, m, *names):
+        """No corner of a sloping top is off the underside of the roof."""
+        for name in names:
+            for corners, normal in m.triangles(name):
+                if normal[1] > 0.01 and all(p[1] > 3.4 + 1e-4 for p in corners):
+                    for x, y, z in corners:
+                        self.assertAlmostEqual(y, 3.4 + min(z, 6 - z) * TAN, places=4, msg=(name, x, z))
+
+    def sound(self, m, *names):
+        """Every edge of a block is walked once each way."""
+        edges = Counter()
+        for corners, _ in (triangle for name in names for triangle in m.triangles(name)):
+            a, b, c = (tuple(round(v, 4) for v in p) for p in corners)
+            edges.update(((a, b), (b, c), (c, a)))
+        self.assertEqual({e for e, n in edges.items() if edges[e[::-1]] != n}, set())
+
+    def test_a_gable_end_is_filled_up_to_the_underside(self):
+        m = self.model(wall())
+        self.assertAlmostEqual(m.volume("wall-0"), 0.14 * (6 * 2.4 + 9 * TAN), places=4)
+        self.assertAlmostEqual(m.box("wall-0")[1][1], 1 + 2.4 + 3 * TAN, places=5)
+        self.assertGreater(m.hits("wall-0", (-1, 5.0, 3), (1.0, 0, 0)), 0)
+        self.assertEqual(m.hits("wall-0", (-1, 5.0, 1), (1.0, 0, 0)), 0)  # above the slope
+        self.close_to_the_roof(m, "wall-0")
+        self.sound(m, "wall-0")
+        self.assertNotIn("unmeasured", m.nodes["wall-0"]["extras"])
+
+    def test_an_eaves_wall_is_cut_along_the_slope(self):
+        m = self.model(wall(EAVES))
+        self.assertAlmostEqual(m.volume("wall-0"), 8 * 0.14 * (2.4 + 0.07 * TAN), places=4)
+        self.close_to_the_roof(m, "wall-0")
+
+    def test_one_wall_round_a_corner_of_the_house_rises_there_too(self):
+        for at, wide in ((0.07, 0.14), (0, 0.07)):  # the roof ends at its outer face, or over its middle
+            m = self.model(wall(f"[[4 m, {at} m], [{at} m, {at} m], [{at} m, 3 m]]"))  # its last end is square, past the ridge
+            above = (4.14 - at) * wide**2 / 2 + 0.14 * ((9 - wide**2) / 2 + 0.07 * (3 - 0.07 / 2))
+            self.assertAlmostEqual(m.volume("wall-0"), 2.4 * 0.14 * (7.14 - 2 * at) + above * TAN, places=4)
+            self.assertEqual(overlaid(m), set())
+
+    def test_walls_that_meet_under_the_roof_share_no_space_and_leave_none(self):
+        corners = ["[0.07 m, 0.07 m]", "[7.93 m, 0.07 m]", "[7.93 m, 5.93 m]", "[0.07 m, 5.93 m]"]
+        sides = [f"[{a}, {b}]" for a, b in geometry.sides(corners)]
+        ground, names = 8 * 6 - 7.72 * 5.72, [f"wall-{n}" for n in range(4)]
+        for raised, over in (((0, 1, 2, 3), 2 * 9 * TAN * 0.14 + 7.72 * 0.14 * 0.14 * TAN), ((1, 3), 2 * 9 * TAN * 0.14), ((3,), 9 * TAN * 0.14), ((), 0)):
+            m = self.model(*(wall(p, up_to="roof-a" if n in raised else None) for n, p in enumerate(sides)))
+            self.assertEqual(overlaid(m), set())
+            self.close_to_the_roof(m, *names)
+            self.assertAlmostEqual(sum(map(m.volume, names)), ground * 2.4 + over, places=3)
+        m = self.model(*map(wall, sides), wall("[[4 m, 0.07 m], [4 m, 5.93 m]]"), wall("[[0.07 m, 3 m], [7.93 m, 3 m]]", thickness="0.1 m"))
+        self.assertEqual(overlaid(m), set())
+        self.close_to_the_roof(m, *(f"wall-{n}" for n in range(6)))
+
+    def test_a_level_wall_that_meets_the_slope_shares_no_space_with_it_either(self):
+        inner = 0.14 * (2.07 * 2.4 + 2.07 ** 2 / 2 * TAN)  # from y = 0 to 2.07 m, up to the roof
+        for at, shared in ((2, 3 * 0.14), (0.6 / TAN, 3 * 0.14 - 0.07 ** 2 / 2 * TAN)):  # the roof is higher than 3 m there, or from the middle on
+            for order in (1, -1):
+                m = self.model(*[wall(f"[[0.07 m, {at:.9f} m], [7.93 m, {at:.9f} m]]", height="3 m", up_to=None),
+                                 wall("[[4 m, 0.07 m], [4 m, 2 m]]")][::order])
+                self.assertEqual(overlaid(m), set())
+                self.assertAlmostEqual(m.volume("wall-0") + m.volume("wall-1"), 8 * 0.14 * 3 + inner - 0.14 * shared, places=5)
+                self.sound(m, "wall-0", "wall-1")
+
+    def test_a_window_in_the_gable_is_a_hole_and_one_that_grazes_the_slope_leaves_no_skin(self):
+        m = self.model(wall(), openings=[WINDOW])
+        self.assertAlmostEqual(m.volume("wall-0"), 0.14 * (6 * 2.4 + 9 * TAN - 0.8), places=4)
+        self.sound(m, "wall-0")
+        self.assertEqual([m.hits("wall-0", (-1, 1 + y, 3), (1.0, 0, 0)) > 0 for y in (2.5, 2.7, 3.3, 3.5)], [True, False, False, True])
+        m = self.model(wall(), openings=[{**WINDOW, "offset": "0.8 m", "head": "2.94 m"}])
+        self.assertEqual(m.hits("wall-0", (-1, 3.91, 0.9), (1.0, 0, 0)), 0)
+        self.sound(m, "wall-0")
+
+    def test_nothing_is_made_of_a_roof_nobody_measured(self):
+        for fields in ({"pitch": None}, {"eaves": None}, {"outline": None}):
+            m = self.model(wall(), openings=[WINDOW], **fields)
+            self.assertEqual(m.nodes["wall-0"]["extras"]["unmeasured"], ["up_to"])
+            self.assertAlmostEqual(m.volume("wall-0"), 0.14 * 6 * 2.4, places=4)
+
+    def test_over_a_roof_without_a_thickness_no_face_of_a_wall_shows(self):
+        for up_to, lift in (("roof-a", 0.001), (None, 0.0)):
+            for corners, _ in self.model(wall(up_to=up_to), thickness=None).triangles("roof-a"):
+                for _, y, z in corners:
+                    self.assertAlmostEqual(y, 3.4 + lift + min(z, 6 - z) * TAN, places=5)
+
+    def test_a_wall_rises_only_to_a_roof_that_stands_with_it(self):
+        full, flat = 0.14 * (6 * 2.4 + 9 * TAN), 0.14 * 6 * 2.4
+        for own, of_roof, wanted in ((None, "demolish", flat), ("new", "demolish", flat), (None, "new", full), ("existing", "existing", full)):
+            m = self.model(wall(status=own), status=of_roof)
+            self.assertAlmostEqual(m.volume("wall-0"), wanted, places=4, msg=(own, of_roof))
+            self.assertNotIn("unmeasured", m.nodes["wall-0"]["extras"])
+            self.assertAlmostEqual(float(self.table()["wall-0"]["gross_area_m2"]) * 0.14, wanted, delta=0.05)
+        for of_roof, more in (("demolish", True), (None, True), ("new", False)):  # a wall that goes stood under the roof there was
+            self.build(wall(status="demolish"), status=of_roof)
+            self.assertEqual(float(self.table()["wall-0"]["gross_area_m2"]) > 5.86 * 2.4 + 0.01, more, of_roof)
+
+    def test_what_any_walls_fill_under_a_roof_is_filled_once_and_nothing_else(self):
+        rng = random.Random(5)
+        for _ in range(40):
+            form, blocks = rng.choice(("gable", "hip", "shed")), []
+            fields = {"form": form, "low_side": None if form == "hip" else rng.randint(1, 4), "pitch": f"{rng.uniform(10, 60):.2f} deg"}
+            for owner in range(rng.randint(1, 4)):
+                path = [[f"{rng.uniform(-1, 9):.3f} m", f"{rng.uniform(-1, 7):.3f} m"] for _ in range(rng.choice((2, 2, 3)))]
+                half, high = rng.choice((0.07, 0.15)), rng.choice((2.4, 3.1))
+                item, elements = house(wall(written(path), up_to=rng.choice(("roof-a", None)), thickness=f"{2 * half} m"), **fields)
+                window = {"offset": "0.2 m", "width": "0.6 m", "sill": "1 m", "head": "2.9 m"}
+                blocks += [(owner, *b) for b in walls.blocks(item, half, high, [window] * rng.randint(0, 1), walls.cover(item, elements))]
+            after = walls.apart(blocks)
+            self.assertTrue(all(geometry.height(high, p) - geometry.height(low, p) > -1e-6 for _, ground, low, high in after for p in ground))
+            for _ in range(300):
+                x, y = p = [c + rng.uniform(-0.3, 0.3) for c in rng.choice(rng.choice(blocks)[1])]
+                z = rng.uniform(0, 6)
+                before, now = (sum(geometry.height(low, p) < z < geometry.height(high, p) and geometry.within(p, ground) for _, ground, low, high in some)
+                               for some in (blocks, after))
+                self.assertEqual(now, min(before, 1), (x, y, z))
 
 
 if __name__ == "__main__":
