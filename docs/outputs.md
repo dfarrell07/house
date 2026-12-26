@@ -160,8 +160,10 @@ An IFC4 file (ISO 16739-1:2018), `build/<house>[_<state>].ifc`, for programs tha
   door and a window have no shape of their own, because their frame and leaf are not measured. `hinge` and `swing` give the way a
   door opens. A void has its full width even so near a bend that the wall beyond the bend is in the way; the other outputs leave
   that wall whole.
-- A room is a solid as high as its `height`, or its outline without one, with its net floor area. A stair is its flights and
-  landings, a roof the solid of the 3D model with its area, furniture its few boxes.
+- A room is a solid as high as its `height`, or its outline without one, with its net floor area. Under ceilings it goes up to them
+  and has its volume, and a `Height` only when it is as high all over. A ceiling is a covering of its room, a solid or without a
+  `thickness` a sheet, with its area. A stair is its flights and landings, a roof the solid of the 3D model with its area, furniture
+  its few boxes.
 - A slab is its outline less its holes, as thick as it is (a `BASESLAB` when its form is `ground`), or that outline alone without
   a `thickness`, with its area, volume and `layers`. Walls that run into it overlap it here.
 - `Status`, in the standard property set of an element, or in a set `House_Common` for a building, level or room, is the status in

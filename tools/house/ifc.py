@@ -1,12 +1,13 @@
 """`python3 -m tools.house ifc`: the plain spec as a deterministic IFC4 building model (ISO 16739-1:2018, STEP text).
 
 Where glTF holds meshes, this holds a building: a project, a site, buildings, levels and rooms; walls with the openings that void them,
-doors and windows that fill those, stairs with their flights, roofs, slabs and furniture. The unit is the metre and z is up. The plan's y
-runs down the page, so plan `(x, y, height)` becomes `(x, -y, height)` and the model looks as drawn, not mirrored.
+doors and windows that fill those, stairs with their flights, roofs, slabs, ceilings and furniture. The unit is the metre and z is up. The
+plan's y runs down the page, so plan `(x, y, height)` becomes `(x, -y, height)` and the model looks as drawn, not mirrored.
 
-A body is a plan outline pulled upward, and cut off along the planes of the roof when a wall rises to one; the arc of a curved wall stays an
-arc. A GlobalId is the UUIDv5 of an element's id in the namespace of the house's `uuid`, so it is the same in every export and state. The
-site has no coordinates, address or north, notes stay out, and a size nobody has measured is not invented. The caller checks the spec first.
+A body is a plan outline pulled upward, and cut off along the planes of the roof that a wall rises to or of the ceilings of a room; the arc
+of a curved wall stays an arc. A GlobalId is the UUIDv5 of an element's id in the namespace of the house's `uuid`, so it is the same in
+every export and state. The site has no coordinates, address or north, notes stay out, and a size nobody has measured is not invented. The
+caller checks the spec first.
 """
 
 import math
@@ -15,7 +16,7 @@ import uuid
 from itertools import pairwise
 from typing import NamedTuple
 
-from . import furnishings, geometry, phase, query, roofs, slabs, spec, stairs, units, walls
+from . import ceilings, furnishings, geometry, phase, query, roofs, slabs, spec, stairs, units, walls
 from .geometry import micro
 
 MAGIC = b"ISO-10303-21;"
@@ -24,7 +25,8 @@ _DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
 _FURNITURE = {"desk": "DESK", "table": "TABLE", "chair": "CHAIR", "seating": "SOFA", "bed": "BED", "shelving": "SHELF"}
 _STATUS_SETS = {"walls": "Pset_WallCommon", "door": "Pset_DoorCommon", "window": "Pset_WindowCommon",
                 "void": "Pset_OpeningElementCommon", "stairs": "Pset_StairCommon", "IfcStairFlight": "Pset_StairFlightCommon",
-                "IfcSlab": "Pset_SlabCommon", "roofs": "Pset_RoofCommon", "furnishings": "Pset_FurnitureTypeCommon"}
+                "IfcSlab": "Pset_SlabCommon", "roofs": "Pset_RoofCommon", "ceilings": "Pset_CoveringCommon",
+                "furnishings": "Pset_FurnitureTypeCommon"}
 _OWN_SET = "House_Common"  # for a kind whose standard set has no Status
 _SHARED = {"IfcCartesianPoint", "IfcDirection", "IfcAxis2Placement3D", "IfcMaterial"}  # written once however often they are used
 
@@ -214,10 +216,19 @@ class _File:
     def footprint(self, frame, rings):
         return "FootPrint", "Curve2D", [self.curve(frame, ring) for ring in rings]
 
+    def faces(self, frame, faces, closed):
+        """Flat faces, each a ring of (x, y, height), as one solid, or a sheet when they are not `closed`."""
+        rings = [[tuple(map(micro, (*frame.local(p), p[2]))) for p in face] for face in faces]
+        rings = [[p for p, q in geometry.sides(ring) if p != q] for ring in rings]
+        number = {p: n for n, p in enumerate(dict.fromkeys(p for ring in rings for p in ring), 1)}
+        return self.add("IfcPolygonalFaceSet", self.add("IfcCartesianPointList3D", list(number)), _Raw(".T." if closed else ".F."),
+                        [self.add("IfcIndexedPolygonalFace", [number[p] for p in ring]) for ring in rings if len(ring) > 2], None)
+
     def relate(self, key, entity, one, many):
-        """`one` holds or is given to `many`; an aggregate names the one first, every other relation last. Nothing for an empty `many`."""
+        """`one` holds or is given to `many`; an aggregate and what covers a room name the one first, every other relation last. Nothing
+        for an empty `many`."""
         if many:
-            self.root(key, entity, None, None, *((many, one) if entity != "IfcRelAggregates" else (one, many)))
+            self.root(key, entity, None, None, *((one, many) if entity in ("IfcRelAggregates", "IfcRelCoversSpaces") else (many, one)))
 
     def quantities(self, eid, element, name, sizes):
         """The known sizes of an element: (name, IfcQuantityLength, IfcQuantityArea or IfcQuantityVolume, value)."""
@@ -333,6 +344,14 @@ def _wall(out, eid, wall, openings, storey):
     return [element, *(f for f in fills if f)]
 
 
+def _below(rings, found, tops):
+    """A room up to its ceilings, `found` as `ceilings.heights` gives them, as blocks for `body`: its whole outline when everywhere the
+    lowest of all their planes is the one that counts."""
+    if all(geometry.height(high, p) < geometry.height(top, p) + 1e-6 for piece, high in found for p in piece for top in tops):
+        return [(rings, 0.0, tops)]
+    return [(polygon, low, [top]) for piece, high in found for polygon, low, top in _flat(geometry.filled(piece, [0.0], [high]))]
+
+
 def _room(out, eid, room, storey):
     """(the space, its placement). Without a height it is its outline on the floor."""
     at, shape, area, height = out.placement(storey), None, None, units.size(room, "height")
@@ -341,11 +360,15 @@ def _room(out, eid, room, storey):
     if "outline" in room:
         rings = geometry.room_rings(room)
         area = geometry.net_area(rings)
+        found = ceilings.heights(geometry.convex(rings), eid, out.elements, phase.status(room, out.elements))
         rings = [[(float(x), float(y), 0.0) for x, y in ring] for ring in rings]
-        shape = out.shape(eid, out.footprint(_PLAN, rings) if height is None else out.body(_PLAN, [(rings, 0.0, height)]))
+        tops = list(dict.fromkeys(high for _, high in found)) or [height or math.inf]
+        shape = out.shape(eid, out.footprint(_PLAN, rings) if math.inf in tops else out.body(_PLAN, _below(rings, found, tops)))
+        height = None if len(tops) > 1 or isinstance(tops[0], tuple) or math.inf in tops else tops[0]  # known where it is so all over
     space = out.root(eid, "IfcSpace", eid, None, None, at, shape, _name(eid, room), _Raw(".ELEMENT."), None, None)
-    out.quantities(eid, space, "Qto_SpaceBaseQuantities",
-                   (("Height", "IfcQuantityLength", height), ("NetFloorArea", "IfcQuantityArea", area)))
+    out.quantities(eid, space, "Qto_SpaceBaseQuantities", (
+        ("Height", "IfcQuantityLength", height), ("NetFloorArea", "IfcQuantityArea", area),
+        ("NetVolume", "IfcQuantityVolume", ceilings.volume(eid, out.elements))))
     out.status("rooms", room, space)
     return space, at
 
@@ -386,11 +409,7 @@ def _roof(out, eid, item, storey):
         faces = [[(x, y, z + (up or 0.0)) for x, y, z in ring[::-1]] for ring in under]
         if up:
             faces += [*under, *([p, (*p[:2], p[2] + up), (*q[:2], q[2] + up), q] for p, q in rim)]
-        faces = [[tuple(map(micro, (*frame.local(p), p[2]))) for p in face] for face in faces]
-        number = {p: n for n, p in enumerate(dict.fromkeys(p for face in faces for p in face), 1)}
-        solid = out.add("IfcPolygonalFaceSet", out.add("IfcCartesianPointList3D", list(number)), _Raw(".T." if up else ".F."),
-                        [out.add("IfcIndexedPolygonalFace", [number[p] for p in face]) for face in faces], None)
-        shape = out.shape(eid, ("Body", "Tessellation", [solid]))
+        shape = out.shape(eid, ("Body", "Tessellation", [out.faces(frame, faces, closed=bool(up))]))
     roof = out.root(eid, "IfcRoof", _name(eid, item), None, None, out.placement(storey, frame), shape, eid,
                     _Raw(f".{item['form'].upper()}_ROOF."))
     out.quantities(eid, roof, "Qto_RoofBaseQuantities", [("GrossArea", "IfcQuantityArea", roofs.derived(item).get("area"))])
@@ -412,6 +431,23 @@ def _slab(out, eid, item, storey):
     out.layers(eid, item, slab)
     out.status("IfcSlab", item, slab)
     return slab
+
+
+def _ceiling(out, eid, item, room, at):
+    """The blocks of the glTF model, each as flat faces; without a thickness their undersides as one sheet."""
+    found = [[[(*p, geometry.height(high, p)) for p in ground] for high in block] for ground, *block in ceilings.blocks(item, room, 0)]
+    if "thickness" in item:
+        solids = [out.faces(_PLAN, [under, over[::-1], *([p, over_p, over_q, q] for (p, q), (over_p, over_q) in zip(
+            geometry.sides(under), geometry.sides(over), strict=True))], closed=True) for under, over in found]
+    else:
+        solids = [out.faces(_PLAN, [under for under, _ in found], closed=False)] if found else []
+    shape = out.shape(eid, ("Body", "Tessellation", solids)) if solids else None
+    ceiling = out.root(eid, "IfcCovering", _name(eid, item), None, None, out.placement(at), shape, eid, _Raw(".CEILING."))
+    out.quantities(eid, ceiling, "Qto_CoveringBaseQuantities", (
+        ("Width", "IfcQuantityLength", units.size(item, "thickness")),
+        ("NetArea", "IfcQuantityArea", ceilings.derived(item, room).get("area"))))
+    out.status("ceilings", item, ceiling)
+    return ceiling
 
 
 def _furnishing(out, eid, item, elements, floor):
@@ -447,8 +483,10 @@ def _build(house_dir, kinds, state):
             for rid, room in query.of(elements, "rooms", level=lid):
                 space, at = _room(out, rid, room, floor)
                 spaces.append(space)
+                above = [_ceiling(out, eid, item, room, at) for eid, item in query.of(elements, "ceilings", room=rid)]
+                out.relate(f"{rid}#covers", "IfcRelCoversSpaces", space, above)
                 out.relate(f"{rid}#holds", "IfcRelContainedInSpatialStructure", space,
-                           [_furnishing(out, eid, item, elements, at) for eid, item in query.of(elements, "furnishings", room=rid)])
+                           above + [_furnishing(out, eid, item, elements, at) for eid, item in query.of(elements, "furnishings", room=rid)])
             for wid, wall in query.of(elements, "walls", level=lid):
                 holds += _wall(out, wid, wall, query.of(elements, "openings", wall=wid), floor)
             holds += [_stair(out, sid, item, elements, floor) for sid, item in query.of(elements, "stairs", level=lid)]
