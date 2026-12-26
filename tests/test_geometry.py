@@ -126,7 +126,7 @@ class Openings(HouseCase):
     def test_it_fits_its_wall_to_the_millimetre(self):
         for old, new, *words in (
                 ("offset: 1 m", "offset: 2.801 m"), ("offset: 1 m", "offset: 2.802 m", "runs past the end of wall-n-01 (4.000 m long"),
-                ("offset: 1 m", f"offset: {HUGE} m", "runs past the end"), ("head: 2.1 m", "head: 2.4 m"),
+                ("offset: 1 m", f"offset: {HUGE} m", "runs past the end"), ("head: 2.1 m", "head: 2.4 m"), ("head: 2.1 m", "head: tall", "not a quantity"),
                 ("head: 2.1 m", "head: 2.5 m", "op-n-window.head 2.5 m is above the height of wall-n-01 (2.4 m)"),
                 ("sill: 0.9 m\n    head: 2.1 m", "sill: 0.9 m\n    head: 0.9 m", "op-n-window.head must be above sill"),
                 ("sill: 0.9 m", "sill: -1 m", "op-n-window.sill", "outside min"), ("wall: wall-n-01", "wall: rm-kitchen", "not a wall- id"),
@@ -134,7 +134,7 @@ class Openings(HouseCase):
             with self.subTest(new=new[:40]), self.edited("structure.yml", "    bounds: [rm-kitchen]\n", ""), self.edited("structure.yml", old, new):
                 if words:
                     self.has("op-n-window", *words)
-                    self.assertEqual(len([p for p in self.problems() if "op-n-window" in p]), 1)
+                    self.assertEqual(len([p for p in self.problems() if "op-n-window" in p or "stopped" in p]), 1)
                 else:
                     self.fine()
         self.edit("structure.yml", f"    {NORTH}\n", "")
