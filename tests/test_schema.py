@@ -55,6 +55,15 @@ class Fields(HouseCase):
         self.has("wall-i-01.layers[3]", "missing required field 'material'")
         self.has("wall-i-01.layers[4]", "must be a mapping")
 
+    def test_a_wrong_value_is_reported_once_and_the_checks_between_elements_go_on(self):
+        for file, old, new, *words in (
+                ("structure.yml", "area: 12 m2", "area: 0.001 m2", "rm-kitchen.area", "outside min"),
+                ("structure.yml", "      - {material: timber frame, thickness: 75 mm}\n", "      - timber frame\n", "wall-i-01.layers[1]", "must be a mapping"),
+                ("structure.yml", "[4 m, 0 m]]\n", "[4 m, 0 m], [4 m, 0 m]]\n    bulges: [0 m, 1 m]\n", "wall-n-01.path", "two equal points in a row"),
+                ("systems.yml", "    members: [cir-07]\n", "    parent: [sys-water]\n", "sys-power.parent", "must be one id")):
+            with self.subTest(new=new), self.edited(file, old, new):
+                self.one(*words)
+
     def test_an_unknown_field_is_refused_with_the_closest_name(self):
         self.edit("structure.yml", "  - id: wall-n-01\n", "  - id: wall-n-01\n    heigth: 2.4 m\n    qqqqqq: 1\n")
         self.has("unknown field 'heigth'; did you mean 'height'?")
