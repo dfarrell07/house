@@ -8,7 +8,7 @@ from pathlib import Path
 from tools.foundation import __main__ as foundation
 from tools.foundation import policy, scan
 
-from . import decisions, dxf, export, gltf, ifc, inventory, newhouse, plan, quantities, query, spec, states, words
+from . import decisions, dxf, export, gltf, ifc, inventory, newhouse, output, plan, quantities, query, spec, states, words
 
 SHA256_LINE = re.compile(r"^[ \t]*(?:- )?sha256:[ \t]*(\x22?|\x27?)[0-9a-f]{64}\1[ \t]*\r?$", re.MULTILINE | re.ASCII)
 ROOT = Path(__file__).resolve().parents[2]
@@ -108,7 +108,7 @@ def _write(house, kinds, args, root):
             made, form = MODELS[args.cmd]
             # `_` is in no slug, so a house and state cannot share a default name with another pair
             path = Path(args.out) if args.out else root / "build" / f"{house.name}{'_' + state if state else ''}{form[0]}"
-            gltf.write(root, path, made.render(view, kinds, state), *form)
+            output.write(root, path, made.render(view, kinds, state), *form)
             text = f"{path}\n"
         elif args.cmd == "quantities":
             text = quantities.render(view, kinds, args.table)
