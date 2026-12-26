@@ -13,7 +13,6 @@ from .geometry import Misfit
 SLACK_M = 0.05  # a stated ridge and pitch agree when the ridge is off by this or less ...
 SLACK_DEG = 1.0  # ... or the pitch is
 DEEP_M = 1.0  # a roof whose thickness nobody measured may reach this far up from its underside
-SAME_M = 3e-6  # corners of two planes this near are one corner
 
 
 def _size(item, key, dim="length"):
@@ -152,26 +151,6 @@ def unmeasured(item):
     return [k for k in ("outline", "eaves", "pitch", "thickness") if (sloped if k == "pitch" else k not in given)]
 
 
-def solid(item):
-    """(the underside of each plane, a ring of (x, y, height) that a plan polygon with a positive shoelace area lists; the outer edges of
-    them all as pairs of points; how much higher the top is, None without a thickness), in metres to the micrometre."""
-    planes, wide = layout(item)
-    (slope, _, eaves), thick = _slope(item, planes), _size(item, "thickness")
-    under, met = [], []
-    for ring, side in wide:
-        points = []
-        for p in ring:
-            at = tuple(round(v, 6) + 0.0 for v in (*p, eaves + (slope * _depth(p, side) if side else 0.0)))
-            points.append(next((m for m in met if math.dist(m, at) < SAME_M), at))  # each plane works out a shared corner on its own
-            met.append(points[-1])
-        points = [p for before, p in zip(points[-1:] + points[:-1], points, strict=True) if p != before]
-        if len(points) > 2:
-            under.append(points)
-    edges = [e for ring in under for e in geometry.sides(ring)]
-    inner = {(q, p) for p, q in edges}
-    return under, [e for e in edges if e not in inner], None if thick is None else thick * math.hypot(1.0, slope)
-
-
 def _sound(item):
     """Whether the form is known and no field has a problem of its own (`spec.Check.element`); an empty `x-` key is no problem."""
     return item.get("form") is not None and all(v is not None or k.startswith("x-") for k, v in item.items())
@@ -194,6 +173,18 @@ def underside(item, up=0.0):
         plane = (low + up + slope * _depth((0.0, 0.0), side), slope * side[1][0], slope * side[1][1]) if side else low + up
         out += [(piece, plane) for piece in geometry.convex([ring])]
     return out
+
+
+def thick(surface, item, thin):
+    """An underside as blocks (convex ground, underside, top): the `thickness` of the item square to the slope, else `thin` metres up."""
+    square = _size(item, "thickness") or thin
+    return [(ground, low, geometry.lifted(low, square * math.hypot(1.0, *(low[1:] if isinstance(low, tuple) else ()))))
+            for ground, low in surface]
+
+
+def blocks(item, thin):
+    """The roof as `thick` blocks, one or more per plane, plumb at its edge; none while it is not known."""
+    return thick(underside(item), item, thin)
 
 
 def lines(item, figures=derived):

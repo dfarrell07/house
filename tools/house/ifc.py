@@ -400,16 +400,20 @@ def _stair(out, eid, item, elements, storey):
     return stair
 
 
+def _hung(out, eid, frame, item, blocks, up):
+    """The blocks of a roof or a ceiling, each as flat faces; without a thickness their upper (`up`) or under sides as one sheet."""
+    found = [[[(*p, geometry.height(high, p)) for p in ground] for high in block] for ground, *block in blocks]
+    if "thickness" in item:
+        solids = [out.faces(frame, [under, over[::-1], *([p, over_p, over_q, q] for (p, q), (over_p, over_q) in zip(
+            geometry.sides(under), geometry.sides(over), strict=True))], closed=True) for under, over in found]
+    else:
+        solids = [out.faces(frame, [over[::-1] if up else under for under, over in found], closed=False)] if found else []
+    return out.shape(eid, ("Body", "Tessellation", solids)) if solids else None
+
+
 def _roof(out, eid, item, storey):
-    """The solid of the glTF model as one set of flat faces; without a thickness only the upper ones."""
-    frame, shape = _PLAN, None
-    if roofs.unmeasured(item) in ([], ["thickness"]):
-        first = tuple(map(float, geometry.point(item["outline"][0])))
-        frame, (under, rim, up) = _Frame(first), roofs.solid(item)
-        faces = [[(x, y, z + (up or 0.0)) for x, y, z in ring[::-1]] for ring in under]
-        if up:
-            faces += [*under, *([p, (*p[:2], p[2] + up), (*q[:2], q[2] + up), q] for p, q in rim)]
-        shape = out.shape(eid, ("Body", "Tessellation", [out.faces(frame, faces, closed=bool(up))]))
+    frame = _Frame(tuple(map(float, geometry.point(item["outline"][0])))) if "outline" in item else _PLAN
+    shape = _hung(out, eid, frame, item, roofs.blocks(item, 0.0), up=True)
     roof = out.root(eid, "IfcRoof", _name(eid, item), None, None, out.placement(storey, frame), shape, eid,
                     _Raw(f".{item['form'].upper()}_ROOF."))
     out.quantities(eid, roof, "Qto_RoofBaseQuantities", [("GrossArea", "IfcQuantityArea", roofs.derived(item).get("area"))])
@@ -434,14 +438,7 @@ def _slab(out, eid, item, storey):
 
 
 def _ceiling(out, eid, item, room, at):
-    """The blocks of the glTF model, each as flat faces; without a thickness their undersides as one sheet."""
-    found = [[[(*p, geometry.height(high, p)) for p in ground] for high in block] for ground, *block in ceilings.blocks(item, room, 0)]
-    if "thickness" in item:
-        solids = [out.faces(_PLAN, [under, over[::-1], *([p, over_p, over_q, q] for (p, q), (over_p, over_q) in zip(
-            geometry.sides(under), geometry.sides(over), strict=True))], closed=True) for under, over in found]
-    else:
-        solids = [out.faces(_PLAN, [under for under, _ in found], closed=False)] if found else []
-    shape = out.shape(eid, ("Body", "Tessellation", solids)) if solids else None
+    shape = _hung(out, eid, _PLAN, item, ceilings.blocks(item, room, 0.0), up=False)
     ceiling = out.root(eid, "IfcCovering", _name(eid, item), None, None, out.placement(at), shape, eid, _Raw(".CEILING."))
     out.quantities(eid, ceiling, "Qto_CoveringBaseQuantities", (
         ("Width", "IfcQuantityLength", units.size(item, "thickness")),

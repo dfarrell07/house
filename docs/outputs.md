@@ -121,8 +121,8 @@ y). It is the house as it will stand.
   modelled.
 - A stair is a solid block one riser high for each tread and landing, nothing below them, and the top one lies a riser below the
   upper floor.
-- A roof is one node with the material `roof`, cut plumb at its edge; without a `thickness` it is a face seen from above only. To
-  look inside, hide the nodes whose `extras.kind` is `roofs`.
+- A roof is one node with the material `roof`, a solid or more per plane, cut plumb at its edge; without a `thickness`
+  it is a face seen from above only. To look inside, hide the nodes whose `extras.kind` is `roofs`.
 - A slab has the material `slab`; without an `outline` or a `thickness` it has no mesh. It is whole, and what is in its way stops
   at its faces: the walls of every level of its building, a stair that comes up where it has no hole, and a second slab that runs into it. The
   floor of a room lies half a millimetre higher on a level where the top of a slab or a wall is level with it, so that the two do
@@ -140,7 +140,7 @@ y). It is the house as it will stand.
   end usually stops at the face of the other wall, at a corner one runs through, and where neither can, one straight cut parts
   them. Together they fill what they would each fill whole; a wall wholly inside others has no mesh.
 - A wall with `up_to` ends in the underside of its roof. While the roof is not measured enough for that, `extras.unmeasured` lists
-  `up_to` and the wall ends at its `height`. A roof without a `thickness` is drawn a millimetre above the walls that end in it.
+  `up_to` and the wall ends at its `height`. A roof without a `thickness` is drawn a millimetre off the walls that end in it.
 - Names, notes and other free text are left out.
 
 ## Building model
