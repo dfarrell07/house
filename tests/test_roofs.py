@@ -139,6 +139,10 @@ class Checks(RoofCase):
         self.one("low_side", "does not go with a hip roof", form="hip")
         self.one("low_side", "does not go with a flat roof", form="flat", pitch=None)
 
+    def test_a_roof_that_cannot_be_worked_out_has_no_line(self):
+        for fields in ({"low_side": -9}, {"low_side": "x"}, {"outline": 7}, {"eaves": "1 A"}, {"form": None}):
+            self.assertEqual(roofs.lines({**GABLE, **fields}), [], fields)
+
     def test_a_flat_roof_has_no_pitch(self):
         self.one("pitch", "is a shed roof", form="flat", low_side=None)
         self.one("ridge", "is a shed roof", form="flat", low_side=None, pitch=None, ridge="3 m")
