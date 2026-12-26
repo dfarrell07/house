@@ -36,7 +36,7 @@ def _num(x):
 def _length(item, key, least=None):
     """The length in metres, or None when it is missing, not a length or below `least` (its own check reports that)."""
     try:
-        v = units.to_si(item[key], "length") if key in item else None
+        v = units.size(item, key)
     except units.UnitError:
         return None
     return None if v is not None and least is not None and v < least else v
@@ -126,7 +126,7 @@ def _checks(elements, err, kinds):
     for (target, field), (_, readings) in sorted(latest.items()):
         kind, item, f = elements[target]
         try:
-            adopted = units.to_si(item[field], kinds[kind]["fields"][field]["dim"]) if field in item else None
+            adopted = units.size(item, field, kinds[kind]["fields"][field]["dim"])
         except units.UnitError:
             continue
         for mid, value, tol, text in readings:
@@ -148,11 +148,10 @@ def _leaving(item):
 def _room(eid, item, f, elements, err):
     """Report what is wrong within one room; returns its `[outline, *holes]`, or None when it has none or a problem was found."""
     outline = _shape(item, "outline", 3, "polygon")
-    stated = None
     try:
-        stated = units.to_si(item["area"], "area") if "area" in item else None
+        stated = units.size(item, "area", "area")
     except units.UnitError:
-        pass
+        stated = None
     if stated is not None and stated < Fraction(1, 100):
         stated = None  # below the schema minimum: that check reports it
     sound = bool(outline) and not geometry.polygon_problem(outline)

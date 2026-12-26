@@ -11,7 +11,6 @@ no timestamps), so two runs on the same spec are byte-identical and a diff shows
 import contextlib
 import json
 import math
-from fractions import Fraction
 
 from . import doors, geometry, phase, query, roofs, spec, stairs, units, water
 
@@ -89,8 +88,7 @@ def _beside(elements, own):
 def _carried(near, circuits, amps, volts):
     """Connected load of the devices on `circuits`, against what a breaker of `amps` at `volts` carries."""
     capacity = units.to_si(amps, "current") * units.to_si(volts, "voltage")
-    load = sum((units.to_si(d["load"], "power") for kind, d, _ in near.values()
-                if kind == "devices" and d.get("circuit") in circuits and "load" in d), Fraction(0))
+    load = sum(units.size(d, "load", "power") or 0 for kind, d, _ in near.values() if kind == "devices" and d.get("circuit") in circuits)
     return {"load": (load, "W"), "capacity": (capacity, "VA"), "utilisation": (load / capacity if capacity else None, "1")}
 
 
