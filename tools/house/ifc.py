@@ -279,8 +279,7 @@ def _wall(out, eid, wall, openings, storey):
         axis = [(*p.a, p.sweep()) for p in pieces[1:-1]] + [(*pieces[-2].b, 0.0)]
         shape = out.shape(eid, ("Axis", "Curve2D", [out.curve(frame, axis, closed=False)]), out.body(frame, blocks))
         place = at, frame, pieces, half
-        points = geometry.points(wall["path"], 2, "polyline")
-        length = geometry.curved_length(points, geometry.wall_sagittas(wall, points))
+        length = geometry.wall_length(wall)
     element = out.root(eid, "IfcWall", _name(eid, wall), None, None, at, shape, eid, None)
     out.quantities(eid, element, "Qto_WallBaseQuantities", [(name, "IfcQuantityLength", v) for name, v in (
         ("Length", length), ("Width", units.size(wall, "thickness")), ("Height", units.size(wall, "height")))])
@@ -299,9 +298,9 @@ def _room(out, eid, room, storey):
     if "area" in room:
         area = units.to_si(room["area"], "area")
     if "outline" in room:
-        points, holes = geometry.points(room["outline"], 3, "polygon"), geometry.room_holes(room)
-        area = geometry.net_area(points, holes)
-        rings = [[(float(x), float(y), 0.0) for x, y in ring] for ring in (points, *holes)]
+        rings = geometry.room_rings(room)
+        area = geometry.net_area(rings)
+        rings = [[(float(x), float(y), 0.0) for x, y in ring] for ring in rings]
         shape = out.shape(eid, out.footprint(_PLAN, rings) if height is None else out.body(_PLAN, [(rings, 0.0, height)]))
     space = out.root(eid, "IfcSpace", eid, None, None, at, shape, _name(eid, room), _Raw(".ELEMENT."), None, None)
     out.quantities(eid, space, "Qto_SpaceBaseQuantities",

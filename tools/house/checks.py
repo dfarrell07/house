@@ -14,7 +14,6 @@ from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
 AREA_SLACK_M2 = Fraction(5, 100)  # ... or 0.05 m2, whichever is larger (rounded tape-measure figures)
-FIT_SLACK_M = Fraction(1, 1000)  # an opening may overhang a wall's path by 1 mm of rounding
 BOUNDS_SLACK_M = Fraction(3, 4)  # between the face of a wall and a room it bounds: a service void, or a closet or bay left out of the room
 # Two rooms may share 5 % of the smaller one, or AREA_SLACK_M2: more than a stated area may be off, because each outline rounds the
 # shared wall on its own (an inch along a corridor) and cuts the corners of a curved one with its own points.
@@ -85,7 +84,7 @@ def _room(eid, item, f, err):
     holes = _holes(eid, item, outline, f, err) if "holes" in item else []
     if holes is None:
         return None
-    stated, real = units.size(item, "area", "area"), geometry.net_area(outline, holes)
+    stated, real = units.size(item, "area", "area"), geometry.net_area([outline, *holes])
     if stated is not None and abs(real - stated) > max(AREA_TOLERANCE * real, AREA_SLACK_M2):
         what = "its outline less its holes encloses" if holes else "its outline encloses"
         err(f, item, "area", f"{eid}.area is {_num(stated)} m2 but {what} {_num(real)} m2 "
@@ -114,7 +113,7 @@ def _rooms_overlap(floors, elements, err):
         level = elements[rid][1].get("level")
         if level is not None:
             rings[rid] = [[(float(x), float(y)) for x, y in ring] for ring in floor]  # exact sums over two 500-point outlines take 8 s
-            areas[rid] = geometry.net_area(floor[0], floor[1:])
+            areas[rid] = geometry.net_area(floor)
             xs, ys = zip(*rings[rid][0], strict=True)
             levels.setdefault(level, []).append((rid, min(xs), max(xs), min(ys), max(ys)))
     for _, boxes in sorted(levels.items()):
@@ -206,7 +205,7 @@ def _opening(eid, item, f, elements, paths, err):
     offset, width = units.size(item, "offset"), units.size(item, "width")
     if paths[item["wall"]] and None not in (offset, width):
         path, sagittas, length = paths[item["wall"]]
-        if offset + width > Fraction(length) + FIT_SLACK_M:
+        if offset + width > length + geometry.FIT_SLACK_M:
             err(f, item, "offset", f"{eid}: offset + width ({item['offset']} + {item['width']}) runs past the end of "
                                    f"{item['wall']} ({length:.3f} m long; offsets count from its first point)")
         elif geometry.corner_between(path, offset, offset + width, sagittas=sagittas):

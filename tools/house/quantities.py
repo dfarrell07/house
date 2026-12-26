@@ -24,10 +24,6 @@ def _cell(v):
     return re.sub(r"[\r\n]+", " ", "'" + v if FORMULA.match(v) else v)  # one line per row, whatever the text
 
 
-def _size(item, key, dim="length"):
-    return units.to_si(item[key], dim) if key in item else None
-
-
 def _times(a, b):
     return None if a is None or b is None else a * b
 
@@ -44,17 +40,17 @@ def _of_kind(found, kind):
 
 def _rooms(found):
     for rid, r, status in _of_kind(found, "rooms"):
-        area, perimeter, height = _size(r, "area", "area"), None, _size(r, "height")
+        area, perimeter, height = units.size(r, "area", "area"), None, units.size(r, "height")
         if "outline" in r:
-            pts = geometry.points(r["outline"], 3, "polygon")
-            area, perimeter = geometry.net_area(pts, geometry.room_holes(r)), _exact(geometry.length([*pts, pts[0]]))
+            (first, *rest), *_ = rings = geometry.room_rings(r)
+            area, perimeter = geometry.net_area(rings), _exact(geometry.length([first, *rest, first]))
         yield rid, r.get("name"), r["level"], status, area, perimeter, height, _times(area, height)
 
 
 def _openings(found):
     for oid, o, status in _of_kind(found, "openings"):
-        width, sill = _size(o, "width"), _size(o, "sill") or Fraction(0)
-        height = _size(o, "head") - sill
+        width, sill = units.size(o, "width"), units.size(o, "sill") or Fraction(0)
+        height = units.size(o, "head") - sill
         yield oid, o.get("name"), o["wall"], o["form"], status, width, height, width * height, sill
 
 
@@ -63,15 +59,14 @@ def _walls(found):
     for _, _, wall, _, status, _, _, area, _ in _openings(found):
         openings.setdefault(wall, []).append((status, area))
     for wid, w, status in _of_kind(found, "walls"):
-        length, height = None, _size(w, "height")
+        length, height = None, units.size(w, "height")
         cuts = sum((area for other, area in openings.get(wid, []) if phase.meets(status, other)), Fraction(0))
         if "path" in w:
-            pts = geometry.points(w["path"], 2, "polyline")
-            length = _exact(geometry.curved_length(pts, geometry.bulges(w, len(pts) - 1)))
+            length = _exact(geometry.wall_length(w))
         gross = _times(length, height)
         net = None if gross is None else max(gross - cuts, Fraction(0))  # an opening may overhang its wall by a millimetre
         rooms = " ".join(w.get("bounds", []))
-        yield wid, w.get("name"), w["level"], rooms, status, length, height, _size(w, "thickness"), gross, cuts, net
+        yield wid, w.get("name"), w["level"], rooms, status, length, height, units.size(w, "thickness"), gross, cuts, net
 
 
 def _materials(found):
@@ -79,7 +74,7 @@ def _materials(found):
     totals = {}  # (material, thickness, status of the wall) -> [area, ids counted, ids with no known area]
     for wid, w, status in _of_kind(found, "walls"):
         for layer in w.get("layers", []):
-            total = totals.setdefault((layer["material"], _size(layer, "thickness"), status or ""), [None, {}, {}])
+            total = totals.setdefault((layer["material"], units.size(layer, "thickness"), status or ""), [None, {}, {}])
             if net[wid] is None:
                 total[2][wid] = True
             else:
@@ -92,7 +87,7 @@ def _materials(found):
 def _roofs(found):
     for rid, r, status in _of_kind(found, "roofs"):
         pitch, ridge, area = (_exact(v) if v is not None else None for v in map(roofs.derived(r).get, ("pitch", "ridge", "area")))
-        eaves, over, thick = _size(r, "eaves"), _size(r, "overhang"), _size(r, "thickness")
+        eaves, over, thick = units.size(r, "eaves"), units.size(r, "overhang"), units.size(r, "thickness")
         if eaves is None and (worked_out := roofs.eaves(r)) is not None:
             eaves = _exact(worked_out)
         yield rid, r.get("name"), r["level"], r["form"], status, pitch, eaves, ridge, over, thick, area

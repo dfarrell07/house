@@ -12,7 +12,6 @@ from . import geometry, units
 SAME = 1e-7  # points closer than this are one point
 LEAST = 1e-6  # shorter than this is nothing: the models are written to the micrometre
 MITRE = 4  # wall widths: a longer mitre is bevelled
-EDGE_SLACK = 0.001  # the checks let an opening run this far past a bend or an end
 
 
 class Piece(NamedTuple):
@@ -205,7 +204,7 @@ def span(opening, pieces):
 
     def edge(at):
         near = min(marks, key=lambda m: abs(m - at))
-        return near if abs(near - at) <= EDGE_SLACK else at
+        return near if abs(near - at) <= geometry.FIT_SLACK_M else at
 
     at, width = marks[0] + float(units.size(opening, "offset")), float(units.size(opening, "width"))
     return edge(at), edge(at + width)
