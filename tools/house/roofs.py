@@ -51,15 +51,7 @@ def _depth(p, side):
 
 def _lower(ring, side, other):
     """The part of a convex ring where the plane of `side` is not above that of `other`."""
-    out = []
-    for p, q in geometry.sides(ring):
-        at_p, at_q = (_depth(r, other) - _depth(r, side) for r in (p, q))
-        if at_p >= 0:
-            out.append(p)
-        if at_p * at_q < 0:
-            k = at_p / (at_p - at_q)
-            out.append((p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k))
-    return out
+    return geometry.kept(ring, [_depth(p, other) - _depth(p, side) for p in ring], 1e-9)
 
 
 def grown(ring, by):
