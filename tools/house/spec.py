@@ -287,10 +287,10 @@ def _sealed_keys(node, sealed, where, problems):
     padding are refused, so they cannot slip a sealed word past the match."""
     if isinstance(node, dict):
         for k, v in node.items():
-            if not KEY.fullmatch(str(k).lower()):
+            if not KEY.fullmatch(k.lower()):
                 problems.append(f"{where}: key {shown_name(k)} must be ASCII letters, digits, _ or -")
-            elif _is_sealed_key(str(k), sealed):
-                problems.append(f"{where}: key {shown_name(str(k).lower())} belongs in sealed data only")
+            elif _is_sealed_key(k, sealed):
+                problems.append(f"{where}: key {shown_name(k.lower())} belongs in sealed data only")
             _sealed_keys(v, sealed, where, problems)
     elif isinstance(node, list):
         for v in node:
