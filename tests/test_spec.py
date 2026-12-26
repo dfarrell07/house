@@ -106,6 +106,8 @@ class Files(HouseCase):
                 self.assertIn(old, good)
                 path.write_text(good.replace(old, new))
                 self.one("house.yml: ", why)
+        path.write_text(good.replace("schema_version: 1", "schema_version: 2\nstreet_address: x"))
+        self.assertIn("'street_address' belongs in sealed data only", "\n".join(self.problems()))
         path.write_text("[]\n")
         self.one("house.yml: needs schema_version: 1")
 
