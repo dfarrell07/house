@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import ROOT
+from support import ROOT, HouseCase
 
 from tools.foundation import policy, scan
 from tools.house import __main__ as cli
@@ -13,66 +13,36 @@ from tools.house import spec
 SEALED_POLICY = tuple(policy.load(ROOT / "policy.toml")["spec"]["sealed_fields"])
 
 
-class ValueShapes(unittest.TestCase):
-    def kinds(self, text):
-        return scan.scan_text(text)
-
+class ValueShapes(HouseCase):
     def test_secret_shapes_are_found(self):
-        self.assertTrue(self.kinds("k: AGE-SECRET-KEY-1ABCDEF"))
-        self.assertTrue(self.kinds("k: " + "Ab3/" * 12))
-        self.assertTrue(self.kinds("h: " + "0123456789abcdef" * 2))
-        self.assertTrue(self.kinds("ssn: 123-45-6789"))
-        self.assertTrue(self.kinds("tel: (555) 123-4567"))
-        self.assertTrue(self.kinds("tel: 555-123-4567"))
-        self.assertTrue(self.kinds("iban: DE89 3704 0044 0532 0130 00"))
-        self.assertTrue(self.kinds("iban: GB82WEST12345698765432"))
+        for text, kind in (("k: AGE-SECRET-KEY-1ABCDEF", "an age secret key"), ("k: " + "Ab3/" * 12, "a long base64 run"),
+                           ("h: " + "0123456789abcdef" * 2, "a long hex run"), ("ssn: 123-45-6789", "a social-security-like number"),
+                           ("tel: (555) 123-4567", "a phone-like number"), ("tel: 555-123-4567", "a phone-like number"),
+                           ("iban: DE89 3704 0044 0532 0130 00", "an IBAN-like number"), ("iban: GB82WEST12345698765432", "an IBAN-like number")):
+            self.assertEqual(scan.scan_text(text), [kind], text)
 
     def test_ordinary_text_is_quiet(self):
         for text in ("width: 3.2 m", "id: rm-living-room", "date: 2026-12-15", "note: see docs/some-long-file-name.md",
                      "ref: 0123456789abcdef", "sha: abc", "x: " + "word-" * 12):
-            self.assertEqual(self.kinds(text), [], text)
+            self.assertEqual(scan.scan_text(text), [], text)
 
-    def test_scan_files_names_the_file_and_skips_other_suffixes(self):
-        tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, tmp)
-        (tmp / "a.yml").write_text("ssn: 123-45-6789\n")
-        (tmp / "b.bin").write_text("ssn: 123-45-6789\n")
-        out = scan.scan_files(tmp, ["a.yml", "b.bin", "missing.yml"])
-        self.assertEqual(len(out), 1)
-        self.assertTrue(out[0].startswith("a.yml:"))
-
-    def test_check_warns_without_failing(self):
-        tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, tmp)
-        shutil.copy(ROOT / "policy.toml", tmp / "policy.toml")
-        (tmp / "houses" / "x" / "spec").mkdir(parents=True)
-        (tmp / "houses" / "x" / "spec" / "a.yml").write_text("n: 123-45-6789\n")
-        warns = cli.warnings(tmp, ["houses/x/spec/a.yml", "docs/x.md"])
-        self.assertEqual(len(warns), 1)
-        self.assertTrue(warns[0].startswith("WARN houses/x/spec/a.yml"))
-        self.assertEqual(cli.warnings(tmp, ["docs/x.md"]), [])
-
-    def test_fixed_clean_text_has_no_findings(self):
-        self.assertEqual(scan.scan_text("name: front door\ncount: 3\n"), [])
-
-    def test_warnings_without_repo_table(self):
-        tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, tmp)
-        (tmp / "policy.toml").write_text("[spec]\nsealed_fields = []\n")
-        self.assertEqual(cli.warnings(tmp, ["docs/x.md"]), [])
+    def test_check_warns_of_plain_text_under_the_houses_and_names_the_file(self):
+        for text in ("[spec]\nsealed_fields = []\n", (ROOT / "policy.toml").read_text()):  # `houses` is also what a policy without [repo] means
+            (self.tmp / "policy.toml").write_text(text)
+            for name in ("houses/x/spec/a.yml", "houses/x/b.bin", "docs/x.md"):
+                (self.tmp / name).parent.mkdir(parents=True, exist_ok=True)
+                (self.tmp / name).write_text("n: 123-45-6789\n")
+            self.assertEqual(cli.warnings(self.tmp, ["docs/x.md", "houses/x/b.bin", "houses/x/gone.yml", "houses/x/spec/a.yml"]),
+                             ["WARN houses/x/spec/a.yml: looks like a social-security-like number"])
 
 
 class SealedWords(unittest.TestCase):
-    def test_key_and_code_are_sealed_fields(self):
-        self.assertIn("key", SEALED_POLICY)
-        self.assertIn("code", SEALED_POLICY)
-
-    def test_whole_part_only(self):
-        sealed = {"key", "code"}
-        for bad in ("key", "code", "Key", "access_code", "door-key", "key_box"):
-            self.assertTrue(spec._is_sealed_key(bad, sealed), bad)
-        for ok in ("keyboard", "monkey", "keystone", "barcode", "encode", "codec", "postcode", "turnkey", "codename"):
-            self.assertFalse(spec._is_sealed_key(ok, sealed), ok)
+    def test_a_short_word_counts_whole_and_a_long_one_also_glued(self):
+        for key in ("key", "code", "Key", "access_code", "door-key", "key_box", "doorcode", "zipcode", "pincode", "passcode", "keycode", "latlon", "addr", "alarm",
+                    "cctv", "keypad", "valuables", "x-zipcode", "home_addr"):
+            self.assertTrue(spec._is_sealed_key(key, SEALED_POLICY), key)
+        for key in ("keyboard", "monkey", "keystone", "barcode", "encode", "codec", "postcode", "turnkey", "codename"):
+            self.assertFalse(spec._is_sealed_key(key, SEALED_POLICY), key)
 
 
 class SizeCap(unittest.TestCase):

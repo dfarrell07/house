@@ -140,11 +140,6 @@ class SealedWords(HouseCase):
         (self.house / "notes.yml").write_text("owner:\n  - door_code: 1\n")
         self.one("notes.yml", "'door_code'")
 
-    def test_the_words_of_the_policy_match_when_they_are_glued(self):
-        words = set(policy.load(ROOT / "policy.toml")["spec"]["sealed_fields"])
-        for key in ("zipcode", "pincode", "passcode", "keycode", "latlon", "addr", "alarm", "cctv", "keypad", "valuables", "x-zipcode", "home_addr"):
-            self.assertTrue(spec._is_sealed_key(key, words), key)
-
 
 class Policy(unittest.TestCase):
     FILES = {"allow": ["*.md", "*.yml", "*.age", "*.py"], "deny": ["**/private/**", "**/build/**", "**/originals/**"], "max_mib": 1}
