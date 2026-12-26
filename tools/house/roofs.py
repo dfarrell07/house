@@ -24,15 +24,14 @@ class RoofError(geometry.GeometryError):
 
 
 def _size(item, key, dim="length"):
-    return float(units.to_si(item[key], dim)) if key in item else None
+    found = units.size(item, key, dim)
+    return None if found is None else float(found)
 
 
 def _outline(item):
     """The corners as exact metres; raises when the form does not fit them."""
     pts, form = geometry.points(item["outline"], 3, "polygon"), item["form"]
-    if why := geometry.polygon_problem(pts):
-        raise geometry.GeometryError(why)  # the field check reports it
-    if min(math.dist(p, q) for p, q in zip(pts, pts[1:] + pts[:1], strict=True)) < 0.001:
+    if min(math.dist(p, q) for p, q in geometry.sides(pts)) < 0.001:
         raise RoofError("outline", "has a side shorter than 1 mm")
     turns = {geometry.cross(a, b, c) > 0 if geometry.cross(a, b, c) else None
              for a, b, c in zip(pts, pts[1:] + pts[:1], pts[2:] + pts[:2], strict=True)}
@@ -60,7 +59,7 @@ def _depth(p, side):
 def _lower(ring, side, other):
     """The part of a convex ring where the plane of `side` is not above that of `other`."""
     out = []
-    for p, q in zip(ring, ring[1:] + ring[:1], strict=True):
+    for p, q in geometry.sides(ring):
         at_p, at_q = (_depth(r, other) - _depth(r, side) for r in (p, q))
         if at_p >= 0:
             out.append(p)
@@ -74,7 +73,7 @@ def _grown(ring, by):
     """A ring with a positive shoelace area with every side moved outward by `by`, its corners mitred. A side that the move uses up is
     left out, so its neighbours meet; None when they no longer do."""
     sides = []
-    for a, b in zip(ring, ring[1:] + ring[:1], strict=True):
+    for a, b in geometry.sides(ring):
         ux, uy = (b[0] - a[0]) / math.dist(a, b), (b[1] - a[1]) / math.dist(a, b)
         sides.append(((a[0] + by * uy, a[1] - by * ux), (ux, uy)))
     while len(sides) > 2:
@@ -99,9 +98,9 @@ def layout(item):
     rises from as (a point, the inward direction), None for a flat roof), in metres as floats."""
     exact = _outline(item)
     pts = [(float(x), float(y)) for x, y in exact]
-    turn = 1 if sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(exact, exact[1:] + exact[:1], strict=True)) > 0 else -1
+    turn = geometry.turn(exact)
     sides = [(p, (turn * (p[1] - q[1]) / math.dist(p, q), turn * (q[0] - p[0]) / math.dist(p, q)))
-             for p, q in zip(pts, pts[1:] + pts[:1], strict=True)]
+             for p, q in geometry.sides(pts)]
     ring, over = pts[::turn], _size(item, "overhang") or 0.0
     across = min(max(_depth(p, side) for p in pts) for side in sides)
     if across < 0.001:
@@ -183,7 +182,7 @@ def solid(item):
         points = [p for before, p in zip(points[-1:] + points[:-1], points, strict=True) if p != before]
         if len(points) > 2:
             under.append(points)
-    edges = [e for ring in under for e in zip(ring, ring[1:] + ring[:1], strict=True)]
+    edges = [e for ring in under for e in geometry.sides(ring)]
     inner = {(q, p) for p, q in edges}
     return under, [e for e in edges if e not in inner], None if thick is None else thick * math.hypot(1.0, slope)
 
@@ -204,23 +203,17 @@ def lines(item):
 def check(eid, item, f, err):
     def wrong(key, why):
         err(f, item, key, f"{eid}.{key} {why}")
-    form, known = item.get("form"), {}
-    for key, dim in (("eaves", "length"), ("ridge", "length"), ("pitch", "angle"), ("overhang", "length"), ("thickness", "length")):
-        try:
-            known[key] = _size(item, key, dim)
-        except (units.UnitError, OverflowError):
-            return  # the field check reports it, as it does the others below
-    low, pitch, over = item.get("low_side", 1), known["pitch"], known["overhang"]
-    if (form not in ("gable", "hip", "shed", "flat") or type(low) is not int or low < 1
-            or (pitch is not None and not 0 < pitch < 90) or (over is not None and over < 0)):
+    form = item.get("form")
+    if form is None or any(v is None for k, v in item.items() if not k.startswith("x-")):  # a field with a problem of its own
         return
+    eaves, ridge, thick = (_size(item, key) for key in ("eaves", "ridge", "thickness"))
+    pitch = _size(item, "pitch", "angle")
     if form == "flat":
         for key in ("pitch", "ridge"):
             if key in item:
                 wrong(key, "does not go with a flat roof: one that falls even a little is a shed roof")
     if "low_side" in item and form in ("hip", "flat"):
         wrong("low_side", f"does not go with a {form} roof, only with a shed or a gable")
-    eaves, ridge = known["eaves"], known["ridge"]
     if form != "flat" and None not in (eaves, ridge) and ridge - eaves < 0.001:
         wrong("ridge", "is not above `eaves`: both are heights of the underside above the level's floor")
         return
@@ -229,10 +222,7 @@ def check(eid, item, f, err):
     except RoofError as e:
         wrong(e.key, str(e))
         return
-    except (KeyError, geometry.GeometryError, units.UnitError):
-        found = {}
     top = found.get("ridge", ridge)
-    thick = known["thickness"]
     lift = DEEP_M if thick is None else thick / math.cos(math.radians(found.get("pitch", 0.0)))
     if top is not None and top + lift < 0:
         wrong("eaves" if ridge is None else "ridge", "leaves the whole roof below the floor of its own level")
