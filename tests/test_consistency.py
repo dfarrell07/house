@@ -1,4 +1,4 @@
-"""Checks that two fields which say the same thing in different ways agree (tools/house/derived.py, tools/house/furnishings.py)."""
+"""Checks that two fields which say the same thing in different ways agree (tools/house/checks.py, tools/house/furnishings.py)."""
 
 import sys
 import time
@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 from test_schema import HouseCase  # noqa: E402
 from test_states import StateCase  # noqa: E402
 
-from tools.house import derived, geometry  # noqa: E402
+from tools.house import checks, geometry  # noqa: E402
 
 HUGE = "1" + "0" * 400
 
@@ -166,7 +166,7 @@ class RoomsOverlap(Consistency):
             elements[f"rm-{i}"] = ("rooms", {"level": "lv-1", "outline": sawtooth(left)}, "f")
         floors = {rid: [geometry.points(item["outline"], 3, "polygon")] for rid, (kind, item, _) in elements.items() if kind == "rooms"}
         found, start = [], time.process_time()
-        derived._rooms_overlap(floors, elements, lambda *a: found.append(a[3]))
+        checks._rooms_overlap(floors, elements, lambda *a: found.append(a[3]))
         self.assertLess(time.process_time() - start, 2)  # 0.1 s in floats, 5 s in exact fractions
         self.assertEqual(len(found), 1, found)
 

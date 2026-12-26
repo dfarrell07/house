@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from . import derived, roofs, spec, water
+from . import checks, roofs, spec, water
 
 
 class QueryError(Exception):
@@ -80,7 +80,7 @@ def _refs_in(item, schema, path=""):
 def references(kind, item, kinds):
     """(field path, referenced id) for everything an element points at. A measurement names its element inside `of` (<element id>.<field>),
     which is text, not a ref field."""
-    named = derived.OF.match(item["of"]) if kind == "measurements" and isinstance(item.get("of"), str) else None
+    named = checks.OF.match(item["of"]) if kind == "measurements" and isinstance(item.get("of"), str) else None
     return [*_refs_in(item, kinds[kind]), *([("of", named.group(1))] if named else [])]
 
 

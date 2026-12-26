@@ -74,7 +74,7 @@ class Hardening(unittest.TestCase):
         self.assertTrue(geometry.corner_between(pts((0, 0), (2, 0), (2, 2)), 1, 3))
 
     def test_a_wall_with_many_openings_is_checked_once(self):
-        from tools.house import derived
+        from tools.house import checks
         calls = []
         real = geometry.polyline_problem
         geometry.polyline_problem = lambda p: calls.append(1) or real(p)
@@ -83,7 +83,7 @@ class Hardening(unittest.TestCase):
             elements = {"w": ("walls", wall, "f")}
             for i in range(20):
                 elements[f"op{i:02}"] = ("openings", {"wall": "w", "offset": f"{2 * i} m", "width": "1 m", "head": "2 m"}, "f")
-            derived.run(elements, lambda *a: self.fail(a), {})
+            checks.run(elements, lambda *a: self.fail(a), {})
         finally:
             geometry.polyline_problem = real
         self.assertEqual(len(calls), 1)
@@ -325,10 +325,10 @@ class Boundaries(HouseCase):
 
     def test_the_crash_guard_turns_an_arithmetic_error_into_a_problem(self):
         from unittest import mock
-        from tools.house import derived
-        with mock.patch.object(derived, "_run", side_effect=OverflowError("boom")):
+        from tools.house import checks
+        with mock.patch.object(checks, "_run", side_effect=OverflowError("boom")):
             found = []
-            derived.run({"rm-x": ("rooms", {}, "f.yml")}, lambda f, item, key, msg: found.append(msg), {})
+            checks.run({"rm-x": ("rooms", {}, "f.yml")}, lambda f, item, key, msg: found.append(msg), {})
         self.assertTrue(found and "stopped" in found[0])
 
 
