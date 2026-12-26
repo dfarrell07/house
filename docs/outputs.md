@@ -113,7 +113,7 @@ y). It is the house as it will stand.
 
 - One node per element, named by its id, so a script can swap in a better model; `extras.kind` is its kind. A level, at its
   `elevation`, holds its rooms (the floor, a face of no thickness, open at the holes), slabs, walls, openings, stairs (origin at
-  the first riser), roofs and furniture (origin at the centre of the footprint at the underside, front toward +Z).
+  the first riser), roofs, ceilings and furniture (origin at the centre of the footprint at the underside, front toward +Z).
 - An opening has no mesh. Its node is the middle of the sill, +X along the wall; `hinge` and `swing` are in `extras`: `start` is
   its -X end, `left` its -Z side.
 - Furniture is a few boxes: a desk or table is a top and legs, shelving is uprights and `shelves` boards (top and bottom when left
@@ -127,6 +127,9 @@ y). It is the house as it will stand.
   at its faces: the walls of every level of its building, a stair that comes up where it has no hole, and a second slab that runs into it. The
   floor of a room lies half a millimetre higher on a level where the top of a slab or a wall is level with it, so that the two do
   not flicker. To look into a storey under another, hide what has the material `slab`.
+- A ceiling is a solid with the material of the walls, or without a `thickness` a face seen from below only, so that a viewer from
+  above looks into the room. It is drawn a millimetre low, out of the face of a floor or a roof at the same height. To
+  look inside, hide those of `extras.kind` `ceilings` too.
 - Without a height a piece is its footprint; without a width and depth, or a known height underneath, an empty node, as is an
   opening on a wall without a `path`. `extras.unmeasured` lists what is missing: with `position` or `base` in it the node sits at
   the level's origin or floor only for want of a place.

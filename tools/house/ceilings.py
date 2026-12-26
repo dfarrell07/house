@@ -29,6 +29,19 @@ def surface(item, room):
     return [found for ground in geometry.convex(_rings(item, room)) for found in geometry.lowest(ground, planes)] if planes else []
 
 
+def blocks(item, room, thin):
+    """The ceiling as blocks (convex ground, underside, top), `thin` metres thick when nobody has measured that."""
+    thickness = float(units.size(item, "thickness") or thin)
+    return [(ground, low, geometry.lifted(low, thickness * math.hypot(1.0, *(low[1:] if isinstance(low, tuple) else ()))))
+            for ground, low in surface(item, room)]
+
+
+def unmeasured(item, room):
+    """The fields without which it has no solid (only a face, for want of a `thickness` alone)."""
+    ours = {roof: own for own, roof in WORDS.items()}
+    return [ours.get(k, k) for k in roofs.unmeasured(as_roof(item, room))]
+
+
 def derived(item, room):
     """What is known of `pitch` (deg), `lowest` and `highest` (the underside, metres above the floor) and `area` (m2 along the slopes)."""
     found = roofs.derived(as_roof(item, room))

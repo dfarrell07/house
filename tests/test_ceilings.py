@@ -11,8 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from support import KINDS, SEALED, HouseCase  # noqa: E402
+from test_gltf import Model, overlaid  # noqa: E402
 
-from tools.house import export, quantities, query, states  # noqa: E402
+from tools.house import export, gltf, quantities, query, states  # noqa: E402
 
 OUTLINE = "    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n"  # of the kitchen: 4 m along its side 1 and 3 m deep
 SHED = {"id": "ceil-test", "room": "rm-kitchen", "form": "shed", "low_side": 1, "height": "1 m", "pitch": "45 deg"}  # 1 m to 4 m
@@ -265,6 +266,56 @@ class Furniture(CeilingCase):
     def test_a_piece_without_a_size_is_held_against_the_room(self):
         self.more("furnishings", "id: fur-test, room: rm-kitchen, form: wardrobe, at: [2 m, 0.4 m], height: 5 m")
         self.one("rm-kitchen is 4 m high")
+
+
+class InAModel(CeilingCase):
+    def model(self, *each):
+        self.sound(*each)
+        return Model(gltf.render(self.house, KINDS))
+
+    def test_one_with_a_thickness_is_a_solid(self):
+        for fields, volume in (({}, 12 * 0.2 * RISE), (GABLE, 12 * 0.2 * RISE), ({"holes": MIDDLE}, 10 * 0.2 * RISE),
+                               ({**GABLE, "holes": MIDDLE}, 10 * 0.2 * RISE),  # the hole is on both sides of the ridge
+                               ({**FLAT, "holes": MIDDLE, "outline": STRIP.replace("1 m]", "2.5 m]")}, 8 * 0.2)):
+            with self.subTest(fields):
+                self.assertAlmostEqual(self.model({**fields, "thickness": "0.2 m"}).volume("ceil-test"), volume, delta=1e-4)
+
+    def test_one_without_is_seen_from_below_only(self):
+        for fields, hits in ((GABLE, 1), ({**GABLE, "holes": MIDDLE}, 0)):
+            m = self.model(fields)
+            self.assertTrue(all(normal[1] < 0 for _, normal in m.triangles("ceil-test")))
+            self.assertEqual(m.hits("ceil-test", (2.01, 0, 1.4), (0, 1, 0)), hits)
+            self.assertEqual(m.nodes["ceil-test"]["extras"], {"kind": "ceilings", "form": "gable", "unmeasured": ["thickness"]})
+
+    def test_where_it_hangs(self):
+        m = self.model({"thickness": "0.2 m"})
+        low, high = m.box("ceil-test")
+        self.close([*low, *high], [0, 1, 0, 4, 4 + 0.2 * RISE, 3], delta=1.1e-3)
+        self.assertEqual((m.parent["ceil-test"], m.nodes["ceil-test"]["translation"]), ("lv-1", list(gltf.NUDGE)))
+
+    def test_what_is_missing_is_named_and_not_made_up(self):
+        for fields, missing in (({"height": None}, ["height", "thickness"]), ({"pitch": None, "thickness": "1 cm"}, ["pitch"])):
+            m = self.model(fields)
+            self.assertNotIn("mesh", m.nodes["ceil-test"])
+            self.assertEqual(m.nodes["ceil-test"]["extras"]["unmeasured"], missing)
+        self.edit("structure.yml", OUTLINE, "")
+        self.assertEqual(self.model({}).nodes["ceil-test"]["extras"]["unmeasured"], ["outline", "thickness"])
+
+    def test_one_that_goes_with_its_room_has_no_mesh(self):
+        self.mark("rm-kitchen", "demolish")
+        m = self.model({}, {"id": "ceil-that-stays", "status": "existing"})
+        self.assertEqual(m.nodes["ceil-test"]["extras"]["status"], "demolish")
+        self.assertEqual(["mesh" in m.nodes[e] for e in ("ceil-test", "ceil-that-stays")], [False, True])  # nor does it cut the other
+
+    def test_no_faces_lie_on_those_of_a_roof_a_wall_or_another_ceiling(self):
+        self.more("roofs", f"id: roof-a, level: lv-1, form: shed, low_side: 1, {OUTLINE.strip()}, eaves: 1 m, pitch: 45 deg, thickness: 0.3 m")
+        both = {**FLAT, "thickness": "0.1 m", "height": "2.3 m"}  # its top is level with the walls
+        cross = {"id": "ceil-b", "outline": "[[0 m, 0 m], [1 m, 0 m], [1 m, 3 m], [0 m, 3 m]]"}
+        for each in ([{}], [{"thickness": "0.3 m"}], [both], [{**both, "outline": STRIP}, {**both, **cross}],
+                     [{**FLAT, "outline": STRIP}, {**FLAT, **cross}], [{**both, "id": f"ceil-{i}"} for i in range(3)]):
+            with self.subTest(each):
+                found = overlaid(self.model(*each), ("ceil-", "roof-", "wall-", "rm-"))
+                self.assertEqual({pair for pair in found if any("ceil" in n for n in pair)}, set())
 
 
 if __name__ == "__main__":
