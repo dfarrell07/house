@@ -267,7 +267,7 @@ def shared_area(first, second):
 SLIVER_M = 3e-6  # thinner than this is nothing: rounded to the micrometre for a model it could fold over
 
 
-def _kept(poly, values, slack):
+def kept(poly, values, slack):
     """The part of a polygon where a value is not below 0, given at each corner and even in between; within `slack` it is 0."""
     signs, out = [0.0 if abs(s) <= slack else s for s in values], []
     for p, q, s, t in zip(poly, poly[1:] + poly[:1], signs, signs[1:] + signs[:1], strict=True):
@@ -280,7 +280,7 @@ def _kept(poly, values, slack):
 
 def clip(poly, a, b):
     """The part of a polygon to the left of the line a -> b (where `cross` is positive); a corner within 1 nm of the line is on it."""
-    return _kept(poly, [cross(a, b, p) for p in poly], 1e-9 * math.dist(a, b))
+    return kept(poly, [cross(a, b, p) for p in poly], 1e-9 * math.dist(a, b))
 
 
 def convex_area(poly):
@@ -390,7 +390,7 @@ def parted(poly, one, two):
     over = [height(one, p) - height(two, p) for p in poly]
     if min(over, default=0.0) >= -1e-9:
         return poly, []
-    halves = _kept(poly, over, 1e-9), _kept(poly, [-s for s in over], 1e-9)
+    halves = kept(poly, over, 1e-9), kept(poly, [-s for s in over], 1e-9)
     return next(((poly, []) if n else ([], poly) for n in (0, 1) if not _solid(halves[n])), halves)
 
 

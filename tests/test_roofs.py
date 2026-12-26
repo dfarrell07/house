@@ -57,6 +57,12 @@ class Layout(unittest.TestCase):
                     self.assertGreater(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(ring, ring[1:] + ring[:1], strict=True)), 0)
                     self.assertTrue(side is None or all(roofs._depth(p, side) >= -1e-9 for p in ring))
 
+    def test_no_plane_is_lost_far_from_the_origin(self):
+        outline = "[[517.952581 m, -275.964509 m], [475.617727 m, -317.478695 m], [482.732529 m, -324.532315 m]]"
+        item = roof(form="hip", low_side=None, outline=outline, pitch="80 deg")
+        self.assertAlmostEqual(sum(map(geometry.convex_area, (ring for ring, _ in roofs.underside(item)))),
+                               float(geometry.area(geometry.points(item["outline"], 3, "polygon"))), places=4)
+
     def test_a_shed_rises_from_the_side_it_names(self):
         for side, high in ((1, (8, 6)), (2, (0, 0)), (3, (0, 0)), (4, (8, 6))):
             (_, low), = roofs.layout(roof(form="shed", low_side=side))[0]
