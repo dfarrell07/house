@@ -1,5 +1,6 @@
 """The closed spec schema: typed fields, required fields, bounds, nested items, reference lists, and kinds.toml itself."""
 
+import re
 import shutil
 import sys
 import tempfile
@@ -294,6 +295,11 @@ class KindsFile(unittest.TestCase):
 
     def test_repository_kinds_are_valid(self):
         self.assertEqual(spec.validate_kinds(KINDS), [])
+
+    def test_the_table_of_kinds_in_the_docs_is_complete(self):
+        rows = re.findall(r"(?m)^\| (.*?) \| (.*?) \|", (ROOT / "docs" / "spec-format.md").read_text())
+        listed = [pair for row in rows for pair in zip(*(re.findall(r"`(\w+)`", cell) for cell in row), strict=True)]
+        self.assertEqual(sorted(listed), sorted((name, kind["prefix"]) for name, kind in KINDS.items()))
 
     def test_shared_prefix_refused(self):
         self.assertTrue(any("already used" in p for p in spec.validate_kinds(self.kinds(c={"prefix": "aa"}))))
