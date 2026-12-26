@@ -111,11 +111,11 @@ class NameShapedValues(HouseCase):
     def test_the_crash_guard_message_carries_no_input(self):
         from unittest import mock
 
-        from tools.house import derived
+        from tools.house import checks
 
-        with mock.patch.object(derived, "_run", side_effect=OverflowError("Hunter2Secret")):
+        with mock.patch.object(checks, "_run", side_effect=OverflowError("Hunter2Secret")):
             found = []
-            derived.run({"rm-x": ("rooms", {}, "f.yml")}, lambda f, item, key, msg: found.append(msg), {})
+            checks.run({"rm-x": ("rooms", {}, "f.yml")}, lambda f, item, key, msg: found.append(msg), {})
         self.assertTrue(found and "stopped" in found[0])
         self.assertEqual([m for m in found if "Hunter2" in m], [])
 

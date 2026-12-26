@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from . import derived, geometry, units
+from . import checks, geometry, units
 from .redact import known_prefixes, shown_id, shown_name, shown_value
 
 ID = re.compile(r"^[a-z]+(?:-[a-z0-9]+)+$", re.ASCII)
@@ -511,5 +511,5 @@ def validate_house(house_dir, kinds, sealed_fields=()):
                     continue
                 label = item["id"] if isinstance(item.get("id"), str) else f"{kind}[{i}]"
                 check.item(f, item, kinds[kind], label, top=True)
-    derived.run(data, lambda f, item, key, msg: problems.append(f"{_loc(f, item.lines.get(key) or item.line)}: {msg}"), kinds)
+    checks.run(data, lambda f, item, key, msg: problems.append(f"{_loc(f, item.lines.get(key) or item.line)}: {msg}"), kinds)
     return sorted(problems)
