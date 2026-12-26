@@ -139,7 +139,8 @@ class Walls(HouseCase):
 
     def test_bulges_fit_the_path(self):
         three = "    path: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n"
-        for wall, why in ((WALL + "    bulges: [1 m, 1 m]\n", "one length per segment of the path (1)"), (WALL + "    bulges: [2.1 m]\n", "at most half the chord"),
+        for wall, why in ((WALL + "    bulges: [1 m, 1 m]\n", "one length per segment of the path (1)"), (WALL + "    bulges: 1\n", "must be a list"),
+                          (WALL + "    bulges: [2.1 m]\n", "at most half the chord"),
                           (WALL + "    bulges: [wide]\n", "not a quantity"), ("    bulges: [1 m]\n", "needs a `path`"),
                           (three + "    bulges: [-2 m, 0 m, -2 m]\n", "curves: crosses or touches itself"),
                           (three + "    bulges: [-1 m, 0 m, 1 m]\n", None),
