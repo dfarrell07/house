@@ -79,7 +79,7 @@ def load(house):
     found = []
     doc = spec.document(path, found) if path.is_file() else {}
     if found:
-        raise InventoryError(*found)
+        raise InventoryError(found[0])
     if set(doc) - {"schema_version", "retired", *KINDS}:
         raise InventoryError(f"{path}: holds only schema_version, containers, items and retired")
     data = {k: query.plain(doc.get(k) or []) for k in (*KINDS, "retired")}
@@ -108,18 +108,18 @@ def places(house, kinds=None, state=None):
         found = states.apply(house, kinds, state)[0]
     else:
         found = query.index(house)
-    out = {}
+    rooms = {eid: (str(d.get("name", eid)), None) for eid, (kind, d, *_) in found.items() if kind == "rooms"}
+    furniture = {}
     for eid, (kind, d, *_) in found.items():
-        if kind == "rooms":
-            out[eid] = (str(d.get("name", eid)), None)
-        elif kind == "furnishings":
-            out[eid] = (str(d.get("name") or d.get("form", eid)), d.get("room") if isinstance(d.get("room"), str) else None)
-    return out
+        if kind == "furnishings":  # `make inv` does not check the plain spec, so a room may be anything
+            room = d.get("room") if isinstance(d.get("room"), str) and d["room"] in rooms else None
+            furniture[eid] = (str(d.get("name") or d.get("form", eid)), room)
+    return {**rooms, **furniture}
 
 
 def _entries(data):
-    """id -> element, for the elements that have a usable id."""
-    return {e["id"]: e for kind in KINDS for e in data[kind] if isinstance(e, dict) and isinstance(e.get("id"), str)}
+    """id -> element. This and all below read an inventory that has no `problems`."""
+    return {e["id"]: e for kind in KINDS for e in data[kind]}
 
 
 def problems(house, kinds, data):
@@ -152,28 +152,27 @@ def problems(house, kinds, data):
                 boxes[eid] = (sound, where)
             if parent is not None and not parent.startswith(HOLDERS):
                 out.append(f"{where}: {eid}.in must name a room, a piece of furniture or a container")
-            elif sound.get("fixed") and parent is not None and parent.startswith("box-"):
+            elif kind == "containers" and sound.get("fixed") and parent is not None and parent.startswith("box-"):
                 out.append(f"{where}: {eid} is fixed (a shelf or drawer): it sits in a room or furniture, not in a box")
     checks.loops(boxes, "in", lambda f, item, key, why: out.append(f"{f}: {why}"))
     return out
 
 
+def _holder(eid, entries, known):
+    """The id of what `eid` is in, or None when nobody says or that is not there any more."""
+    up = entries[eid].get("in") if eid in entries else known[eid][1]
+    return up if up in entries or up in known else None
+
+
 def chain(eid, entries, known):
-    """(ids from `eid` up to the outermost holder found, True when that ends in a room)."""
-    path, at = [eid], eid
-    while True:
-        if at in entries:
-            up = entries[at].get("in")
-        else:
-            up = known.get(at, (None, None))[1]
-        if not isinstance(up, str) or up in path or (up not in entries and up not in known):
-            return path, at.startswith("rm-") and at in known
+    """(ids from `eid` up to the outermost holder found, True when that is a room)."""
+    path = [eid]
+    while up := _holder(path[-1], entries, known):
         path.append(up)
-        at = up
+    return path, path[-1].startswith("rm-")
 
 
-def unplaced(data, known):
-    entries = _entries(data)
+def unplaced(entries, known):
     return sorted(e for e in entries if not chain(e, entries, known)[1])
 
 
@@ -189,71 +188,49 @@ def label(eid, entries, known):
     if eid.startswith("it-"):
         text += f" x{e.get('count', 1)}"
     extra = [str(e[k]) for k in ("length", "ends") if k in e]
-    extra += [f"{p.get('name')}={p.get('value')}" for p in e.get("props", []) if isinstance(p, dict)]
+    extra += [f"{p['name']}={p['value']}" for p in e.get("props", [])]
     if extra:
         text += " (" + ", ".join(extra) + ")"
-    if isinstance(e.get("out"), dict):
-        text += f" [lent to {e['out'].get('to', 'someone')} since {e['out'].get('since')}]"
+    if "out" in e:
+        text += f" [lent to {e['out'].get('to', 'someone')} since {e['out']['since']}]"
     return _clean(text)
 
 
-def _children(entries, known):
-    out = {}
-    for eid, e in entries.items():
-        out.setdefault(e.get("in") if isinstance(e.get("in"), str) else None, []).append(eid)
-    for eid, (_, parent) in known.items():
-        if parent:
-            out.setdefault(parent, []).append(eid)
-    return out
-
-
-def _in_use(entries, known):
-    """Everything stored, and every holder above it: a place is worth listing when something is in it, at any depth."""
-    used = set()
-    for at in entries:
-        while at not in used:
-            used.add(at)
-            up = entries[at].get("in") if at in entries else known[at][1]
-            if not isinstance(up, str) or (up not in entries and up not in known):
-                break
-            at = up
-    return used
-
-
 def tree(root, entries, known, deep=True):
-    """A stack rather than recursion: containment has no depth limit."""
-    children, used = _children(entries, known), _in_use(entries, known)
-    rooms = [e for e, (_, parent) in sorted(known.items()) if not parent and e in used]
-    stack = [(root, 0)] if root else [(room, 0) for room in reversed(rooms)]
-    out, seen = [], set()
+    """Lines for a place and what is in it, or for every room; a piece of furniture counts when something is stored in it, at any depth.
+    A stack rather than recursion: containment has no depth limit."""
+    used, children = set(), {}
+    for at in entries:
+        while at and at not in used:
+            used.add(at)
+            up = _holder(at, entries, known)
+            children.setdefault(up, []).append(at)
+            at = up
+    stack = [(e, 0) for e in ([root] if root else sorted((e for e in used if e.startswith("rm-")), reverse=True))]
+    out = []
     while stack:
         eid, depth = stack.pop()
         out.append("  " * depth + label(eid, entries, known))
-        if eid in seen or (not deep and depth):
-            continue
-        seen.add(eid)
-        below = sorted((c for c in children.get(eid, []) if c in used),
-                       key=lambda c: label(c, entries, known).split("  ", 1)[1].lower())
-        stack.extend((child, depth + 1) for child in reversed(below))
+        if deep or not depth:
+            below = sorted(children.get(eid, []), key=lambda c: label(c, entries, known).split("  ", 1)[1].lower())
+            stack.extend((child, depth + 1) for child in reversed(below))
     return out
 
 
-def find(data, known, words):
-    entries = _entries(data)
+def find(entries, known, words):
     out = []
     for eid, e in sorted(entries.items()):
         parts = [eid, *(str(e[k]) for k in ("name", "notes", "ends", "length") if k in e)]
         parts += [str(t) for t in e.get("tags", [])]
-        parts += [f"{p.get('name')} {p.get('value')}" for p in e.get("props", []) if isinstance(p, dict)]
+        parts += [f"{p['name']} {p['value']}" for p in e.get("props", [])]
         parts += [f"{k} {v}" for k, v in e.items() if k.startswith("x-")]
         text = " ".join(parts).lower()
         if all(w.lower() in text for w in words):
-            out.append(label(eid, entries, known) + "   in " + where(eid, data, known))
+            out.append(label(eid, entries, known) + "   in " + where(eid, entries, known))
     return out
 
 
-def where(eid, data, known):
-    entries = _entries(data)
+def where(eid, entries, known):
     path, placed = chain(eid, entries, known)
     up = [_clean(entries[p].get("name", p) if p in entries else known[p][0]) for p in path[1:]]
     text = " < ".join(up)
@@ -395,29 +372,27 @@ def run(house, kinds, args):
 
 
 def _run(house, kinds, args):
-    data = load(house)
-    known = places(house, kinds, args.state)
-    found = problems(house, kinds, data)
-    if args.action == "check":
-        loose = [f"unplaced: {label(e, _entries(data), known)}" for e in unplaced(data, known)] if not found else []
-        return found + loose + [f"inventory: {len(found)} problem(s)"], 1 if found else 0
-    if found:
+    data, known = load(house), places(house, kinds, args.state)
+    if found := problems(house, kinds, data):
+        if args.action == "check":
+            return [*found, f"inventory: {len(found)} problem(s)"], 1
         raise InventoryError("\n".join(found))
     entries = _entries(data)
+    if args.action == "check":
+        return [f"unplaced: {label(e, entries, known)}" for e in unplaced(entries, known)] + ["inventory: 0 problem(s)"], 0
     if args.action == "find":
-        return find(data, known, args.words) or ["nothing found"], 0
+        return find(entries, known, args.words) or ["nothing found"], 0
     if args.action == "where":
         _get(entries, args.id)
-        return [label(args.id, entries, known) + "   in " + where(args.id, data, known)], 0
+        return [label(args.id, entries, known) + "   in " + where(args.id, entries, known)], 0
     if args.action == "ls":
         if args.unplaced:
-            return [label(e, entries, known) for e in unplaced(data, known)] or ["nothing is unplaced"], 0
+            return [label(e, entries, known) for e in unplaced(entries, known)] or ["nothing is unplaced"], 0
         if args.id and args.id not in entries and args.id not in known:
             raise InventoryError(f"no room, furniture or container {args.id!r}")
         return tree(args.id, entries, known, deep=args.tree or not args.id) or ["nothing stored yet"], 0
     said = change(data, known, args)
-    after = problems(house, kinds, data)
-    if after:
-        raise InventoryError("not saved:\n" + "\n".join(after))
+    if found := problems(house, kinds, data):
+        raise InventoryError("not saved:\n" + "\n".join(found))
     save(house, data)
     return [said], 0
