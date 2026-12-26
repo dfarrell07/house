@@ -3,9 +3,11 @@
 Green checks are not enough for a change that can affect who reads the sealed data. A pull request that changes a protected file
 passes the **Trust approval** check only with an owner's signature, made with a hardware key that takes a touch.
 
-Protected: every file except those under `docs/`, `tests/`, `fixtures/` and `houses/`, and `README.md` and `SECURITY.md`.
-Recipients files, symlinks and submodules are protected wherever they are. So code, git hooks, CI, pinned packages, the schema,
-`policy.toml` and `trust/` all need a signature: each of them runs on an owner's computer or decides what is sealed.
+Protected is every file but `README.md` and what is under `docs/`, `tests/`, `fixtures/` and `houses/`: code, git hooks, CI, pinned
+packages, the schema, `policy.toml` and `trust/` each run on an owner's computer or decide what is sealed. Protected wherever they are:
+recipients files, symlinks and submodules, and the documents an owner follows about keys and trust (`GUIDES` in
+`tools/house/trust.py`: this file, the owners' guide, the runbook, the decisions and the like). `make trust-check` names the
+protected files of your branch.
 
 ## Owner: once
 
@@ -27,10 +29,9 @@ Recipients files, symlinks and submodules are protected wherever they are. So co
 - It stops mistakes and an agent acting alone. Someone who can change the repository's settings can remove the requirement, and
   someone with a token that may write commit statuses can post a status under the same name unless the source is pinned.
 - The check runs after CI finishes (`workflow_run`, so always the default branch's copy of `trust.yml`) and appears on the pull
-  request as a check run named **Trust approval**, a few minutes after the push. It does not use `pull_request_target`: GitHub
-  blocks that event by default in public repositories since 2026-12-02, and the first version of this check failed at startup on
-  every pull request for that reason. A change to `trust.yml` only takes effect once it is on the default branch. If **Trust approval** never shows up, CI did not run
-  (renamed, deleted, awaiting approval); it judges protected files only, so it is green for a change CI rejects: CI is its own required check.
+  request as a check run named **Trust approval**, a few minutes after the push. A change to `trust.yml` only takes effect once
+  it is on the default branch. If **Trust approval** never shows up, CI did not run (renamed, deleted, awaiting approval). It judges
+  protected files only, so it is green for a change CI rejects: CI is its own required check.
 - A key type of `sk-` is meant for hardware, but the public key alone does not prove it. Add only a key you made yourself.
 - `tests/` is not protected, and `make gate` runs the tests: run it only on code you have read.
 - Any workflow can name a job **Trust approval**, and a pull request's own workflow runs as GitHub Actions too. Before merging

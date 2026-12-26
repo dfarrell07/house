@@ -1,7 +1,7 @@
 # Security policy
 
-`house` may be a public repository. Privacy comes only from encryption: anything not sealed to a key (see
-`docs/security.md`) is readable by everyone who can reach the repository, today and in its history, including forks and caches.
+`house` is a public repository. Privacy comes only from encryption: anything not sealed to a key (see
+[docs/security.md](docs/security.md)) is readable by everyone, today and in its history, including forks and caches.
 
 ## Reporting a leak or a vulnerability
 
@@ -13,4 +13,4 @@ request that quotes the data, and do not paste it into a comment. Say what was e
 1. Rotate first: treat the exposed secret as published and replace it (new key, token or password; revoke the old one).
 2. Then purge: remove the data from the history and ask the host to drop its caches. This limits further spread; it does not
    make the exposure undone, which is why rotation comes first.
-3. Record what happened and what changed in `docs/decisions.md`.
+3. Record what happened and what changed in [docs/decisions.md](docs/decisions.md).
