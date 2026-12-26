@@ -116,8 +116,6 @@ def _meeting(one, two, vertex, tip, half):
         ahead = sum((t - a) * u for t, a, u in zip(tip, one.a, one.u, strict=True))
         left = sum((b - t) * u for b, t, u in zip(two.b, tip, two.u, strict=True))
         return tip if max(ahead, left) > -SAME and min(ahead, left) > -half - SAME else None
-    if one.faceless() or two.faceless():
-        return None
     if one.arc and two.arc:
         found = geometry.arc_arc_points(one.arc, two.arc)
     else:

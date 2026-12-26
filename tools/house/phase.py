@@ -4,11 +4,10 @@
 def status(item, elements):
     """An element's `status`, else that of what it is part of: an opening of its wall, a wall, room or stair of its level, a level of
     its building. Furniture only stands in a room, so it takes nothing from it. None when nobody says. `elements` is an index,
-    id -> (kind, element, ...); the checks ask too, so what is written as an id may be anything."""
+    id -> (kind, element, ...)."""
     for part_of in ("wall", "level", "building"):
         if item and "status" not in item and part_of in item:
-            above = item[part_of]
-            item = elements[above][1] if isinstance(above, str) and above in elements else None
+            item = elements[item[part_of]][1] if item[part_of] in elements else None
     return item.get("status") if item else None
 
 

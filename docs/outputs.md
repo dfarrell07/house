@@ -91,7 +91,7 @@ for the unit, so when a program asks on import, answer millimetres. y runs up, s
   dashed ones.
 - `STAIRS`: the outline, a line at every riser and the arrow. `FURNITURE`: footprints; a point when the size is unknown.
 - `ROOMS`: outlines and holes as written, usually along the middle of the walls. `TEXT`: the names, each room with its net area;
-  that of a piece is never left out.
+  that of a piece only where it is to be demolished and would run over one that stays.
 - `IDS`: the id beside each element. The layer is off and frozen; thaw it and switch it on in the layer list.
 - `NEW` (dark green) and `DEMOLISH` (dashed red) hold all of what is new or to be demolished instead of the layers above; only the
   ids stay on `IDS`. With `DEMOLISH` off the drawing is the house as it will be; with `NEW` off it shows what goes, but a new

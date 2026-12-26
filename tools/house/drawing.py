@@ -1,5 +1,5 @@
 """What a drawing of one level shows and where its labels go, for the SVG plan (plan.py) and the CAD drawing (dxf.py): in mm of the
-level's local frame, x to the right and y down the page. The caller checks the spec first."""
+level's local frame, x to the right and y down the page (only `lines`, the walls, stay in metres). The caller checks the spec first."""
 
 import math
 from types import SimpleNamespace
