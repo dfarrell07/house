@@ -111,7 +111,10 @@ class Changing(InventoryCase):
         self.assertIn("not a room", self.refused("mv", "it-w4n7", "--to", "it-h3m9"))
         self.assertIn("not a room", self.refused("mv", "it-w4n7", "--to", "rm-none"))
         self.assertIn("would leave -1", self.refused("count", "it-u5c2", "-3"))
+        for argv in (("box-k7q3", "2"), ("it-u5c2", "+n"), ("it-u5c2", "+"), ("it-u5c2", "1.5"), ("it-u5c2", "1000000")):
+            self.assertIn("count takes an item id and a number such as 3, +2 or -1", self.refused("count", *argv))
         self.assertIn("no container or item", self.refused("rm", "it-none"))
+        self.assertIn("no room, furniture or container 'box-none'", self.refused("ls", "box-none"))
         self.assertIn("outside min", self.refused("add", "item", "x", "--count", "-1"))
         self.assertIn("name=value", self.refused("add", "item", "x", "--prop", "power"))
         self.assertIn("length: not a quantity", self.refused("add", "item", "x", "--length", "2"))
@@ -123,11 +126,24 @@ class Changing(InventoryCase):
 
     def test_a_hand_edit_that_breaks_the_schema_is_reported(self):
         path = self.house / "inventory" / "inventory.yml"
-        path.write_text(path.read_text().replace("count: 3", "count: three").replace("fixed: true", "fixed: maybe"))
-        text, code = self.inv("check")
-        self.assertEqual(code, 1)
-        self.assertIn("it-h3m9.count", text)
-        self.assertIn("box-s2h4.fixed", text)
+        good = path.read_text()
+        for old, new, *words in (("count: 3", "count: three", "it-h3m9.count"), ("fixed: true", "fixed: maybe", "box-s2h4.fixed"),
+                                 ("id: it-h3m9", "id: box-h3m9", "items element 0 needs an id starting it-"),
+                                 ("id: it-h3m9", "id: it-u5c2", "duplicate id"), ("in: fur-shelving", "in: wall-n-01", "box-s2h4.in", "a container"),
+                                 ("items:\n", "retired: [it-h3m9]\nitems:\n", "is retired and cannot be used again"),
+                                 ("items:\n", "retired: [it-a2b3, {id: it-a2b4}]\nitems:\n", "retired element 1 must be")):
+            with self.subTest(new=new):
+                path.write_text(good.replace(old, new, 1))
+                text, code = self.inv("check")
+                self.assertEqual((code, text.count("\n")), (1, 1), text)  # one problem and the count
+                for word in words:
+                    self.assertIn(word, text)
+                self.assertIn(words[0], self.refused("add", "item", "y"))
+        for old, new, why in (("schema_version: 1\n", "", "needs schema_version: 1"), ("schema_version: 1", "schema_version: 2", "needs schema_version: 1"),
+                              ("items:\n", "boxes: []\nitems:\n", "holds only"), ("items:\n", "retired: {a: b}\nitems:\n", "are lists")):
+            with self.subTest(new=new):
+                path.write_text(good.replace(old, new, 1))
+                self.assertIn(why, self.refused("ls"))
 
     def test_control_characters_never_reach_the_terminal(self):
         for argv in (("add", "item", "bad\x1b[2Jname"), ("add", "item", "a\x85b"), ("add", "item", " "),
@@ -142,10 +158,6 @@ class Changing(InventoryCase):
     def test_small_mistakes_are_said_not_done(self):
         self.assertIn("is not lent", self.refused("return", "it-h3m9"))
         self.assertEqual(self.out("mv", "it-w4n7", "it-w4n7", "--to", "box-k7q3"), "moved 1")
-        path = self.house / "inventory" / "inventory.yml"
-        path.write_text(path.read_text() + "retired:\n- id: it-a2b3\n")
-        self.assertIn("retired element 0", self.inv("check")[0])
-        self.assertIn("retired element 0", self.refused("add", "item", "y"))
 
     def test_writers_at_the_same_time_lose_nothing(self):
         failed = []
@@ -198,6 +210,23 @@ class Guards(InventoryCase):
         with self.assertRaisesRegex(inventory.InventoryError, "only ever sealed"):
             inventory.folder(real)
 
+    def test_nothing_is_read_or_written_through_a_link(self):
+        real = self.tmp / "houses" / "first"
+        (real / "unlocked" / "inventory").mkdir(parents=True)
+        (real / "unlocked" / "inventory" / "inventory.yml").write_text("schema_version: 1\n")
+        with mock.patch.dict(os.environ, clear=True), mock.patch.object(inventory.seal, "agents_running", return_value=[]):
+            for house, names in ((self.house, ("inventory/inventory.yml", "inventory")),
+                                 (real, ("unlocked/inventory/inventory.yml", "unlocked/inventory", "unlocked"))):
+                inventory.load(house)
+                for name in names:
+                    path, aside = house / name, self.tmp / "aside"
+                    path.rename(aside)
+                    path.symlink_to(aside)
+                    with self.subTest(house=house.name, name=name), self.assertRaisesRegex(inventory.InventoryError, "must not be a symlink"):
+                        inventory.load(house)
+                    path.unlink()
+                    aside.rename(path)
+
     def test_a_linked_or_renamed_folder_does_not_pass_as_fiction(self):
         real = self.tmp / "houses" / "first"
         (real / "unlocked" / "inventory").mkdir(parents=True)
@@ -221,6 +250,9 @@ class Guards(InventoryCase):
         with mock.patch.dict(os.environ, clear=True):
             with mock.patch.object(inventory.seal, "agents_running", return_value=["codex"]):
                 with self.assertRaisesRegex(inventory.InventoryError, "agent programs"):
+                    inventory.load(real)
+            with mock.patch.object(inventory.seal, "agents_running", side_effect=inventory.seal.SealError("no process list")):
+                with self.assertRaisesRegex(inventory.InventoryError, "no process list"):
                     inventory.load(real)
             with mock.patch.object(inventory.seal, "agents_running", return_value=[]):
                 self.assertEqual(inventory.load(real), {"containers": [], "items": [], "retired": []})
