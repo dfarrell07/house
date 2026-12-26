@@ -309,7 +309,7 @@ class Solid(StairCase):
         self.assertAlmostEqual(self.model().volume("st-main"), (2 * 5**0.5 + 0.8) * 0.8 * 1.4, places=3)
 
     def placed(self):
-        elements = {e: (v["kind"], v["data"]) for e, v in query.index(self.house).items()}
+        elements = query.index(self.house)
         return elements["st-main"][1], elements
 
 

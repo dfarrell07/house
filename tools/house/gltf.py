@@ -15,7 +15,7 @@ import struct
 import tempfile
 from pathlib import Path
 
-from . import furnishings, geometry, query, roofs, stairs, units
+from . import furnishings, geometry, phase, query, roofs, stairs, units
 
 MATERIALS = ("wall", "floor", "furniture", "roof")
 _COLOURS = ((0.85, 0.83, 0.79), (0.55, 0.45, 0.33), (0.30, 0.42, 0.55), (0.36, 0.22, 0.19))
@@ -509,15 +509,14 @@ def write(root, target, data, suffix=".glb", magic=b"glTF", kind="a glTF"):
 
 
 def _build(house_dir, kinds, state):
-    found = {e: v for e, v in query.index(house_dir).items() if v["kind"] in kinds and not kinds[v["kind"]].get("sealed")}
-    elements = {e: (v["kind"], v["data"]) for e, v in found.items()}
-    of = {k: [(e, d) for e, (kind, d) in sorted(elements.items()) if kind == k]
+    elements = query.plain_index(house_dir, kinds)
+    of = {k: [(e, d) for e, (kind, d, _) in elements.items() if kind == k]
           for k in ("levels", "rooms", "walls", "openings", "stairs", "roofs", "furnishings")}
     out, roots = _Document(), []
 
     def add(eid, node, mesh=None, material=None):
-        kind, item = elements[eid]
-        extras, status = {**node.get("extras", {}), "kind": kind}, query.status(item, found)
+        kind, item, _ = elements[eid]
+        extras, status = {**node.get("extras", {}), "kind": kind}, phase.status(item, elements)
         if status in ("new", "demolish"):
             extras["status"] = status
         return out.node(eid, {**node, "extras": extras}, None if status == "demolish" else mesh, material)
@@ -538,9 +537,9 @@ def _build(house_dir, kinds, state):
             children.append(add(eid, fields, mesh, FLOOR))
         blocks = _Blocks()
         for eid, wall in of["walls"]:
-            if wall.get("level") == level and "path" in wall and query.status(wall, found) != "demolish":
+            if wall.get("level") == level and "path" in wall and phase.status(wall, elements) != "demolish":
                 blocks.owner = eid
-                _wall(blocks, wall, [d for _, d in of["openings"] if d.get("wall") == eid and query.status(d, found) != "demolish"])
+                _wall(blocks, wall, [d for _, d in of["openings"] if d.get("wall") == eid and phase.status(d, elements) != "demolish"])
         whole, blocks = {b[0] for b in blocks}, _apart(blocks)
         for eid, wall in of["walls"]:
             if wall.get("level") != level:

@@ -11,7 +11,7 @@ import re
 from types import SimpleNamespace
 from xml.sax.saxutils import escape, quoteattr
 
-from . import doors, furnishings, geometry, query, stairs, units
+from . import doors, furnishings, geometry, phase, query, stairs, units
 
 # characters XML 1.0 cannot hold at all, escaped or not
 _NOT_XML = re.compile("[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]")
@@ -325,11 +325,10 @@ def piece_label(text, item, shape, font):
     return _fit(text, font * 0.6, w, d, furnishings.degrees(item), "outline" not in item and item.get("shape") == "round")
 
 
-def _furnishing(eid, item, found, font, status=None, taken=()):
+def _furnishing(eid, item, elements, font, status=None, taken=()):
     """A piece with its name; the name of one to be demolished is left out where it would run over a piece that stays (`taken`)."""
     new, gone = status == "new", status == "demolish"
     ink = STRUCK if gone else {"fill": "#444"}
-    elements = {e: (v["kind"], v["data"]) for e, v in found.items()}
     try:
         at = _mm([item["at"]], 1, "point")[0]
     except (KeyError, geometry.GeometryError):
@@ -402,8 +401,7 @@ def _bar_length(extent_mm):
     return best
 
 
-def _level(found, level):
-    levels = sorted(e for e, v in found.items() if v["kind"] == "levels")
+def _level(levels, level):
     if level is None:
         if len(levels) != 1:
             raise PlanError("name the level with --level (" + (", ".join(levels) or "the spec has none") + ")")
@@ -421,16 +419,19 @@ def _box(corners):
 
 def drawing(house_dir, house_name, kinds, level=None, state=None):
     """What every drawing of one level shows, in mm (the SVG here, the CAD file in dxf.py); raises `PlanError` when there is nothing."""
-    found = {e: v for e, v in query.index(house_dir).items() if v["kind"] in kinds and not kinds[v["kind"]].get("sealed")}
-    level = _level(found, level)
-    here = sorted((e, v["kind"], v["data"]) for e, v in found.items() if v["data"].get("level") == level)
-    rooms = [(e, d, _mm(d["outline"], 3, "polygon")) for e, k, d in here if k == "rooms" and "outline" in d]
-    walls = {e: d for e, k, d in here if k == "walls" and "path" in d}
-    flights = [(e, v["data"]) for e, v in sorted(found.items())
-               if v["kind"] == "stairs" and level in (v["data"].get("level"), v["data"].get("to"))]
+    elements = query.plain_index(house_dir, kinds)
+
+    def of(kind):
+        return [(e, item) for e, (k, item, _) in elements.items() if k == kind]
+
+    level = _level([e for e, _ in of("levels")], level)
+    on_it = [(e, d) for e, d in of("rooms") if d["level"] == level]
+    rooms = [(e, d, _mm(d["outline"], 3, "polygon")) for e, d in on_it if "outline" in d]
+    walls = {e: d for e, d in of("walls") if d["level"] == level and "path" in d}
+    flights = [(e, d) for e, d in of("stairs") if level in (d["level"], d["to"])]
     if not rooms and not walls and not flights:
         raise PlanError(f"level {level} has nothing to draw: no wall has a `path`, no room an `outline` and no stair meets it")
-    openings = sorted((e, v["data"]) for e, v in found.items() if v["kind"] == "openings" and v["data"]["wall"] in walls)
+    openings = [(e, d) for e, d in of("openings") if d["wall"] in walls]
     extent = [p for _, _, pts in rooms for p in pts]
     for d in walls.values():
         half = _length_mm(d["thickness"]) / 2
@@ -445,16 +446,14 @@ def drawing(house_dir, house_name, kinds, level=None, state=None):
         extent += [(x * 1000, y * 1000) for x, y in wells[-1]]
     left, top = min(x for x, _ in extent), min(y for _, y in extent)
     right, bottom = max(x for x, _ in extent), max(y for _, y in extent)
-    in_rooms = {e for e, k, _ in here if k == "rooms"}
-    pieces = [(e, v["data"]) for e, v in found.items() if v["kind"] == "furnishings" and v["data"].get("room") in in_rooms]
-    plain = {e: (v["kind"], v["data"]) for e, v in found.items()}
+    pieces = [(e, d) for e, d in of("furnishings") if d["room"] in dict(on_it)]
     # rugs lie under everything, then from the floor up, so a piece on a desk is drawn over the desk
-    pieces.sort(key=lambda p: (p[1].get("form") != "rug", _level_in_stack(p[1], plain), p[0]))
-    corners = [furnishings.footprint(d, plain) for _, d in pieces if d.get("form") != "rug"]
+    pieces.sort(key=lambda p: (p[1].get("form") != "rug", _level_in_stack(p[1], elements), p[0]))
+    corners = [furnishings.footprint(d, elements) for _, d in pieces if d.get("form") != "rug"]
     boxes = [_box(c) for c in corners + wells if c]
-    title = [house_name, str(found[level]["data"].get("name", level))] + ([f"future state {state}"] if state else [])
-    status = {e: query.status(d, found) for e, d in (*((e, d) for e, d, _ in rooms), *flights, *walls.items(), *openings, *pieces)}
-    return SimpleNamespace(title=" - ".join(title), level=level, found=found, plain=plain, rooms=rooms, walls=walls,
+    title = [house_name, str(elements[level][1].get("name", level))] + ([f"future state {state}"] if state else [])
+    status = {e: phase.status(d, elements) for e, d in (*((e, d) for e, d, _ in rooms), *flights, *walls.items(), *openings, *pieces)}
+    return SimpleNamespace(title=" - ".join(title), level=level, elements=elements, rooms=rooms, walls=walls,
                            openings=openings, pieces=pieces, flights=flights, status=status, boxes=boxes, extent=(left, top, right, bottom),
                            font=max(max(right - left, bottom - top) / 45, 100.0))
 
@@ -553,11 +552,11 @@ def render(house_dir, house_name, kinds, level=None, state=None):
         out += _opening_gone(e, d, wall, font, stays(d["wall"]))
     for e, d in view.pieces:
         if stays(e):
-            out += _furnishing(e, d, view.found, font, status[e])
-    corners = [furnishings.footprint(d, view.plain) for e, d in view.pieces if stays(e) and d["form"] != "rug"]
+            out += _furnishing(e, d, view.elements, font, status[e])
+    corners = [furnishings.footprint(d, view.elements) for e, d in view.pieces if stays(e) and d["form"] != "rug"]
     for e, d in view.pieces:
         if not stays(e):
-            out += _furnishing(e, d, view.found, font, status[e], [_box(c) for c in corners if c])
+            out += _furnishing(e, d, view.elements, font, status[e], [_box(c) for c in corners if c])
     for e, d, pts in sorted(view.rooms, key=lambda r: stays(r[0])):
         name = str(d.get("name", e))
         x, y, size, up, _ = room_label(name, pts, d, view)

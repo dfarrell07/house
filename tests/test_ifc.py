@@ -292,13 +292,13 @@ class Tree(Built):
         b, idx = self.built(), query.index(self.house)
         inside = {n: b.all[one][1][2] for one, many in b.related("IfcRelContainedInSpatialStructure").items() for n in many}
         for eid, e in idx.items():
-            if e["kind"] == "walls":
+            if e[0] == "walls":
                 self.assertEqual(inside[b.one("IfcWall", eid)[0]], "lv-1")
-            elif e["kind"] == "furnishings":
+            elif e[0] == "furnishings":
                 number, piece = b.one("IfcFurniture", eid)
-                self.assertEqual((inside[number], piece[4]), (e["data"]["room"], e["data"]["form"]))
-            elif e["kind"] == "openings" and e["data"]["form"] != "passage":
-                self.assertEqual(inside[b.one("IfcDoor" if e["data"]["form"] == "door" else "IfcWindow", eid)[0]], "lv-1")
+                self.assertEqual((inside[number], piece[4]), (e[1]["room"], e[1]["form"]))
+            elif e[0] == "openings" and e[1]["form"] != "passage":
+                self.assertEqual(inside[b.one("IfcDoor" if e[1]["form"] == "door" else "IfcWindow", eid)[0]], "lv-1")
         self.assertEqual(len(inside), 13 + 8 + 4 + 2)
         self.assertEqual(b.one("IfcFurniture", "fur-desk")[1][8], ".DESK.")
         self.assertEqual(b.one("IfcFurniture", "fur-lamp")[1][8], ".USERDEFINED.")
@@ -308,10 +308,10 @@ class Tree(Built):
         voids = {int(v[5]): b.all[v[4]][1][7] for v in b.of("IfcRelVoidsElement").values()}
         fills = {int(v[4]): b.all[v[5]] for v in b.of("IfcRelFillsElement").values()}
         for oid, e in query.index(self.house).items():
-            if e["kind"] == "openings":
+            if e[0] == "openings":
                 number, _ = b.one("IfcOpeningElement", oid)
-                self.assertEqual(voids[number], e["data"]["wall"])
-                self.assertEqual(number in fills, e["data"]["form"] != "passage")
+                self.assertEqual(voids[number], e[1]["wall"])
+                self.assertEqual(number in fills, e[1]["form"] != "passage")
         kind, window = fills[b.one("IfcOpeningElement", "op-n-window")[0]]
         self.assertEqual((kind, window[2], window[7:]), ("IFCWINDOW", "Kitchen window", ["op-n-window", 1.2, 1.2, None, None, None]))
         self.assertAlmostEqual(b.one("IfcDoor", "op-i-door")[1][8], 2.1)
@@ -402,8 +402,8 @@ class Shape(Built):
                 self.edit("structure.yml", bay, bay + hung)
                 b, idx = self.built(), query.index(self.house)
                 for oid in ("op-front-door", "op-i-door", "op-bay-window"):
-                    item = idx[oid]["data"]
-                    (hx, hy), _, (ox, oy), _ = doors.hang(item, idx[item["wall"]]["data"])
+                    item = idx[oid][1]
+                    (hx, hy), _, (ox, oy), _ = doors.hang(item, idx[item["wall"]][1])
                     _, door = b.one("IfcDoor", oid)
                     (x, y, _), (ax, ay, _), (fx, fy, _) = (b.world(door[5], p) for p in ((0, 0, 0), (0, 1, 0), (door[9], 0, 0)))
                     self.close((ax - x, ay - y), (ox, -oy), 1e-5)

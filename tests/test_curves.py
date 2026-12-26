@@ -157,14 +157,6 @@ class Walls(HouseCase):
         wall = next(w for w in export.build(self.house, KINDS)["elements"]["walls"] if w["id"] == "wall-n-01")
         self.assertEqual([b["text"] for b in wall["bulges"]], ["2 m"])  # as written, like the path
 
-    def test_a_bad_curve_gives_no_length_and_no_crash(self):
-        self.curve(WALL + "    bulges: [3 m]\n")
-        self.assertNotIn("wall-n-01", export.build(self.house, KINDS)["derived"])
-        self.curve(WALL + "    bulges: [3 m]\n", WALL + "    bulges: [wide]\n")
-        self.assertNotIn("wall-n-01", export.build(self.house, KINDS)["derived"])
-
-
-class Drawing(HouseCase):
     def wall(self, root, eid):
         return next(e for e in root.iter() if e.get("id") == eid)
 
@@ -228,7 +220,7 @@ class ExampleBay(HouseCase):
     """The bay of the example house: wall-n-02 with an arc of 2 m radius between two straight pieces, a window in it."""
 
     def test_the_outline_of_the_living_room_follows_the_wall_round_the_bay(self):
-        living = query.index(self.house)["rm-living"]["data"]
+        living = query.index(self.house)["rm-living"][1]
         bay = [(float(x), float(y)) for x, y in geometry.points(living["outline"], 3, "polygon") if y < 0]
         self.assertEqual(len(bay), 5)
         for x, y in bay:

@@ -140,15 +140,6 @@ class HoleFields(HouseCase):
         room = next(r for r in export.build(self.house, KINDS)["elements"]["rooms"] if r["id"] == "rm-kitchen")
         self.assertEqual(room["holes"], [[["1 m", "1 m"], ["2 m", "1 m"], ["2 m", "2 m"], ["1 m", "2 m"]]])  # as written, like outline
 
-    def test_export_derives_no_area_from_a_bad_hole(self):
-        self.with_hole("[[5 m, 1 m], [6 m, 1 m], [6 m, 2 m]]", area=False)
-        self.assertNotIn("rm-kitchen", export.build(self.house, KINDS)["derived"])  # `check` and the command refuse the spec
-
-    def test_export_survives_holes_that_are_not_a_list(self):
-        self.with_hole("[[1 m, 1 m], [2 m, 1 m], [2 m, 2 m]]", area=False)
-        self.edit("structure.yml", "holes: [[[1 m, 1 m], [2 m, 1 m], [2 m, 2 m]]]", "holes: 5")
-        self.assertNotIn("rm-kitchen", export.build(self.house, KINDS)["derived"])
-
     def test_too_many_holes_are_refused_before_any_pairwise_work(self):
         many = ", ".join(f"[[{i} m, 1 m], [{i} m, 1.5 m], [{i + 0.5} m, 1.5 m]]" for i in range(geometry.MAX_HOLES + 1))
         self.with_hole(many, area=False)

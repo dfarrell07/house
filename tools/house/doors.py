@@ -105,9 +105,9 @@ def opens(item, elements):
     if hung is None:
         return None
     head = float(units.to_si(item["head"], "length")) - SLACK_M
-    rooms = {e for e, (kind, room) in elements.items() if kind == "rooms" and room.get("level") == wall["level"]}
-    least, own = OPEN, phase.among(item, elements)
-    for kind, piece in elements.values():
+    rooms = {e for e, (kind, room, _) in elements.items() if kind == "rooms" and room.get("level") == wall["level"]}
+    least, own = OPEN, phase.status(item, elements)
+    for kind, piece, _ in elements.values():
         if (kind != "furnishings" or piece["form"] == "rug" or piece["room"] not in rooms
                 or not phase.meets(own, piece.get("status"))):
             continue
