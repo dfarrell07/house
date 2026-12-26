@@ -62,7 +62,7 @@ def _lower(ring, side, other):
     return out
 
 
-def _grown(ring, by):
+def grown(ring, by):
     """A ring with a positive shoelace area with every side moved outward by `by`, its corners mitred. A side that the move uses up is
     left out, so its neighbours meet; None when they no longer do."""
     sides = []
@@ -100,7 +100,7 @@ def layout(item):
         raise Misfit("outline", "is less than 1 mm wide")
     if over > across:
         raise Misfit("overhang", "is wider than the roof's outline: draw the outline at the roof's own edge and leave `overhang` out")
-    wide = _grown(ring, over) if over else ring
+    wide = grown(ring, over) if over else ring
     if wide is None or over and geometry.polygon_problem([(Fraction(x), Fraction(y)) for x, y in wide]):
         raise Misfit("overhang", "closes a notch in the outline: draw the outline at the roof's own edge and leave `overhang` out")
     form, first = item["form"], item.get("low_side", 1) - 1

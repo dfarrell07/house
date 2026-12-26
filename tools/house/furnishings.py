@@ -6,13 +6,15 @@ piece itself, else from its `product`, and is never guessed. Rotated corners are
 
 import math
 
-from . import geometry, phase, units, walls
+from . import ceilings, geometry, phase, roofs, units, walls
 from .redact import shown_id
 
 SIZES = ("width", "depth", "height")
 SLACK_M = 0.001  # a footprint may touch a wall face, and overlap it by rounding
 PRODUCT_SLACK_M = 0.01  # own size and the maker's may differ by rounding of a catalogue figure
 HEADROOM_SLACK_M = 0.05  # a piece may measure this much more than its room: a ceiling is not level, and `8 ft` is a nominal height
+EDGE_M = 0.05  # a piece is held against the ceilings over its footprint less this much all round: both are drawn to a few centimetres
+BOXES = {"appliance", "cabinet", "desk", "shelving", "table", "wardrobe"}  # as high all over: the `height` of a bed is that of one end
 RECESS_M = 0.1  # an underside this near the ceiling is a piece built into it (a downlight), which reaches above the room
 
 
@@ -208,21 +210,34 @@ def _check_room(eid, item, f, room, elements, err):
         err(f, item, "at", f"{eid}.at is inside hole {hole} of {item['room']}")
 
 
+def _headroom(item, elements):
+    """The heights of the ceiling at every corner it has over a piece, without end where nobody knows them."""
+    shape = footprint(item, elements)
+    inner = roofs.grown(geometry.positive(shape), -EDGE_M) if shape else None
+    found = ceilings.heights(geometry.convex([inner]), item["room"], elements, item.get("status")) if inner else []
+    whole = _metres(elements[item["room"]][1], "height")
+    return [geometry.height(high, p) for piece, high in found for p in piece] or [math.inf if whole is None else whole]
+
+
 def _check_height(eid, item, f, room, elements, err):
-    """The top of a piece is not above the room's height. One on a piece that is itself too high, or in another room, is
-    not reported again. Of a piece with a `base` only its own height counts: a maker's includes the whole cord of a hanging lamp."""
-    ceiling, own = _metres(room, "height"), _metres(item, "base")
+    """The top of a piece is not above the room's height or its ceilings there: the lowest over a piece that is as high all over, the
+    highest over any other. One on a piece that is itself too high, or in another room, is not reported again. Of a piece with a `base`
+    only its own height counts: a maker's includes the whole cord of a hanging lamp."""
+    heights, own = _headroom(item, elements), _metres(item, "base")
     high = _metres(item, "height") if "base" in item else size(item, elements, "height")
-    if None in (ceiling, high) or ("base" in item and ("on" in item or own is None)):
+    if high is None or ("base" in item and ("on" in item or own is None)):
         return
-    under = base(item, elements)
-    if under is None or under + high <= ceiling + HEADROOM_SLACK_M or abs(under - ceiling) <= RECESS_M:
+    under, ceiling = base(item, elements), (min if item.get("form") in BOXES else max)(heights)
+    if under is None or under + high <= ceiling + HEADROOM_SLACK_M or (
+            under and min(heights) - RECESS_M <= under <= max(heights) + RECESS_M):  # what stands on the floor does not hang from a slope
         return
     below = elements[item["on"]][1] if "on" in item else None
     if below is None or (under <= ceiling + HEADROOM_SLACK_M and below.get("room") == item["room"]
                          and not _disputed(below, elements, "height")):
-        err(f, item, "height", f"{eid} reaches {under + high:.4g} m but {item['room']} is {room['height'][:60]} high: "
-                               "correct its height, what is under it or the room's height")
+        there = f"{ceiling:.4g} m high there: correct its height or place, or the ceiling (one cut to a slope is `form: other`)"
+        whole = _metres(room, "height") == ceiling
+        err(f, item, "height", f"{eid} reaches {under + high:.4g} m but {item['room']} is " + (
+            f"{room['height'][:60]} high: correct its height, what is under it or the room's height" if whole else there))
 
 
 def _check_stack(eid, item, f, elements, err):

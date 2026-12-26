@@ -329,9 +329,12 @@ from the wall.
 - `device` names the `dev-` or `eq-` element of an appliance, in the same room. Leave it off a second piece elsewhere, such as an
   outdoor unit.
 - `make check` refuses a centre outside the room or in a hole of it, a footprint that crosses a wall face by more than 1 mm, and a
-  top above the room's `height` (5 cm slack; under a sloped ceiling write the highest point). A piece with its underside within 10
-  cm of the ceiling, as a downlight's is, may reach above it, and with a `base` only the piece's own `height` counts, since a
-  maker's includes the whole cord of a hanging lamp. Pieces may overlap.
+  top above the room's `height` (5 cm slack). A piece with its underside within 10 cm of the ceiling, as a downlight's is, may
+  reach above it, and with a `base` only the piece's own `height` counts, since a maker's includes the whole cord of a hanging
+  lamp. Pieces may overlap.
+- Under [ceilings](#ceilings) its top is held against those over its footprint, less 5 cm all round: an appliance, cabinet, desk,
+  shelving, table or wardrobe against the lowest height there, any other form, such as a bed with its headboard at the high end,
+  against the highest. A built-in cut to the slope is `form: other`.
 - A piece to be demolished may also be left behind by a new outline, hole or height of its room.
 
 A real house says only what `furnishing_detail` allows (`policy.toml`; [owner-decisions.md](owner-decisions.md) 6). Until it is

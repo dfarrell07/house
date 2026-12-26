@@ -208,5 +208,64 @@ class Figures(CeilingCase):
         self.assertEqual([self.row("ceilings", eid)["status"] for eid in ("ceil-test", "ceil-kept")], ["demolish", "existing"])
 
 
+class Furniture(CeilingCase):
+    """Under a slope from 1 m at y = 0 to 4 m at y = 3."""
+
+    def setUp(self):
+        super().setUp()
+        self.ceilings({})
+
+    def put(self, form, at, high, width=1.0, depth=0.6, more=""):
+        self.more("furnishings", f"id: fur-test, room: rm-kitchen, form: {form}, at: [{at[0]} m, {at[1]} m], width: {width} m, "
+                                 f"depth: {depth} m, height: {high} m{more}")
+
+    def stands(self, *args, **kw):
+        self.put(*args, **kw)
+        self.fine()
+
+    def refused(self, *args, why="m high there", **kw):
+        self.put(*args, **kw)
+        self.one("fur-test", why)
+
+    def test_a_piece_stands_where_the_ceiling_is_high_enough(self):
+        self.refused("wardrobe", (2, 0.45), 2, why="fur-test reaches 2 m but rm-kitchen is 1.2 m high there")  # its back, less 5 cm
+        self.stands("wardrobe", (2, 1.6), 2)
+        self.stands("cabinet", (2, 0.45), 1.2)
+
+    def test_a_piece_that_is_not_as_high_all_over_is_held_against_the_highest_there(self):
+        self.stands("bed", (2, 1.1), 2.0, width=1.6, depth=2.0)  # its headboard is at the high end, or not
+        self.stands("other", (2, 0.45), 1.7)  # a built-in cut to the slope
+        self.refused("other", (2, 0.45), 1.9)
+
+    def test_a_piece_beside_a_soffit_is_not_under_it(self):
+        self.ceilings({**FLAT, "outline": STRIP, "height": "1.5 m"})
+        self.stands("wardrobe", (2, 1.27), 2)  # 3 cm into it, by the tape
+        self.refused("wardrobe", (2, 1.2), 2)
+        self.stands("chair", (2, 1.2), 2)  # its back may be the part that is clear of it
+        self.refused("chair", (2, 0.5), 2)
+        self.stands("appliance", (2, 0.98), 2, depth=0.08)  # too narrow to tell
+        self.no_height()
+        self.stands("chair", (2, 1.2), 2)
+        self.refused("wardrobe", (2, 1.2), 2)
+
+    def test_what_hangs_from_a_slope(self):
+        self.stands("lamp", (2, 1), 0.2, 0.1, 0.12, ", base: 1.98 m")  # a downlight
+        self.stands("appliance", (2, 1), 0.3, 0.8, 0.8, ", base: 1.9 m")
+        self.refused("lamp", (2, 1), 0.5, 0.12, 0.12, ", base: 1.7 m")
+        self.ceilings({"height": "0 m", "pitch": "30 deg"})
+        self.refused("wardrobe", (2, 0.38), 2)  # it stands on the floor that the slope comes down to: it does not hang there
+
+    def test_a_room_without_a_height_has_that_of_its_ceilings(self):
+        self.no_height()
+        self.refused("wardrobe", (2, 0.45), 2)
+        for fields in ({"height": None}, {"status": "demolish"}):
+            self.ceilings(fields)
+            self.stands("wardrobe", (2, 0.45), 2)
+
+    def test_a_piece_without_a_size_is_held_against_the_room(self):
+        self.more("furnishings", "id: fur-test, room: rm-kitchen, form: wardrobe, at: [2 m, 0.4 m], height: 5 m")
+        self.one("rm-kitchen is 4 m high")
+
+
 if __name__ == "__main__":
     unittest.main()
