@@ -17,7 +17,7 @@ from pathlib import Path
 import yaml
 
 from ..foundation import seal
-from . import query, spec, states
+from . import checks, query, spec, states
 from .redact import shown_id
 
 FILE = "inventory.yml"
@@ -127,8 +127,7 @@ def problems(house, kinds, data):
     out = []
     where = Path(house).name + "/" + FILE
     check = spec.Check(where, kinds, set(), {}, out)
-    seen = set()
-    retired = set()
+    seen, retired, boxes = set(), set(), {}
     prefixes = tuple(kinds[k]["prefix"] for k in KINDS)
     for i, r in enumerate(data["retired"]):
         if spec.is_id(r, *prefixes):
@@ -147,22 +146,15 @@ def problems(house, kinds, data):
             seen.add(eid)
             if eid in retired:
                 out.append(f"{where}: id {shown_id(eid)} is retired and cannot be used again")
-            check.element(item, kinds[kind], eid)
-            parent = item.get("in")
-            if isinstance(parent, str) and not parent.startswith(HOLDERS):
+            sound = check.element(item, kinds[kind], eid)
+            parent = sound.get("in")
+            if kind == "containers":
+                boxes[eid] = (sound, where)
+            if parent is not None and not parent.startswith(HOLDERS):
                 out.append(f"{where}: {eid}.in must name a room, a piece of furniture or a container")
-            elif item.get("fixed") is True and isinstance(parent, str) and parent.startswith("box-"):
+            elif sound.get("fixed") and parent is not None and parent.startswith("box-"):
                 out.append(f"{where}: {eid} is fixed (a shelf or drawer): it sits in a room or furniture, not in a box")
-    boxes = {e: v for e, v in _entries(data).items() if e.startswith("box-")}
-    done = set()
-    for start in sorted(boxes):
-        walk, at = [], start
-        while at in boxes and at not in done and at not in walk:
-            walk.append(at)
-            at = boxes[at].get("in") if isinstance(boxes[at].get("in"), str) else None
-        if at in walk:
-            out.append(f"{where}: {min(walk[walk.index(at):])}.in loops back on itself")
-        done.update(walk)
+    checks.loops(boxes, "in", lambda f, item, key, why: out.append(f"{f}: {why}"))
     return out
 
 

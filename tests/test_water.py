@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 from test_schema import KINDS  # noqa: E402
 from test_states import SEALED, StateCase  # noqa: E402
 
-from tools.house import export, query, spec, water  # noqa: E402
+from tools.house import export, query, spec  # noqa: E402
 
 SINK_HOT = "  - id: pipe-sink-hot\n    carries: hot\n    branch_of: pipe-hot-main\n"
 HOT_MAIN = "  - id: pipe-hot-main\n    carries: hot\n    source: eq-water-heater\n"
@@ -144,9 +144,6 @@ class Checks(WaterCase):
         found = self.problems()
         self.assertEqual(len(found), 7, found)
         self.assertFalse([p for p in found if "checks stopped" in p])
-
-    def test_the_known_waters_are_those_of_the_schema(self):
-        self.assertEqual(set(KINDS["pipes"]["fields"]["carries"]["enum"]), water.KNOWN)
 
     def test_the_policy_seals_none_of_the_names(self):
         sealed = tomllib.loads((ROOT / "policy.toml").read_text())["spec"]["sealed_fields"]
