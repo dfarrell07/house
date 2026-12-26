@@ -91,6 +91,13 @@ class Arcs(unittest.TestCase):
         self.assertFalse(geometry.curves_cross(path, [F(-1), F(0), F(1)]))  # one into the gap, one away
         self.assertFalse(geometry.curves_cross(path, [F(1), F(0), F(1)]))  # both bow away from the gap
 
+    def test_two_arcs_round_one_centre(self):
+        quarter = F(2 - math.sqrt(2))  # a quarter of a circle of 2 m radius bows this far
+        for path, bulges, meet in ((((-2, 0), (2, 0), (-2, 0)), [F(2), F(2)], True),  # a whole circle comes back to its start
+                                   (((-2, 0), (0, -2), (2, 0)), [quarter, quarter], False),  # two quarters
+                                   (((-3, 0), (3, 0), (2, 0), (-2, 0)), [F(3), F(0), F(-2)], False)):  # a horseshoe
+            self.assertEqual(geometry.curves_cross(pts(*path), bulges), meet, path)
+
     def test_a_curve_without_a_chord_is_an_error_not_a_crash(self):
         with self.assertRaisesRegex(geometry.GeometryError, "no length"):
             geometry.arc_length(CHORD[0], CHORD[0], F(1))

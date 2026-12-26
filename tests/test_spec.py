@@ -1,5 +1,7 @@
-"""Units, and how the files of a house are read: strict YAML, ids, references, sealed words, and the policy on what is tracked."""
+"""Units, how the files of a house are read (strict YAML, ids, references, sealed words), what may be tracked, and the whole check."""
 
+import shutil
+import subprocess
 import unittest
 from fractions import Fraction
 
@@ -150,8 +152,54 @@ class Policy(unittest.TestCase):
         found = policy.violations(["a.md", "houses/x/spec/a.yml", "d/data.age", "photo.jpg", *denied], self.FILES)
         self.assertEqual({p.split(":")[0]: "denied" in p for p in found}, {"photo.jpg": False, **dict.fromkeys(denied, True)})
 
-    def test_repository_passes_its_own_gate(self):
+
+class WholeCheck(HouseCase):
+    """`make check` of a checkout that holds the fictional house."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = self.tmp / "root"
+        shutil.copytree(self.house, self.root / "fixtures" / "example", ignore=shutil.ignore_patterns("states"))  # they take the longest
+        shutil.copytree(ROOT / "schemas", self.root / "schemas")
+        shutil.copy(ROOT / "policy.toml", self.root / "policy.toml")
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+
+    def checked(self, only=None):
+        subprocess.run(["git", "-C", str(self.root), "add", "-A", "-f"], check=True)
+        return cli.check(self.root, only)
+
+    def test_the_repository_and_the_fictional_house_pass(self):
         self.assertEqual(cli.check(ROOT), [])
+        self.assertEqual(self.checked(), [])
+
+    def test_every_part_of_it_has_its_say(self):
+        structure = (self.root / "fixtures/example/spec/structure.yml").read_text()
+        for name, text, why in (
+                ("photo.jpg", "x", "photo.jpg: "),
+                ("houses/first/notes.yml", "schema_version: 1\n", "houses/first: needs a house.yml"),
+                ("houses/first/spec/a.yml", "schema_version: 1\nrooms: []\n", "nothing from a real house goes into plain files"),
+                ("houses/first/house.yml", "schema_version: 1\nid: other\n", "must equal the directory name 'first'"),
+                ("notes.md", "AGE-SECRET-" + "KEY-1" + "Q" * 58, "notes.md: holds an age secret key"),
+                (".git/info/scan-words", "timber frame\n", "spec/structure.yml:64: a private word"),
+                ("fixtures/example/spec/structure.yml", structure.replace("order: 1", "order: one"), "lv-1.order"),
+                ("fixtures/example/states/x/state.yml", "schema_version: 1\n", "states/x/state.yml: missing key 'base'"),
+                ("fixtures/example/inventory/inventory.yml", "schema_version: 1\nitems:\n- id: it-a2b3\n", "it-a2b3: missing required field 'name'"),
+                ("schemas/kinds.toml", "kinds_version = 2\n", "schemas/kinds.toml: "), ("schemas/kinds.toml", "kinds_version = 1\n[a]\n", "prefix must be"),
+                ("schemas/kinds.toml", 'kinds_version = 1\n[a]\nprefix = "a"\nfields = {door_code = {type = "text"}}\n', "a.door_code is a sealed word")):
+            path = self.root / name
+            before = path.read_text() if path.exists() else None
+            with self.subTest(name=name, why=why):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+                found = self.checked()
+                self.assertTrue(any(why in p for p in found), found)
+            path.unlink() if before is None else path.write_text(before)
+            shutil.rmtree(self.root / "houses", ignore_errors=True)
+
+    def test_one_house_may_be_checked_alone(self):
+        path = self.root / "fixtures/example/house.yml"
+        path.write_text(path.read_text().replace("id: example", "id: other"))
+        self.assertEqual([len(self.checked(only)) for only in (None, "first", "example")], [1, 0, 1])
 
 
 if __name__ == "__main__":

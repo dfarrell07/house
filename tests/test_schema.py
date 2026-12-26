@@ -178,7 +178,7 @@ class KindsFile(unittest.TestCase):
         for kind, why in (({"prefix": "aa"}, "prefix 'aa' already used by a"), ({"prefix": "A-1"}, "prefix must be lowercase letters"),
                           ({"prefix": 7}, "prefix must be lowercase letters"), ({"sealed": "yes"}, "sealed must be true or false"),
                           ({"colour": 1}, "unknown key(s) colour"), ({"fields": []}, "fields must be a table"),
-                          ({"required": ["nope"]}, "required must list declared fields"), ({"required": "n"}, "required must list declared fields"),
+                          ({"required": ["nope"]}, "required must list declared fields"), ({"fields": {"n": {"type": "text"}}, "required": "n"}, "required must list declared fields"),
                           *(({"fields": {name: {"type": "text"}}}, "field names are lowercase words") for name in ("id", "x-y", "Upper"))):
             with self.subTest(kind=kind):
                 found = spec.validate_kinds(self.kinds(**kind))
