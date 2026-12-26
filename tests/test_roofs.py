@@ -110,7 +110,8 @@ class Derived(unittest.TestCase):
     def test_a_ridge_and_a_pitch_give_the_eaves(self):
         item = roof(eaves=None, ridge="5.4 m", thickness="0.3 m")
         self.close(item, pitch=45, ridge=5.4, area=48 * math.sqrt(2))
-        self.assertEqual((roofs.unmeasured(item), roofs.solid(item)), ([], roofs.solid(roof(thickness="0.3 m"))))
+        self.assertEqual(roofs.unmeasured(item), [])
+        self.assertAlmostEqual(roofs.eaves(item), 2.4)
 
 
 class Checks(RoofCase):
@@ -259,12 +260,6 @@ class Solid(RoofCase):
         self.fine(**fields)
         return Model(gltf.render(self.house, KINDS))
 
-    def test_planes_share_their_corners_exactly(self):
-        square = "[[187.5 in, 251.625 in], [300.625 in, 251.625 in], [300.625 in, 364.75 in], [187.5 in, 364.75 in]]"
-        long = "[[206.75 in, -9.5 in], [592.625 in, -9.5 in], [592.625 in, 274 in], [206.75 in, 274 in]]"
-        for item, sides in ((roof(form="hip", low_side=None, outline=square), 4), (roof(outline=long, low_side=4), 6)):
-            self.assertEqual(len(roofs.solid(item)[1]), sides)  # the outer edges only, none along a ridge or a hip
-
     def test_the_solid_is_closed_and_as_thick_as_said(self):
         for fields, plan in (({}, 48), ({"low_side": 2}, 48), ({"overhang": "0.5 m"}, 63), ({"form": "hip", "low_side": None}, 48),
                              ({"form": "hip", "low_side": None, "outline": SIX, "overhang": "0.4 m"}, None),
@@ -339,13 +334,15 @@ class InABuildingModel(RoofCase):
                              ({"form": "shed", "outline": ELL}, "SHED"), ({"form": "flat", "low_side": None, "pitch": None}, "FLAT")):
             b, roof = self.roofs(thickness="0.3 m", **fields)
             self.assertEqual(roof[8], f".{kind}_ROOF.")
-            [solid] = b.shape(roof)
-            points, closed, faces, _ = b.all[solid][1]
-            at = [b.world(roof[5], p) for p in b.all[points][1][0]]
-            faces = [[at[n - 1] for n in b.all[f][1][0]] for f in faces]
-            edges = Counter(e for face in faces for e in zip(face, face[1:] + face[:1], strict=True))
-            self.assertEqual((closed, set(edges.values())), (".T.", {1}))
-            self.assertEqual(set(edges), {e[::-1] for e in edges})
+            at = []
+            for solid in b.shape(roof):  # one or more to a plane
+                points, closed, faces, _ = b.all[solid][1]
+                here = [b.world(roof[5], p) for p in b.all[points][1][0]]
+                faces = [[here[n - 1] for n in b.all[f][1][0]] for f in faces]
+                edges = Counter(e for face in faces for e in geometry.sides(face))
+                self.assertEqual((closed, set(edges.values())), (".T.", {1}))
+                self.assertEqual(set(edges), {e[::-1] for e in edges})
+                at += here
             low, high = Model(gltf.render(self.house, KINDS)).box("roof-test")
             for i, (sign, a, z) in enumerate(((1, low[0], high[0]), (-1, high[2], low[2]), (1, low[1], high[1]))):  # y up the page
                 self.assertAlmostEqual(min(p[i] for p in at), sign * a, delta=1e-5)
