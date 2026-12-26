@@ -259,14 +259,16 @@ def read(path, problems):
         return None
 
 
-def document(path, problems):
-    """The mapping a file of ours holds, or None after reporting why it is not one of `schema_version: 1`."""
+def document(path, problems, sealed=()):
+    """The mapping a file of ours holds, or None after reporting why it is not one of `schema_version: 1`, with every `sealed` key in it."""
     before = len(problems)
     doc = read(path, problems)
+    if len(problems) > before:
+        return None
+    _sealed_keys(doc, sealed, str(path), problems)
     if isinstance(doc, dict) and type(doc.get("schema_version")) is int and doc["schema_version"] == 1:
         return doc
-    if len(problems) == before:
-        problems.append(f"{path}: {'is empty' if doc is None else 'needs schema_version: 1'}")
+    problems.append(f"{path}: {'is empty' if doc is None else 'needs schema_version: 1'}")
     return None
 
 
@@ -419,10 +421,9 @@ RETIRED = "retired.yml"
 def retired(house_dir, kinds, sealed=(), problems=None):
     """The ids that were removed and may never come back (`retired.yml`); a missing file means none."""
     path, problems, found = Path(house_dir) / RETIRED, [] if problems is None else problems, set()
-    doc = document(path, problems) if path.is_file() else None
+    doc = document(path, problems, sealed) if path.is_file() else None
     if doc is None:
         return found
-    _sealed_keys(doc, sealed, str(path), problems)
     if set(doc) - {"schema_version", "retired"}:
         problems.append(f"{path}: needs schema_version: 1 and a `retired` list only")
         return found
@@ -447,10 +448,9 @@ def retired(house_dir, kinds, sealed=(), problems=None):
 def _identity(house_dir, sealed, problems):
     """Check house.yml, which says what the house is called here."""
     path = house_dir / "house.yml"
-    meta = document(path, problems)
+    meta = document(path, problems, sealed)
     if meta is None:
         return
-    _sealed_keys(meta, sealed, str(path), problems)
     if not isinstance(meta.get("id"), str) or not SLUG.fullmatch(meta["id"]):
         problems.append(f"{path}: needs a lowercase slug id")
     elif meta["id"] != house_dir.name:
