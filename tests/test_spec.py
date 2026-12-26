@@ -192,9 +192,15 @@ class WholeCheck(HouseCase):
             shutil.rmtree(self.root / "houses", ignore_errors=True)
 
     def test_one_house_may_be_checked_alone(self):
-        path = self.root / "fixtures/example/house.yml"
-        path.write_text(path.read_text().replace("id: example", "id: other"))
-        self.assertEqual([len(self.checked(only)) for only in (None, "first", "example")], [1, 0, 1])
+        path, second = self.root / "fixtures/example/house.yml", self.root / "houses/second/house.yml"
+        good = path.read_text()
+        second.parent.mkdir(parents=True)
+        second.write_text(good.replace("id: example", "id: second"))
+        path.write_text(good.replace("id: example", "id: other"))
+        wrong = [f"{path}: id 'other' must equal the directory name 'example'"]
+        for only, found in ((None, wrong), ("", wrong), ("example", wrong), ("second", []), ("third", ["check --house: no such house"])):
+            with self.subTest(only=only):
+                self.assertEqual([p for p in self.checked(only) if "layout is undecided" not in p], found)
 
 
 if __name__ == "__main__":
