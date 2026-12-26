@@ -200,7 +200,7 @@ def underside(item, up=0.0):
     out = []
     for ring, side in wide:
         plane = (low + up + slope * _depth((0.0, 0.0), side), slope * side[1][0], slope * side[1][1]) if side else low + up
-        out += [([ring[n] for n in ear], plane) for ear in geometry.triangles(ring) or []]
+        out += [(piece, plane) for piece in geometry.convex([ring])]
     return out
 
 

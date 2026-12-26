@@ -9,7 +9,7 @@ crossing tests of straight lines are exact (`Fraction`, in metres), so they neve
 import math
 from bisect import bisect_left
 from fractions import Fraction
-from itertools import combinations, permutations
+from itertools import chain, combinations, permutations
 
 from . import units
 from .redact import shown_value
@@ -329,6 +329,20 @@ def common(one, two):
     for a, b in sides(two):
         one = clip(one, a, b)
     return one if _solid(one) else []
+
+
+def outside(poly, other):
+    """The convex pieces of `poly` outside `other`, both convex: `poly` itself when they share nothing."""
+    return _less(poly, other) if common(poly, other) else [poly]
+
+
+def convex(rings):
+    """An outline less its holes, `[outline, *holes]`, as convex pieces; none of an outline too fine for it."""
+    pieces, *holes = ([[ring[n] for n in ear] for ear in triangles(ring) or []]
+                      for ring in (positive([(float(x), float(y)) for x, y in ring]) for ring in rings))
+    for part in chain(*holes):
+        pieces = [left for piece in pieces for left in outside(piece, part)]
+    return pieces
 
 
 def partings(one, two):
