@@ -1,12 +1,15 @@
 """Slabs: which outlines, holes and layers fit, what is derived from them, and their solids beside walls, stairs and each other."""
 
 import unittest
+from fractions import Fraction
 
-from support import HouseCase
+from support import KINDS, HouseCase
 
+from tools.house import export, query, slabs
 
 RECT = "[[20 m, 0 m], [28 m, 0 m], [28 m, 6 m], [20 m, 6 m]]"  # beside the example house
 WELL = "[[21 m, 1 m], [25 m, 1 m], [25 m, 2 m], [21 m, 2 m]]"
+STAIR = "id: st-test, level: lv-1, to: lv-2, width: 0.9 m, risers: 15, path: "
 BOARDS = "[{material: drywall, thickness: 12.5 mm}, {material: drywall, thickness: 10 mm}]"
 
 
@@ -57,6 +60,37 @@ class Checks(SlabCase):
             with self.subTest(fields):
                 self.slab(**fields)
                 self.one("slab-test")
+
+
+class Figures(SlabCase):
+    def last(self):
+        return query.show(self.house, KINDS, "slab-test").splitlines()[-1]
+
+    def test_area_and_volume_are_less_the_holes_and_exact(self):
+        found = slabs.derived({"outline": [p.split(", ") for p in RECT[2:-2].split("], [")], "thickness": "0.1 m"})
+        self.assertEqual((found, type(found["volume"])), ({"area": 48, "volume": Fraction(48, 10)}, Fraction))
+        for fields, shown, derived in (({"holes": f"[{WELL}]"}, "44.0 m2, 11.00 m3", {"area": (44, "m2"), "volume": (11, "m3")}),
+                                       ({"thickness": None}, "48.0 m2", {"area": (48, "m2")}), ({"outline": None}, "referenced by: nothing", {})):
+            self.built(**fields)
+            self.assertEqual(self.last(), shown)
+            self.assertEqual(export.build(self.house, KINDS)["derived"].get("slab-test", {}),
+                             {name: {"si": value, "unit": unit} for name, (value, unit) in derived.items()})
+        self.slab(thickness="thick")  # `check` reports it
+        self.assertEqual(self.last(), "referenced by: nothing")
+
+    def test_show_names_a_stair_that_comes_up_where_there_is_no_hole(self):
+        self.edit("structure.yml", "elevation: 0 m", "elevation: -2.7 m")
+        up, lacks = "[[21 m, 1.5 m], [25 m, 1.5 m]]", "no hole over st-test, which has a tread less than 1 m under the slab"
+        half = "[[23.5 m, 0 m], [28 m, 0 m], [28 m, 6 m], [23.5 m, 6 m]]"
+        for named, path, status, fields in ((True, up, "existing", {}), (True, up, "existing", {"thickness": "0.1 m", "outline": half}),
+                                            (False, up, "demolish", {}), (False, up, "new", {"status": "demolish"}),
+                                            (False, up, "existing", {"holes": f"[{WELL}]"}),
+                                            (False, "[[16 m, 1.5 m], [20.03 m, 1.5 m]]", "existing", {}),  # it ends at the edge, give or take
+                                            (False, up, "existing", {"level": "lv-1", "top": "0.5 m", "thickness": "0.6 m"}),  # it stands on this one
+                                            (False, up, "existing", {"level": "lv-1", "top": "1 m", "outline": half})):  # and is over this one
+            self.more("stairs", f"{STAIR}{path}, status: {status}")
+            self.built(**{"level": "lv-2", **fields})
+            self.assertEqual(self.last() == lacks, named, (path, status, fields))
 
 
 if __name__ == "__main__":

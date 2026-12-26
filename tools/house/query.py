@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from . import checks, roofs, spec, water
+from . import checks, roofs, slabs, spec, water
 
 
 class QueryError(ValueError):
@@ -109,7 +109,7 @@ def show(house_dir, kinds, eid):
     pointing = refs(house_dir, kinds, eid)
     out.append("referenced by: " + (", ".join(f"{o}.{w}" for o, w in pointing) if pointing else "nothing"))
     out += water.lines(idx, eid)
-    out += roofs.lines(item) if kind == "roofs" else []
+    out += roofs.lines(item) if kind == "roofs" else slabs.lines(item, idx) if kind == "slabs" else []
     return "\n".join(out)
 
 
