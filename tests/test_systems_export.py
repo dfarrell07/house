@@ -76,12 +76,14 @@ class Panels(HouseCase):
                  "id: dev-kept, room: rm-kitchen, circuit: cir-07, load: 50 W")
         self.assertEqual([self.derived()[e]["load"]["si"] for e in ("cir-07", "pnl-main")], [250.0, 250.0])
         self.edit("systems.yml", "    breaker: 20 A\n", "    breaker: 20 A\n    status: demolish\n")
+        self.more("devices", "id: dev-old, room: rm-kitchen, circuit: cir-07, load: 50 W, status: demolish")
         self.assertEqual([self.derived()[e]["load"]["si"] for e in ("cir-07", "pnl-main")], [750.0, 0.0])  # the circuit as it is until then
 
     def test_a_panel_to_be_demolished_carries_nothing_for_the_one_that_feeds_it(self):
         self.subpanel()
-        path = self.house / "spec" / "panels-more.yml"
-        path.write_text(path.read_text().replace("fed_from: pnl-main}", "fed_from: pnl-main, status: demolish}"))
+        for kind in ("panels", "circuits", "devices"):  # it goes with all that is on it
+            path = self.house / "spec" / f"{kind}-more.yml"
+            path.write_text(path.read_text().replace("}", ", status: demolish}"))
         self.assertEqual([self.derived()[e]["load"]["si"] for e in ("pnl-main", "pnl-sub")], [700.0, 3000.0])
 
     def test_an_overloaded_panel_is_shown_not_refused(self):
@@ -107,6 +109,7 @@ class Panels(HouseCase):
         self.more("circuits", "id: cir-20, breaker: 20 A, voltage: 120 V, panel: pnl-main, status: new")
         self.has("pnl-main has 1 spaces but its circuits take 2")
         self.edit("systems.yml", "  - id: cir-07\n", "  - id: cir-07\n    status: demolish\n")
+        self.edit("systems.yml", "    circuit: cir-07\n", "    circuit: cir-20\n")
         self.fine()
 
     def test_the_circuits_of_a_subpanel_take_no_space_in_the_main_panel(self):
