@@ -44,6 +44,13 @@ class SealedWords(unittest.TestCase):
         for key in ("keyboard", "monkey", "keystone", "barcode", "encode", "codec", "postcode", "turnkey", "codename"):
             self.assertFalse(spec._is_sealed_key(key, SEALED_POLICY), key)
 
+    def test_a_word_counts_in_its_singular_and_its_plural(self):
+        for key in ("coordinate", "x-coordinate", "site_coordinate", "coordinateX", "valuable", "valuableItems", "coord", "safes", "x-lats", "x-site-lats",
+                    "keys", "door_pins", "gps", "addresses"):
+            self.assertTrue(spec._is_sealed_key(key, SEALED_POLICY), key)
+        for key in ("flats", "lens", "atlas", "glass", "gp", "addres", "coordinator", "lock", "locks"):
+            self.assertFalse(spec._is_sealed_key(key, SEALED_POLICY), key)
+
 
 class SizeCap(unittest.TestCase):
     def test_sealed_age_files_obey_the_cap(self):
