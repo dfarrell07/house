@@ -137,6 +137,12 @@ class Screening(Repo):
         self.assertEqual([p.split(": ", 1)[1] for p in words.screen_history(self.root, [WORD])], [
             "a.md: an added line holds a private word", "the author or message holds a private word", "***.md: the file name holds a private word"])
 
+    def test_history_reads_the_rest_of_a_line_after_any_other_line_character(self):
+        for char in "\r\x0b\x0c\x1c\x85\u2028\u2029":
+            self.commit("a.md", f"one{char}at {WORD}\n")
+            self.assertEqual([p.split(": ", 1)[1] for p in words.screen_history(self.root, [WORD])], ["a.md: an added line holds a private word"], ascii(char))
+            git(self.root, "update-ref", "-d", "HEAD")
+
     def test_history_covers_other_branches(self):
         self.commit("a.md", "clean\n")
         git(self.root, "switch", "-q", "-c", "side")
