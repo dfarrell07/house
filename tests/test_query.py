@@ -92,6 +92,17 @@ class Query(HouseCase):
         self.assertEqual(path.name, "circuits.yml")
         self.assertTrue(any("cir-08.breaker" in p for p in self.problems()))
 
+    def test_new_starts_a_file_that_holds_only_comments(self):
+        f = self.house / "spec" / "circuits.yml"
+        (self.house / "spec" / "systems.yml").write_text("schema_version: 1\n")
+        for text in ("# the panel in the hall", "# the panel in the hall\n\n", "---\n", ""):
+            with self.subTest(text=text):
+                f.write_text(text)
+                self.assertEqual(query.new(self.house, KINDS, "circuits", "cir-08"), f)
+                self.assertTrue(f.read_text().startswith(text))
+                self.assertEqual(spec.load_yaml(f)["schema_version"], 1)
+                self.assertTrue(any("cir-08.breaker" in p for p in self.problems()))
+
     def scaffold_into(self, text, kind="rooms", eid="rm-den"):
         f = self.house / "spec" / "structure.yml"
         f.write_text(text)
