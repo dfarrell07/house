@@ -1,5 +1,7 @@
 """The signature guard over access-deciding files (tools/house/trust.py). Software keys stand in for hardware keys here."""
 
+import contextlib
+import io
 import subprocess
 import sys
 import tempfile
@@ -81,7 +83,7 @@ class Guard(Repo):
                 self.branch("b", {path: self.line("other")})
                 ok, message = self.verdict()
                 self.assertFalse(ok, path)
-                self.assertIn(path, message)
+                self.assertIn(trust.shown(path), message)
 
     def test_the_reviewed_list_is_protected(self):
         # option A of decision 2 would ask for a second owner's review of more than what needs a signature
@@ -133,6 +135,16 @@ class Guard(Repo):
         self.assertTrue(ok, message)
         self.commit({READERS: "age1a\nage1c\n"})
         self.assertFalse(self.verdict()[0])
+
+    def test_a_file_name_cannot_fake_a_line(self):
+        self.branch("b", {"x\n::notice::approved by owner\x1b[2K\udcff": "x\n"})
+        ok, message = self.verdict()
+        self.assertFalse(ok)
+        self.assertIn(r"(x\n::notice::approved by owner\x1b[2K\ufffd)", message)
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), self.assertRaisesRegex(trust.TrustError, "could not sign"):
+            trust.sign(self.root, "main", "HEAD", self.keys / "none")
+        self.assertNotIn("\n::notice", printed.getvalue())
 
     def test_an_unlisted_key_and_a_self_added_key_are_refused(self):
         self.branch("b", {READERS: "age1b\n"})
