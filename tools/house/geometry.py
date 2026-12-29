@@ -17,7 +17,8 @@ from .redact import shown_value
 MAX_POINTS = 500  # per shape: a house outline has dozens; the simplicity test is quadratic
 MAX_QUANTITY_CHARS = 24  # a coordinate's text: bounds the digits, so exact-fraction arithmetic stays fast
 MAX_COORD_M = 100_000  # |x| and |y| in metres: a level's local frame is a building, not a country (also keeps floats finite)
-FIT_SLACK_M = 0.001  # an opening may run this far past a bend or the end of its wall: rounding
+NOISE_M = Fraction(1, 10**9)  # what floats make of a size: part of every slack, so that what is off by just the slack passes
+FIT_SLACK_M = 0.001 + NOISE_M  # an opening may run this far past a bend or the end of its wall: rounding
 
 
 class GeometryError(ValueError):

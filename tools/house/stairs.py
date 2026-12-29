@@ -12,7 +12,7 @@ from . import geometry, units
 from .geometry import Misfit
 from .redact import shown_id
 
-SLACK_M = 0.005  # landings may overlap by this much: a width in inches beside a path in centimetres
+SLACK_M = 0.005 + geometry.NOISE_M  # landings may overlap by this much: a width in inches beside a path in centimetres
 LEAST_GOING_M = 0.01  # a shallower tread is a mistake in the path or the counts
 
 

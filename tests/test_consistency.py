@@ -4,7 +4,7 @@ import time
 import unittest
 from fractions import Fraction
 
-from support import HouseCase, pts
+from support import KINDS, HouseCase, pts
 from test_states import StateCase
 
 from tools.house import checks, geometry
@@ -363,6 +363,83 @@ class Headroom(HouseCase):
     def test_a_huge_height_is_a_problem_not_a_traceback(self):
         self.shelving(f"    height: {HUGE} m\n")
         self.assertEqual(len(self.problems()), 1)
+
+
+class Slack(unittest.TestCase):
+    """What a rule allows passes to the letter, whatever floats make of the figures, and a tenth of a millimetre more does not."""
+
+    BOX = [["0 m", "0 m"], ["4 m", "0 m"], ["4 m", "3 m"], ["0 m", "3 m"]]
+
+    def problems(self, **elements):
+        given = {"lv_1": ("levels", {"elevation": "0 m"}), "lv_2": ("levels", {"elevation": "3 m"}),
+                 "rm_a": ("rooms", {"level": "lv-1"}), **elements}
+        given, found = {e.replace("_", "-"): (kind, item, "f") for e, (kind, item) in given.items()}, []
+        checks.run({e: (kind, {"id": e, **item}, f) for e, (kind, item, f) in given.items()}, lambda *a: found.append(a[3]), KINDS)
+        return found
+
+    def to_the_letter(self, words, given, slack):
+        """`given(n, x)` makes elements that are off by `x` metres, for sizes that follow from the number n."""
+        for n in range(1, 60):
+            self.assertEqual(self.problems(**given(n, slack)), [], n)
+            [found] = self.problems(**given(n, slack + Fraction(1, 10000)))
+            self.assertIn(words, found)
+
+    @staticmethod
+    def m(value):
+        return f"{float(value):.6f} m"
+
+    def piece(self, **fields):
+        return "furnishings", {"room": "rm-a", "form": "desk", **fields}
+
+    def wall(self, path, **fields):
+        return "walls", {"level": "lv-1", "thickness": "0.14 m", "height": "2 m", "path": path, **fields}
+
+    def flat(self, eaves):
+        return "roofs", {"level": "lv-1", "form": "flat", "eaves": eaves, "outline": self.BOX}
+
+    def test_of_furniture(self):
+        cm, m = Fraction(1, 100), self.m
+        self.to_the_letter("differ by more than 1 cm", lambda n, x: {
+            "pd_a": ("products", {"width": m(n * cm)}), "fur_a": self.piece(product="pd-a", width=m(n * cm + x))}, cm)
+        self.to_the_letter("outline and width differ", lambda n, x: {"fur_a": self.piece(width=m(2 * n * cm + x), depth="1 m", outline=[
+            [m(-n * cm), "-0.5 m"], [m(n * cm), "-0.5 m"], [m(n * cm), "0.5 m"], [m(-n * cm), "0.5 m"]])}, cm)
+        self.to_the_letter("must be centred", lambda n, x: {"fur_a": self.piece(outline=[
+            [m(-n * cm - x), "-0.5 m"], [m(n * cm), "-0.5 m"], [m(n * cm), "0.5 m"], [m(-n * cm - x), "0.5 m"]])}, cm)
+        for height, more, slack in (("height", {}, 5 * cm), ("base", {"height": "1 m"}, 10 * cm)):
+            self.to_the_letter("fur-a reaches", lambda n, x, height=height, more=more: {
+                "rm_a": ("rooms", {"level": "lv-1", "height": m(n * cm)}), "fur_a": self.piece(**more, **{height: m(n * cm + x)})}, slack)
+
+    def test_of_ceilings_walls_and_roofs(self):
+        cm, m, along = Fraction(1, 100), self.m, [["0 m", "1 m"], ["3 m", "1 m"]]
+        self.to_the_letter("is above the `height`", lambda n, x: {
+            "rm_a": ("rooms", {"level": "lv-1", "height": m(n * cm), "outline": self.BOX}),
+            "ceil_a": ("ceilings", {"room": "rm-a", "form": "flat", "height": m(n * cm + x)})}, 5 * cm)
+        self.to_the_letter("lies partly outside", lambda n, x: {
+            "rm_a": ("rooms", {"level": "lv-1", "outline": [["0 m", "0 m"], [m(1 + n * cm), "0 m"], [m(1 + n * cm), "3 m"], ["0 m", "3 m"]]}),
+            "ceil_a": ("ceilings", {"room": "rm-a", "form": "flat", "height": "2 m", "outline": [
+                ["0 m", "0 m"], [m(1 + n * cm + x), "0 m"], [m(1 + n * cm + x), "3 m"], ["0 m", "3 m"]]})}, 75 * cm)
+        self.to_the_letter("is nowhere near", lambda n, x: {
+            "rm_a": ("rooms", {"level": "lv-1", "outline": [["0 m", m(n * cm)], ["4 m", m(n * cm)], ["4 m", "9 m"], ["0 m", "9 m"]]}),
+            "wall_a": self.wall([["0 m", m(n * cm - x)], ["4 m", m(n * cm - x)]], bounds=["rm-a"])}, 82 * cm)
+        self.to_the_letter("is wholly below its `height`", lambda n, x: {
+            "roof_a": self.flat(m(n * cm)), "wall_a": self.wall(along, up_to="roof-a", height=m(n * cm + x))}, 100 * cm)
+        self.to_the_letter("is nowhere over it", lambda n, x: {
+            "roof_a": ("roofs", {**self.flat("3 m")[1], "overhang": m(n * cm)}),
+            "wall_a": self.wall([[m(4 + n * cm + x), "0 m"], [m(4 + n * cm + x), "3 m"]], up_to="roof-a")}, 307 * cm)
+
+    def test_of_openings_and_landings(self):
+        cm, mm, m = Fraction(1, 100), Fraction(1, 1000), self.m
+        window = {"wall": "wall-a", "form": "window", "offset": "0 m", "width": "1 m", "head": "1 m"}
+        self.to_the_letter("above the top of wall-a", lambda n, x: {
+            "roof_a": self.flat(m(2 + n * cm)), "wall_a": self.wall([["0 m", "1 m"], ["3 m", "1 m"]], up_to="roof-a"),
+            "op_a": ("openings", {**window, "head": m(2 + n * cm + x)})}, 5 * cm)
+        for more, words in (([], "runs past the end"), ([["3 m", "3 m"]], "runs across a bend")):
+            self.to_the_letter(words, lambda n, x, more=more: {
+                "wall_a": self.wall([["0 m", "0 m"], [m(1 + n * cm), "0 m"], *([[m(1 + n * cm), p[1]] for p in more])]),
+                "op_a": ("openings", {**window, "width": m(1 + n * cm + x)})}, mm)
+        self.to_the_letter("its landings take", lambda n, x: {"st_a": ("stairs", {
+            "level": "lv-1", "to": "lv-2", "width": m((n + 50) * cm), "risers": 17, "flights": [8, 0, 9],
+            "path": [["0 m", "0 m"], ["3 m", "0 m"], ["3 m", m((n + 50) * cm - x)], ["0 m", m((n + 50) * cm - x)]]})}, 5 * mm)
 
 
 class DeviceRoom(HouseCase):
