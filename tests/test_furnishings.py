@@ -134,6 +134,13 @@ class Checks(HouseCase):
         self.assertFalse(any(furnishings._overlap_area(past_the_cap, box) > 1e-9 for box in furnishings._wall_boxes(straight)))
         self.assertTrue(any(furnishings._overlap_area(corners, box) > 1e-9 for box in furnishings._wall_boxes(straight)))
 
+    def test_a_piece_round_a_short_wall_kilometres_from_the_origin_is_clear_of_it(self):
+        wall = {"path": [["7999.6405 m", "7999.8247 m"], ["8000.3595 m", "8000.1753 m"]], "thickness": "0.14 m"}
+        shape = (-1.5, -0.626), (1.5, -0.626), (1.5, 0.521), (0.505, 0.521), (0.505, -0.105), (-0.505, -0.105), (-0.505, 0.521), (-1.5, 0.521)
+        piece = {"at": ["8000 m", "8000 m"], "rotation": "26 deg", "outline": [[f"{x} m", f"{y} m"] for x, y in shape]}  # 3 cm off at least
+        for box in furnishings._wall_boxes(wall):
+            self.assertLess(furnishings._overlap_area(furnishings.footprint(piece, {}), box), 1e-9)
+
     def test_wall_joins_follow_the_drawn_mitre_and_bevel(self):
         def covered(path, at):
             wall = {"path": [[f"{x} m", f"{y} m"] for x, y in path], "thickness": "140 mm"}

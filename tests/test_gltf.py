@@ -573,6 +573,14 @@ class Corners(Built):
                 whole = boxes[0][1] * first[2] + boxes[1][1] * second[2] - both * min(first[2], second[2])
                 self.assertAlmostEqual(volume, whole, delta=2e-5)
 
+    def test_walls_that_meet_a_kilometre_from_the_origin_are_modelled(self):
+        m, volume = self.stand(([(1005.07, 1020.03), (1001.10, 1021.93)], 0.14, 2.4, ""), ([(1000.03, 1023.05), (1001.10, 1021.93)], 0.1, 2.4, ""),
+                               ([(1001.28, 1021.03), (1001.10, 1021.93)], 0.1, 2.4, ""))  # they leave a sliver of the last
+        self.assertEqual(overlaid(m), set())
+        _, near = self.stand(([(5.07, 0.03), (1.10, 1.93)], 0.14, 2.4, ""), ([(0.03, 3.05), (1.10, 1.93)], 0.1, 2.4, ""),
+                             ([(1.28, 1.03), (1.10, 1.93)], 0.1, 2.4, ""))
+        self.assertAlmostEqual(volume, near, delta=2e-5)
+
     def test_a_wall_ends_on_a_curved_one_and_a_curve_on_a_wall(self):
         bay = ([(0, 0), (1, 0), (3.4, 0), (4.5, 0)], 0.14, 2.4, ", bulges: [0 m, 0.4 m, 0 m]")
         for x, y in ((1, 0), (2.2, -0.4), (3.4, 0)):
