@@ -107,6 +107,9 @@ def changes(root, base, head):
     before = listing(root, base)
     if changed and forked != before:
         raise TrustError("the base branch changed protected files since this branch started: rebase, then approve again")
+    if changed == [SIGNATURE]:  # left over when the change that it approved was dropped
+        undo = f"restore main's: git checkout origin/main -- {SIGNATURE}" if SIGNATURE in before else f"remove it: git rm {SIGNATURE}"
+        raise TrustError(f"only {SIGNATURE} changes, so there is nothing to approve; {undo}, then commit")
     return changed, before, after
 
 
@@ -174,7 +177,7 @@ def check(root, base, head, allow_software=False):
     changed, before, after = changes(root, base, head)
     if not changed:
         return True, "no protected file changes"
-    named = ", ".join(shown(p) for p in changed if p != SIGNATURE) or SIGNATURE
+    named = ", ".join(shown(p) for p in changed if p != SIGNATURE)
     allowed = approvers(root, base, head, allow_software)
     if not allowed:
         return False, f"protected files change ({named}) and the base branch lists no approver: an owner merges this by hand"
