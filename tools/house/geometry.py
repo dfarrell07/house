@@ -70,9 +70,15 @@ def sides(ring):
     return list(zip(ring, ring[1:] + ring[:1], strict=True))
 
 
+def _shoelace(ring):
+    """Twice the area of a closed outline, positive when it runs from +x toward +y; from its first point on, so that floats serve far
+    from the origin too."""
+    return sum(cross(ring[0], p, q) for p, q in zip(ring[1:], ring[2:], strict=False))
+
+
 def turn(ring):
     """1 when a closed outline runs from +x toward +y (a positive shoelace sum), else -1."""
-    return 1 if sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in sides(ring)) > 0 else -1
+    return 1 if _shoelace(ring) > 0 else -1
 
 
 def positive(ring):
@@ -82,8 +88,7 @@ def positive(ring):
 
 def area(pts):
     """Absolute area in m2 by the shoelace sum (exact)."""
-    s = sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in sides(pts))
-    return abs(s) / 2
+    return abs(_shoelace(pts)) / 2
 
 
 def cross(o, a, b):
@@ -284,8 +289,8 @@ def clip(poly, a, b):
 
 
 def convex_area(poly):
-    """Area in m2; from the first corner on, so that it stays exact far from the origin."""
-    return sum(cross(poly[0], p, q) for p, q in zip(poly[1:], poly[2:], strict=False)) / 2
+    """Area in m2 of a polygon with a positive shoelace area."""
+    return _shoelace(poly) / 2
 
 
 def triangles(poly):
