@@ -222,6 +222,31 @@ class Bounds(HouseCase):
                 self.edit("structure.yml", f"    bounds: {bounds}\n", "    bounds: [rm-kitchen]\n")
 
 
+class WallsTwice(HouseCase):
+    AGAIN = "id: wall-x, level: lv-1, thickness: {thickness}, height: {height}, path: {path}{more}"
+    CURVED = "[[8.5 m, 0 m], [7.4 m, 0 m], [5 m, 0 m], [4 m, 0 m]]"  # wall-n-02, from its other end
+
+    def again(self, path="[[4 m, 0 m], [0 m, 0 m]]", thickness="140 mm", height="2.4 m", more=""):
+        self.more("walls", self.AGAIN.format(path=path, thickness=thickness, height=height, more=more))
+
+    def test_a_wall_entered_twice_is_refused(self):
+        for given in ({}, {"path": "[[0 m, 0 m], [4 m, 0 m]]"}, {"path": "[[4.001 m, 0 m], [0 m, -0.001 m]]"},
+                      {"path": self.CURVED, "more": ", bulges: [0 m, -0.4 m, 0 m]"}):
+            with self.subTest(given):
+                self.again(**given)
+                self.one("wall-x is wall-n-0", "again, so its materials would count twice", "leave one out")
+
+    def test_walls_that_only_share_some_place_are_fine(self):
+        for given in ({"path": "[[4.0011 m, 0 m], [0 m, 0 m]]"}, {"path": "[[1 m, 0 m], [2 m, 0 m]]"}, {"path": "[[2 m, 0 m], [2 m, 1 m]]"},
+                      {"path": "[[4 m, 1.3 m], [4 m, 1.8 m]]", "thickness": "100 mm", "height": "1 m"},  # a half wall in op-i-passage
+                      {"thickness": "100 mm"}, {"thickness": "150 mm", "height": "1 m"}, {"height": "1 m"},  # a plinth under a wall
+                      {"path": self.CURVED, "more": ", bulges: [0 m, 0.4 m, 0 m]"}, {"path": self.CURVED},
+                      {"more": ", status: new"}, {"more": ", status: demolish"}):  # one that is raised, or the part of it that goes
+            with self.subTest(given):
+                self.again(**given)
+                self.fine()
+
+
 class Near(unittest.TestCase):
     def test_touching_crossing_inside_and_apart(self):
         room = box(0, 0, 4, 3)

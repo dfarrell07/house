@@ -8,7 +8,7 @@ import math
 import re
 from collections import Counter, defaultdict
 from fractions import Fraction
-from itertools import combinations, pairwise
+from itertools import chain, combinations, pairwise
 
 from . import ceilings, doors, furnishings, geometry, phase, roofs, stairs, units, walls, water
 from .redact import shown_id, shown_name, shown_value
@@ -73,6 +73,7 @@ def _run(elements, err, kinds):
     for eid, (item, f) in of["ceilings"].items():
         _ceiling(eid, item, f, elements, err)
     _openings_overlap(of["openings"], err)
+    _walls_twice(of["walls"], paths, elements, err)
     floors = {rid: floor for rid, floor in floors.items() if floor and not _leaving(elements[rid][1])}
     for rid in _rooms_overlap(floors, elements, err):
         del floors[rid]
@@ -245,6 +246,27 @@ def _wall(eid, item, f, elements, err):
         return None
     _up_to(eid, item, f, elements, geometry.flatten(path, sagittas), err)
     return path, sagittas, geometry.curved_length(path, sagittas)
+
+
+def _walls_twice(found, paths, elements, err):
+    """Two walls of one level, thickness and height on the same line, whichever end each starts from, are one wall entered twice. Only walls
+    of one status are compared: a `new` one may be the old one raised."""
+    alike = defaultdict(list)  # (level, status, thickness, height) -> [(id, the numbers of its path and bulges)]
+    for wid, line in paths.items():
+        item, f = found[wid]
+        key = item.get("level"), phase.status(item, elements) or "existing", units.size(item, "thickness"), units.size(item, "height")
+        if not line or None in key:
+            continue
+        path, bows = line[0], line[1] or [0] * (len(line[0]) - 1)
+        ahead = [*map(float, chain(*path, bows))]
+        back = [*map(float, chain(*path[::-1], (-bow for bow in bows[::-1])))]
+        for other, numbers in alike[key]:
+            if len(numbers) == len(ahead) and any(all(abs(a - b) <= geometry.FIT_SLACK_M for a, b in zip(numbers, way, strict=True))
+                                                  for way in (ahead, back)):
+                err(f, item, "path", f"{wid} is {other} again, so its materials would count twice: leave one out, or correct its `path`")
+                break
+        else:
+            alike[key].append((wid, ahead))
 
 
 def _up_to(eid, item, f, elements, line, err):

@@ -161,6 +161,8 @@ share a number.
 - A wall that stays rises to no roof marked `demolish`, one marked `demolish` to no `new` roof, and none to a roof whose `outline`,
   `eaves` or slope is not known yet. `make check` refuses a roof more than 3 m away from the wall, and one whose underside is
   everywhere more than 1 m below its `height`.
+- Two walls of a level with the same `status`, `thickness`, `height` and line, from either end (1 mm slack), are refused as one wall
+  entered twice: its materials would count twice.
 - `bounds` lists the rooms it bounds, all on its own level. The wall passes within half its thickness and 75 cm of each, or runs
   inside it.
 - `layers` (each a `material` and a `thickness`) may add up to less than the wall, never to more (5 mm slack). What shares a
