@@ -13,6 +13,7 @@ and settings (`AGENTS.md`, `CLAUDE.md`, `.claude/`), symlinks, submodules, names
 ## Owner: once
 
 1. Add your hardware SSH public key to `trust/approvers` as `<name> <type> <key>` (the first two fields of the `.pub` file).
+   The name is made of a-z, 0-9, `_` and `-`.
 2. Commit and push it on a branch. The check is red, because the main branch lists no approver yet: merge it yourself.
 3. On GitHub, protect `main`: require the **Trust approval** check with **GitHub Actions** as its source (not "any source"), and
    require branches to be up to date before merging. Until you do, the check reports but does not block.

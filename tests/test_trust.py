@@ -178,6 +178,16 @@ class Guard(Repo):
         with self.assertRaises(trust.TrustError):
             self.verdict()
 
+    def test_an_approver_line_that_would_block_every_change_is_refused_first(self):
+        self.commit({"trust/approvers": "# none yet\n"})
+        self.branch("b", {"trust/approvers": self.line("owner").replace("owner", "Owner.One")})
+        with self.assertRaisesRegex(trust.TrustError, "this change's trust/approvers.*name of a-z, 0-9, _ and -"):
+            self.verdict()
+        self.merge("b")
+        self.branch("repair", {"trust/approvers": self.line("owner")})
+        with self.assertRaisesRegex(trust.TrustError, "the base branch's trust/approvers"):
+            self.verdict()
+
     def test_an_approved_change_passes_and_a_later_edit_voids_it(self):
         self.branch("b", {READERS: "age1a\nage1b\n"})
         self.approve(self.owner)
