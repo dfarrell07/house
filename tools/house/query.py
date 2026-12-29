@@ -161,6 +161,9 @@ def new(house_dir, kinds, kind, eid):
         raise QueryError(f"{eid} already exists in {idx[eid][2]}")
     if eid in spec.retired(house_dir, kinds):
         raise QueryError(f"{eid} is retired and cannot be used again")
+    for link in (Path(house_dir) / "spec", *(Path(house_dir) / "spec").rglob("*")):  # a link is skipped when reading, so say so
+        if link.is_symlink():
+            raise QueryError(f"{link} is a symlink; refusing to write through it")
     path = _holder(house_dir, kind) or Path(house_dir) / "spec" / f"{kind}.yml"
     _refuse_links(house_dir, path)
     raw = path.read_bytes().decode("utf-8") if path.exists() else "schema_version: 1\n"
