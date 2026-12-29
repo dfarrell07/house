@@ -100,8 +100,12 @@ without what goes; what is to be demolished against the house until then, withou
 
 An element without a `status` takes that of what it is part of: an opening its wall's; a ceiling its room's; a wall, room, stair,
 roof or slab its level's (a stair the level of its foot); a level its building's. Furniture takes none: that a room goes does not say
-what happens to the sofa. What stays may not hang on what goes: an opening marked `existing` or `new` may not sit in a wall that is to be
-demolished, nor a piece of furniture that stays stand `on` one that goes.
+what happens to the sofa.
+
+What stays or is new may not hang on what goes, nor what goes on what is new. That holds for an opening and its `wall`, a piece of
+furniture and what it stands `on`, a circuit and its `panel`, a panel and what it is `fed_from`, a device or equipment and its
+`circuit`, `supply` and `drain`, a pipe and its `branch_of` or `source`, and a valve and its `pipe`. When a circuit goes and the
+fridge on it stays, name the fridge's new circuit, or leave `circuit` out until there is one.
 
 ## A new house
 

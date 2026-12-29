@@ -24,6 +24,11 @@ FAR_M = 3  # a roof this far outside a wall that rises to it is another roof, wh
 SUNK_M = 0.25  # a ceiling may come out this far below the floor: a pitch is read to a degree or two
 LAYER_SLACK_M = Fraction(5, 1000)  # layers, each rounded by its maker, may add up to 5 mm more than the whole read off a tape
 
+# The fields that name what an element hangs on: it can be there only as long as that is.
+HANGS_ON = {"openings": ("wall",), "furnishings": ("on",), "circuits": ("panel",), "panels": ("fed_from",),
+            "devices": ("circuit", "supply", "drain"), "equipment": ("supply", "drain"),
+            "pipes": ("branch_of", "source"), "valves": ("pipe",)}
+
 OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
 
 
@@ -49,6 +54,7 @@ def _run(elements, err, kinds):
     of = defaultdict(dict)  # kind -> id -> (item, file)
     for eid, (kind, item, f) in sorted(elements.items()):
         of[kind][eid] = (item, f)
+        _hangs(eid, item, f, HANGS_ON.get(kind, ()), elements, err)
     floors = {rid: _room(rid, item, f, err) for rid, (item, f) in of["rooms"].items()}
     paths = {wid: _wall(wid, item, f, elements, err) for wid, (item, f) in of["walls"].items()}
     for eid, (item, f) in of["openings"].items():
@@ -82,6 +88,20 @@ def _run(elements, err, kinds):
 def _leaving(item):
     """True for what is to be demolished: what replaces it may already be in the spec, in the same place."""
     return item.get("status") == "demolish"
+
+
+def _hangs(eid, item, f, keys, elements, err):
+    """What stays or is new may not hang on what goes, nor what goes on what is new (docs/spec-format.md "What goes and what comes")."""
+    if "status" in item and item["status"] is None:
+        return
+    own = phase.status(item, elements)
+    why = (f"new but {eid} is to be demolished: correct the status of one, or name what it is on until then" if own == "demolish" else
+           f"to be demolished but {eid} is not: mark it `demolish` too, or name what stays or replaces it")
+    for key in keys:
+        named = item.get(key) or []
+        for target in named if isinstance(named, list) else [named]:
+            if not phase.meets(own, phase.status(elements[target][1], elements)):
+                err(f, item, key, f"{eid}.{key}: {shown_id(target)} is {why}")
 
 
 def _floor(eid, item, f, err, what):
@@ -257,9 +277,6 @@ def _opening(eid, item, f, elements, paths, err):
     if item.get("wall") is None:
         return
     wall = elements[item["wall"]][1]
-    if phase.status(wall, elements) == "demolish" and item.get("status") in ("existing", "new"):  # left out, it goes with its wall
-        err(f, item, "status", f"{eid}.status is {item['status']} but {item['wall']} is to be demolished: "
-                               "mark the opening `demolish` too, or put it on a wall that stays")
     height = units.size(wall, "height")
     offset, width = units.size(item, "offset"), units.size(item, "width")
     if None not in (head, height) and head > height:

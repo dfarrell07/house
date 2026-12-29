@@ -394,6 +394,53 @@ class DeviceRoom(HouseCase):
                 self.edit("systems.yml", f"circuit: cir-07\n    room: {room}", "circuit: cir-07\n    room: rm-kitchen")
 
 
+class HangsOn(HouseCase):
+    """What stays may not hang on what goes, nor what goes on what is new."""
+
+    PAIRS = (("dev-fridge", "circuit", "cir-07"), ("cir-07", "panel", "pnl-main"), ("pnl-sub", "fed_from", "pnl-main"),
+             ("eq-sink-kitchen", "supply", "pipe-sink-hot"), ("eq-sink-kitchen", "drain", "pipe-sink-drain"),
+             ("pipe-sink-drain", "branch_of", "pipe-drain-main"), ("pipe-hot-main", "source", "eq-water-heater"),
+             ("vlv-sink-hot", "pipe", "pipe-sink-hot"), ("op-n-window", "wall", "wall-n-01"), ("fur-lamp", "on", "fur-desk"))
+
+    def setUp(self):
+        super().setUp()
+        self.more("panels", "id: pnl-sub, main: 60 A, voltage: 240 V, fed_from: pnl-main")
+        self.edit("structure.yml", "    status: existing\n", "")
+
+    def about(self, eid, key, **statuses):
+        """The problems with the reference `key` of an element, for a status of it (`own`) and of what it names (`other`)."""
+        before = {p: p.read_text() for p in (self.house / "spec").iterdir()}
+        other = next(target for one, field, target in self.PAIRS if (one, field) == (eid, key))
+        for one, status in ((eid, statuses["own"]), (other, statuses["other"])):
+            for path in (self.house / "spec").iterdir() if status else ():
+                text = path.read_text()
+                path.write_text(text.replace(f"- id: {one}\n", f"- id: {one}\n    status: {status}\n")
+                                .replace(f"{{id: {one},", f"{{id: {one}, status: {status},"))
+        found = [p for p in self.problems() if f"{eid}.{key}: '{other}' is " in p]
+        for path, text in before.items():
+            path.write_text(text)
+        return found
+
+    def test_what_stays_does_not_hang_on_what_goes(self):
+        for eid, key, _ in self.PAIRS:
+            for own in ("existing", "new", *([None] if eid != "op-n-window" else [])):  # an opening that says nothing goes with its wall
+                with self.subTest(eid=eid, own=own):
+                    [found] = self.about(eid, key, own=own, other="demolish")
+                    self.assertIn("is to be demolished", found)
+
+    def test_what_goes_does_not_hang_on_what_is_new(self):
+        for eid, key, _ in self.PAIRS:
+            with self.subTest(eid=eid):
+                [found] = self.about(eid, key, own="demolish", other="new")
+                self.assertIn("is new", found)
+
+    def test_all_else_may(self):
+        for eid, key, _ in self.PAIRS:
+            for own, other in (("demolish", "demolish"), ("demolish", None), ("new", "existing"), ("new", "new"), ("existing", "new"), (None, "new")):
+                with self.subTest(eid=eid, own=own, other=other):
+                    self.assertEqual(self.about(eid, key, own=own, other=other), [])
+
+
 class OpeningStatus(HouseCase):
     def statuses(self, wall, opening):
         self.edit("structure.yml", "    status: existing\n", f"    status: {wall}\n")
@@ -401,15 +448,15 @@ class OpeningStatus(HouseCase):
 
     def test_an_opening_that_stays_needs_a_wall_that_stays(self):
         self.statuses("demolish", "existing")
-        self.one("op-n-window.status is existing but wall-n-01 is to be demolished", "mark the opening `demolish` too")
+        self.one("op-n-window.wall: 'wall-n-01' is to be demolished but op-n-window is not", "mark it `demolish` too")
         self.edit("structure.yml", "window\n    status: existing", "window\n    status: new")
-        self.one("op-n-window.status is new")
+        self.one("op-n-window.wall: 'wall-n-01' is to be demolished")
 
     def test_a_wall_goes_with_its_level(self):
         self.edit("structure.yml", "    status: existing\n", "")
         self.edit("structure.yml", "  - id: lv-1\n", "  - id: lv-1\n    status: demolish\n")
         self.edit("structure.yml", "    name: Kitchen window\n", "    name: Kitchen window\n    status: new\n")
-        self.one("op-n-window.status is new but wall-n-01 is to be demolished")
+        self.one("op-n-window.wall: 'wall-n-01' is to be demolished")
 
     def test_an_opening_that_goes_or_says_nothing_is_fine(self):
         self.statuses("demolish", "demolish")
@@ -433,7 +480,7 @@ class FutureState(StateCase):
     def test_a_future_state_runs_the_same_checks(self):
         self.make("no-north-wall", "  - {op: set, id: wall-n-01, expect: {status: existing}, to: {status: demolish}}\n"
                                    "  - {op: set, id: op-n-window, expect: {status: null}, to: {status: existing}}\n")
-        self.refused("op-n-window.status is existing but wall-n-01 is to be demolished")
+        self.refused("op-n-window.wall: 'wall-n-01' is to be demolished")
 
 
 if __name__ == "__main__":

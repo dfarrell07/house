@@ -259,8 +259,7 @@ def _check_stack(eid, item, f, elements, err):
     if direct.get("room") != item.get("room"):
         err(f, item, "on", f"{eid}.on: {shown_id(item['on'])} is in another room")
         return
-    if direct.get("status") == "demolish" != item.get("status"):
-        err(f, item, "on", f"{eid} stands on {shown_id(item['on'])}, which is to be demolished: mark it `demolish` too, or move it")
+    if not phase.meets(item.get("status"), direct.get("status")):  # reported with all else that hangs on another (checks.py)
         return
     under = footprint(direct, elements)
     if under and item.get("at") is not None and not _inside(tuple(map(float, geometry.point(item["at"]))), under):

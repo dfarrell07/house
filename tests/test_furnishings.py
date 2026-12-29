@@ -131,7 +131,7 @@ class Checks(HouseCase):
 
     def test_what_stays_does_not_stand_on_what_goes(self):
         self.edit("structure.yml", "  - id: fur-desk\n", "  - id: fur-desk\n    status: demolish\n")
-        self.has("fur-lamp stands on 'fur-desk', which is to be demolished")
+        self.has("fur-lamp.on: 'fur-desk' is to be demolished")
         self.edit("structure.yml", "  - id: fur-lamp\n", "  - id: fur-lamp\n    status: demolish\n")
         self.fine()
 
