@@ -229,7 +229,8 @@ def inventory_problems(root, units, paths):
 
 
 def _owner_lines(text):
-    return [line.split() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    """[pattern, owner, ...] per line; a handle is the same in capitals."""
+    return [[words[0], *map(str.lower, words[1:])] for line in text.splitlines() if (words := line.split("#")[0].split())]
 
 
 def codeowners_problems(root, chosen):
@@ -243,10 +244,16 @@ def codeowners_problems(root, chosen):
     if chosen["consent"] != "A" and len(named) > 1:
         out.append(f"{CODEOWNERS}: names a second account, but consent is not recorded (policy.toml [decisions] consent)")
     if chosen["trust_review"] == "A":
-        covered = {pattern for pattern, *owners in lines if len(set(owners)) >= 2}
+        covered = set()
+        for pattern, *owners in lines:  # GitHub goes by the last line that matches a file
+            if len(set(owners)) >= 2:
+                covered.add(pattern)
+            else:  # it takes back its own pattern, and any other may match a reviewed file too
+                covered = covered - {pattern} if pattern in REVIEWED else set()
         missing = [p for p in REVIEWED if p not in covered]
         if missing:
-            out.append(f"{CODEOWNERS}: trust_review = A needs both owners on: {' '.join(missing)} (make codeowners)")
+            out.append(f"{CODEOWNERS}: trust_review = A needs both owners on: {' '.join(missing)} (make codeowners), "
+                       "and no line with one owner after them")
     return out
 
 

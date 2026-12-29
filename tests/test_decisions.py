@@ -200,6 +200,15 @@ class Owners(Tree):
         self.write(decisions.CODEOWNERS, both.replace("/tools/ @alpha-example @beta-example", "/tools/ @alpha-example @alpha-example"))
         self.one("needs both owners on: /tools/ (make codeowners)", trust_review="A", consent="A")
 
+    def test_a_comment_or_a_later_line_does_not_make_up_for_an_owner(self):
+        both = decisions.codeowners("@alpha-example", "@beta-example")
+        for text, word in ((both.replace("/trust/ @alpha-example @beta-example", "/trust/ @alpha-example # not @beta-example"), "on: /trust/ (make"),
+                           (both.replace("/trust/ @alpha-example @beta-example", "/trust/ @alpha-example @Alpha-example"), "on: /trust/ (make"),
+                           (both + "/trust/ @alpha-example\n", "on: /trust/ (make"), (both + "* @alpha-example\n", "on: *.recipients *.sealed-to"),
+                           (both + "/docs/ # nobody\n", "on: *.recipients *.sealed-to"), ("* @alpha-example\n" + both, None)):
+            self.write(decisions.CODEOWNERS, text)
+            self.one(word, trust_review="A", consent="A")
+
     def test_bad_handles(self):
         for first, second, why in (("alpha", "@b", "GitHub handle"), ("@", "@b", "GitHub handle"), ("@a b", "@c", "GitHub handle"), ("@a", "@A", "two different")):
             with self.assertRaisesRegex(ValueError, why):
