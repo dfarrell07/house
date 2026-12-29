@@ -3,6 +3,7 @@
 import re
 import shutil
 import unittest
+import xml.etree.ElementTree as ET
 from types import SimpleNamespace
 
 from support import KINDS, SVG, HouseCase, points
@@ -295,6 +296,17 @@ class Status(HouseCase):
         _, by_id = self.drawn()
         self.assertEqual([by_id[e].get("class") for e in ("wall-n-01", "wall-n-02", "op-n-window", "op-bay-window", "fur-desk")],
                          ["wall", "wall new", "opening window", "opening window new", "furnishing desk"])  # wall-n-01 says existing
+
+    def test_the_title_is_whole_on_the_page_of_a_narrow_level(self):
+        self.add("levels", "id: lv-2, building: bld-main, name: Upper floor, elevation: 2.8 m")
+        self.add("walls", "id: wall-up, level: lv-2, thickness: 100 mm, height: 2.4 m, path: [[0 m, 0 m], [4 m, 0 m], [4 m, 14 m], [0 m, 14 m]]")
+        self.fine()
+        for state in (None, "kitchen-renovation-2027"):
+            root = ET.fromstring(plan.render(self.house, "Example cottage", KINDS, "lv-2", state))
+            title = root.find(f"{SVG}text")
+            left, _, width, _ = map(float, root.get("viewBox").split())
+            self.assertIn("Upper floor", title.text)
+            self.assertLess(float(title.get("x")) + drawing.text_width(title.text) * float(title.get("font-size")), left + width)
 
     def test_the_legend_names_only_what_the_level_holds_and_is_on_the_page(self):
         def legend():
