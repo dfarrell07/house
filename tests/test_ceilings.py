@@ -104,6 +104,13 @@ class Checks(CeilingCase):
         self.wrong("outline", "lies partly outside", **{  # its corners are those of the room, but not what is between them
             **FLAT, "outline": "[[0 m, 0 m], [4 m, 0 m], [4 m, 0.4 m], [0.4 m, 3 m], [0 m, 3 m]]"})
 
+    def test_a_ceiling_may_not_cross_a_deep_notch_of_its_room(self):
+        whole, notched = OUTLINE.split(": ")[1].strip(), "    outline: [[0 m, 0 m], [0.2 m, 0 m], [0.2 m, 2 m], [{0} m, 2 m], [{0} m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n"
+        self.edit("structure.yml", OUTLINE, notched.format(1.9))  # the middle of side 1 is over the room, but a place in the notch is 85 cm off
+        self.wrong("outline", "lies partly outside rm-kitchen", **{**FLAT, "outline": whole})
+        self.edit("structure.yml", "1.9 m", "1.68 m")
+        self.sound({**FLAT, "outline": whole})  # 74 cm off
+
     def test_the_height_of_a_room_is_that_of_its_highest_point(self):
         self.wrong("height", "is above the `height` of rm-kitchen", height="1.06 m")
         self.sound({"height": "1.04 m"})

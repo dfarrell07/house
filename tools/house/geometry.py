@@ -438,6 +438,29 @@ def near(path, outline, reach):
                for a, b in zip(line, line[1:], strict=False) for c, d in sides(ring))
 
 
+def strays(ring, outline, reach):
+    """True when a place on the edge of a ring is more than `reach` metres outside an outline (floats). No place on a stretch is farther out
+    than its middle plus half its length, so stretches are halved until that says enough. Missed is at most 5 cm too much, or 1/2000 of
+    a perimeter of more than 100 m."""
+    own, other = ([(float(x), float(y)) for x, y in shape] for shape in (ring, outline))
+    least = max(0.05, length([*own, own[0]]) / 2000)
+
+    def out(p):
+        return min(point_gap(p, a, b) for a, b in sides(other)) * (-1 if within(p, other) else 1)
+
+    if max(map(out, own)) > reach:
+        return True
+    todo = sides(own)
+    while todo:
+        p, q = todo.pop()
+        middle, half = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), math.dist(p, q) / 2
+        if (off := out(middle)) > reach:
+            return True
+        if off + half > reach and half > least:
+            todo += [(p, middle), (middle, q)]
+    return False
+
+
 # Curved walls. A wall's `bulges` has one entry per segment of its path: the sagitta of that segment, the distance from the middle of
 # the chord to the middle of the arc. 0 is straight; positive bows to the left of the direction of travel as drawn on the page
 # (x right, y down), negative to the right. At most half the chord, so an arc is never more than half a circle.
