@@ -199,6 +199,9 @@ def sign(root, base, head, key, allow_software=False):
     allowed = approvers(root, base, head, allow_software)
     if not allowed:
         raise TrustError(f"{APPROVERS} of {base} lists no approver, so no signature counts yet: an owner merges this by hand")
+    name, email = (git(root, "config", "--default", "", "--get", f"user.{k}").decode().strip() for k in ("name", "email"))
+    if not (name and email):
+        raise TrustError("git does not know who you are: set git config --global user.name and user.email first")
     print(f"You are approving these changes of {head[:12]} against {base}:")
     for path in wanted:
         print(f"  {shown(path)}: {before.get(path, 'new')} -> {after.get(path, 'removed')}")
@@ -227,7 +230,6 @@ def sign(root, base, head, key, allow_software=False):
         plumb("read-tree", head)
         blob = plumb("hash-object", "-w", "--no-filters", str(Path(tmp, "manifest.sig")))
         plumb("update-index", "--add", "--cacheinfo", f"100644,{blob},{SIGNATURE}")
-        name, email = plumb("config", "user.name"), plumb("config", "user.email")
         message = f"Ci: owner approval of access changes\n\nSigned-off-by: {name} <{email}>\n"
         return plumb("-c", "commit.gpgsign=false", "commit-tree", plumb("write-tree"), "-p", head, "-F", "-",
                      text=message.encode())
@@ -247,12 +249,15 @@ def main(argv=None, root=None):
     root = root or Path(__file__).resolve().parents[2]
     try:
         if args.cmd == "sign":
+            if not (args.head and args.key):
+                raise TrustError("name the branch and your key: make approve-trust HEAD=origin/<branch> KEY=~/.ssh/<key>")
             here = Path(__file__).read_bytes()
             if SELF in listing(root, args.base) and git(root, "show", f"{args.base}:{SELF}") != here:
                 raise TrustError(f"this is not {args.base}'s signing tool: switch to an up-to-date {args.base} first")
             dirty = git(root, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all").split(b"\0")
-            if any(protected(entry[3:].decode("utf-8", errors="surrogateescape")) for entry in dirty if entry):
-                raise TrustError("this checkout has uncommitted changes to protected files; sign from a clean one")
+            paths = [entry[3:].decode("utf-8", errors="surrogateescape") for entry in dirty if entry]
+            if named := ", ".join(shown(p) for p in paths if protected(p)):
+                raise TrustError(f"this checkout has uncommitted changes to protected files: {named}; sign from a clean one")
             if listing(root, "HEAD") != listing(root, args.base):
                 raise TrustError(f"the protected files of this checkout are not those of {args.base}: switch to it first")
             if not re.fullmatch(r"[A-Za-z0-9._/-]+", args.head):
