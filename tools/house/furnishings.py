@@ -11,11 +11,11 @@ from .redact import shown_id
 
 SIZES = ("width", "depth", "height")
 SLACK_M = 0.001  # a footprint may touch a wall face, and overlap it by rounding
-PRODUCT_SLACK_M = 0.01  # own size and the maker's may differ by rounding of a catalogue figure
-HEADROOM_SLACK_M = 0.05  # a piece may measure this much more than its room: a ceiling is not level, and `8 ft` is a nominal height
+PRODUCT_SLACK_M = 0.01 + geometry.NOISE_M  # own size and the maker's may differ by rounding of a catalogue figure
+HEADROOM_SLACK_M = 0.05 + geometry.NOISE_M  # a piece may be this much higher than its room: no ceiling is level, and `8 ft` is nominal
 EDGE_M = 0.05  # a piece is held against the ceilings over its footprint less this much all round: both are drawn to a few centimetres
 BOXES = {"appliance", "cabinet", "desk", "shelving", "table", "wardrobe"}  # as high all over: the `height` of a bed is that of one end
-RECESS_M = 0.1  # an underside this near the ceiling is a piece built into it (a downlight), which reaches above the room
+RECESS_M = 0.1 + geometry.NOISE_M  # an underside this near the ceiling is a piece built into it (a downlight), which reaches above the room
 
 
 def _metres(item, key):

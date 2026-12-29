@@ -10,7 +10,7 @@ from fractions import Fraction
 from . import geometry, units
 from .geometry import Misfit
 
-SLACK_M = 0.05  # a stated ridge and pitch agree when the ridge is off by this or less ...
+SLACK_M = 0.05 + geometry.NOISE_M  # a stated ridge and pitch agree when the ridge is off by this or less ...
 SLACK_DEG = 1.0  # ... or the pitch is
 DEEP_M = 1.0  # a roof whose thickness nobody measured may reach this far up from its underside
 SAME_M = 3e-6  # corners of two planes this near are one corner

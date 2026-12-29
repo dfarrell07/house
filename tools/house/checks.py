@@ -15,12 +15,13 @@ from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
 AREA_SLACK_M2 = Fraction(5, 100)  # ... or 0.05 m2, whichever is larger (rounded tape-measure figures)
-BOUNDS_SLACK_M = Fraction(3, 4)  # between the face of a wall and a room it bounds: a service void, or a closet or bay left out of the room;
-# and how far a ceiling may be drawn past its room: one by the outer face of a thick wall, the other by the inner, at a corner
+BOUNDS_SLACK_M = Fraction(3, 4) + geometry.NOISE_M
+# ^ between the face of a wall and a room it bounds: a service void, or a closet or bay left out of the room; and how far a ceiling may be
+# drawn past its room: one by the outer face of a thick wall, the other by the inner, at a corner
 # Two rooms may share 5 % of the smaller one, or AREA_SLACK_M2: more than a stated area may be off, because each outline rounds the
 # shared wall on its own (an inch along a corridor) and cuts the corners of a curved one with its own points.
 OVERLAP_TOLERANCE = Fraction(5, 100)
-FAR_M = 3  # a roof this far outside a wall that rises to it is another roof, whatever overhang nobody measured
+FAR_M = 3 + geometry.NOISE_M  # a roof this far outside a wall that rises to it is another roof, whatever overhang nobody measured
 SUNK_M = 0.25  # a ceiling may come out this far below the floor: a pitch is read to a degree or two
 LAYER_SLACK_M = Fraction(5, 1000)  # layers, each rounded by its maker, may add up to 5 mm more than the whole read off a tape
 
@@ -257,7 +258,7 @@ def _up_to(eid, item, f, elements, line, err):
         err(f, item, "up_to", f"{eid}.up_to names a roof that is nowhere over it: correct it, the wall's path or the roof's outline")
         return
     highest = max(max(top[2:]) for top in walls.tops(item, -math.inf, walls.cover(item, elements)))
-    if highest > -math.inf and highest + roofs.DEEP_M < height:
+    if highest > -math.inf and highest + roofs.DEEP_M + geometry.NOISE_M < height:
         err(f, item, "up_to", f"{eid}.up_to names a roof that is wholly below its `height`: correct one of them, or leave it out")
 
 
