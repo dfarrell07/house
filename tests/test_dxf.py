@@ -130,6 +130,17 @@ class File(Drawing):
         x, y = zip(*(p[:2] for pts, got in shown for p in pts or [(float(got[10]), float(got[20]))]), strict=True)
         self.near([low, high], [(min(x), min(y)), (max(x), 470)])  # the top is the outer face of the bay
 
+    def test_the_tip_of_a_bend_and_the_corner_of_a_slanted_end_are_on_the_page(self):
+        for path, right in (("[[10 m, 0 m], [15 m, 0 m], [12 m, 2 m]]", 15495), ("[[10 m, 0 m], [15 m, 5 m]]", 15212)):
+            with self.subTest(path):
+                self.more("walls", f"id: wall-a, level: lv-1, thickness: 0.3 m, height: 2.4 m, path: {path}")
+                self.fine()
+                pairs = groups(self.text())
+                self.assertAlmostEqual(max(x for line in self.lines("WALLS") for x, *_ in line), right, delta=1)
+                self.assertAlmostEqual(float(pairs[pairs.index((9, "$EXTMAX")) + 1][1]), right, delta=1)
+                left, _, width, _ = map(float, self.drawn()[0].get("viewBox").split())
+                self.assertGreater(left + width, right)
+
     def test_two_runs_are_identical(self):
         self.assertEqual(self.text(), self.text())
 
