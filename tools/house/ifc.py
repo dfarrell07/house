@@ -353,14 +353,18 @@ def _below(rings, found, tops):
 
 
 def _room(out, eid, room, storey):
-    """(the space, its placement). Without a height it is its outline on the floor."""
+    """(the space, its placement). Without a height, or under a ceiling that is not measured, it is its outline on the floor."""
     at, shape, area, height = out.placement(storey), None, None, units.size(room, "height")
+    own = phase.status(room, out.elements)
+    over = ceilings.of(eid, out.elements, own)
+    if over and not ceilings.measured(room, over):
+        height = None
     if "area" in room:
         area = units.to_si(room["area"], "area")
     if "outline" in room:
         rings = geometry.room_rings(room)
         area = geometry.net_area(rings)
-        found = ceilings.heights(geometry.convex(rings), eid, out.elements, phase.status(room, out.elements))
+        found = ceilings.heights(geometry.convex(rings), eid, out.elements, own) if ceilings.measured(room, over) else []
         rings = [[(float(x), float(y), 0.0) for x, y in ring] for ring in rings]
         tops = list(dict.fromkeys(high for _, high in found)) or [height or math.inf]
         shape = out.shape(eid, out.footprint(_PLAN, rings) if math.inf in tops else out.body(_PLAN, _below(rings, found, tops)))

@@ -79,12 +79,17 @@ def heights(ground, rid, elements, own):
     return [(piece, top if high is None else high) for piece, high in over(ground, room, of(rid, elements, own))]
 
 
+def measured(room, items):
+    """Whether it is known how high a room is all over under these ceilings of it: it has an outline, and each of them is measured."""
+    return "outline" in room and all(surface(item, room) for item in items)
+
+
 def volume(rid, elements):
     """The volume of a room under its ceilings in m3, None while it has none or their heights are not known."""
     room = elements[rid][1]
     own = phase.status(room, elements)
     items = of(rid, elements, own)
-    if not items or "outline" not in room or not all(surface(item, room) for item in items):
+    if not items or not measured(room, items):
         return None
     rings = geometry.room_rings(room)
     known = [part for part in heights(geometry.convex(rings), rid, elements, own) if part[1] != math.inf]

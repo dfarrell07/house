@@ -376,10 +376,18 @@ class InABuildingModel(CeilingCase):
                 sizes = self.sizes(b, number)
                 self.assertAlmostEqual(sizes["NetVolume"], volume)
                 self.assertEqual((sizes.get("Height"), sizes["NetFloorArea"]), (height, 12))
-        b = self.built({"height": None})
-        number, space = b.one("IfcSpace", "rm-kitchen", 2)
-        self.assertAlmostEqual(b.volume(space), 48)
-        self.assertEqual(self.sizes(b, number), {"Height": 4, "NetFloorArea": 12})
+
+    def test_under_a_ceiling_that_is_not_measured_a_space_is_its_outline(self):
+        soffit = {**FLAT, "id": "ceil-b", "outline": STRIP}
+        for each in ([{"pitch": None}], [{"height": None}], [{"pitch": None}, soffit], [{}, {**soffit, "height": None}]):
+            with self.subTest(each):
+                b = self.built(*each)
+                number, space = b.one("IfcSpace", "rm-kitchen", 2)
+                self.assertEqual((b.shape(space), len(b.shape(space, "FootPrint"))), ([], 1))
+                self.assertEqual(self.sizes(b, number), {"NetFloorArea": 12})
+        self.edit("structure.yml", OUTLINE, "    area: 12 m2\n")
+        b = self.built(soffit)  # how much of the room lies under it nobody knows
+        self.assertEqual(self.sizes(b, b.one("IfcSpace", "rm-kitchen", 2)[0]), {"NetFloorArea": 12})
 
     def test_without_a_height_beside_its_ceilings_a_space_is_its_outline(self):
         self.no_height()
