@@ -1,8 +1,9 @@
 """`python3 -m tools.house ifc`: the plain spec as a deterministic IFC4 building model (ISO 16739-1:2018, STEP text).
 
 Where glTF holds meshes, this holds a building: a project, a site, buildings, levels and rooms; walls with the openings that void them,
-doors and windows that fill those, stairs with their flights, roofs, slabs, ceilings and furniture. The unit is the metre and z is up. The
-plan's y runs down the page, so plan `(x, y, height)` becomes `(x, -y, height)` and the model looks as drawn, not mirrored.
+doors and windows that fill those, stairs with their flights, roofs, slabs, posts, beams, ceilings and furniture. The unit is the metre
+and z is up. The plan's y runs down the page, so plan `(x, y, height)` becomes `(x, -y, height)` and the model looks as drawn, not
+mirrored.
 
 A body is a plan outline pulled upward, and cut off along the planes of the roof that a wall rises to or of the ceilings of a room; the arc
 of a curved wall stays an arc. A GlobalId is the UUIDv5 of an element's id in the namespace of the house's `uuid`, so it is the same in
@@ -16,7 +17,7 @@ import uuid
 from itertools import pairwise
 from typing import NamedTuple
 
-from . import ceilings, furnishings, geometry, phase, query, roofs, slabs, spec, stairs, units, walls
+from . import ceilings, furnishings, geometry, phase, query, roofs, slabs, spec, stairs, supports, units, walls
 from .geometry import micro
 
 MAGIC = b"ISO-10303-21;"
@@ -25,7 +26,8 @@ _DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
 _FURNITURE = {"desk": "DESK", "table": "TABLE", "chair": "CHAIR", "seating": "SOFA", "bed": "BED", "shelving": "SHELF"}
 _STATUS_SETS = {"walls": "Pset_WallCommon", "door": "Pset_DoorCommon", "window": "Pset_WindowCommon",
                 "void": "Pset_OpeningElementCommon", "stairs": "Pset_StairCommon", "IfcStairFlight": "Pset_StairFlightCommon",
-                "IfcSlab": "Pset_SlabCommon", "roofs": "Pset_RoofCommon", "ceilings": "Pset_CoveringCommon",
+                "IfcSlab": "Pset_SlabCommon", "IfcFooting": "Pset_FootingCommon", "IfcColumn": "Pset_ColumnCommon",
+                "IfcPile": "Pset_PileCommon", "IfcBeam": "Pset_BeamCommon", "roofs": "Pset_RoofCommon", "ceilings": "Pset_CoveringCommon",
                 "furnishings": "Pset_FurnitureTypeCommon"}
 _OWN_SET = "House_Common"  # for a kind whose standard set has no Status
 _SHARED = {"IfcCartesianPoint", "IfcDirection", "IfcAxis2Placement3D", "IfcMaterial"}  # written once however often they are used
@@ -429,19 +431,41 @@ def _roof(out, eid, item, storey):
 
 
 def _slab(out, eid, item, storey):
-    """The outline less its holes, down from the upper face; that outline alone without a thickness."""
+    """The outline less its holes, down from the upper face; that outline alone without a thickness or a footing's `top`."""
     shape, known, (under, top) = None, slabs.derived(item), slabs.heights(item)
     if "outline" in item:
         rings = [[(float(x), float(y), 0.0) for x, y in ring] for ring in geometry.room_rings(item)]
         shape = out.shape(eid, out.footprint(_PLAN, rings) if under is None else out.body(_PLAN, [(rings, under - top, 0.0)]))
     form = {"ground": "BASESLAB", "floor": "FLOOR"}.get(item.get("form"), "NOTDEFINED")
-    slab = out.root(eid, "IfcSlab", _name(eid, item), None, None, out.placement(storey, z=top), shape, eid, _Raw(f".{form}."))
-    out.quantities(eid, slab, "Qto_SlabBaseQuantities", [
-        ("Width", "IfcQuantityLength", units.size(item, "thickness")),  # the name the standard gives a slab's thickness
-        ("NetArea", "IfcQuantityArea", known.get("area")), ("NetVolume", "IfcQuantityVolume", known.get("volume"))])
+    entity, thickness = "IfcFooting" if item.get("form") == "footing" else "IfcSlab", units.size(item, "thickness")
+    slab = out.root(eid, entity, _name(eid, item), None, None, out.placement(storey, z=top or 0), shape, eid, _Raw(f".{form}."))
+    sizes = [("NetVolume", "IfcQuantityVolume", known.get("volume"))]
+    if entity == "IfcFooting":
+        sizes.insert(0, ("Height", "IfcQuantityLength", thickness))
+    else:  # the standard calls the thickness of a slab its width
+        sizes[:0] = [("Width", "IfcQuantityLength", thickness), ("NetArea", "IfcQuantityArea", known.get("area"))]
+    out.quantities(eid, slab, f"Qto_{entity[3:]}BaseQuantities", sizes)
     out.layers(eid, item, slab)
-    out.status("IfcSlab", item, slab)
+    out.status(entity, item, slab)
     return slab
+
+
+def _support(out, eid, elements, storey):
+    """A post or a pile, or a beam with all of its row as solids of one element; without a shape while a size is missing."""
+    kind, item, *_ = elements[eid]
+    blocks, known = supports.blocks(eid, elements), supports.derived(eid, elements)
+    entity = "IfcBeam" if kind == "beams" else "IfcPile" if item.get("form") == "pile" else "IfcColumn"
+    form = "NOTDEFINED" if entity == "IfcPile" else "COLUMN" if kind == "posts" else "JOIST" if "count" in item else "BEAM"
+    shape = out.shape(eid, out.body(_PLAN, _flat(blocks))) if blocks else None
+    support = out.root(eid, entity, _name(eid, item), None, None, out.placement(storey), shape, eid, _Raw(f".{form}."),
+                       *([None] if entity == "IfcPile" else []))
+    volume = sum(geometry.area(ring) * (high - low) for ring, low, high in blocks) or None
+    out.quantities(eid, support, f"Qto_{entity[3:]}BaseQuantities", [
+        ("Length", "IfcQuantityLength", known.get("length")), ("NetVolume", "IfcQuantityVolume", volume)])
+    if "material" in item:
+        out.relate(f"{eid}#material", "IfcRelAssociatesMaterial", out.add("IfcMaterial", _label(item["material"]), None, None), [support])
+    out.status(entity, item, support)
+    return support
 
 
 def _ceiling(out, eid, item, room, at):
@@ -496,6 +520,7 @@ def _build(house_dir, kinds, state):
             holds += [_stair(out, sid, item, elements, floor) for sid, item in query.of(elements, "stairs", level=lid)]
             holds += [_roof(out, rid, item, floor) for rid, item in query.of(elements, "roofs", level=lid)]
             holds += [_slab(out, sid, item, floor) for sid, item in query.of(elements, "slabs", level=lid)]
+            holds += [_support(out, sid, elements, floor) for kind in ("posts", "beams") for sid, _ in query.of(elements, kind, level=lid)]
             storeys.append(out.root(lid, "IfcBuildingStorey", lid, None, None, floor, None, _name(lid, level), _Raw(".ELEMENT."), high))
             out.relate(f"{lid}#rooms", "IfcRelAggregates", storeys[-1], spaces)
             out.relate(f"{lid}#holds", "IfcRelContainedInSpatialStructure", storeys[-1], holds)

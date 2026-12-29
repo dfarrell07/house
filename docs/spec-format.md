@@ -56,6 +56,8 @@ invent a key.
 | [`stairs`](#stairs) | `st` | a stair from one level to a higher one |
 | [`roofs`](#roofs) | `roof` | the planes over one simple shape |
 | [`slabs`](#slabs) | `slab` | the flat structure of a floor |
+| [`posts`](#supports) | `post` | what stands upright and carries: a post, a pier, a pile |
+| [`beams`](#supports) | `beam` | what lies between supports and carries: a beam, a girder, a row of joists |
 | [`ceilings`](#ceilings) | `ceil` | what hangs over a room, flat or sloped |
 | [`furnishings`](#furniture) | `fur` | what stands in a room |
 | [`products`](#furniture) | `pd` | an exact model whose published size was looked up |
@@ -99,13 +101,14 @@ never in the house together, so they may take the same place. What stays or is n
 without what goes; what is to be demolished against the house until then, without what comes.
 
 An element without a `status` takes that of what it is part of: an opening its wall's; a ceiling its room's; a wall, room, stair,
-roof or slab its level's (a stair the level of its foot); a level its building's. Furniture takes none: that a room goes does not say
-what happens to the sofa.
+roof, slab, post or beam its level's (a stair the level of its foot); a level its building's. Furniture takes none: that a room
+goes does not say what happens to the sofa.
 
 What stays or is new may not hang on what goes, nor what goes on what is new. That holds for an opening and its `wall`, a piece of
 furniture and what it stands `on`, a circuit and its `panel`, a panel and what it is `fed_from`, a device or equipment and its
-`circuit`, `supply` and `drain`, a pipe and its `branch_of` or `source`, and a valve and its `pipe`. When a circuit goes and the
-fridge on it stays, name the fridge's new circuit, or leave `circuit` out until there is one.
+`circuit`, `supply` and `drain`, a pipe and its `branch_of` or `source`, a valve and its `pipe`, and a part of the structure and
+what it is `on`. When a circuit goes and the fridge on it stays, name the fridge's new circuit, or leave `circuit` out until there
+is one.
 
 ## A new house
 
@@ -276,7 +279,7 @@ A slab is the flat structure of a floor: concrete on the ground, joists and boar
 slabs:
   - id: slab-upper
     level: lv-2       # the level whose floor it carries
-    form: floor       # carried by walls, beams or posts; `ground` lies on the ground
+    form: floor       # carried by walls, beams or posts; `ground` lies on the ground, a `footing` in it under a post or a wall
     outline: [[0 m, 0 m], [9 m, 0 m], [9 m, 6 m], [0 m, 6 m]]     # usually the outer faces of the walls below
     holes: [[[1 m, 1 m], [4 m, 1 m], [4 m, 2 m], [1 m, 2 m]]]     # a stairwell, a chimney
     thickness: 300 mm
@@ -291,10 +294,82 @@ slabs:
 - Write one slab per thickness or height. Slabs may touch or run into each other, stick out over the walls below or end short of
   them.
 - `layers` may add up to less than the `thickness`, never to over 5 mm more.
+- A footing says its `top` too, since it lies below the floor: `-0.9 m`.
+- Joists are a layer here, or, once somebody has looked at them, [beams](#supports) that the slab is `on`. Then it is the boards only.
 - Derived: `area`, less the holes, and `volume`. `make show` says both, and names a stair that comes up under the slab where it
-  has no hole: a well that somebody forgot, or has not measured yet. Nothing else compares a slab with what is on or under it, or
-  says what it can carry: that is for a professional.
-- Not described: beams, single joists, footings, and slabs that slope or change in thickness.
+  has no hole: a well that somebody forgot, or has not measured yet. Nothing else compares a slab with what is around it, but
+  for the links under [supports](#supports), or says what it can carry: that is for a professional.
+- Not described: slabs that slope or change in thickness.
+
+## Supports
+
+What holds the house up: `posts`, `beams`, and with `on` what each part of the structure rests on. This is a deck beside a house:
+
+```yaml
+slabs:
+  - {id: slab-deck, level: lv-1, form: floor, top: -20 mm, thickness: 28 mm, on: [beam-joists],
+     outline: [[0 m, 5 m], [2.8 m, 5 m], [2.8 m, 8 m], [0 m, 8 m]]}
+  - {id: slab-pad, level: lv-1, form: footing, top: -0.9 m, thickness: 0.3 m,
+     outline: [[1.2 m, 7.5 m], [1.6 m, 7.5 m], [1.6 m, 7.9 m], [1.2 m, 7.9 m]]}
+beams:
+  - id: beam-joists
+    level: lv-1
+    path: [[0 m, 5 m], [0 m, 8 m]]   # the middle of the first one, from end to end
+    spacing: 0.4 m    # with `count`: a row of equal beams, each this far to the left of the one before
+    count: 8
+    width: 45 mm
+    height: 145 mm
+    top: -48 mm       # the upper side, above the level's floor
+    on: [slab-ground, beam-main]
+  - {id: beam-main, level: lv-1, path: [[0 m, 7.7 m], [2.8 m, 7.7 m]], width: 90 mm, height: 195 mm, top: -193 mm,
+     on: [post-mid]}
+posts:
+  - id: post-mid
+    level: lv-1
+    at: [1.4 m, 7.7 m]
+    width: 90 mm      # with `depth`, `shape: round` and `rotation` as for a piece of furniture
+    depth: 90 mm
+    top: -388 mm
+    on: [slab-pad]    # or `base`, the height at which it begins
+    ground: -0.6 m    # the surface of the ground beside it
+```
+
+- `on` lists what carries an element directly: beams, posts, slabs or walls, for `posts`, `beams`, `slabs`, `walls` and `roofs`. A
+  floor on joists on a beam names the joists only. A joist in a hanger is `on` the beam at its end, whose top may be level with
+  it.
+- `top` counts from the floor of the level, up. From below, take the boards off first: under 20 mm of boards a joist has its `top`
+  at `-20 mm`. A crawl space with many readings of its own is better a level.
+- `width` and `height` of a beam are what a tape reads, not the size it is sold by (a 2x10 is about 1 1/2 in by 9 1/4 in). Boards
+  nailed together are one beam as wide as all of them. A beam is one straight piece: one that is cut and joined over a post is two
+  beams.
+- A joist that differs from its row, doubled, cut or rotten, is a beam of its own, and the row is split there. `spacing` without a
+  `count` is a row nobody has counted yet: only its first beam is known.
+- Going along the `path`, left is as drawn on the page: of a path down the page, to the right. When a row comes out on the wrong
+  side, reverse its `path`.
+- A post that stands on something you cannot name has a `base` instead of `on`, the height at which it begins. `form: pile` is one
+  that goes into the ground: its `base` is its lower end, rarely known and never to be guessed.
+- `make check` refuses a link to what carries nothing, one that loops back, one to what is more than 5 cm away on the plan (30 cm
+  while a width is missing), and one between heights more than 15 cm apart, but for a wall above its footing: walls begin at the
+  floor of their level here, and may well go down farther. A smaller gap is a defect worth knowing, so `make show` names it.
+- Derived, for a beam: `length`; `clear_span`, the longest clear stretch between two places it rests on, and `overhang`, the
+  longest past the last one. Of a row the worst counts. These two need the place and the width of all it is `on`, and that every beam rests on
+  two places, or along half its length. For a post: `length`, and with a `ground` how much of it is `free` above that.
+- Not described: how one part is fastened to the next, braces, cables, trusses, sloping beams, notches, rot. Write what you see in
+  `notes`.
+
+`make show` follows the links, and says what becomes of a beam without one of its supports:
+
+```text
+$ make show ID=post-deck-1 HOUSE=example
+0.51 m long, 0.21 m above the ground
+comes down through: slab-footing-1
+carries: beam-deck, beam-deck-joists, slab-deck
+without it beam-deck rests on fewer than two places
+```
+
+It ends with what is still to be measured. None of this says that a support is strong enough or may be taken away, least of all against
+wind, water or ground that gives way: that is for a structural engineer. They start from these sizes, and also need the kind and grade
+of the wood, its condition, how the parts are fastened, the soil and the loads.
 
 ## Ceilings
 

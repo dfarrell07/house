@@ -510,7 +510,7 @@ class HangsOn(HouseCase):
     PAIRS = (("dev-fridge", "circuit", "cir-07"), ("cir-07", "panel", "pnl-main"), ("pnl-sub", "fed_from", "pnl-main"),
              ("eq-sink-kitchen", "supply", "pipe-sink-hot"), ("eq-sink-kitchen", "drain", "pipe-sink-drain"),
              ("pipe-sink-drain", "branch_of", "pipe-drain-main"), ("pipe-hot-main", "source", "eq-water-heater"),
-             ("vlv-sink-hot", "pipe", "pipe-sink-hot"), ("op-n-window", "wall", "wall-n-01"), ("fur-lamp", "on", "fur-desk"))
+             ("vlv-sink-hot", "pipe", "pipe-sink-hot"), ("op-n-window", "wall", "wall-n-01"), ("fur-lamp", "on", "fur-desk"), ("post-deck-1", "on", "slab-footing-1"))
 
     def setUp(self):
         super().setUp()

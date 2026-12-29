@@ -315,7 +315,7 @@ class Tree(Built):
                 self.assertEqual(inside[b.one("IfcDoor" if e[1]["form"] == "door" else "IfcWindow", eid)[0]], "lv-1")
             elif e[0] == "ceilings":
                 self.assertEqual(inside[b.one("IfcCovering", eid)[0]], e[1]["room"])
-        self.assertEqual(len(inside), 13 + 8 + 4 + 2 + 1 + 1)
+        self.assertEqual(len(inside), 13 + 8 + 4 + 2 + 4 + 1 + 4)
         self.assertEqual(b.one("IfcFurniture", "fur-desk")[1][8], ".DESK.")
         self.assertEqual(b.one("IfcFurniture", "fur-lamp")[1][8], ".USERDEFINED.")
 
@@ -363,10 +363,10 @@ class Tree(Built):
         self.assertEqual(sizes["wall-n-01"], ("Qto_WallBaseQuantities", {"Length": 4.0, "Width": 0.14, "Height": 2.4}))
         self.assertAlmostEqual(sizes["wall-n-02"][1]["Length"], 2.1 + 2 * 4 * math.atan(1 / 3), places=6)  # 2 m times the angle of the bay
         layers = {b.all[e][1][7]: [(b.all[b.all[n][1][0]][1][0], b.all[n][1][1]) for n in b.all[v[5]][1][0]]
-                  for v in b.of("IfcRelAssociatesMaterial").values() for e in v[4]}
+                  for v in b.of("IfcRelAssociatesMaterial").values() for e in v[4] if b.all[v[5]][0].upper() == "IFCMATERIALLAYERSET"}
         self.assertEqual(layers["wall-i-01"], [("drywall", 0.0125), ("timber frame", 0.075), ("drywall", 0.0125)])
         self.assertNotIn("wall-n-01", layers)
-        self.assertEqual(len(b.of("IfcMaterial")), 5)
+        self.assertEqual(len(b.of("IfcMaterial")), 5 + 1)  # and that of the deck
 
     def test_a_future_state_is_the_phase_and_keeps_the_ids(self):
         with states.derived_house(self.house, KINDS, set(), "kitchen-reno") as view:
@@ -384,7 +384,7 @@ class Shape(Built):
         self.edit("structure.yml", "    rotation: 180 deg\n", "    rotation: 30 deg\n")
         with mock.patch.object(walls, "apart", list):  # each wall whole, as in the IFC file
             b, m, count = self.built(), Model(gltf.render(self.house, KINDS)), 0
-        for kind in ("IfcWall", "IfcFurniture", "IfcSpace", "IfcSlab"):
+        for kind in ("IfcWall", "IfcFurniture", "IfcSpace", "IfcSlab", "IfcFooting", "IfcColumn", "IfcBeam"):
             for v in b.of(kind).values():
                 eid, count = v[7] if kind != "IfcSpace" else v[2], count + 1
                 low, high = m.box(eid)  # y up, and its z runs down the page
@@ -392,9 +392,9 @@ class Shape(Built):
                 if kind == "IfcSpace":
                     floor, top = 0.3, 0.3 + (2.3 + 2 * math.tan(math.radians(30)) if eid == "rm-bedroom" else 2.4384)
                 self.close(sum(b.box(v), []), [low[0], -high[2], floor, high[0], -low[2], top], 1e-3 if eid == "wall-n-02" else 1e-5)
-                if kind in ("IfcFurniture", "IfcSlab"):
+                if kind not in ("IfcWall", "IfcSpace"):
                     self.assertAlmostEqual(b.volume(v), m.volume(eid), places=5)
-        self.assertEqual(count, 13 + 4 + 4 + 1)
+        self.assertEqual(count, 13 + 4 + 4 + 2 + 2 + 2 + 2)
 
     def test_the_model_is_not_mirrored(self):
         b = self.built()

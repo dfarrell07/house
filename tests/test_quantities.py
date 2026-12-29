@@ -227,7 +227,7 @@ class Cells(QuantityCase):
             for row in self.table(name).values():
                 self.assertEqual(list(row), list(header))
                 for column in (c for c in header if c.endswith(("_mm", "_m", "_m2", "_m3"))):
-                    self.assertRegex(row[column], r"\A[0-9]+\.[0-9]{3}\Z")
+                    self.assertRegex(row[column].removeprefix("-" if column == "top_m" else ""), r"\A[0-9]+\.[0-9]{3}\Z")
 
     def test_a_huge_size_is_a_number_not_a_crash(self):
         self.structure("    height: 8 ft\n", f"    height: 1{'0' * 400} m\n")

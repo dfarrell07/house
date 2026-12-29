@@ -1,23 +1,23 @@
 """`python3 -m tools.house gltf`: the plain spec as a self-contained, deterministic glTF 2.0 binary (.glb).
 
-Plan `(x, y, height)` becomes glTF `(x, height, y)` in metres (Y up). The plan's y runs down the page, so this keeps the
-model the way it is drawn, not mirrored. Each level is a node at its elevation; under it one node per room, slab, wall, opening, stair,
-roof, ceiling and furnishing, named by element id, so a renderer can swap a better model in: a piece's mesh is in its own frame (origin at
-the centre of its footprint at the underside, front toward +Z), an opening's node runs +X along its wall from the middle of its
-sill. Names, notes and other free text stay out. The model is the house as it will stand: what is to be demolished keeps its node
-but has no mesh and cuts nothing. A size nobody has measured is not invented. The caller checks the spec first.
+Plan `(x, y, height)` becomes glTF `(x, height, y)` in metres (Y up). The plan's y runs down the page, so this keeps the model the way it
+is drawn, not mirrored. Each level is a node at its elevation; under it one node per room, slab, post, beam, wall, opening, stair, roof,
+ceiling and furnishing, named by element id, so a renderer can swap a better model in: a piece's mesh is in its own frame (origin at the
+centre of its footprint at the underside, front toward +Z), an opening's node runs +X along its wall from the middle of its sill. Names,
+notes and other free text stay out. The model is the house as it will stand: what is to be demolished keeps its node but has no mesh and
+cuts nothing. A size nobody has measured is not invented. The caller checks the spec first.
 """
 
 import json
 import math
 import struct
 
-from . import ceilings, furnishings, geometry, phase, query, roofs, slabs, stairs, units, walls
+from . import ceilings, furnishings, geometry, phase, query, roofs, slabs, stairs, supports, units, walls
 from .geometry import micro
 
-MATERIALS = ("wall", "floor", "furniture", "roof", "slab")
-_COLOURS = ((0.85, 0.83, 0.79), (0.55, 0.45, 0.33), (0.30, 0.42, 0.55), (0.36, 0.22, 0.19), (0.62, 0.62, 0.60))
-WALL, FLOOR, FURNITURE, ROOF, SLAB = range(5)
+MATERIALS = ("wall", "floor", "furniture", "roof", "slab", "support")
+_COLOURS = ((0.85, 0.83, 0.79), (0.55, 0.45, 0.33), (0.30, 0.42, 0.55), (0.36, 0.22, 0.19), (0.62, 0.62, 0.60), (0.66, 0.50, 0.30))
+WALL, FLOOR, FURNITURE, ROOF, SLAB, SUPPORT = range(6)
 FOOTPRINT_LIFT = 0.001  # a piece of unknown height is its footprint only, just above what it stands on
 FLOOR_LIFT = 0.0005  # a room's floor lies this much higher on a level where the top of a slab or a wall is level with it
 NUDGE = (0.0001, -0.001, 0.0002)  # a ceiling is drawn this much aside and low, out of the faces of a floor, a roof or a wall in one plane
@@ -186,7 +186,7 @@ class _Document:
 
     def glb(self, roots, extras):
         drawn = [m["primitives"][0] for m in self.meshes]
-        shown = sorted({WALL, FLOOR, FURNITURE, *(d["material"] for d in drawn)})  # `roof` and `slab` only where there is one
+        shown = sorted({WALL, FLOOR, FURNITURE, *(d["material"] for d in drawn)})  # the others only where there is one
         for d in drawn:
             d["material"] = shown.index(d["material"])
         doc = {"asset": {"version": "2.0", "generator": "tools.house gltf"}, "scene": 0,
@@ -221,7 +221,7 @@ def _slab_blocks(building, elements):
     """The blocks of every slab of a building that stays, (id, plan polygon, underside, top) in heights of the house; one gives way to
     those before it. What stands in another building may be drawn in another frame, so it never gives way."""
     out = []
-    for eid, item in query.of(elements, "slabs"):
+    for eid, item in sorted(query.of(elements, "slabs"), key=lambda found: found[1].get("form") == "footing"):  # it gives way
         if elements[item["level"]][1]["building"] == building and not slabs.unmeasured(item) and phase.status(item, elements) != "demolish":
             low, high = (float(units.size(elements[item["level"]][1], "elevation") + at) for at in slabs.heights(item))
             out += walls.outside([(eid, piece, low, high) for piece in geometry.convex(geometry.room_rings(item))], out)
@@ -259,6 +259,18 @@ def _slab_node(eid, item, blocks):
     mesh = _Mesh(eid)
     mesh.prisms(blocks)
     node, mesh = _anchored(item, "outline", mesh, **extras)
+    return node, mesh if blocks else None
+
+
+def _support_node(eid, elements):
+    """A post, or a beam with all of its row in one mesh."""
+    kind, item, *_ = elements[eid]
+    mesh, blocks, missing = _Mesh(eid), supports.blocks(eid, elements), supports.unmeasured(kind, item)
+    extras, key = {"unmeasured": missing} if missing else {}, "path" if kind == "beams" else "at"
+    if key not in item:
+        return {"extras": extras}, None
+    mesh.prisms(blocks)
+    node, mesh = _anchored({key: item[key] if kind == "beams" else [item[key]]}, key, mesh, **extras)
     return node, mesh if blocks else None
 
 
@@ -320,6 +332,8 @@ def _build(house_dir, kinds, state):
         children = [add(eid, *_room_node(eid, room, lift), FLOOR) for eid, room in rooms]
         children += [add(eid, *_slab_node(eid, item, [block for own, *block in here if own == eid]), SLAB)
                      for eid, item in query.of(elements, "slabs", level=level)]
+        children += [add(eid, *_support_node(eid, elements), SUPPORT)
+                     for kind in ("posts", "beams") for eid, _ in query.of(elements, kind, level=level)]
         for eid, wall in query.of(elements, "walls", level=level):
             children.append(add(eid, *_wall_node(eid, wall, blocks.get(eid, []), elements), WALL))
             children += [add(oid, _opening_node(opening, wall)) for oid, opening in query.of(elements, "openings", wall=eid)]

@@ -1,5 +1,5 @@
-"""`python3 -m tools.house quantities --table T`: rooms, walls, openings, materials, roofs, slabs or ceilings of one house
-as one CSV table, to plan and buy from.
+"""`python3 -m tools.house quantities --table T`: rooms, walls, openings, materials, roofs, slabs, ceilings, posts or
+beams of one house as one CSV table, to plan and buy from.
 
 Values are exact until the one rounding to three decimals (a millimetre, a litre) when a cell is written, in the unit its column
 names. A cell is empty where the spec does not say. A wall's face is its centreline length times its height, or up to its roof, less its
@@ -8,10 +8,11 @@ openings: those the house will have or, for a wall to be demolished, those it ha
 
 import csv
 import io
+import math
 import re
 from fractions import Fraction
 
-from . import ceilings, geometry, phase, query, roofs, slabs, units, walls
+from . import ceilings, geometry, phase, query, roofs, slabs, supports, units, walls
 
 FORMULA = re.compile(r"[\s\x00]*[=+\-@\uff1d\uff0b\uff0d\uff20]|[\t\r\n]")  # text a spreadsheet may run, = + - @ also in full width
 
@@ -118,6 +119,24 @@ def _ceilings(found):
         yield cid, c.get("name"), c["room"], c["form"], status, pitch, lowest, highest, units.size(c, "thickness"), area
 
 
+def _posts(found):
+    for pid, p, status in _of_kind(found, "posts"):
+        width, depth, known = units.size(p, "width"), units.size(p, "depth"), supports.derived(pid, found)
+        length, free = (_exact(known[k]) if k in known else None for k in ("length", "free"))
+        section = _times(_times(width, depth), _exact(math.pi / 4) if p.get("shape") == "round" else 1)
+        on = " ".join(p.get("on", []))
+        yield pid, p.get("name"), p["level"], on, status, p.get("material"), width, depth, length, free, _times(section, length)
+
+
+def _beams(found):
+    for bid, b, status in _of_kind(found, "beams"):
+        width, height, count, known = units.size(b, "width"), units.size(b, "height"), b.get("count", 1), supports.derived(bid, found)
+        length, span, over = (_exact(known[k]) if k in known else None for k in ("length", "clear_span", "overhang"))
+        total = _times(length, count)
+        yield (bid, b.get("name"), b["level"], " ".join(b.get("on", [])), status, b.get("material"), str(count), width, height, length,
+               span, over, total, _times(_times(width, height), total))
+
+
 TABLES = {
     "rooms": (_rooms, ("id", "name", "level", "status", "floor_area_m2", "perimeter_m", "height_m", "volume_m3")),
     "walls": (_walls, ("id", "name", "level", "rooms", "status", "length_m", "height_m", "thickness_m", "gross_area_m2",
@@ -127,6 +146,9 @@ TABLES = {
     "roofs": (_roofs, ("id", "name", "level", "form", "status", "pitch_deg", "eaves_m", "ridge_m", "overhang_m", "thickness_m", "area_m2")),
     "slabs": (_slabs, ("id", "name", "level", "form", "status", "top_m", "thickness_m", "area_m2", "volume_m3")),
     "ceilings": (_ceilings, ("id", "name", "room", "form", "status", "pitch_deg", "lowest_m", "highest_m", "thickness_m", "area_m2")),
+    "posts": (_posts, ("id", "name", "level", "on", "status", "material", "width_m", "depth_m", "length_m", "free_m", "volume_m3")),
+    "beams": (_beams, ("id", "name", "level", "on", "status", "material", "count", "width_m", "height_m", "length_m", "clear_span_m",
+                       "overhang_m", "total_length_m", "volume_m3")),
 }
 
 
