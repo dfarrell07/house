@@ -134,13 +134,18 @@ class Retired(HouseCase):
                           ("schema_version: 1\nretired: [dev-a]\n", "known kind prefix"),
                           ("schema_version: 1\nretired:\n  - {id: cam-x}\n", "known kind prefix"),  # the file is public
                           ("schema_version: 1\nretired:\n  - {id: dev-a}\n  - {id: dev-a}\n", "'dev-a' is listed twice"),
-                          ("schema_version: 1\nretired:\n  - {id: dev-a, why: x}\n", "only text `on` (date) and `by`"),
-                          ("schema_version: 1\nretired:\n  - {id: dev-a, by: 7}\n", "only text `on` (date) and `by`")):
+                          ("schema_version: 1\nretired:\n  - {id: dev-a, why: x}\n", "dev-a: unknown field 'why'"),
+                          ("schema_version: 1\nretired:\n  - {id: dev-a, by: 7}\n", "retired.yml:3: dev-a.by: must be text, got a number"),
+                          ("schema_version: 1\nretired:\n  - {id: dev-a, on: soon}\n", "dev-a.on: must be a calendar date written YYYY-MM-DD"),
+                          ("schema_version: 1\nretired:\n  - {id: dev-a, on: 2027-02-30}\n", "dev-a.on: must be a calendar date"),
+                          ("schema_version: 1\nretired:\n  - {id: dev-a, on: TODO}\n", "dev-a.on: placeholder TODO")):
             with self.subTest(text=text):
                 path.write_text(text)
                 self.one("retired.yml", why)
         path.write_text("schema_version: 1\nretired:\n  - {id: dev-a, address: x}\n")
         self.has("retired.yml", "'address' belongs in sealed data only")
+        path.write_text("schema_version: 1\nretired:\n  - {id: dev-a, on: 2027-03-01, by: cs-kitchen, x-why: worn out}\n")
+        self.fine()
         path.unlink()
         self.fine()
 

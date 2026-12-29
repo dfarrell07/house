@@ -129,14 +129,22 @@ class Files(HouseCase):
         path = self.house / "house.yml"
         good = path.read_text()
         for old, new, why in (("id: example", "id: other", "must equal the directory name 'example'"), ("id: example", "id: 7", "needs a lowercase slug id"),
-                              ("uuid: d", "uuid: x", "needs a fixed `uuid`"), ("uuid: ", "x: ", "needs a fixed `uuid`"),
-                              ("schema_version: 1", "schema_version: 2", "needs schema_version: 1"), ("name:", "latitude: 1\nname:", "'latitude'")):
+                              ("uuid: d", "uuid: x", "needs a fixed `uuid`"), ("uuid: ", "x-uuid: ", "needs a fixed `uuid`"),
+                              ("schema_version: 1", "schema_version: 2", "needs schema_version: 1"),
+                              ("name: Example cottage", "name: [Example, cottage]", "house.name: must be text"),
+                              ("name: Example cottage", "name: ' '", "house.name must not be empty"), ("name:", "nmae:", "did you mean 'name'?"),
+                              ("name: Example cottage", "name: TODO", "house.name: placeholder TODO")):
             with self.subTest(new=new):
                 self.assertIn(old, good)
                 path.write_text(good.replace(old, new))
-                self.one("house.yml: ", why)
+                self.one("house.yml:", why)
+        for old, new in (("name:", "x-label: 7\nname:"), ("name: Example cottage\n", "")):
+            path.write_text(good.replace(old, new))
+            self.fine()
         path.write_text(good.replace("schema_version: 1", "schema_version: 2\nstreet_address: x"))
         self.assertIn("'street_address' belongs in sealed data only", "\n".join(self.problems()))
+        path.write_text(good.replace("name:", "latitude: 1\nname:"))
+        self.has("house.yml", "'latitude' belongs in sealed data only")
         path.write_text("[]\n")
         self.one("house.yml: needs schema_version: 1")
 

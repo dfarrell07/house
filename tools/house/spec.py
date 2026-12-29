@@ -445,6 +445,8 @@ class Check:
 
 
 RETIRED = "retired.yml"
+RETIRED_FIELDS = {"fields": {"on": {"type": "date"}, "by": {"type": "text"}}}  # besides `id`
+HOUSE_FIELDS = {"fields": {"name": {"type": "text"}}}  # besides `id` and `uuid`
 
 
 def retired(house_dir, kinds, sealed=(), problems=None):
@@ -467,14 +469,13 @@ def retired(house_dir, kinds, sealed=(), problems=None):
             problems.append(f"{path}: every entry needs an `id` with a known kind prefix, got {shown_id(rid)}")
         elif rid in found:
             problems.append(f"{path}: {shown_id(rid)} is listed twice")
-        elif set(entry) - {"id", "on", "by"} or any(not isinstance(v, str) for v in entry.values()):
-            problems.append(f"{path}: {shown_id(rid)}: only text `on` (date) and `by` besides `id`")
         else:
+            Check(path, kinds, sealed, {}, problems).item(entry, RETIRED_FIELDS, rid, {"id"})
             found.add(rid)
     return found
 
 
-def _identity(house_dir, sealed, problems):
+def _identity(house_dir, kinds, sealed, problems):
     """Check house.yml, which says what the house is called here."""
     path = house_dir / "house.yml"
     meta = document(path, problems, sealed)
@@ -486,6 +487,9 @@ def _identity(house_dir, sealed, problems):
         problems.append(f"{path}: id {meta['id']!r} must equal the directory name {house_dir.name!r}")
     if not isinstance(meta.get("uuid"), str) or not UUID.fullmatch(meta["uuid"]):
         problems.append(f"{path}: needs a fixed `uuid` (IFC identity derives from it)")
+    Check(path, kinds, sealed, {}, problems).item(meta, HOUSE_FIELDS, "house", {"schema_version", "id", "uuid"})
+    if isinstance(meta.get("name"), str) and not meta["name"].strip():
+        problems.append(f"{at(path, meta, 'name')}: house.name must not be empty: leave it out")
 
 
 def _elements(docs, kinds, sealed, problems):
@@ -513,7 +517,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
     """Return a sorted list of problems for one house directory (empty when it is valid)."""
     house_dir, sealed, problems = Path(house_dir), {s.lower() for s in sealed_fields}, []
     known_prefixes(prefixes(kinds, sealed=False))  # a sealed id is never repeated in plain output
-    _identity(house_dir, sealed, problems)
+    _identity(house_dir, kinds, sealed, problems)
     for other in yaml_files(house_dir):  # any other plain YAML in the house is scanned for sealed keys too
         if (other.relative_to(house_dir).parts[0] not in ("spec", "unlocked", "sealed")
                 and other not in (house_dir / "house.yml", house_dir / RETIRED)):
