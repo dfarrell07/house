@@ -265,7 +265,9 @@ def _opening(eid, item, f, elements, paths, err):
         if "up_to" not in wall:
             err(f, item, "head", f"{eid}.head {item['head']} is above the height of {item['wall']} ({wall['height']})")
         elif paths[item["wall"]] and None not in (offset, width) and head > (top := _top(item, wall, elements)) + roofs.SLACK_M:
-            err(f, item, "head", f"{eid}.head is above the top of {item['wall']}, which is {top:.2f} m there at its lowest")
+            stays = phase.meets(phase.status(item, elements), phase.status(elements[wall["up_to"]][1], elements))
+            err(f, item, "head", f"{eid}.head is above the top of {item['wall']}, which is {top:.2f} m there at its lowest"
+                                 + ("" if stays else f" once {wall['up_to']} is demolished"))
     if paths[item["wall"]] and None not in (offset, width):
         path, sagittas, length = paths[item["wall"]]
         if offset + width > length + geometry.FIT_SLACK_M:
@@ -277,8 +279,10 @@ def _opening(eid, item, f, elements, paths, err):
 
 def _top(opening, wall, elements):
     """How high a wall that rises to a roof is over an opening, at its lowest. Without end where nobody knows, as past the outline of a
-    roof whose overhang is not measured."""
+    roof whose overhang is not measured. A roof to be demolished lifts nothing for an opening that stays."""
     wall = {**wall, "status": phase.status(opening, elements)}  # one to be demolished is under the roof there is until then
+    if wall["up_to"] is not None and not _leaving(wall) and walls.over(wall, elements) is None:
+        return float(units.size(wall, "height"))
     if not (cover := walls.cover(wall, elements)):
         return math.inf
     place = walls.span(opening, walls.line(wall)[0])
