@@ -83,7 +83,7 @@ class Guard(Repo):
                 self.assertIn(path, message)
 
     def test_the_reviewed_list_is_protected(self):
-        # decision 2 is still open and may ask for a second owner's review of more than what needs a signature
+        # option A of decision 2 would ask for a second owner's review of more than what needs a signature
         unsigned = {"*.sealed-to", "/schemas/kinds.toml", "/docs/decisions.md"}
         for pattern in set(decisions.REVIEWED) - unsigned:
             name = pattern.lstrip("/").replace("*", "x")

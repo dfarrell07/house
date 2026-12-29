@@ -1,13 +1,14 @@
 # Open owner decisions
 
-Five decisions only the two owners can make (decisions 1 and 5 each have two parts, 1b and 5a/5b, and a small sixth comes
+Five decisions only an owner can make (decisions 1 and 5 each have two parts, 1b and 5a/5b, and a small sixth comes
 last). Each section stands alone: read it, pick an option, and write the letter on its "Decision" line.
 
 How this works:
 
 - Until a decision is filled in, agents change nothing it covers, and never treat a blank as consent.
-- To decide: edit the "Decision" line in a pull request (letter, date). The other owner approves it, in conversation or on the
-  pull request. Then the result moves into [decisions.md](decisions.md) with the date.
+- To decide: edit the "Decision" line in a pull request (letter, date). The repository owner's approval alone is enough, in
+  conversation or on the pull request; decision 3 stays the second owner's to answer, and decision 5 needs both.
+  A yes in conversation settles the decision only: no agent merges while the Trust approval check refuses. Then the result moves into [decisions.md](decisions.md) with the date.
 - The repository is public; privacy comes only from encryption. "Plain" below means readable by anyone, forever, including old
   versions. "Sealed" means stored only in an encrypted `.age` file that needs an owner's YubiKey to open (or the offline recovery key).
 - Each answer is also one line in `policy.toml [decisions]` (5a has no switch; 5b is the `[keys] owners` list). Until a line is
@@ -21,7 +22,7 @@ How this works:
 | --- | --- | --- | --- |
 | 1 | What of the real house's layout is plain text | every real room, plan and the beach house | B |
 | 1b | Whether file fingerprints are plain | photos, permits, manuals in the real spec | a |
-| 2 | Who must approve changes to the trust files | a second pair of eyes on access changes | A, after 3 |
+| 2 | Who must approve changes to the trust files | nothing; decided 2026-12-29 | B, decided |
 | 3 | Whether the second owner is named in a public repository | owner 2's commits and reviews on GitHub | B until answered |
 | 4 | Hiding the owners' email addresses | stopping new exposure; cleaning history | A now, B soon |
 | 5a / 5b | Agent keys; the second owner's YubiKeys | the agent file; owner 2 opening the human file | A / A |
@@ -92,10 +93,10 @@ owner's agent past its guard, could add a reader or loosen a guard, and the othe
 whether GitHub itself should demand the second owner's review on those files.
 
 **What it blocks.** Nothing else waits on it. Without it, the protection is the hardware-key signature on protected files
-([trust.md](trust.md)) plus the rule in AGENTS.md that the other owner approves such a change. The house's pull requests 18 to
-22 touched protected paths and were merged without the second owner's review, on the first owner's instruction (recorded in
-[decisions.md](decisions.md)); a GitHub rule would have stopped that. Since 2026-12-26 neither covers the specs' own code
-(`tools/house/`, `schemas/`) any more; option A as written would.
+([trust.md](trust.md)) plus the rule in AGENTS.md that an owner approves such a change, the repository owner
+alone being enough. The house's pull requests 18 to 22 touched protected paths and were merged without the second owner's review,
+on the first owner's instruction (recorded in [decisions.md](decisions.md)); a GitHub rule would have stopped that. Since
+2026-12-26 neither covers the specs' own code (`tools/house/`, `schemas/`) any more; option A as written would.
 
 **What exists today.**
 
@@ -123,11 +124,11 @@ whether GitHub itself should demand the second owner's review on those files.
 - **B. Keep the signature and the written rule, and rely on trust.** Changes: nothing. Risk: a mistaken or compromised session
   can change who has access with only the signature as a second check, and that check is not yet switched on.
 
-**Recommendation: A**, after decision 3 is answered, with a written rule that an owner never merges a change to these files
-that the other has not approved, and that agents never merge them. Until then each owner tells the other before such a merge.
-Do the key and branch-protection steps for the Trust check now whichever you pick: they need no second account.
+The recommendation was A. Agents never merge such a change while the check refuses it. Do the key and
+branch-protection steps for the Trust check now: they need no second account.
 
-**Decision:**
+**Decision:** B, 2026-12-29, by the repository owner: their approval alone is enough. `trust_review` still says `open`, which checks
+the same as `B`.
 
 ## 3. Does the second owner consent to a public repository, and under what name?
 
@@ -232,7 +233,7 @@ says both hold their own, so option B below would amend it. Enrolment is hardwar
 - **A. Yes, from the start.** Changes: two YubiKeys to buy and enrol. Cost: two keys to keep safe. Both owners can open the
   human file, and one offline recovery key backs both.
 - **B. Later.** Changes: until then the second owner cannot open the human file. The checks require a key for every owner in
-  the list, so this means removing the second owner from `[keys] owners` (a trust-file change under decision 2) and adding them
+  the list, so this means removing the second owner from `[keys] owners` (which needs both owners, as part of this decision) and adding them
   back later. Risk: the first owner alone holds the keys; the offline recovery key is the backstop.
 
 Recommended: **A**. If the second owner does not want a YubiKey yet, take **B** and write down a date to revisit.

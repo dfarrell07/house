@@ -20,7 +20,7 @@ SWITCHES = {
     "furnishing_detail": ("open", "size", "full"),  # 6: only full lets plain furniture say what it is (open counts as size)
 }
 # furnishing_detail is "full" here so the fictional house exercises what the switch unlocks; a real house starts at size.
-RECOMMENDED = {"layout": "B", "media_hashes": "a", "trust_review": "A", "consent": "B", "email": "noreply", "furnishing_detail": "full"}
+RECOMMENDED = {"layout": "B", "media_hashes": "a", "trust_review": "B", "consent": "B", "email": "noreply", "furnishing_detail": "full"}
 DETAIL_KEYS = ("name", "notes", "finish", "product", "device")  # besides any x- key: what says what a piece is
 FORMS = "desk|table|chair|seating|bed|shelving|cabinet|wardrobe|lamp|appliance|rug|other"  # mirrors kinds.toml (a test checks it)
 PLAIN_FUR_ID = re.compile(rf"fur-({FORMS})(-[0-9]{{1,3}})?", re.ASCII)

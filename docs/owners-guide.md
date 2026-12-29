@@ -101,11 +101,12 @@ Most pull requests are plain spec changes. Open the pull request on GitHub, then
 - Is any private fact in a file, a name, a commit message or the description? (Addresses, codes, coordinates, names of people.)
 - Is the check "All Checks Pass" green?
 
-These must never change unless both of you have agreed in person or on a call, whoever sent them:
+These change only with an owner's approval, never an agent's. The repository owner's alone is enough; the other owner's counts for
+a change the repository owner sent:
 
 - the lists of keys and the rules: `*.recipients`, `policy.toml`, `trust/`, `tools/foundation/`, `tools/house/trust.py`, `.claude/`,
   `.github/`, `.githooks/`, `Makefile`, `foundation.mk`, `foundation.manifest`, `AGENTS.md` and what else [trust.md](trust.md) protects;
-- any locked file (`.age`) you did not both expect.
+- any locked file (`.age`) you did not expect.
 
 A change to who can read the data also needs a signature from your hardware key: see [trust.md](trust.md).
 
