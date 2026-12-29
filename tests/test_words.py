@@ -22,7 +22,7 @@ class Repo(unittest.TestCase):
     def commit(self, name, text, message="Test: change"):
         path = self.root / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        path.write_bytes(text.encode())
         git(self.root, "add", "-A")
         git(self.root, "commit", "-q", "-m", message)
 
@@ -41,6 +41,40 @@ class Screening(Repo):
     def test_a_longer_word_does_not_hit(self):
         self.commit("a.md", "the annual report\n")
         self.assertEqual(words.screen_files(self.root, ["a.md"], ["Ann"]), [])
+
+    def test_a_phrase_that_wraps_over_a_line_is_found_where_it_starts(self):
+        for number, text in ((2, "one\nat Zyxwood\nLane now\n"), (2, "\nZyxwood\r\n  Lane\n"), (1, "# at Zyxwood\n  # Lane\n"), (1, "> Zyxwood\n> Lane\n"),
+                             (3, "a\x0cb\u2028c\n\nzyxwood-lane\n")):  # only a line feed ends a line, as in an editor
+            self.commit("a.md", text)
+            self.assertEqual(words.screen_files(self.root, ["a.md"], [WORD]), [f"a.md:{number}: a private word"], text)
+            self.assertEqual(len(words.screen_history(self.root, [WORD])), 1, text)
+            git(self.root, "update-ref", "-d", "HEAD")
+        for text in ("- zyxwood\n- lane two\n", "Zyxwood\n\nLane\n", "Zyxwood\n---\nLane\n", "# Zyxwood\n#\n# Lane\n"):  # two things, not one phrase
+            self.commit("a.md", text)
+            self.assertEqual(words.screen_files(self.root, ["a.md"], [WORD]) + words.screen_history(self.root, [WORD]), [], text)
+            git(self.root, "update-ref", "-d", "HEAD")
+        self.commit("a.md", "clean\n", "Docs: a note\n\nWe were at Zyxwood\nLane.")
+        self.assertEqual([p.split(": ", 1)[1] for p in words.screen_history(self.root, [WORD])], ["the author or message holds a private word"])
+
+    def test_a_long_file_is_counted_through_once(self):
+        counted = []
+
+        class Text(str):
+            def count(self, sub, start=0, end=None):
+                counted.append((len(self) if end is None else end) - start)
+                return str.count(self, sub, start, end)
+
+        text, pats = Text("at Zyxwood Lane\n\n" * 50), words.patterns([WORD])
+        self.assertEqual(words.hits(text, pats), list(range(1, 100, 2)))
+        self.assertIn(sum(counted), range(1, len(text) + 1))
+
+    def test_words_that_only_history_puts_side_by_side_are_no_phrase(self):
+        self.commit("a.md", "one\ntwo\n", "Lane work")
+        self.commit("a.md", "zero\nZyxwood\none\nkept\ntwo\n")
+        self.commit("a.md", "zero\nZyxwood\nother\nkept\nLane\n")
+        self.commit("b.md", "1\n2\n3\n")
+        self.commit("b.md", "Zyxwood\n2\nLane\n")
+        self.assertEqual(words.screen_history(self.root, [WORD]), [])
 
     def test_a_file_name_is_reported_masked(self):
         self.commit("docs/zyxwood-lane.md", "nothing\n")
