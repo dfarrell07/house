@@ -84,8 +84,7 @@ Loader.compose_node = _compose_node
 
 
 def load_yaml(path):
-    with open(path, encoding="utf-8") as f:
-        return yaml.load(f, Loader=Loader)  # noqa: S506 - Loader subclasses SafeLoader
+    return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=Loader)  # noqa: S506 - Loader subclasses SafeLoader
 
 
 def is_yaml(name):
@@ -250,12 +249,28 @@ def sealed_word_fields(kinds, sealed):
     return found
 
 
+def _mistake(path, e):
+    """(line or None, reason) of what stopped a YAML file from loading."""
+    if isinstance(e, yaml.MarkedYAMLError):
+        line, start = e.problem_mark.line + 1, e.context_mark.line + 1 if e.context_mark else None
+        context = e.context and e.context + (f" (line {start})" if start not in (None, line) else "")
+        # the library repeats the name of an anchor or a tag handle, which may be anything a person typed
+        return line, re.sub(r"(anchor|handle) '[^']*'", r"\1", ", ".join(filter(None, (context, e.problem))))
+    line = None
+    if isinstance(e, UnicodeDecodeError):
+        line = e.object.count(b"\n", 0, e.start) + 1
+    elif isinstance(e, yaml.reader.ReaderError):
+        line = Path(path).read_text(encoding="utf-8").count("\n", 0, e.position) + 1
+    return line, str(e).splitlines()[0][:200] if str(e) else type(e).__name__
+
+
 def read(path, problems):
-    """What a YAML file holds, or None after reporting why it cannot be read."""
+    """What a YAML file holds, or None after reporting why it cannot be read, and where."""
     try:
         return load_yaml(path)
     except (OSError, UnicodeDecodeError, TypeError, ValueError, KeyError, RecursionError, yaml.YAMLError) as e:
-        problems.append(f"{path}: {str(e).splitlines()[0][:200] if str(e) else type(e).__name__}")
+        line, why = _mistake(path, e)
+        problems.append(f"{path}{f':{line}' if line else ''}: {why}")
         return None
 
 
@@ -314,10 +329,12 @@ def prefixes(kinds, sealed):
 
 
 class Check:
-    """The elements of one file: every key must be declared, every value of the declared shape. `elements` holds the ids there are."""
+    """The elements of one file: every key must be declared, every value of the declared shape. `elements` holds the ids there are,
+    `complete` whether that is all of them: when a file could not be read, an id that is missing may be in it."""
 
-    def __init__(self, path, kinds, sealed, elements, problems):
+    def __init__(self, path, kinds, sealed, elements, problems, complete=True):
         self.path, self.kinds, self.sealed, self.elements, self.problems = path, kinds, sealed, elements, problems
+        self.complete = complete
 
     def element(self, item, schema, label):
         """Check one element; returns it with None in the place of every value that has a problem."""
@@ -385,8 +402,10 @@ class Check:
         if not isinstance(v, str):
             self.err(line, label, f"must be one id, got {shown_value(v)}")
         elif v not in self.elements:
-            sealed = v.split("-")[0] in prefixes(self.kinds, sealed=True)
-            self.err(line, label, "plain data cannot refer to a sealed kind" if sealed else f"no element {shown_id(v)}")
+            if v.split("-")[0] in prefixes(self.kinds, sealed=True):
+                self.err(line, label, "plain data cannot refer to a sealed kind")
+            elif self.complete:
+                self.err(line, label, f"no element {shown_id(v)}")
         elif want not in (ANY, v.split("-")[0]):
             self.err(line, label, f"{shown_id(v)} is not a {want}- id")
 
@@ -468,11 +487,10 @@ def _identity(house_dir, sealed, problems):
         problems.append(f"{path}: needs a fixed `uuid` (IFC identity derives from it)")
 
 
-def _elements(house_dir, kinds, sealed, problems):
+def _elements(docs, kinds, sealed, problems):
     """(file, kind, place in its list, element) of all that the spec files hold; whatever is no element of a plain kind is reported."""
-    for f in yaml_files(house_dir / "spec"):
-        doc = document(f, problems) or {}
-        for kind, items in doc.items():
+    for f, doc in docs:
+        for kind, items in (doc or {}).items():
             if kind == "schema_version":
                 continue
             if kind not in kinds:
@@ -502,7 +520,9 @@ def validate_house(house_dir, kinds, sealed_fields=()):
     problems += [f"{p}: the data of a house is YAML; no check reads the keys of a TOML file" for p in sorted(house_dir.rglob("*"))
                  if p.name.lower().endswith(".toml") and p.relative_to(house_dir).parts[0] != "unlocked"]
 
-    rows, elements = list(_elements(house_dir, kinds, sealed, problems)), {}
+    docs = [(f, document(f, problems)) for f in yaml_files(house_dir / "spec")]
+    complete = all(doc is not None for _, doc in docs)
+    rows, elements = list(_elements(docs, kinds, sealed, problems)), {}
     for f, kind, _, item in rows:
         eid, prefix = item.get("id"), kinds[kind]["prefix"]
         if not is_id(eid, prefix):
@@ -515,8 +535,9 @@ def validate_house(house_dir, kinds, sealed_fields=()):
         problems.append(f"{elements[eid][2]}: id {shown_id(eid)} is retired in {RETIRED} and cannot be used again")
     for f, kind, i, item in rows:
         eid = item.get("id") if is_id(item.get("id"), kinds[kind]["prefix"]) else None
-        sound = Check(f, kinds, sealed, elements, problems).element(item, kinds[kind], eid or f"{kind}[{i}]")
+        sound = Check(f, kinds, sealed, elements, problems, complete).element(item, kinds[kind], eid or f"{kind}[{i}]")
         if eid and elements[eid][1] is item:
             elements[eid] = (kind, sound, f)
-    checks.run(elements, lambda f, item, key, msg: problems.append(f"{at(f, item, key)}: {msg}"), kinds)
+    if complete:
+        checks.run(elements, lambda f, item, key, msg: problems.append(f"{at(f, item, key)}: {msg}"), kinds)
     return sorted(problems)
