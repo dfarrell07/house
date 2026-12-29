@@ -163,9 +163,14 @@ def new(house_dir, kinds, kind, eid):
         raise QueryError(f"{eid} is retired and cannot be used again")
     path = _holder(house_dir, kind) or Path(house_dir) / "spec" / f"{kind}.yml"
     _refuse_links(house_dir, path)
-    raw = path.read_bytes().decode("utf-8") if path.exists() else "schema_version: 1\n"
+    raw = path.read_bytes().decode("utf-8") if path.exists() else ""
+    old = yaml.load(raw, Loader=spec.Loader)  # noqa: S506 - Loader subclasses SafeLoader
     cr = "\r" if re.match(r".*\r\n", raw) else ""  # as the first line ends
-    lines = (raw[:-1] if raw.endswith("\n") else raw + cr).split("\n")  # not splitlines(): what else ends a line may stand in a text
+    if raw and not raw.endswith("\n"):
+        raw += f"{cr}\n"
+    if old is None:  # a new file, or one that holds only comments
+        raw, old = f"{raw}schema_version: 1{cr}\n", {"schema_version": 1}
+    lines = raw[:-1].split("\n")  # not splitlines(): what else ends a line may stand in a text
     head = re.compile(rf"""(["']?){kind}\1\s*:\s*(\[\s*\])?\s*(#.*)?""")
     start = next((i for i, t in enumerate(lines) if head.fullmatch(t)), len(lines))
     if start == len(lines):
@@ -187,7 +192,7 @@ def new(house_dir, kinds, kind, eid):
     lines[end:end] = [f"{indent}{' ' if i else '-'} {k}: {'[TODO]' if v == ['TODO'] else v}{cr}" for i, (k, v) in enumerate(stub.items())]
     text = "\n".join(lines) + "\n"
     try:  # read it again before writing: a scaffold must never leave a file that does not load or in which anything else changed
-        old, doc = (yaml.load(t, Loader=spec.Loader) for t in (raw, text))  # noqa: S506 - Loader subclasses SafeLoader
+        doc = yaml.load(text, Loader=spec.Loader)  # noqa: S506 - Loader subclasses SafeLoader
         ok = doc == {**old, kind: [*(old.get(kind) or []), stub]}
     except (yaml.YAMLError, TypeError, AttributeError, ValueError):
         ok = False
