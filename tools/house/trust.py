@@ -30,7 +30,8 @@ SELF = "tools/house/trust.py"
 HARDWARE = ("sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com")
 # Everything is protected except these, so a new file is protected until it is listed here: the sealing code, the guard, hooks, CI,
 # pins, the policy, and the Makefile, which picks the Python that foundation.mk runs. Recipients, .gitattributes (it can change this
-# file at checkout), symlinks, submodules and names beyond ASCII (look-alikes) are never free.
+# file at checkout), what agents take orders and settings from (CLAUDE.md, AGENTS.md, .claude), symlinks, submodules and names
+# beyond ASCII (look-alikes) are never free.
 FREE_DIRS = ("docs/", "fixtures/", "houses/", "schemas/", "tests/", "tools/house/")
 FREE_FILES = ("readme.md",)
 # this check, and the documents an owner follows when changing keys or signing: rewriting one is as good as changing what it
@@ -55,6 +56,8 @@ def protected(path, mode="100644"):
     if mode in ("120000", "160000") or not path.isascii() or name in NEVER_FREE:
         return True
     if name.endswith((".recipients", ".gitattributes")):
+        return True
+    if ".claude" in name.split("/") or name.split("/")[-1] in ("claude.md", "agents.md"):
         return True
     return not (name.startswith(FREE_DIRS) or name in FREE_FILES)
 
