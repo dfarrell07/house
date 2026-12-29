@@ -216,12 +216,21 @@ def _check_room(eid, item, f, room, elements, err):
 
 
 def _headroom(item, elements):
-    """The heights of the ceiling at every corner it has over a piece, without end where nobody knows them."""
-    shape = footprint(item, elements)
-    inner = roofs.grown(geometry.positive(shape), -EDGE_M) if shape else None
-    found = ceilings.heights(geometry.convex([inner]), item["room"], elements, item.get("status")) if inner else []
-    whole = _metres(elements[item["room"]][1], "height")
-    return [geometry.height(high, p) for piece, high in found for p in piece] or [math.inf if whole is None else whole]
+    """The heights of the ceiling at every corner it has over a piece, without end where nobody knows them. Of a piece so thin that
+    `EDGE_M` all round leaves nothing it is the highest alone: a few centimetres decide what it is under."""
+    def over(ring):
+        found = ceilings.heights(geometry.convex([ring]), item["room"], elements, item.get("status"))
+        return [geometry.height(high, p) for piece, high in found for p in piece]
+
+    shape, whole = footprint(item, elements), _metres(elements[item["room"]][1], "height")
+    whole = math.inf if whole is None else whole
+    if not shape:
+        return [whole]
+    ring = geometry.positive(shape)
+    inner = roofs.grown(ring, -EDGE_M)
+    if inner and geometry.area(inner) > geometry.SLIVER_M:
+        return over(inner) or [whole]
+    return [max(over(ring), default=whole)]
 
 
 def _check_height(eid, item, f, room, elements, err):

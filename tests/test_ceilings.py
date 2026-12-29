@@ -250,6 +250,15 @@ class Furniture(CeilingCase):
         self.stands("chair", (2, 1.2), 2)
         self.refused("wardrobe", (2, 1.2), 2)
 
+    def test_a_thin_piece_is_held_against_the_highest_over_it(self):
+        for depth in (0.04, 0.08, 0.1):
+            self.refused("cabinet", (2, 0.5), 2, depth=depth)
+            self.stands("cabinet", (2, 0.5), 1.54, depth=depth)
+            self.stands("cabinet", (2, 1.5), 2, depth=depth)
+        self.ceilings({**FLAT, "outline": STRIP, "height": "1.5 m"})
+        self.refused("shelving", (2, 0.5), 2, depth=0.08)
+        self.stands("shelving", (2, 0.98), 2, depth=0.08)  # partly beside the soffit
+
     def test_what_hangs_from_a_slope(self):
         self.stands("lamp", (2, 1), 0.2, 0.1, 0.12, ", base: 1.98 m")  # a downlight
         self.stands("appliance", (2, 1), 0.3, 0.8, 0.8, ", base: 1.9 m")
