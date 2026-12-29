@@ -1,6 +1,8 @@
 """The signature guard over access-deciding files (tools/house/trust.py). Software keys stand in for hardware keys here."""
 
+import base64
 import contextlib
+import hashlib
 import io
 import subprocess
 import sys
@@ -14,6 +16,48 @@ from tools.foundation import guard
 from tools.house import decisions, trust
 
 READERS = "houses/x/sealed/human.recipients"
+HARD = b"sk-ssh-ed25519@openssh.com"
+
+
+def packed(*parts):
+    return b"".join(len(p).to_bytes(4, "big") + p for p in parts)
+
+
+class HardwareKey:
+    """A simulated FIDO key: ed25519 in plain Python (RFC 8032, slow, only for tests), signing with whatever flags it is told."""
+    P, ORDER = 2**255 - 19, 2**252 + 27742317777372353535851937790883648493
+    D = -121665 * pow(121666, -1, P) % P
+    BASE = (15112221349535400772501151409588531511454012693041857206046113283949847762202,
+            46316835694926478169428394003475163141307993866256225615783033603165251855960)
+
+    def __init__(self):
+        seed = hashlib.sha512(b"made up").digest()
+        self.secret, self.prefix = int.from_bytes(seed[:32], "little") & (1 << 254) - 8 | 1 << 254, seed[32:]
+        self.public = self.times(self.secret)
+        self.blob = packed(HARD, self.public, b"ssh:")
+        self.line = f"owner {HARD.decode()} {base64.b64encode(self.blob).decode()}\n"
+
+    def times(self, k):
+        def add(a, b):
+            t = self.D * a[0] * b[0] * a[1] * b[1]
+            return ((a[0] * b[1] + b[0] * a[1]) * pow(1 + t, -1, self.P) % self.P, (a[1] * b[1] + a[0] * b[0]) * pow(1 - t, -1, self.P) % self.P)
+        out, point = (0, 1), self.BASE
+        for bit in reversed(bin(k)[2:]):
+            out, point = add(out, point) if bit == "1" else out, add(point, point)
+        return (out[1] | (out[0] & 1) << 255).to_bytes(32, "little")
+
+    def sign(self, data, flags, tail=b""):
+        """The file `ssh-keygen -Y sign` writes for `data`."""
+        def number(*parts):
+            return int.from_bytes(hashlib.sha512(b"".join(parts)).digest(), "little") % self.ORDER
+        head = packed(trust.NAMESPACE.encode(), b"", b"sha512")
+        state, digest = bytes([flags, 0, 0, 0, 7]), hashlib.sha256(b"SSHSIG" + head + packed(hashlib.sha512(data).digest())).digest()
+        message = hashlib.sha256(b"ssh:").digest() + state + digest
+        r = number(self.prefix, message)
+        point = self.times(r)
+        raw = point + ((r + number(point, self.public, message) * self.secret) % self.ORDER).to_bytes(32, "little")
+        whole = b"SSHSIG\0\0\0\1" + packed(self.blob) + head + packed(packed(HARD, raw) + state + tail)
+        return b"-----BEGIN SSH SIGNATURE-----\n" + base64.encodebytes(whole) + b"-----END SSH SIGNATURE-----\n"
 
 
 class Repo(unittest.TestCase):
@@ -145,6 +189,30 @@ class Guard(Repo):
         with contextlib.redirect_stdout(printed), self.assertRaisesRegex(trust.TrustError, "could not sign"):
             trust.sign(self.root, "main", "HEAD", self.keys / "none")
         self.assertNotIn("\n::notice", printed.getvalue())
+
+    def test_a_hardware_key_must_be_touched(self):
+        key = HardwareKey()
+        self.commit({"trust/approvers": key.line})
+        self.branch("b", {READERS: "age1b\n"})
+        data = trust.manifest(*trust.changes(self.root, "main", "b")[1:])
+        for flags, touched in ((1, True), (5, True), (0, False), (4, False)):
+            with self.subTest(flags=flags):
+                self.commit({trust.SIGNATURE: key.sign(data, flags).decode()})
+                if touched:
+                    self.assertEqual(trust.check(self.root, "main", "HEAD"), (True, f"approved by owner: {READERS}"))
+                else:
+                    with self.assertRaisesRegex(trust.TrustError, "touch"):
+                        trust.check(self.root, "main", "HEAD")
+
+    def test_a_signature_that_cannot_be_read_shows_no_touch(self):
+        good = HardwareKey().sign(b"x", 1)
+        self.assertTrue(trust.touched(good))
+        whole = base64.b64decode(b"".join(good.split(b"\n")[1:-2]))
+        begin, end = good.split(b"\n")[0] + b"\n", b"\n-----END SSH SIGNATURE-----\n"
+        for bad in [b"", good + good, b" " + good, HardwareKey().sign(b"x", 1, tail=b"\1"), begin + b"!!!!" + end, begin + b"AAA" + end,
+                    *(begin + base64.b64encode(blob) + end for blob in (whole + b"\1", b"X" + whole, whole.replace(b"sk-", b"xx-"),
+                                                                       *(whole[:n] for n in range(len(whole)))))]:
+            self.assertFalse(trust.touched(bad), bad)
 
     def test_an_unlisted_key_and_a_self_added_key_are_refused(self):
         self.branch("b", {READERS: "age1b\n"})

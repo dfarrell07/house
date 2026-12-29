@@ -1,7 +1,8 @@
 # Changing who can read the data
 
 Green checks are not enough for a change that can affect who reads the sealed data. A pull request that changes a protected file
-passes the **Trust approval** check only with an owner's signature, made with a hardware key that takes a touch.
+passes the **Trust approval** check only with an owner's signature, made with a hardware key that takes a touch. A signature made
+without the touch (a key created with `no-touch-required`) is refused.
 
 Protected is every file but `README.md` and what is under `docs/`, `fixtures/`, `houses/`, `schemas/`, `tests/` and `tools/house/`:
 the sealing code and the guard (`tools/foundation/`), the `Makefile`, which picks the Python that they run with, git hooks, CI,
