@@ -87,6 +87,29 @@ class Files(HouseCase):
             self.put(name, "schema_version: 1\nrooms:\n  - {id: rm-q, level: lv-9}\n")
             self.has(name, "'lv-9'")
 
+    def test_a_link_in_the_spec_is_a_problem_and_is_never_followed(self):
+        outside = self.tmp / "outside.yml"
+        outside.write_text("schema_version: 1\nrooms:\n  - {id: rm-outside, level: lv-1}\n")
+        (self.tmp / "folder").mkdir()
+        (self.tmp / "folder" / "x.yml").write_text(outside.read_text())
+        for name, target in (("link.yml", outside), ("dangling.yml", self.tmp / "missing.yml"), ("folder", self.tmp / "folder")):
+            with self.subTest(name=name):
+                link = self.house / "spec" / name
+                link.symlink_to(target)
+                try:
+                    self.one(f"spec/{name}", "must not be a symlink")
+                    self.assertNotIn("rm-outside", str(spec.yaml_files(self.house / "spec")))
+                    self.assertFalse([f for f in spec.yaml_files(self.house / "spec") if f.is_symlink() or f.parent.is_symlink()])
+                finally:
+                    link.unlink()
+
+    def test_house_yml_may_not_be_a_link(self):
+        real = self.house / "house.yml"
+        moved = self.tmp / "house-real.yml"
+        real.rename(moved)
+        real.symlink_to(moved)
+        self.one("house.yml", "must not be a symlink")
+
     def test_an_id_has_the_prefix_of_its_kind_and_is_used_once(self):
         for bad in ("rm-wall", "wall", "wall-", "Wall-n", "wall-n o", '"wall-n\\n"', "7", "null"):
             with self.subTest(id=bad), self.edited("structure.yml", "  - id: wall-n-01\n", f"  - id: {bad}\n"):
