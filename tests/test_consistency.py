@@ -230,6 +230,14 @@ class Near(unittest.TestCase):
                                (pts((-2, -2), (6, -2)), False), (pts((5, 4), (6, 3)), False)):
             self.assertEqual(geometry.near(path, room, 1), expected, path)
 
+    def test_a_ring_strays_where_any_part_of_it_is_too_far_out(self):
+        for ring, expected in ((box(-0.5, -0.5, 5, 4), False), (box(-0.7, -0.7, 5, 4), True), (box(1, 1, 2, 1), False),
+                               (box(1, 1, 2, 2.75), False), (box(1, 1, 2, 2.76), True), (box(8, 1, 1, 1), True)):
+            self.assertEqual(geometry.strays(ring, box(0, 0, 4, 3), 0.75), expected, ring)
+        notched = pts((0, 0), (90, 0), (90, 2), (92, 2), (92, 0), (100, 0), (100, 9), (0, 9))
+        for reach, expected in ((0.75, True), (1.01, False)):
+            self.assertEqual(geometry.strays(box(0, 0, 100, 9), notched, reach), expected)
+
     def test_a_path_that_only_crosses_the_room_is_near(self):
         self.assertTrue(geometry.near(pts((-2, 1), (6, 1)), box(0, 0, 4, 3), 0.3))  # every end and corner is farther off
 

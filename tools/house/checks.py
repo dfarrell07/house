@@ -157,8 +157,7 @@ def _ceiling(eid, item, f, elements, err):
         return
     if None not in (item.get("outline"), room.get("outline")):
         own, floor = (geometry.points(shape["outline"], 3, "polygon") for shape in (item, room))
-        middles = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in geometry.sides(own)]
-        if not all(geometry.near([p, p], floor, BOUNDS_SLACK_M) for p in own + middles):
+        if geometry.strays(own, floor, BOUNDS_SLACK_M):
             err(f, item, "outline", f"{eid}.outline lies partly outside {item['room']}: correct one of them, or name the room it is in")
     ground = geometry.convex(geometry.room_rings(room)) if None not in (room.get("outline"), room.get("holes", [])) else []
     own, together = {high for _, high in ceilings.surface(item, room)}, ceilings.of(item["room"], elements, phase.status(item, elements))
