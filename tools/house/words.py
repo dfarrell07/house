@@ -91,11 +91,11 @@ def screen_files(content_root, paths, words):
 
 
 def _git(root, *args):
-    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=120, check=False)
+    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=120, check=False)
+    out, err = (raw.decode("utf-8", errors="replace") for raw in (done.stdout, done.stderr))  # text=True would turn a lone \r into \n
     if done.returncode:
-        raise WordsError(f"git {args[0]} failed: {done.stderr.strip()[:200]}")
-    return done.stdout
+        raise WordsError(f"git {args[0]} failed: {err.strip()[:200]}")
+    return out
 
 
 def screen_history(root, words):
@@ -105,7 +105,7 @@ def screen_history(root, words):
     if not pats:
         return []
     out = []
-    for ref in _git(root, "for-each-ref", "--format=%(refname)").splitlines():
+    for ref in _git(root, "for-each-ref", "--format=%(refname)").split("\n")[:-1]:
         tag = _git(root, "for-each-ref", "--format=%(taggername)%0a%(taggeremail)%0a%(contents)", ref)
         if hits(ref, pats) or (ref.startswith("refs/tags/") and hits(tag, pats)):
             out.append(f"{mask(ref, pats)}: the ref name or tag holds a private word")
@@ -129,7 +129,7 @@ def screen_history(root, words):
             diff = _git(root, "show", "--format=", "--text", "--no-textconv", "--no-ext-diff", "--no-renames", "-U0", "-m",
                         "--first-parent", sha, "--", f":(literal){path}")
             added, in_hunk = [], False
-            for line in diff.splitlines():
+            for line in diff.split("\n"):  # not splitlines: the rest of a line after a form feed has no "+"
                 if line.startswith("@@"):
                     in_hunk = True
                     added.append("\0")  # lines of two hunks are not next to each other, so they hold no phrase together
