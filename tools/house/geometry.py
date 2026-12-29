@@ -296,19 +296,20 @@ def convex_area(poly):
 def triangles(poly):
     """Index triples of a simple polygon with a positive shoelace area, each of positive area too (ear clipping), or None."""
     left, out = list(range(len(poly))), []
+    none = max(1e-12, 1e-15 * max(math.hypot(*p) for p in poly) * max(math.dist(poly[0], p) for p in poly))  # what floats make of no area
     while len(left) > 2:
         for n, b in enumerate(left):
             a, c = left[n - 1], left[(n + 1) % len(left)]
             corners = poly[a], poly[b], poly[c]
-            if cross(*corners) > 1e-12 and not any(
-                    all(cross(corners[i - 1], corners[i], poly[p]) >= -1e-12 for i in range(3))
+            if cross(*corners) > none and not any(
+                    all(cross(corners[i - 1], corners[i], poly[p]) >= -none for i in range(3))
                     for p in left if p not in (a, b, c) and poly[p] not in corners):  # a bridge repeats vertices
                 out.append((a, b, c))
                 del left[n]
                 break
         else:  # no ear: a vertex on a straight stretch adds no area
             for n, b in enumerate(left):
-                if abs(cross(poly[left[n - 1]], poly[b], poly[left[(n + 1) % len(left)]])) <= 1e-12:
+                if abs(cross(poly[left[n - 1]], poly[b], poly[left[(n + 1) % len(left)]])) <= none:
                     del left[n]
                     break
             else:

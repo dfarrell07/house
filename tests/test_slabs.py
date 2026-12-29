@@ -180,6 +180,11 @@ class InTheModel(SlabCase):
         self.close(sum(m.box("slab-test"), []), [20, -0.4, 0, 28, -0.15, 6])
         self.assertEqual([m.hits("slab-test", (x, -1.0, z), (0.0, 1.0, 0.0)) for x, z in ((23.1, 1.55), (26.4, 4.55), (23.1, 3.05))], [0, 0, 2])
 
+    def test_one_turned_far_from_the_origin_is_modelled_too(self):
+        ell = "[[1560.580 m, -1466.850 m], [1568.223 m, -1464.486 m], [1567.336 m, -1461.620 m], [1563.515 m, -1462.802 m], " \
+              "[1562.628 m, -1459.936 m], [1558.807 m, -1461.118 m]]"
+        self.assertAlmostEqual(self.model(outline=ell, thickness="0.2 m").volume("slab-test"), 36 * 0.2, delta=1e-3)
+
     def test_a_material_that_nothing_has_is_not_listed(self):
         def materials():
             m = self.model()
