@@ -48,6 +48,7 @@ def view(house_dir, house_name, kinds, level=None, state=None):
     for run, half in lines.values():
         ends = [end for piece in run[1:-1] for stretch in piece.stretches() for end in stretch[:2]]
         corners += mm((x + s * half, y + s * half) for x, y in ends for s in (-1, 1))
+        corners += mm(p[:2] for p in walls.outline(run, half))  # the tip of a bend and the corner of a slanted end reach past those
     for _, d in openings:
         if hung := doors.hang(d, *lines[d["wall"]]):
             corners += mm(doors.reach(hung))
