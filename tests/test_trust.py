@@ -172,6 +172,25 @@ class Guard(Repo):
         ok, message = self.verdict(commit)
         self.assertTrue(ok, message)
 
+    def test_signing_names_what_is_missing_before_the_touch(self):
+        def refusal(head, key="none"):
+            said = io.StringIO()
+            with contextlib.redirect_stderr(said), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(trust.main(["sign", "--base", "main", "--head", head, "--key", key], self.root), 1)
+            return said.getvalue()
+        self.commit({"trust/approvers": HardwareKey().line})
+        self.branch("b", {READERS: "age1b\n"})
+        git(self.root, "switch", "-q", "main")
+        self.assertIn("HEAD=origin/<branch> KEY=", refusal(""))
+        self.assertIn("HEAD=origin/<branch> KEY=", refusal("b", ""))
+        for name in ("user.name", "user.email"):
+            git(self.root, "config", "user.name", "t")
+            git(self.root, "config", "user.email", "t@example.invalid")
+            git(self.root, "config", name, "")
+            self.assertIn("git config --global user.name", refusal("b"))
+        (self.root / "new\nfile.toml").write_text("x\n")
+        self.assertIn(r"protected files: new\nfile.toml; sign", refusal("b"))
+
     def test_a_look_alike_approver_line_is_refused(self):
         self.commit({"trust/approvers": self.line("owner").replace(" ", "\u00a0", 1)})
         self.branch("b", {READERS: "age1b\n"})
