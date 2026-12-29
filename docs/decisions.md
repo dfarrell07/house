@@ -50,3 +50,6 @@ in [owner-decisions.md](owner-decisions.md).
   Trust approval check no longer asks for a signature there. Keys, sealing, the `Makefile`, the guard, hooks, CI, pins, the policy
   and the trust check stay with the owners ([trust.md](trust.md)). Daniel decided this and told the house agent to merge PRs 48
   to 52; Ewelina was not asked.
+- 2026-12-29: The repository owner's approval alone is enough for a protected change (owner decision 2: B); it no longer waits for
+  the second owner. Agents still never approve one. The keys, who can open the sealed data, and decisions 3 and 5 are unchanged.
+  Daniel decided this.
