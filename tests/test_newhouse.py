@@ -34,16 +34,17 @@ class NewHouse(HouseCase):
         house = newhouse.create(self.root, "lake", "The lake house")
         self.assertEqual(spec.validate_house(house, KINDS), [])
         self.assertIn("name: 'The lake house'", (house / "house.yml").read_text())
-        for bad in ("a: b", "x # y", "{z}", "'q'", "line\nbreak", "100%", "end\n", "two  spaces", " lead", "", "\u00e9t\u00e9"):
-            with self.assertRaisesRegex(newhouse.NewHouseError, "plain words: letters", msg=bad):
+        for bad in ("a: b", "x # y", "{z}", "'q'", "line\nbreak", "100%", "end\n", "two  spaces", " lead", "", "\u00e9t\u00e9",
+                    "House 2", "By-the-sea", "One two three four"):
+            with self.assertRaisesRegex(newhouse.NewHouseError, "one to three words of plain letters", msg=bad):
                 newhouse.create(self.root, "bad", bad)
         with self.assertRaisesRegex(newhouse.NewHouseError, "looks like a secret value"):
-            newhouse.create(self.root, "bad", "123-45-6789")
+            newhouse.create(self.root, "bad", "abcdef" * 6)
         self.assertFalse((self.root / "houses" / "bad").exists())
 
     def test_bad_ids_and_existing_houses_are_refused(self):
         newhouse.create(self.root, "second")
-        for bad in ("", "Second", "a/b", "../x", "1st", "a b", None):
+        for bad in ("", "Second", "a/b", "../x", "1st", "a b", None, "a" * 32):
             with self.assertRaisesRegex(newhouse.NewHouseError, "lowercase slug", msg=bad):
                 newhouse.create(self.root, bad)
         for taken in ("second", "example"):
@@ -51,7 +52,7 @@ class NewHouse(HouseCase):
                 newhouse.create(self.root, taken)
 
     def test_names_that_yaml_would_retype_stay_text(self):
-        for word in ("null", "true", "123", "no"):
+        for word in ("null", "true", "no"):
             house = newhouse.create(self.root, "n" + word, word)
             self.assertEqual(spec.load_yaml(house / "house.yml")["name"], word)
 
@@ -74,11 +75,15 @@ class NewHouse(HouseCase):
                 with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
                     self.assertEqual(cli.main(["new-house", *args]), code)
                 self.assertIn(word, (err if code else out).getvalue())
+        for house_id in ("h2", "the-old-lake-house", "a" * 31):  # the name comes from the id
+            newhouse.create(self.root, house_id)
         rules = self.root / "policy.toml"
-        rules.write_text(rules.read_text().replace('layout = "open"', 'layout = "B"'))  # until then a real house is refused
+        text = rules.read_text()
         git(self.root, "init", "-q")
-        git(self.root, "add", "-A", "-f")
-        self.assertEqual(cli.check(self.root, "second"), [])
+        for layout in ("open", "B", "C"):  # the stub is what a real house may hold before the owners decide
+            rules.write_text(text.replace('layout = "open"', f'layout = "{layout}"'))
+            git(self.root, "add", "-A", "-f")
+            self.assertEqual(cli.check(self.root), [], layout)
 
 
 if __name__ == "__main__":

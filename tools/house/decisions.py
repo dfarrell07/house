@@ -38,7 +38,7 @@ CODEOWNERS = ".github/CODEOWNERS"
 FICTIONAL = ("example",)  # the only house under fixtures/ that may run with the recommended answers
 # every line that may be in a real house's plain files before the layout is B: no comments, no other keys
 IDENTITY_LINES = re.compile(r"schema_version: 1|id: [a-z0-9][a-z0-9-]{0,30}|uuid: [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|"
-                            r"name: [A-Za-z]+( [A-Za-z]+){0,2}")
+                            r"name: (?P<quote>'?)[A-Za-z]+( [A-Za-z]+){0,2}(?P=quote)")
 EMPTY_LINES = re.compile(r"schema_version: 1|retired: \[\]")
 SEALED_TO = re.compile(rb"[0-9a-f]{64} [0-9a-f]{64}\n")
 RECIPIENT_LINE = re.compile(r"# [a-z]+ (primary|spare|recovery|agent)|age1[a-z0-9]{20,}")
