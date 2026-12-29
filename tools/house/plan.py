@@ -239,7 +239,8 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     bar = _bar_length(max(right - left, bottom - top))
     x0, y0 = left - 2 * font, top - 4 * font
     key = _legend(status.values(), left, bottom + 7 * font, font)
-    width, height = max(right - left + 4 * font, 28 * font), bottom - y0 + (9 if key else 7) * font
+    width = max(right - left + 4 * font, 28 * font, (1.3 * drawing.text_width(view.title) + 3) * font)  # the note and the title fit too
+    height = bottom - y0 + (9 if key else 7) * font
     out = [f"<svg{_attrs(xmlns='http://www.w3.org/2000/svg', width=width / 10, height=height / 10)}"
            f"{_attrs(viewBox=' '.join(map(_n, (x0, y0, width, height))), font_family='sans-serif', font_size=font)}>",
            _tag("title", view.title),
