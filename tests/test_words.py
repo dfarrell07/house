@@ -1,6 +1,7 @@
 """Private-word screening (tools/house/words.py). Every word and name here is made up."""
 
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -142,6 +143,17 @@ class Screening(Repo):
             self.commit("a.md", f"one{char}at {WORD}\n")
             self.assertEqual([p.split(": ", 1)[1] for p in words.screen_history(self.root, [WORD])], ["a.md: an added line holds a private word"], ascii(char))
             git(self.root, "update-ref", "-d", "HEAD")
+
+    def test_an_accent_is_found_however_it_is_stored(self):
+        for listed, stored in (("NFC", "NFD"), ("NFD", "NFC")):
+            listed, stored = (unicodedata.normalize(form, "Zyxw\u00f3d") for form in (listed, stored))
+            self.commit(f"{stored}.md", f"at {stored}\n", f"Docs: {stored}")
+            self.assertEqual(words.screen_files(self.root, [f"{stored}.md"], [listed]), ["***.md: the file name holds a private word", "***.md:1: a private word"])
+            self.assertEqual([p.split(": ", 1)[1] for p in words.screen_history(self.root, [listed])], [
+                "the author or message holds a private word", "***.md: the file name holds a private word", "***.md: an added line holds a private word"])
+            self.assertEqual(words.screen_files(self.root, [f"{stored}.md"], [WORD]), [])  # an accent alone is no finding
+            git(self.root, "update-ref", "-d", "HEAD")
+            git(self.root, "rm", "-q", "-r", "-f", ".")
 
     def test_history_covers_other_branches(self):
         self.commit("a.md", "clean\n")
