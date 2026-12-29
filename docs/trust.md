@@ -7,9 +7,10 @@ without the touch (a key created with `no-touch-required`) is refused.
 Protected is every file but `README.md` and what is under `docs/`, `fixtures/`, `houses/`, `schemas/`, `tests/` and `tools/house/`:
 the sealing code and the guard (`tools/foundation/`), the `Makefile`, which picks the Python that they run with, git hooks, CI,
 pinned packages, `policy.toml` and `trust/`. Protected wherever they are: recipients files, `.gitattributes`, agents' instructions
-and settings (`AGENTS.md`, `CLAUDE.md`, `.claude/`), symlinks, submodules, names beyond ASCII, this check (`tools/house/trust.py`),
+and settings (`AGENTS.md`, `CLAUDE.md`, `.claude/` and the like), symlinks, submodules, names beyond ASCII, this check (`tools/house/trust.py`),
 and the documents an owner follows about keys and trust (`NEVER_FREE` there: this file, the owners' guide, the runbook, the open
-decisions and the like). `make trust-check` names the protected files of your branch.
+decisions and the like). `make trust-check` names the protected files of your branch,
+but it runs the branch's own `Makefile`: for a verdict, go by the check on GitHub.
 
 ## Owner: once
 
