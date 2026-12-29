@@ -129,6 +129,31 @@ class Query(HouseCase):
         after = "\n\nwalls: []\n"
         self.assertEqual(self.scaffold_into(before + after)[0], before + "  - id: rm-den\n    level: TODO\n" + after)
 
+    def test_new_adds_its_own_lines_and_changes_no_other_byte(self):
+        f, stub = self.house / "spec" / "structure.yml", "  - id: rm-den\n    level: TODO\n"
+        for before, after in (('schema_version: 1\nrooms:\n  - id: rm-a\n    name: "a\u2028b\u0085c"\n', "walls: []\n"),
+                              ("schema_version: 1\nrooms:\n  - id: rm-a\r\n    name: A\n", "\n\nwalls: []\r\n"),
+                              ("schema_version: 1\nwalls:\n  - id: wall-a\n    notes: |+\n      x\n\n\nrooms:\n", "")):
+            with self.subTest(before=before):
+                f.write_bytes((before + after).encode())
+                query.new(self.house, KINDS, "rooms", "rm-den")
+                self.assertEqual(f.read_bytes().decode(), before + stub + after)
+        for text, wanted in (("schema_version: 1\nrooms: [ ]  # by floor\nwalls: []\n", "schema_version: 1\nrooms:  # by floor\n" + stub + "walls: []\n"),
+                             ("schema_version: 1\r\nrooms: []", ("schema_version: 1\nrooms:\n" + stub).replace("\n", "\r\n"))):
+            f.write_bytes(text.encode())
+            query.new(self.house, KINDS, "rooms", "rm-den")
+            self.assertEqual(f.read_bytes().decode(), wanted)
+
+    def test_new_refuses_when_another_element_would_change(self):
+        f = self.house / "spec" / "structure.yml"
+        for text in ("rooms:\n  - id: rm-a\n    notes: |+\n      x\n\n\nwalls: []\n", 'rooms:\n  - id: rm-a\n    notes: "x\n\n    y\nz"\n',
+                     "rooms:\n  - id: rm-a\n    notes: |\n      x"):
+            with self.subTest(text=text):
+                f.write_text("schema_version: 1\n" + text)
+                with self.assertRaisesRegex(query.QueryError, "add it by hand"):
+                    query.new(self.house, KINDS, "rooms", "rm-den")
+                self.assertEqual(f.read_text(), "schema_version: 1\n" + text)
+
     def test_new_refuses_and_leaves_the_file_alone_when_the_result_would_not_load(self):
         f = self.house / "spec" / "structure.yml"
         for text in ("schema_version: 1\nrooms: [{id: rm-a}]\n", "schema_version: 1\nrooms: x\n"):
