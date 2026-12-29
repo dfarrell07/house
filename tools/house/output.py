@@ -1,7 +1,7 @@
 """Put a model file where the user asked for it: through no link, over no other kind of file, and in a checkout only under build/."""
 
 import os
-import tempfile
+import secrets
 from pathlib import Path
 
 
@@ -43,12 +43,12 @@ def write(root, target, data, suffix, magic, kind):
         if not real.is_file() or start != magic:
             raise OutputError(f"{target} exists and is not {kind} model; refusing to replace it")
     real.parent.mkdir(parents=True, exist_ok=True)
-    handle, temp = tempfile.mkstemp(prefix=f".{real.name}.", suffix=".new", dir=real.parent)  # O_CREAT | O_EXCL
+    temp = real.with_name(f".{real.name}.{secrets.token_hex(4)}.new")
     try:
-        with os.fdopen(handle, "wb") as f:
+        with temp.open("xb") as f:  # never through a link that is there, and with the mode of any new file, which mkstemp does not give
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
         os.replace(temp, real)
     finally:
-        Path(temp).unlink(missing_ok=True)
+        temp.unlink(missing_ok=True)
