@@ -209,7 +209,8 @@ PLAIN_INVENTORY = "fixtures/example/inventory/inventory.yml"
 
 def inventory_problems(root, units, paths):
     """Inventory is sealed data. The one plain copy is the fictional house's file: a file named as an inventory under a unit
-    or a fixture, and a container or item in any other YAML file, are refused."""
+    or a fixture, and a container or item in any other YAML file, are refused. So is YAML that does not load, which nobody can
+    look into; in the folder of a house the validator reports that."""
     out = []
     bundle = re.compile(rf"{re.escape(units.lower())}/[^/]+/sealed/inventory\.(age|recipients|sealed-to)")
     for path in sorted(paths):
@@ -220,7 +221,8 @@ def inventory_problems(root, units, paths):
         if named and low.startswith((units.lower() + "/", "fixtures/")) and not bundle.fullmatch(low):
             out.append(f"{path}: inventory is sealed data: only {PLAIN_INVENTORY} (fiction) may be plain")
             continue
-        for node in _mappings(spec.read(Path(root) / path, [])) if spec.is_yaml(path) else []:
+        file, in_house = Path(root) / path, path.count("/") > 1 and path.startswith((units + "/", "fixtures/"))
+        for node in _mappings(spec.read(file, [] if in_house else out)) if spec.is_yaml(path) and file.is_file() else []:
             if str(node.get("id")).startswith(("box-", "it-")):
                 out.append(f"{spec.at(path, node)}: a container or item belongs in sealed data only")
     return out
