@@ -15,10 +15,12 @@ from tools.foundation import scan
 HEADER = """\
 # Private words to keep out of this public repository, one per line: names, street, city, house nickname, device names.
 # This file is untracked and stays on this computer. Lines starting with # are ignored. Matching ignores case and
-# treats spaces, "-" and "_" alike. After adding words run: make words-check
+# treats spaces, line breaks, "-" and "_" alike. After adding words run: make words-check
 """
 PUBLIC_LISTS = "policy.toml"  # its two public word lists are not findings; the rest of it is screened
 WORD_ARRAY = re.compile(r"(?m)^(\[(?:scan|identifiers)\][ \t]*\n(?:(?:#.*)?\n)*words[ \t]*=[ \t]*)(\[[^\]]*\])")
+# between the words of a phrase: at most one line break, after which the line may start as a comment or a quote, but not as a list item
+GAP = r"(?:[-_.]|[^\S\n])*(?:\n(?:[#>]|[^\S\n])*)?"
 SKIP_SUFFIXES = (".age",)  # ciphertext: a short word would match by chance
 
 
@@ -32,7 +34,7 @@ def patterns(words):
     for word in sorted(words, key=len, reverse=True):  # longest first, so masking never leaves half of a phrase
         parts = [re.escape(x) for x in re.split(r"[-_\s.]+", word.strip()) if x]
         if parts:
-            out.append(re.compile(scan.WORD_LEFT + r"[-_\s.]*".join(parts) + scan.WORD_RIGHT, re.I))
+            out.append(re.compile(scan.WORD_LEFT + GAP.join(parts) + scan.WORD_RIGHT, re.I))
     return out
 
 
@@ -43,8 +45,15 @@ def mask(text, pats):
 
 
 def hits(text, pats):
-    """Line numbers of `text` that hold a word."""
-    return [n for n, line in enumerate(text.splitlines(), 1) if any(p.search(line) for p in pats)]
+    """Line numbers of `text` that hold a word; a phrase that wraps counts where it starts."""
+    out = set()
+    for pattern in pats:
+        line, seen = 1, 0
+        for m in pattern.finditer(text):  # counted on from the match before: from the start, a long file with many would take minutes
+            line += text.count("\n", seen, m.start())
+            seen = m.start()
+            out.add(line)
+    return sorted(out)
 
 
 def screened(path, text):
@@ -102,7 +111,7 @@ def screen_history(root, words):
             out.append(f"{mask(ref, pats)}: the ref name or tag holds a private word")
     for sha in _git(root, "rev-list", "--all", "--reverse").split():
         short = sha[:10]
-        if hits(_git(root, "log", "-n1", "--format=%an%n%ae%n%cn%n%ce%n%B", sha), pats):
+        if hits(_git(root, "log", "-n1", "--format=%an%x00%ae%x00%cn%x00%ce%x00%B", sha), pats):
             out.append(f"{short}: the author or message holds a private word")
         names = _git(root, "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "-m", "--first-parent", sha)
         for path in sorted({p for p in names.split("\0") if p}):
@@ -123,6 +132,7 @@ def screen_history(root, words):
             for line in diff.splitlines():
                 if line.startswith("@@"):
                     in_hunk = True
+                    added.append("\0")  # lines of two hunks are not next to each other, so they hold no phrase together
                 elif line.startswith("diff --git "):
                     in_hunk = False
                 elif in_hunk and line.startswith("+"):
