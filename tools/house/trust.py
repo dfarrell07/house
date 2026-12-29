@@ -110,22 +110,24 @@ def changes(root, base, head):
     return changed, before, after
 
 
-def approvers(root, base, allow_software=False):
+def approvers(root, base, head, allow_software=False):
     """The allowed_signers lines of the base branch. Only hardware key types count, and the line is read as strictly as
-    ssh-keygen reads it: no options, no patterns, no look-alike spaces."""
-    if APPROVERS not in listing(root, base):
-        return []
+    ssh-keygen reads it: no options, no patterns, no look-alike spaces. The head's lines are read first: once merged, one that
+    cannot be read would block every later change, its own repair too."""
     kinds = HARDWARE + (("ssh-ed25519",) if allow_software else ())
-    out = []
-    for raw in git(root, "show", f"{base}:{APPROVERS}").split(b"\n"):
-        if not raw.strip() or raw.startswith(b"#"):
-            continue
-        line = raw.decode("ascii", errors="replace")
-        parts = line.split(" ")
-        if not (line.isprintable() and line.isascii() and len(parts) >= 3 and re.fullmatch(r"[a-z0-9_-]+", parts[0])
-                and parts[1] in kinds and re.fullmatch(r"[A-Za-z0-9+/]+=*", parts[2])):
-            raise TrustError(f"{APPROVERS}: each line is `name sk-... key` (a hardware key), single spaces, plain ASCII")
-        out.append(" ".join(parts[:3]))
+    for whose, rev in (("this change's", head), ("the base branch's", base)):
+        out = []
+        text = git(root, "show", f"{rev}:{APPROVERS}") if APPROVERS in listing(root, rev) else b""
+        for raw in text.split(b"\n"):
+            if not raw.strip() or raw.startswith(b"#"):
+                continue
+            line = raw.decode("ascii", errors="replace")
+            parts = line.split(" ")
+            if not (line.isprintable() and line.isascii() and len(parts) >= 3 and re.fullmatch(r"[a-z0-9_-]+", parts[0])
+                    and parts[1] in kinds and re.fullmatch(r"[A-Za-z0-9+/]+=*", parts[2])):
+                raise TrustError(f"{whose} {APPROVERS}: each line is `name sk-... key` (a name of a-z, 0-9, _ and -, a hardware key), "
+                                 "single spaces, plain ASCII")
+            out.append(" ".join(parts[:3]))
     return out
 
 
@@ -173,7 +175,7 @@ def check(root, base, head, allow_software=False):
     if not changed:
         return True, "no protected file changes"
     named = ", ".join(shown(p) for p in changed if p != SIGNATURE) or SIGNATURE
-    allowed = approvers(root, base, allow_software)
+    allowed = approvers(root, base, head, allow_software)
     if not allowed:
         return False, f"protected files change ({named}) and the base branch lists no approver: an owner merges this by hand"
     if SIGNATURE not in after:
@@ -191,7 +193,7 @@ def sign(root, base, head, key, allow_software=False):
     wanted = [p for p in changed if p != SIGNATURE]
     if not wanted:
         raise TrustError("no protected file changes to approve")
-    allowed = approvers(root, base, allow_software)
+    allowed = approvers(root, base, head, allow_software)
     if not allowed:
         raise TrustError(f"{APPROVERS} of {base} lists no approver, so no signature counts yet: an owner merges this by hand")
     print(f"You are approving these changes of {head[:12]} against {base}:")
