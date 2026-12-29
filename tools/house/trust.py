@@ -51,6 +51,17 @@ def git(root, *args):
     return done.stdout
 
 
+def visible(data, keep="\n\t"):
+    """Plain printable ASCII, so nothing in a diff can move the cursor, recolor or hide a line."""
+    text = data.decode("utf-8", errors="replace")
+    return "".join(c if c in keep or " " <= c <= "~" else c.encode("unicode_escape").decode() for c in text)
+
+
+def shown(path):
+    """A file name on one line: a line break in it would start a line of the log, which CI may read as a command."""
+    return visible(path.encode(errors="surrogateescape"), keep="")
+
+
 def protected(path, mode="100644"):
     name = path.lower()
     if mode in ("120000", "160000") or not path.isascii() or name in NEVER_FREE:
@@ -135,7 +146,7 @@ def check(root, base, head, allow_software=False):
     changed, before, after = changes(root, base, head)
     if not changed:
         return True, "no protected file changes"
-    named = ", ".join(p for p in changed if p != SIGNATURE) or SIGNATURE
+    named = ", ".join(shown(p) for p in changed if p != SIGNATURE) or SIGNATURE
     allowed = approvers(root, base, allow_software)
     if not allowed:
         return False, f"protected files change ({named}) and the base branch lists no approver: an owner merges this by hand"
@@ -147,12 +158,6 @@ def check(root, base, head, allow_software=False):
     return True, f"approved by {name}: {named}"
 
 
-def visible(data):
-    """Plain printable ASCII, so nothing in a diff can move the cursor, recolor or hide a line."""
-    text = data.decode("utf-8", errors="replace")
-    return "".join(c if c in "\n\t" or " " <= c <= "~" else c.encode("unicode_escape").decode() for c in text)
-
-
 def sign(root, base, head, key):
     """Sign `head` without checking it out, and add the signature as one commit on top of it. Returns that commit."""
     head = git(root, "rev-parse", "--verify", f"{head}^{{commit}}").decode().strip()
@@ -162,7 +167,7 @@ def sign(root, base, head, key):
         raise TrustError("no protected file changes to approve")
     print(f"You are approving these changes of {head[:12]} against {base}:")
     for path in wanted:
-        print(f"  {visible(path.encode(errors='surrogateescape'))}: {before.get(path, 'new')} -> {after.get(path, 'removed')}")
+        print(f"  {shown(path)}: {before.get(path, 'new')} -> {after.get(path, 'removed')}")
     print(visible(git(root, "-c", "core.attributesFile=/dev/null", "diff", "--no-ext-diff", "--no-textconv", "--no-renames",
                       "--no-color", "--text", base, head, "--", *[f":(literal){p}" for p in wanted])))
     print("Read them, then touch the key.", flush=True)
