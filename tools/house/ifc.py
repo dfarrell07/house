@@ -219,7 +219,10 @@ class _File:
     def faces(self, frame, faces, closed):
         """Flat faces, each a ring of (x, y, height), as one solid, or a sheet when they are not `closed`."""
         rings = [[tuple(map(micro, (*frame.local(p), p[2]))) for p in face] for face in faces]
-        rings = [[p for p, q in geometry.sides(ring) if p != q] for ring in rings]
+        same = {}  # corners this near are one: each plane works out its own, and a side between them has no area
+        for p in (p for ring in rings for p in ring):
+            same.setdefault(p, next((q for q in same.values() if math.dist(p, q) < 3e-6), p))
+        rings = [[p for p, q in geometry.sides([same[p] for p in ring]) if p != q] for ring in rings]
         number = {p: n for n, p in enumerate(dict.fromkeys(p for ring in rings for p in ring), 1)}
         return self.add("IfcPolygonalFaceSet", self.add("IfcCartesianPointList3D", list(number)), _Raw(".T." if closed else ".F."),
                         [self.add("IfcIndexedPolygonalFace", [number[p] for p in ring]) for ring in rings if len(ring) > 2], None)

@@ -363,6 +363,20 @@ class InABuildingModel(CeilingCase):
             self.assertLess((p[0] - a[0]) * (q[1] - a[1]) - (p[1] - a[1]) * (q[0] - a[0]), 0)
         self.assertIsNone(self.built({"height": None}).one("IfcCovering", "ceil-test")[1][6])
 
+    def test_a_hole_with_a_corner_on_the_ridge_of_a_turned_room_leaves_no_face_without_area(self):
+        def ring(*xy):
+            return "[" + ", ".join(f"[{x} m, {y} m]" for x, y in xy) + "]"
+
+        self.edit("structure.yml", OUTLINE, "")
+        room = ring((3.443815, -13.064494), (-2.428769, -14.294438), (-1.608806, -18.209494), (4.263778, -16.979549))
+        hole = ring((2.028352, -15.404339), (1.497119, -15.515600), (1.299632, -14.572663), (1.830865, -14.461402))
+        b = self.built({**GABLE, "pitch": "30 deg", "thickness": "0.1 m", "outline": room, "holes": f"[{hole}]"})
+        for _, _, faces in self.solids(b, b.one("IfcCovering", "ceil-test")[1]):
+            for (ax, ay, az), *rest in faces:
+                spans = [(x - ax, y - ay, z - az) for x, y, z in rest]
+                normal = [sum(p[k - 2] * q[k - 1] - p[k - 1] * q[k - 2] for p, q in zip(spans, spans[1:], strict=False)) for k in range(3)]
+                self.assertGreater(math.hypot(*normal), 1e-9)
+
     def test_a_space_goes_up_to_its_ceilings(self):
         flat, soffit = {**FLAT, "id": "ceil-b", "height": "2 m"}, {**FLAT, "outline": STRIP}
         for each, volume, height, solids in (([{}], 30, None, 1), ([GABLE], 33, None, 1), ([{"height": "0 m"}], 18, None, 1), ([FLAT], 28.8, 2.4, 1),
