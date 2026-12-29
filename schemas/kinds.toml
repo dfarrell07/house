@@ -47,8 +47,9 @@ required = ["level", "thickness", "height"]
 [walls.fields]
 level = { ref = "lv" }
 bounds = { ref = "rm", many = true }
-thickness = { dim = "length", min = "1 mm" }
-height = { dim = "length", min = "1 mm" }
+thickness = { dim = "length", min = "1 mm", max = "100 m" }
+height = { dim = "length", min = "1 mm", max = "1000 m" }
+on = { ref = "*", many = true }  # what carries it: beams, posts, slabs or walls
 up_to = { ref = "roof" }  # above `height` the wall goes on to the underside of this roof
 path = { type = "polyline2" }
 bulges = { dim = "length", min = "-1000 m", max = "1000 m", many = true }  # a curved wall: one per segment of `path`
@@ -83,6 +84,7 @@ prefix = "roof"
 required = ["level", "form"]
 [roofs.fields]
 level = { ref = "lv" }
+on = { ref = "*", many = true }  # as for a wall
 form = { enum = ["gable", "hip", "shed", "flat"] }
 outline = { type = "polygon2" }
 holes = { type = "polygon2", many = true }  # a skylight, a chimney, as seen from above
@@ -91,19 +93,51 @@ eaves = { dim = "length", min = "-100 m", max = "1000 m" }
 ridge = { dim = "length", min = "-100 m", max = "1000 m" }  # as `eaves`, a height of the underside above the level's floor
 pitch = { dim = "angle", min = "0.1 deg", max = "89 deg" }
 overhang = { dim = "length", min = "0 mm", max = "100 m" }
-thickness = { dim = "length", min = "1 mm" }  # square to the slope
+thickness = { dim = "length", min = "1 mm", max = "100 m" }  # square to the slope
 
 [slabs]
 prefix = "slab"
 required = ["level"]
 [slabs.fields]
 level = { ref = "lv" }
-form = { enum = ["ground", "floor"] }  # lies on the ground, or is carried by walls, beams or posts
+form = { enum = ["ground", "floor", "footing"] }  # lies on the ground, is carried, or lies in the ground under a post or a wall
+on = { ref = "*", many = true }  # as for a wall
 outline = { type = "polygon2" }
 holes = { type = "polygon2", many = true }
 top = { dim = "length", min = "-100 m", max = "100 m" }  # the upper face above the level's floor: 0 when left out
-thickness = { dim = "length", min = "1 mm" }
+thickness = { dim = "length", min = "1 mm", max = "100 m" }
 layers = { many = true, items = { required = ["material", "thickness"], fields = { material = { type = "text" }, thickness = { dim = "length", min = "0.1 mm" } } } }
+
+[posts]
+prefix = "post"
+required = ["level"]
+[posts.fields]
+level = { ref = "lv" }
+form = { enum = ["post", "pile"] }  # stands on something, or goes into the ground
+at = { type = "point2" }
+rotation = { dim = "angle", min = "0 deg", max = "360 deg" }
+width = { dim = "length", min = "1 mm", max = "100 m" }
+depth = { dim = "length", min = "1 mm", max = "100 m" }
+shape = { enum = ["rect", "round"] }
+top = { dim = "length", min = "-100 m", max = "1000 m" }  # heights above the level's floor
+on = { ref = "*", many = true }  # as for a wall
+base = { dim = "length", min = "-100 m", max = "1000 m" }  # instead of `on`, its lower end
+ground = { dim = "length", min = "-100 m", max = "1000 m" }  # the surface of the ground beside it
+material = { type = "text" }
+
+[beams]
+prefix = "beam"
+required = ["level"]
+[beams.fields]
+level = { ref = "lv" }
+path = { type = "polyline2" }  # the centreline, from one end to the other
+width = { dim = "length", min = "1 mm", max = "100 m" }
+height = { dim = "length", min = "1 mm", max = "100 m" }  # its own, from its underside to its top
+top = { dim = "length", min = "-100 m", max = "1000 m" }  # of the upper side, above the level's floor
+on = { ref = "*", many = true }  # as for a wall
+spacing = { dim = "length", min = "1 mm", max = "100 m" }  # joists: `count` equal beams, each this far to the left of the one before
+count = { type = "int", min = 2, max = 200 }
+material = { type = "text" }
 
 [ceilings]
 prefix = "ceil"

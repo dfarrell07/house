@@ -5,7 +5,7 @@ What the tools make of the spec of a house ([spec-format.md](spec-format.md)): d
 | Command | Gives |
 | --- | --- |
 | `make export` | the whole plain spec as JSON on stdout |
-| `make quantities TABLE=rooms` | one CSV table on stdout: `rooms`, `walls`, `openings`, `materials`, `roofs`, `slabs` or `ceilings` |
+| `make quantities TABLE=rooms` | one CSV table on stdout ([which](#quantities)) |
 | `make plan [LEVEL=lv-1]` | one level as an SVG floor plan on stdout |
 | `make dxf [LEVEL=lv-1]` | the same level as a CAD drawing (DXF) on stdout |
 | `make gltf [OUT=file.glb]` | a 3D model, in `build/` when `OUT` is left out |
@@ -39,6 +39,8 @@ They are shown, never enforced; a state that needs one to hold says so in its [c
 | stair | `rise`, `going` ([stairs](spec-format.md#stairs)) |
 | roof | `pitch`, `ridge`, `area` ([roofs](spec-format.md#roofs)) |
 | slab with an `outline` | `area`, less its holes, and with a `thickness` its `volume` ([slabs](spec-format.md#slabs)) |
+| post | `length`, `free` ([supports](spec-format.md#supports)) |
+| beam with a `path` | `length`, `clear_span`, `overhang` |
 | ceiling | `pitch`, `lowest`, `highest`, `area` ([ceilings](spec-format.md#ceilings)) |
 | pipe with a `length` and a `fall` | `slope` ([water](spec-format.md#water)) |
 | circuit or panel | `load`, `capacity`, `utilisation` ([panels](spec-format.md#panels)) |
@@ -64,6 +66,8 @@ where the spec does not say. `status` is the one in force ([what goes and what c
 - `roofs`: the derived `pitch`, `ridge` and `area` beside the sizes as written. One roofing square is 100 ft2, or 9.29 m2.
 - `slabs`: area and volume are less the holes. A cubic yard of concrete is 0.765 m3.
 - `ceilings`: the derived figures; where a soffit lies under another ceiling, both areas count.
+- `posts` and `beams`: `on` lists what carries them; `clear_span_m` and `overhang_m` are the longest. Joists written as a row are one
+  line, its `length_m` that of one joist and `total_length_m` that of all.
 
 Text that a spreadsheet could run as a formula (it starts with `=`, `+`, `-` or `@`, full-width ones too, a tab or a line break)
 gets a `'` in front, and a line break becomes a space.
@@ -74,7 +78,7 @@ Rooms with their names, walls, openings (door, window and passage look different
 right and y down the page. Not for construction. An opening at the end of a wall is drawn up to the face of the wall there. A
 door that says how it hangs is open at 90 degrees with the quarter circle its leaf passes over. A stair shows every riser, on
 both levels it joins, and an arrow the way one walks, with "up" or "down". Holes show the page. A piece of unknown size is a
-marker. Roofs, slabs and ceilings are left out.
+marker. Roofs, slabs, ceilings, posts and beams are left out.
 
 A name is kept on its piece: turned a quarter or drawn a little smaller when that makes it fit, else left out (the shape and its
 id stay). A room always keeps its name, clear of stairs and furniture where it can be.
@@ -128,6 +132,8 @@ y). It is the house as it will stand.
   at its faces: the walls of every level of its building, a stair that comes up where it has no hole, and a second slab that runs into it. The
   floor of a room lies half a millimetre higher on a level where the top of a slab or a wall is level with it, so that the two do
   not flicker. To look into a storey under another, hide what has the material `slab`.
+- A post or a beam has the material `support`, a row of joists is one mesh, and one without all its sizes has none. A footing
+  gives way to another slab in its place; posts and beams give way to nothing.
 - A ceiling is a solid with the material of the walls, or without a `thickness` a face seen from below only, so that a viewer from
   above looks into the room. It is drawn a millimetre low, out of the face of a floor or a roof at the same height. To
   look inside, hide those of `extras.kind` `ceilings` too.
@@ -165,8 +171,11 @@ An IFC4 file (ISO 16739-1:2018), `build/<house>[_<state>].ifc`, for programs tha
   them and has its volume, and a `Height` only when it is as high all over; while one of them is not measured it is its outline.
   A ceiling is a covering of its room, a solid or without a `thickness` a sheet, with its area. A stair is its flights and
   landings, a roof the solid of the 3D model with its area, furniture its few boxes.
-- A slab is its outline less its holes, as thick as it is (a `BASESLAB` when its form is `ground`), or that outline alone without
-  a `thickness`, with its area, volume and `layers`. Walls that run into it overlap it here.
+- A slab is its outline less its holes, as thick as it is (a `BASESLAB` when its form is `ground`, an `IfcFooting` when it is
+  `footing`), or that outline alone without a `thickness`, with its area, volume and `layers`. Walls that run into it overlap it
+  here.
+- A post is an `IfcColumn`, or an `IfcPile` when its form is `pile`, and a beam an `IfcBeam`, a row of joists as one
+  (`JOIST`), with its length, volume and material.
 - `Status`, in the standard property set of an element, or in a set `House_Common` for a building, level or room, is the status in
   force; a void and the parts of a stair have it too. What is to be demolished is there with its shape, and still cuts its wall:
   filter on `Status`. Hiding an old window leaves its hole; delete the void to close it.

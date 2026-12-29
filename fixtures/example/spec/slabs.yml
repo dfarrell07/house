@@ -9,3 +9,64 @@ slabs:
               [7 m, -0.31 m], [7.42 m, -0.07 m], [8.57 m, -0.07 m], [8.57 m, 5.07 m], [-0.07 m, 5.07 m], [-0.07 m, 3.07 m],
               [-3.07 m, 3.07 m]]
     thickness: 250 mm
+  # a deck outside the front door, where the ground falls away: boards on joists, the joists on the ground slab and a beam
+  - id: slab-deck
+    name: Deck
+    level: lv-1
+    form: floor
+    outline: [[5.5 m, 5.07 m], [8.4 m, 5.07 m], [8.4 m, 8.07 m], [5.5 m, 8.07 m]]
+    top: -20 mm
+    thickness: 28 mm
+    on: [beam-deck-joists]
+  - id: slab-footing-1
+    level: lv-1
+    form: footing
+    outline: [[5.7 m, 7.57 m], [6.1 m, 7.57 m], [6.1 m, 7.97 m], [5.7 m, 7.97 m]]
+    top: -0.9 m
+    thickness: 0.3 m
+  - id: slab-footing-2
+    level: lv-1
+    form: footing
+    outline: [[7.8 m, 7.57 m], [8.2 m, 7.57 m], [8.2 m, 7.97 m], [7.8 m, 7.97 m]]
+    top: -0.9 m
+    thickness: 0.3 m
+beams:
+  - id: beam-deck-joists
+    name: Deck joists
+    level: lv-1
+    path: [[5.55 m, 5.07 m], [5.55 m, 8.07 m]]
+    spacing: 0.4 m
+    count: 8
+    width: 45 mm
+    height: 145 mm
+    top: -48 mm
+    on: [slab-ground, beam-deck]
+    material: treated pine
+  - id: beam-deck
+    name: Deck beam
+    level: lv-1
+    path: [[5.5 m, 7.77 m], [8.4 m, 7.77 m]]
+    width: 90 mm
+    height: 195 mm
+    top: -193 mm
+    on: [post-deck-1, post-deck-2]
+    material: treated pine
+posts:
+  - id: post-deck-1
+    level: lv-1
+    at: [5.9 m, 7.77 m]
+    width: 90 mm
+    depth: 90 mm
+    top: -388 mm
+    ground: -0.6 m
+    on: [slab-footing-1]
+    material: treated pine
+  - id: post-deck-2
+    level: lv-1
+    at: [8 m, 7.77 m]
+    width: 90 mm
+    depth: 90 mm
+    top: -388 mm
+    ground: -0.6 m
+    on: [slab-footing-2]
+    material: treated pine

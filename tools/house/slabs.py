@@ -9,14 +9,17 @@ NEAR_M = 1  # nobody stands on a tread this close under a slab
 
 
 def heights(item):
-    """(underside, upper face) in metres above the level's floor; no underside without a `thickness`."""
+    """(underside, upper face) in metres above the level's floor; no underside without a `thickness`, and neither for a footing whose
+    `top` nobody measured."""
+    if item.get("form") == "footing" and item.get("top") is None:
+        return None, None
     top, thickness = units.size(item, "top") or Fraction(0), units.size(item, "thickness")
     return None if thickness is None else top - thickness, top
 
 
 def unmeasured(item):
     """The fields without which the slab has no solid."""
-    return [k for k in ("outline", "thickness") if k not in item]
+    return [k for k in ("outline", "thickness", *(["top"] if item.get("form") == "footing" else [])) if k not in item]
 
 
 def derived(item):
@@ -42,9 +45,10 @@ def lines(item, elements):
     """What `show` adds for a slab: its figures, and the stairs that lack a hole in it."""
     try:
         found = derived(item)
-        if "volume" not in found:
-            return [f"{area:.1f} m2" for area in found.values()]
-        return [f"{found['area']:.1f} m2, {found['volume']:.2f} m3",
+        figures = [", ".join([f"{found['area']:.1f} m2", *([f"{found['volume']:.2f} m3"] if "volume" in found else [])])] if found else []
+        if "volume" not in found or item.get("form") == "footing":
+            return figures
+        return [*figures,
                 *(f"no hole over {eid}, which has a tread less than {NEAR_M} m under the slab"
                   for eid, (kind, stair, *_) in sorted(elements.items()) if kind == "stairs"
                   and phase.meets(phase.status(item, elements), phase.status(stair, elements)) and _blocked(item, stair, elements))]

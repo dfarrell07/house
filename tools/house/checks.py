@@ -1,7 +1,7 @@
 """Checks that compare fields of different elements (a window must fit its wall, a room's area must match its outline).
 
 They run after the per-field checks, on elements in which a field with a problem of its own is None (`spec.Check.element`), so one
-mistake is reported once. What only one kind has to check is in its own module (doors, furnishings, stairs, roofs, water).
+mistake is reported once. What only one kind has to check is in its own module (doors, furnishings, stairs, roofs, supports, water).
 """
 
 import math
@@ -10,7 +10,7 @@ from collections import Counter, defaultdict
 from fractions import Fraction
 from itertools import chain, combinations, pairwise
 
-from . import ceilings, doors, furnishings, geometry, links, phase, roofs, stairs, units, walls, water
+from . import ceilings, doors, furnishings, geometry, links, phase, roofs, stairs, supports, units, walls, water
 from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
@@ -28,7 +28,7 @@ LAYER_SLACK_M = Fraction(5, 1000)  # layers, each rounded by its maker, may add 
 # The fields that name what an element hangs on: it can be there only as long as that is.
 HANGS_ON = {"openings": ("wall",), "furnishings": ("on",), "circuits": ("panel",), "panels": ("fed_from",),
             "devices": ("circuit", "supply", "drain"), "equipment": ("supply", "drain"),
-            "pipes": ("branch_of", "source"), "valves": ("pipe",)}
+            "pipes": ("branch_of", "source"), "valves": ("pipe",), **dict.fromkeys(supports.CARRIED, ("on",))}
 
 OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
 
@@ -84,6 +84,8 @@ def _run(elements, err, kinds):
     _panels(of["panels"], of["circuits"], err)
     loops(of["pipes"], "branch_of", err)
     water.check(elements, err)
+    supports.check(elements, err)
+    loops({eid: found for kind in supports.CARRIED for eid, found in of[kind].items()}, "on", err)
     _measurements(of["measurements"], elements, err, kinds)
 
 

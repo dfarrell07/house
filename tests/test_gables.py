@@ -177,7 +177,7 @@ class Checks(GableCase):
         for path, fields in (("[[11 m, 0 m], [11 m, 6 m]]", {}), ("[[12.8 m, 0 m], [12.8 m, 6 m]]", {"overhang": "1.8 m"})):
             self.assertEqual(self.build(wall(path), **fields), [])
         self.refused("wall-0.up_to names a roof that is wholly below its `height`", wall(height="5.2 m"))
-        self.refused("wall-0.up_to names a roof that is wholly below its `height`", wall(height=f"1{'0' * 400} m"))
+        self.refused("wall-0.up_to names a roof that is wholly below its `height`", wall(height="1000 m"))
         self.refused("wall-0.up_to: no element", wall(up_to="roof-b"))
 
     def test_a_fault_of_the_roof_or_the_wall_is_reported_once(self):
