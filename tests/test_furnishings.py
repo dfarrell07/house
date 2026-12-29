@@ -99,6 +99,25 @@ class Checks(HouseCase):
         self.edit("structure.yml", "    product: pd-desk-160\n", "    product: pd-desk-160\n    width: 1.4 m\n")
         self.has("fur-desk.width and its product pd-desk-160 differ")
 
+    def test_a_measured_size_must_agree_with_the_product_too(self):
+        reading = "id: ms-desk, of: fur-desk.width, tol: 1 cm, on: 2026-12-02"
+        self.more("measurements", f"{reading}, value: 1.9 m")
+        self.one("fur-desk.width is 1.6 m by its product pd-desk-160 but the latest measurement ms-desk reads 1.9 m ± 1 cm",
+                 "give the piece its own `width`, or another product when more than 1 cm off")
+        self.more("measurements", f"{reading}, value: 1.61 m")
+        self.fine()
+        self.more("measurements", f"{reading}, value: 1.9 m")
+        self.edit("structure.yml", "    product: pd-desk-160\n", "    product: pd-desk-160\n    width: wide\n")
+        self.one("fur-desk.width")  # a size with a problem of its own is not replaced by that of the product
+        self.edit("structure.yml", "    product: pd-desk-160\n    width: wide\n", "")
+        self.fine()  # nobody says how wide it is
+        self.more("measurements", reading.replace("width", "height") + ", value: 30 cm")
+        self.edit("structure.yml", "    on: fur-desk\n", "")
+        self.edit("structure.yml", "    name: Desk\n", "    name: Desk\n    product: pd-desk-160\n")
+        self.one("fur-desk.height is 750 mm by its product")
+        self.edit("structure.yml", "    name: Desk\n", "    name: Desk\n    base: 1.6 m\n")
+        self.fine()  # that of what hangs is without the cord, which the maker counts
+
     def test_device_is_a_dev_or_eq_element(self):
         self.edit("structure.yml", "    shelves: 4\n", "    shelves: 4\n    device: rm-office\n")
         self.has("is not a dev- or eq- element")

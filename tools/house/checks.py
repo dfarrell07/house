@@ -376,12 +376,16 @@ def _measurements(measurements, elements, err, kinds):
             readings[of].append((*reading, mid))
     for (target, field, dim), found in readings.items():
         _, item, f = elements[target]
-        adopted, newest = units.size(item, field, dim), max(on for on, *_ in found)
+        hangs = field == "height" and "base" in item  # a maker's height includes the whole cord of a lamp
+        said = item if field in item or hangs else furnishings.product(item, elements, field)
+        adopted, newest = units.size(said, field, dim), max(on for on, *_ in found)
         for on, value, tol, mid in found:
             if on == newest and adopted is not None and abs(adopted - value) > tol:
                 text = " ± ".join(measurements[mid][0][key][:40] for key in ("value", "tol"))
-                err(f, item, field, f"{target}.{field} is {item[field][:60]} but the latest measurement {mid} reads "
-                                    f"{text}: update the element or record why they differ in a newer measurement")
+                by, change = ("", "update the element") if said is item else (
+                    f" by its product {item['product']}", f"give the piece its own `{field}`, or another product when more than 1 cm off,")
+                err(f, item, field, f"{target}.{field} is {said[field][:60]}{by} but the latest measurement {mid} reads "
+                                    f"{text}: {change} or record why they differ in a newer measurement")
 
 
 def _reading(mid, item, f, elements, err, kinds):

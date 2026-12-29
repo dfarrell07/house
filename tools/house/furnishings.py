@@ -23,10 +23,15 @@ def _metres(item, key):
     return None if found is None else float(found)
 
 
+def product(item, elements, key):
+    """The record of its product when that gives the piece's `key`, else nothing."""
+    return elements[item["product"]][1] if key in SIZES and item.get("product") is not None else {}
+
+
 def size(item, elements, key):
     """The piece's own `key`, else its product's, in metres, or None."""
     own = _metres(item, key)
-    return _metres(elements[item["product"]][1], key) if own is None and item.get("product") is not None else own
+    return _metres(product(item, elements, key), key) if own is None else own
 
 
 def own_outline(item):

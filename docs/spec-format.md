@@ -420,8 +420,8 @@ and measured again.
   the file confirm it is the one meant.
 - A `measurements` element says `of: <element id>.<field>` (a field with one size, such as `wall-n-01.thickness`), `value`, `tol`
   (plus or minus, in any unit of the same dimension) and `on` (its date), and may add `method`, `by` (a role, never a name) and
-  `evidence` (media ids). All readings of the newest date must agree with the adopted value within their `tol`: else correct the
-  element, or measure again.
+  `evidence` (media ids). All readings of the newest date must agree with the adopted value (of furniture, that of its `product` when it
+  has none of its own) within their `tol`: else correct the element, or measure again.
 
 ## Inventory
 
