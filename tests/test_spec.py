@@ -145,7 +145,8 @@ class SealedWords(HouseCase):
         self.fine()
 
     def test_a_key_made_of_a_sealed_word_is_refused_at_any_depth(self):
-        for key in ("address", "street_address", "homeaddress", "Address", "x-address", "zip", "x-zip", "my_zip", "housealarm", "door-code", "doorcode", "true-north", "truenorth"):
+        for key in ("address", "street_address", "homeaddress", "Address", "x-address", "zip", "x-zip", "my_zip", "housealarm", "door-code", "doorcode", "true-north", "truenorth",
+                    "lats", "x-site-lats"):
             for value in (f"{key}: x", f"notes: {{{key}: x}}", f"x-tags: [{{{key}: 1}}]"):
                 with self.subTest(value=value), self.edited("structure.yml", "    elevation: 0 m\n", f"    elevation: 0 m\n    {value}\n"):
                     self.has("structure.yml", repr(key.lower()), "belongs in sealed data only")

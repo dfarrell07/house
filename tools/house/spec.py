@@ -275,13 +275,22 @@ def document(path, problems, sealed=()):
 KEY = re.compile(r"^[a-z_][a-z0-9_-]*$", re.ASCII)
 
 
+def _singular(word):
+    """`word` without a plural s: lat for lats. Not gps or address, whose s is their own."""
+    return re.sub(r"(?<=..[^s])s$", "", word)
+
+
 def _is_sealed_key(key, sealed):
     """A key is sealed-only when it is, or is made of, a sealed word: `address`, `street_address`, `homeaddress`. Short
-    words (lat, lon, safe) match as a whole `_`/`-` part only."""
-    low = key.lower()
-    parts = re.split(r"[_-]", low)
-    squashed = re.sub(r"[_-]", "", low)  # door-code, doorcode and door_code are one key
-    return any(s in parts or (len(s) >= 5 and re.sub(r"[_-]", "", s) in squashed) for s in sealed)
+    words (lat, lon, safe) match as a whole `_`/`-` part only. A word counts in its singular and its plural, whichever is listed."""
+    parts = {_singular(part) for part in re.split(r"[_-]", key.lower())}
+    squashed = re.sub(r"[_-]", "", key.lower())  # door-code, doorcode and door_code are one key
+    for word in sealed:
+        one = _singular(word)
+        inside = one if len(one) > 5 else word  # coord alone is sealed as coords is, but a coordinator is a person
+        if one in parts or (len(word) >= 5 and re.sub(r"[_-]", "", inside) in squashed):
+            return True
+    return False
 
 
 def _sealed_keys(node, sealed, where, problems):

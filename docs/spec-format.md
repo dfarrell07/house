@@ -82,8 +82,9 @@ and `ft`; `m2` and `ft2`; `deg`; `A`; `V`; `W` and `kW`; `L/min` and `gpm`.
 
 A key that starts with `x-` is allowed anywhere, for what the schema does not model (`x-supplier: ...`). It is not typed, only
 scanned for sealed words, so it is no place for a private fact. Any other undeclared key is an error. A key made of a sealed word
-(`code`, `key`, `address`, `pin`: the list is `sealed_fields` in `policy.toml`) is refused, free or declared: name the field for
-what it is (`lock_ref`, `faces`, `mount_height`, `at`). Keys are read in YAML only, so a TOML file in the folder of a house is refused.
+(`code`, `key`, `address`, `pin`: the list is `sealed_fields` in `policy.toml`), in its singular or its plural, is refused, free or
+declared: name the field for what it is (`lock_ref`, `faces`, `mount_height`, `at`). Keys are read in YAML only, so a TOML file in the
+folder of a house is refused.
 
 ## Sealed kinds
 
