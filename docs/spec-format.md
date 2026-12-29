@@ -164,7 +164,7 @@ share a number.
 - `bulges` makes a wall curve. It has one length per segment of the `path`: how far the middle of the arc bows from the middle of
   the chord, `0 m` for a straight segment, positive to the left of the direction of travel as drawn on the page. It is at least 1
   mm and at most half the chord (a half circle), in at most 8 segments. The wall's length counts along the arc, and the curved
-  path may not touch itself either (this check may refuse a gap of less than 0.12 % of the radius, a few millimetres).
+  path may not touch itself either (this check may refuse a gap of a few millimetres).
 
 ## Openings
 
