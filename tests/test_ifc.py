@@ -1,6 +1,7 @@
 """The IFC4 building model: sound STEP text, stable GlobalIds, and walls, rooms and doors where the plan and the glTF model have them."""
 
 import math
+import os
 import re
 import unittest
 import uuid
@@ -575,6 +576,11 @@ class Command(HouseCase):
         for _ in range(2):  # and over an older one
             self.assertEqual(self.command("ifc", out=str(target))[0], 0)
             self.assertEqual(target.read_bytes(), ifc.render(self.house, KINDS))
+        for mask, mode in ((0o022, 0o644), (0o027, 0o640)):  # who may read it is up to the umask, as for any file
+            self.addCleanup(os.umask, os.umask(mask))
+            self.command("ifc", out=str(target))
+            self.assertEqual(target.stat().st_mode & 0o777, mode)
+        self.assertEqual([p.name for p in self.tmp.glob(".*")], [])
 
     def test_replaces_only_an_ifc_file_and_writes_no_other(self):
         other = self.tmp / "other.ifc"
