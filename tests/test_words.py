@@ -144,6 +144,13 @@ class Screening(Repo):
             self.assertEqual([p.split(": ", 1)[1] for p in words.screen_history(self.root, [WORD])], ["a.md: an added line holds a private word"], ascii(char))
             git(self.root, "update-ref", "-d", "HEAD")
 
+    def test_history_is_read_the_same_when_git_is_set_to_color(self):
+        self.commit("a.md", f"at {WORD}\n")
+        for key in ("color.ui", "color.diff"):
+            git(self.root, "config", key, "always")
+            self.assertEqual(len(words.screen_history(self.root, [WORD])), 1, key)
+            git(self.root, "config", "--unset", key)
+
     def test_an_accent_is_found_however_it_is_stored(self):
         for listed, stored in (("NFC", "NFD"), ("NFD", "NFC")):
             listed, stored = (unicodedata.normalize(form, "Zyxw\u00f3d") for form in (listed, stored))

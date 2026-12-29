@@ -134,7 +134,7 @@ def screen_history(root, words):
                 if done.returncode == 0 and hits(screened(path, done.stdout.decode("utf-8", errors="replace")), pats):
                     out.append(f"{short}: {shown}: a private word")
                 continue
-            diff = _git(root, "show", "--format=", "--text", "--no-textconv", "--no-ext-diff", "--no-renames", "-U0", "-m",
+            diff = _git(root, "show", "--format=", "--no-color", "--text", "--no-textconv", "--no-ext-diff", "--no-renames", "-U0", "-m",
                         "--first-parent", sha, "--", f":(literal){path}")
             added, in_hunk = [], False
             for line in diff.split("\n"):  # not splitlines: the rest of a line after a form feed has no "+"
