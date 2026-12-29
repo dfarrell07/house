@@ -80,9 +80,9 @@ def _outline(pieces, half, **kw):
     return _tag("path", d=_steps([*ring, ring[0]]) + " Z", **kw)
 
 
-def _opening(eid, item, line, status=None, gap="#fff"):
+def _opening(eid, item, line, others, status=None, gap="#fff"):
     pieces, half = line
-    between, thick, new = walls.gap(item, pieces), half * 2000, status == "new"
+    between, thick, new = walls.clear(item, pieces, others), half * 2000, status == "new"
     thin, (left, middle, right) = max(thick / 10, 8.0), (_face(between, side * half) for side in (-1, 0, 1))
     out = [f"<g{_attrs(id=eid, class_=_class('opening ' + item['form'], status))}>", _line(middle, stroke=gap, stroke_width=thick + 2)]
     out += [_line([left[end][:2], right[end][:2]], stroke=NEW if new else "#222", stroke_width=thin) for end in (0, -1)]  # jambs
@@ -259,9 +259,16 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     for e, d in view.flights:
         out += _stair(e, d, d["level"] == view.level, font, status[e])
 
+    solid = {}
+    for e in filter(stays, view.lines):
+        pieces, half = view.lines[e]
+        gaps = [walls.span(d, pieces) for o, d in view.openings if d["wall"] == e and stays(o)]
+        solid[e] = [(part, half) for part in walls.solids(pieces, gaps)]
+
     def cut(new):  # in a new wall, itself light green, the gap stays white
         return [tag for e, d in view.openings if stays(e) and (status[d["wall"]] == "new") == new
-                for tag in _opening(e, d, view.lines[d["wall"]], status[e], NEW_FILL if status[e] == "new" and not new else "#fff")]
+                for tag in _opening(e, d, view.lines[d["wall"]], [part for w in solid if w != d["wall"] for part in solid[w]], status[e],
+                                    NEW_FILL if status[e] == "new" and not new else "#fff")]
 
     gone = [(e, d, view.lines[d["wall"]]) for e, d in view.openings if not stays(e)]
     out += _walls(view, cut(True))

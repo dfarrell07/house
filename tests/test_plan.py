@@ -34,6 +34,26 @@ class Plan(HouseCase):
         gap = by_id["op-front-door"][0]
         self.assertEqual((gap.get("x1"), gap.get("x2")), ("7400", "6500"))  # wall-s-01 runs from x 8.5 m leftwards
 
+    def test_an_opening_at_the_end_of_a_wall_leaves_the_wall_that_it_meets_whole(self):
+        self.add("levels", "id: lv-2, building: bld-main, elevation: 2.8 m")
+
+        def gap(offset, other, more="", status="existing"):
+            walls = {"wall-a": "[[0 m, 0 m], [5 m, 0 m]]", "wall-b": other}
+            self.more("walls", *(f"id: {e}, level: lv-2, status: {status if e == 'wall-b' else 'existing'}, thickness: 0.3 m, height: 2.4 m, "
+                                 f"path: {path}" for e, path in walls.items()))
+            self.more("openings", f"id: op-a, wall: wall-a, form: door, offset: {offset} m, width: 0.9 m, head: 2.1 m", *([more] if more else []))
+            self.fine()
+            return [round(float(self.drawn(level="lv-2")[1]["op-a"][0].get(k))) for k in ("x1", "x2")]
+
+        self.assertEqual(gap(0, "[[0 m, 0 m], [0 m, 5 m]]"), [150, 900])
+        self.assertEqual(gap(0, "[[0 m, 0 m], [0 m, 5 m]]", status="new"), [150, 900])
+        self.assertEqual(gap(0, "[[0 m, 0 m], [0 m, 5 m]]", status="demolish"), [0, 900])
+        self.assertEqual(gap(4.1, "[[5 m, -2 m], [5 m, 2 m]]"), [4100, 4850])
+        self.assertEqual(gap(0, "[[-3 m, 0 m], [0 m, 0 m]]"), [150, 900])  # its square end
+        self.assertEqual(gap(0.15, "[[0 m, 0 m], [0 m, 5 m]]"), [150, 1050])
+        self.assertEqual(gap(1, "[[0 m, 0.2 m], [5 m, 0.2 m]]"), [1000, 1900])  # beside it all along, 10 cm of each in the other
+        self.assertEqual(gap(0, "[[0 m, -2 m], [0 m, 2 m]]", "id: op-b, wall: wall-b, form: door, offset: 1.5 m, width: 1 m, head: 2 m"), [0, 900])
+
     def closet(self, name, width, depth):
         """The name drawn for a room of that size (metres) south of the office."""
         ring = ", ".join(f"[{x} m, {y} m]" for x, y in ((-2, 4), (width - 2, 4), (width - 2, 4 + depth), (-2, 4 + depth)))
