@@ -257,12 +257,37 @@ class Guard(Repo):
         self.branch("again", {READERS: "age1a\nage1b\n", trust.SIGNATURE: old})
         self.assertFalse(self.verdict()[0])
 
-    def test_deleting_the_signature_alone_is_a_protected_change(self):
+    def test_a_signature_alone_says_how_to_go_on(self):
+        self.branch("first", {READERS: "age1b\n"})
+        self.approve(self.owner)
+        self.commit({READERS: "age1a\n"})
+        for act in (self.verdict, lambda: self.approve(self.owner)):
+            with self.assertRaisesRegex(trust.TrustError, "git rm trust/approval.sig"):
+                act()
+        git(self.root, "rm", "-q", trust.SIGNATURE)
+        self.commit({})
+        self.assertTrue(self.verdict()[0])
         self.branch("add", {READERS: "age1b\n"})
         self.approve(self.owner)
         self.merge("add")
         self.branch("drop", {trust.SIGNATURE: None})
+        for act in (self.verdict, lambda: self.approve(self.owner)):
+            with self.assertRaisesRegex(trust.TrustError, "git checkout origin/main -- trust/approval.sig"):
+                act()
+
+    def test_the_second_of_two_signed_changes_skips_its_signature_and_signs_again(self):
+        self.branch("one", {READERS: "age1b\n"})
+        self.approve(self.owner)
+        self.branch("two", {"policy.toml": "x = 1\n"})
+        self.approve(self.owner)
+        self.merge("one")
+        git(self.root, "switch", "-q", "two")
+        with self.assertRaises(subprocess.CalledProcessError):
+            git(self.root, "rebase", "main")
+        git(self.root, "rebase", "--skip")
         self.assertFalse(self.verdict()[0])
+        self.approve(self.owner)
+        self.assertTrue(self.verdict()[0])
 
     def test_a_branch_behind_a_protected_change_must_rebase(self):
         self.branch("late", {READERS: "age1late\n"})

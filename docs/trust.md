@@ -25,6 +25,8 @@ and settings (`AGENTS.md`, `CLAUDE.md`, `.claude/`), symlinks, submodules, names
 2. Run `make approve-trust HEAD=origin/<branch> KEY=~/.ssh/<key>`. Read the files and the diff it prints, then touch the key.
 3. Run the `git push` line it prints. It adds `trust/approval.sig` to the branch as one commit. Any later change to a protected
    file needs a new signature.
+4. When another signed pull request merges first, rebasing yours stops at a conflict in `trust/approval.sig`: run `git rebase --skip`
+   on that commit, then sign again.
 
 ## Limits
 
