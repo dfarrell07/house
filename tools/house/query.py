@@ -164,12 +164,14 @@ def new(house_dir, kinds, kind, eid):
     path = _holder(house_dir, kind) or Path(house_dir) / "spec" / f"{kind}.yml"
     _refuse_links(house_dir, path)
     raw = path.read_bytes().decode("utf-8") if path.exists() else "schema_version: 1\n"
-    eol = "\r\n" if "\r\n" in raw else "\n"
-    lines = raw.splitlines()
+    cr = "\r" if re.match(r".*\r\n", raw) else ""  # as the first line ends
+    lines = (raw[:-1] if raw.endswith("\n") else raw + cr).split("\n")  # not splitlines(): what else ends a line may stand in a text
     head = re.compile(rf"""(["']?){kind}\1\s*:\s*(\[\s*\])?\s*(#.*)?""")
     start = next((i for i, t in enumerate(lines) if head.fullmatch(t)), len(lines))
-    if start == len(lines) or head.fullmatch(lines[start]).group(2):  # no such key yet, or an empty `[]`
-        lines[start:start + 1] = [f"{kind}:"]
+    if start == len(lines):
+        lines.append(f"{kind}:{cr}")
+    elif head.fullmatch(lines[start]).group(2):  # an empty `[]`
+        lines[start] = re.sub(r"\s*\[\s*\]", "", lines[start], count=1)
     end = start + 1
     while end < len(lines) and (not lines[end].strip() or lines[end][0] in " -#"):
         end += 1
@@ -181,13 +183,13 @@ def new(house_dir, kinds, kind, eid):
     while not lines[end - 1].strip():
         end -= 1
     indent = next((m.group(1) for t in lines[start + 1:end] if (m := re.match(r"(\s*)-\s", t))), "  ")  # as the other items have it
-    stub = [f"{key}: {'[TODO]' if schema['fields'][key].get('many') else 'TODO'}" for key in schema.get("required", [])]
-    lines[end:end] = [f"{indent}- id: {eid}", *(f"{indent}  {line}" for line in stub)]
-    text = eol.join(lines) + eol
-    try:  # re-parse before writing: a scaffold must never leave a file that does not load
-        doc = yaml.load(text, Loader=spec.Loader)  # noqa: S506 - Loader subclasses SafeLoader
-        ok = any(isinstance(e, dict) and e.get("id") == eid for e in doc[kind])
-    except (yaml.YAMLError, TypeError, KeyError, ValueError):
+    stub = {"id": eid, **{key: ["TODO"] if schema["fields"][key].get("many") else "TODO" for key in schema.get("required", [])}}
+    lines[end:end] = [f"{indent}{' ' if i else '-'} {k}: {'[TODO]' if v == ['TODO'] else v}{cr}" for i, (k, v) in enumerate(stub.items())]
+    text = "\n".join(lines) + "\n"
+    try:  # read it again before writing: a scaffold must never leave a file that does not load or in which anything else changed
+        old, doc = (yaml.load(t, Loader=spec.Loader) for t in (raw, text))  # noqa: S506 - Loader subclasses SafeLoader
+        ok = doc == {**old, kind: [*(old.get(kind) or []), stub]}
+    except (yaml.YAMLError, TypeError, AttributeError, ValueError):
         ok = False
     if not ok:
         raise QueryError(f"cannot add {eid} to {path} safely; add it by hand (file left unchanged)")
