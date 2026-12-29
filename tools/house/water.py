@@ -7,6 +7,7 @@ which also reads a spec that fails its checks, so a value of the wrong shape is 
 from fractions import Fraction
 
 from . import units
+from .links import reach, turned
 from .redact import shown_id
 
 FITTED = ("devices", "equipment")  # the kinds with `supply` and `drain`
@@ -37,44 +38,24 @@ def _toward_street(items):
     return supply, drains
 
 
-def _reach(links, start, closed=None):
-    """`start` and everything the links lead to from it, nearest first, without going through `closed`."""
-    queue = [start] if start != closed else []
-    seen = {closed, *queue}
-    for at in queue:
-        for to in links.get(at, []):
-            if to not in seen:
-                seen.add(to)
-                queue.append(to)
-    return queue
-
-
-def _turned(links):
-    back = {}
-    for eid, near in sorted(links.items()):
-        for to in near:
-            back.setdefault(to, []).append(eid)
-    return back
-
-
 def _origins(supply, start):
     """(where the water of `start` comes in, whether that is said): the ways up that end, at a pipe from outside or where the spec stops.
     Where one only goes round, it could be anywhere in that loop."""
-    above = _reach(supply, start)
+    above = reach(supply, start)
     ends = {e for e in above if not supply.get(e)}
-    said = set(_reach({**_turned({e: supply.get(e, []) for e in above}), "": ends}, ""))
-    loops = {e for e in above if e not in said and any(e in _reach(supply, up) for up in supply[e])}
+    said = set(reach({**turned({e: supply.get(e, []) for e in above}), "": ends}, ""))
+    loops = {e for e in above if e not in said and any(e in reach(supply, up) for up in supply[e])}
     return ends | loops, not loops
 
 
 def shut_offs(items, supply, pid):
     """The valves that each stop the water to the pipe `pid` on their own, nearest first."""
     origins = _origins(supply, pid)[0]
-    at = {p: [] for p in _reach(supply, pid) if items[p][0] == "pipes"}
+    at = {p: [] for p in reach(supply, pid) if items[p][0] == "pipes"}
     for vid, (kind, data, _) in sorted(items.items()):
         if kind == "valves" and isinstance(data.get("pipe"), str) and data["pipe"] in at:
             at[data["pipe"]].append(vid)
-    return [v for p, valves in at.items() if valves and origins.isdisjoint(_reach(supply, pid, p)) for v in valves]
+    return [v for p, valves in at.items() if valves and origins.isdisjoint(reach(supply, pid, p)) for v in valves]
 
 
 def slope(data):
@@ -95,7 +76,7 @@ def lines(items, eid):
     out = []
 
     def among(links, start):
-        rest = [e for e in _reach(links, start) if e != eid]
+        rest = [e for e in reach(links, start) if e != eid]
         return ", ".join(rest) or "nothing"
 
     def valve(vid):
@@ -114,12 +95,12 @@ def lines(items, eid):
                    + (", or ".join(map(valve, found)) or "no valve known")
                    + ("" if _origins(supply, pid)[1] else
                       "; water that goes round reaches it, and the spec does not say where that comes in"))
-    if start in supply and (kind not in FITTED or start in _turned(supply)):
-        out.append(f"feeds: {among(_turned(supply), start)}")
+    if start in supply and (kind not in FITTED or start in turned(supply)):
+        out.append(f"feeds: {among(turned(supply), start)}")
     if start in drains and kind != "valves":
         if kind == "pipes":
-            out.append(f"drains: {among(_turned(drains), start)}")
-        run = [p for p in _reach(drains, start) if items[p][0] == "pipes"]
+            out.append(f"drains: {among(turned(drains), start)}")
+        run = [p for p in reach(drains, start) if items[p][0] == "pipes"]
         out += [f"runs out through: {', then '.join(map(fall, run))}"] if run else []
     return out
 
@@ -128,8 +109,8 @@ def check(items, err):
     """`branch_of` keeps to one kind of water, hot water has a source, `supply` and `drain` name pipes of their kind, a pipe falls no
     further than it is long, and water that runs out through a drain comes in somewhere. Loops of `branch_of` are reported by the caller."""
     supply = _toward_street(items)[0]
-    back = _turned(supply)
-    fed = set(_reach({**back, "": [e for e, near in supply.items() if not near]}, ""))
+    back = turned(supply)
+    fed = set(reach({**back, "": [e for e, near in supply.items() if not near]}, ""))
     for eid, (kind, item, f) in sorted(items.items()):
         def say(key, why, item=item, f=f):
             err(f, item, key, why)
@@ -142,10 +123,10 @@ def check(items, err):
                     say("supply", f"{eid}.supply: {pid} is a drain: name it in `drain`, or correct what it `carries`")
             drain = _target(items, item.get("drain"), "pipes")
             for pid in supply[eid] if drain else []:
-                if pid in fed or pid not in supply or eid in _reach(supply, pid):  # a boiler of a sealed loop may have a drain of its own
+                if pid in fed or pid not in supply or eid in reach(supply, pid):  # a boiler of a sealed loop may have a drain of its own
                     continue
                 loop = _origins(supply, pid)[0]
-                fed.update(_reach({**back, "": loop}, ""))  # one report for a loop
+                fed.update(reach({**back, "": loop}, ""))  # one report for a loop
                 if sum(items[e][0] in FITTED for e in loop) == 1:  # it drinks what it gives; a sealed heating loop goes through more
                     say("supply", f"{eid}.supply: the water of {pid} only goes round ({', '.join(sorted(loop)[:8])}), yet {eid} lets it "
                                   "out through its `drain`: correct a `supply`, or add the pipe that feeds the loop")

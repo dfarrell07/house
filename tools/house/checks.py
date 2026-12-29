@@ -10,7 +10,7 @@ from collections import Counter, defaultdict
 from fractions import Fraction
 from itertools import chain, combinations, pairwise
 
-from . import ceilings, doors, furnishings, geometry, phase, roofs, stairs, units, walls, water
+from . import ceilings, doors, furnishings, geometry, links, phase, roofs, stairs, units, walls, water
 from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
@@ -390,21 +390,12 @@ def _panels(panels, circuits, err):
 
 
 def loops(items, key, err):
-    """Report each loop that the reference field `key` makes among `items` (id -> (item, file)), once, on the smallest id in it."""
-    done = set()
-    for start in sorted(items):
-        walk, at = {}, start  # the ids passed, in order
-        while at in items and at not in done and at not in walk:
-            walk[at] = None
-            at = items[at][0].get(key)
-        if at in walk:
-            loop = list(walk)[list(walk).index(at):]
-            first = loop.index(min(loop))
-            loop = loop[first:] + loop[:first]
-            item, f = items[loop[0]]
-            shown = loop if len(loop) <= 8 else [*loop[:8], "..."]
-            err(f, item, key, f"{loop[0]}.{key} loops back through " + " -> ".join([*shown, loop[0]]))
-        done.update(walk)
+    """Report each loop that the reference field `key`, one id or a list, makes among `items` (id -> (item, file)), on its smallest id."""
+    named = {eid: item.get(key) for eid, (item, _) in items.items()}
+    for loop in links.circles({eid: [to for to in (on if isinstance(on, list) else [on]) if to in items] for eid, on in named.items()}):
+        item, f = items[loop[0]]
+        shown = loop if len(loop) <= 8 else [*loop[:8], "..."]
+        err(f, item, key, f"{loop[0]}.{key} loops back through " + " -> ".join([*shown, loop[0]]))
 
 
 def _measurements(measurements, elements, err, kinds):
