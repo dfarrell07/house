@@ -36,7 +36,7 @@ error.
 schema_version: 1
 retired:
   - id: dev-oven
-    on: 2027-03-01   # optional
+    on: 2027-03-01   # optional, a date
     by: cs-kitchen   # optional, for example the change set that removed it
 ```
 
@@ -110,9 +110,10 @@ fridge on it stays, name the fridge's new circuit, or leave `circuit` out until 
 ## A new house
 
 `make new-house ID=<label> [NAME="Plain words"]` writes `houses/<id>/` with a `house.yml` that has a fresh uuid, a `retired.yml`
-and an empty `spec/rooms.yml`: no data and no keys. The id is a working label, never an address; the name is one to three words of
-letters. The owners then add the sealed bundles ([keys-runbook.md](keys-runbook.md)). With two houses the spec commands need
-`HOUSE=<id>` and the key commands (`seal`, `unlock`, `approve`, ...) `UNIT=<id>`.
+and an empty `spec/rooms.yml`: no data and no keys. The id is a working label, never an address. Besides `schema_version`, `id`
+and `uuid` a `house.yml` holds only a `name`, one to three words of letters, which may be left out, and [free keys](#free-keys).
+The owners then add the sealed bundles ([keys-runbook.md](keys-runbook.md)). With two houses the spec commands need `HOUSE=<id>`
+and the key commands (`seal`, `unlock`, `approve`, ...) `UNIT=<id>`.
 
 ## Plan geometry
 
