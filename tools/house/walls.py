@@ -216,6 +216,20 @@ def gap(opening, pieces):
     return [p for p in between(pieces, *span(opening, pieces)) if p.length() > LEAST]
 
 
+def clear(opening, pieces, others):
+    """That `gap` less what other walls fill of it from either jamb on, by its middle line. They are (pieces, half their thickness) each,
+    without their own openings."""
+    (low, high), cover = span(opening, pieces), []
+    ends = [between(pieces, at, at)[0].a for at in (low, high)]
+    for a, b, half in ((a, b, half) for line, half in others for piece in line for a, b, _ in piece.stretches()):
+        long = math.dist(a, b)
+        if long > LEAST and any(geometry.point_gap(p, a, b) < half for p in ends):
+            cover.append((_ground(a, b, ((b[0] - a[0]) / long, (b[1] - a[1]) / long), half), None))
+    for start, end in _covered(_stretches(pieces), geometry.FIT_SLACK_M, cover):
+        low, high = end if start - SAME < low < end else low, start if start < high < end + SAME else high
+    return [p for p in between(pieces, low, high) if p.length() > LEAST] or gap(opening, pieces)
+
+
 def solids(pieces, spans):
     """The stretches of the wall between its openings; one with no length is left out, unless it is the post at a bend."""
     out, at = [], 0.0
