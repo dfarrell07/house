@@ -169,6 +169,23 @@ class Furniture(Tree):
         self.assertEqual(decisions.RECOMMENDED["furnishing_detail"], "full")
 
 
+class Inventory(Tree):
+    def test_a_copy_that_does_not_load_is_refused(self):
+        item = "items:\n  - {id: it-1, name: x}\n"
+        for text, why in ((item, "a container or item belongs in sealed data only"), (item + "items: []\n", "duplicate key"),
+                          (item + "---\n" + item, "expected a single document"), ("a: [\n", "while parsing")):
+            for name in ("docs/copy.yml", "copy.YAML", "houses/copy.yml", "fixtures/copy.yml", "Houses/h/copy.yml"):
+                with self.subTest(name=name, text=text):
+                    self.paths.clear()
+                    self.write(name, text)
+                    self.one(why, layout="B")
+
+    def test_a_file_the_validator_reads_or_one_that_is_gone_is_not_reported_here(self):
+        self.write(f"{UNIT}/spec/a.yml", "a: 1\na: 2\n")
+        self.paths.add("docs/gone.yml")
+        self.one(None, layout="B")
+
+
 class Owners(Tree):
     def test_review_needs_both_owners_and_consent_guards_the_second(self):
         needs = "trust_review = A needs both owners on: *.recipients *.sealed-to"
