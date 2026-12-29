@@ -70,8 +70,8 @@ class Files(HouseCase):
 
     def test_what_is_not_strict_yaml_is_reported_with_its_line(self):
         for text, why in (("? [1]\n: 2\n", ":1: keys must be text"), ("a: 1\na: 2\n", ":2: duplicate key 'a'"),
-                          ("rooms:\n  - &a {id: rm-b}\n  - *a\n", ":3: aliases are not allowed"), ("a: 1\nn: !!set {address: null}\n", ":2: explicit tag"),
-                          ("n: !!int abc\n", ":1: explicit tag"), ("a:\n\tb: 1\n", r":2: while scanning for the next token, found character '\t'"),
+                          ("rooms:\n  - &a {id: rm-b}\n  - *a\n", ":3: aliases are not allowed"), ("a: 1\nn: !!set {address: null}\n", ":2: an explicit tag"),
+                          ("n: !!int abc\n", ":1: an explicit tag"), ("a: !<main-street> x\n", ":1: an explicit tag is not allowed"), ("a:\n\tb: 1\n", r":2: while scanning for the next token, found character '\t'"),
                           ("a: 1\nb\nc: 1\n", ":3: while scanning a simple key (line 2), could not find expected ':'"),
                           ("a: 1\nb: \"x\nc: 1\n", ":4: while scanning a quoted scalar (line 2), found unexpected end of stream"),
                           ("a: 1\n---\na: 1\n", ":2: expected a single document in the stream (line 1), but found another"),
@@ -92,6 +92,11 @@ class Files(HouseCase):
                 with self.edited("systems.yml", "circuit: cir-99", "circuit: 7"):
                     self.assertEqual(len(self.problems()), 2)
         self.one("dev-fridge.circuit", "no element 'cir-99'")
+        self.edit("systems.yml", "circuit: cir-99", "circuit: cir-07")
+        self.put("new.yml", "")
+        self.edit("structure.yml", "offset: 1 m\n    width: 1.2 m", "offset: 30 m\n    width: 1.2 m")
+        self.has("new.yml", "is empty")
+        self.has("op-n-window")
 
     def test_every_yaml_file_is_read_whatever_the_case_of_its_suffix_and_no_other(self):
         self.put("notes.txt", "rooms: not a spec")

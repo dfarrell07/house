@@ -75,7 +75,7 @@ def _compose_node(self, parent, index):
         raise yaml.composer.ComposerError(None, None, "aliases are not allowed", self.peek_event().start_mark)
     event = self.peek_event()
     if getattr(event, "tag", None):  # !!set, !!omap, !!int x ...: types the scan does not walk
-        raise yaml.composer.ComposerError(None, None, f"explicit tag {shown_name(event.tag)} is not allowed", event.start_mark)
+        raise yaml.composer.ComposerError(None, None, "an explicit tag is not allowed", event.start_mark)
     return yaml.SafeLoader.compose_node(self, parent, index)
 
 
@@ -330,11 +330,11 @@ def prefixes(kinds, sealed):
 
 class Check:
     """The elements of one file: every key must be declared, every value of the declared shape. `elements` holds the ids there are,
-    `complete` whether that is all of them: when a file could not be read, an id that is missing may be in it."""
+    and `missing` gathers the problems that say an id is not among them."""
 
-    def __init__(self, path, kinds, sealed, elements, problems, complete=True):
+    def __init__(self, path, kinds, sealed, elements, problems):
         self.path, self.kinds, self.sealed, self.elements, self.problems = path, kinds, sealed, elements, problems
-        self.complete = complete
+        self.missing = []
 
     def element(self, item, schema, label):
         """Check one element; returns it with None in the place of every value that has a problem."""
@@ -404,8 +404,9 @@ class Check:
         elif v not in self.elements:
             if v.split("-")[0] in prefixes(self.kinds, sealed=True):
                 self.err(line, label, "plain data cannot refer to a sealed kind")
-            elif self.complete:
+            else:
                 self.err(line, label, f"no element {shown_id(v)}")
+                self.missing.append(self.problems[-1])
         elif want not in (ANY, v.split("-")[0]):
             self.err(line, label, f"{shown_id(v)} is not a {want}- id")
 
@@ -521,8 +522,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
                  if p.name.lower().endswith(".toml") and p.relative_to(house_dir).parts[0] != "unlocked"]
 
     docs = [(f, document(f, problems)) for f in yaml_files(house_dir / "spec")]
-    complete = all(doc is not None for _, doc in docs)
-    rows, elements = list(_elements(docs, kinds, sealed, problems)), {}
+    missing, rows, elements = [], list(_elements(docs, kinds, sealed, problems)), {}
     for f, kind, _, item in rows:
         eid, prefix = item.get("id"), kinds[kind]["prefix"]
         if not is_id(eid, prefix):
@@ -535,9 +535,12 @@ def validate_house(house_dir, kinds, sealed_fields=()):
         problems.append(f"{elements[eid][2]}: id {shown_id(eid)} is retired in {RETIRED} and cannot be used again")
     for f, kind, i, item in rows:
         eid = item.get("id") if is_id(item.get("id"), kinds[kind]["prefix"]) else None
-        sound = Check(f, kinds, sealed, elements, problems, complete).element(item, kinds[kind], eid or f"{kind}[{i}]")
+        checked = Check(f, kinds, sealed, elements, problems)
+        sound = checked.element(item, kinds[kind], eid or f"{kind}[{i}]")
+        missing += checked.missing
         if eid and elements[eid][1] is item:
             elements[eid] = (kind, sound, f)
-    if complete:
-        checks.run(elements, lambda f, item, key, msg: problems.append(f"{at(f, item, key)}: {msg}"), kinds)
+    if any(doc is None for _, doc in docs):  # an id that is missing may be in the file that could not be read
+        problems = [p for p in problems if p not in missing]
+    checks.run(elements, lambda f, item, key, msg: problems.append(f"{at(f, item, key)}: {msg}"), kinds)
     return sorted(problems)
