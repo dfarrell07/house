@@ -6,7 +6,7 @@ from fractions import Fraction as F
 
 from support import KINDS, HouseCase, points, pts
 
-from tools.house import export, geometry, query, walls
+from tools.house import export, furnishings, geometry, query, walls
 
 CHORD = pts((0, 0), (4, 0))
 WALL = "    path: [[0 m, 0 m], [4 m, 0 m]]\n"  # wall-n-01, with the kitchen window at offset 1 m, 1.2 m wide
@@ -44,6 +44,16 @@ class Arcs(unittest.TestCase):
             self.assertLessEqual(flat, arc)
             self.assertGreater(flat, arc * (1 - 5e-4))
 
+    def test_the_flat_pieces_lie_within_a_few_millimetres_of_an_arc_of_any_size(self):
+        for chord, bulge, count in ((10, 0.15, 8), (20, 0.4, 13), (100, 1, 21), (4, 2, 32), (2.4, 0.4, 14), (4, 0.001, 2), (66, 33, 128), (200_000, 100_000, 128)):
+            a, b, s = (F(0), F(0)), (F(str(chord)), F(0)), F(str(bulge))
+            x, y, radius, *_ = geometry.circle(a, b, s)
+            flat = [(float(p), float(q)) for p, q in geometry.flatten([a, b], [s])]
+            self.assertEqual(len(flat) - 1, count, (chord, bulge))
+            if radius < 34:
+                off = max(radius - math.dist((x, y), ((p + u) / 2, (q + v) / 2)) for (p, q), (u, v) in zip(flat, flat[1:], strict=False))
+                self.assertLess(off, 0.0025, (chord, bulge))
+
     def test_a_curve_over_half_the_chord_or_too_many_curves_are_problems(self):
         for bulge, why in ((2, None), (F(21, 10), "at most half the chord"), (-F(21, 10), "at most half the chord"), (10**400, "at most half the chord"),
                            (F(1, 1000), None), (F(1, 1001), "under 1 mm"), (0, None)):
@@ -58,7 +68,7 @@ class Arcs(unittest.TestCase):
         self.assertTrue(geometry.corner_between(line, 0.5, 1.5, sagittas=[F(1, 10), F(0)]))
 
     def test_the_true_arc_is_checked_not_only_its_flattened_pieces(self):
-        # a 4 m chord bowing 1 m (19 pieces, none at the apex) against a segment 2 mm inside the true apex
+        # a 4 m chord bowing 1 m (21 pieces, none at the apex) against a segment 2 mm inside the true apex
         near = pts((0, 0), (4, 0), (4, F(-998, 1000)), (0, F(-998, 1000)))
         self.assertIsNone(geometry.polyline_problem(geometry.flatten(near, [F(1), F(0), F(0)])))
         self.assertTrue(geometry.curves_cross(near, [F(1), F(0), F(0)]))
@@ -191,6 +201,12 @@ class Walls(HouseCase):
         self.fine()
         self.edit("structure.yml", "bulges: [0.2 m]", "bulges: [-0.2 m]")  # bows into the room: the desk's back now crosses it
         self.has("fur-desk crosses the face of 'wall-n-03'")
+
+    def test_furniture_is_held_against_the_true_face_of_a_gently_bent_wall(self):
+        wall = {"path": [["0 m", "0 m"], ["10 m", "0 m"]], "bulges": ["0.15 m"], "thickness": "0.14 m"}  # 0.113 m up the page at 2.5 m
+        for y, crosses in (("0.22 m", False), ("0.2 m", True), ("-0.403 m", True), ("-0.45 m", False)):  # the back or the front of it
+            piece = furnishings.footprint({"at": ["2.5 m", y], "width": "0.4 m", "depth": "0.5 m"}, {})
+            self.assertEqual(any(furnishings._overlap_area(piece, box) > 1e-9 for box in furnishings._wall_boxes(wall)), crosses, y)
 
 
 class ExampleBay(HouseCase):

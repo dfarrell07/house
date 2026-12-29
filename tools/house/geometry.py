@@ -440,8 +440,10 @@ def near(path, outline, reach):
 # the chord to the middle of the arc. 0 is straight; positive bows to the left of the direction of travel as drawn on the page
 # (x right, y down), negative to the right. At most half the chord, so an arc is never more than half a circle.
 
-MAX_CURVES = 8  # curved segments per wall: each is drawn as up to ARC_STEPS short straight pieces, and the simplicity test is quadratic
-ARC_STEPS = 32  # pieces of a half circle; a smaller arc gets proportionally fewer
+MAX_CURVES = 8  # curved segments per wall: each is drawn as up to MAX_ARC_STEPS short straight pieces, and the simplicity test is quadratic
+ARC_STEPS = 32  # least pieces of a half circle; a smaller arc gets proportionally fewer
+ARC_GAP_M = 0.0025  # how far a piece may lie off its arc: as far as those of a half circle of 2 m radius do
+MAX_ARC_STEPS = 128  # enough for that up to a half circle of 33 m radius
 
 
 def bulges(wall, n_segments):
@@ -520,9 +522,10 @@ def circle(a, b, s):
 def flat_arc(a, b, arc):
     """The points along a `circle` over chord a-b that cut it in short straight pieces, a and b as they are.
 
-    A piece spans at most 180 / ARC_STEPS degrees, so it lies within 0.12 % of the radius of the arc."""
+    A piece spans at most 180 / ARC_STEPS degrees, and less on a wide arc, to lie within ARC_GAP_M of it (radius * angle² / 8)."""
     cx, cy, radius, first, sweep = arc
-    steps = max(2, math.ceil(abs(sweep) / math.pi * ARC_STEPS))
+    near = math.ceil(abs(sweep) * math.sqrt(radius / (8 * ARC_GAP_M)))
+    steps = max(2, math.ceil(abs(sweep) / math.pi * ARC_STEPS), min(near, MAX_ARC_STEPS))
     return [a, *((cx + radius * math.cos(first + sweep * k / steps), cy + radius * math.sin(first + sweep * k / steps))
                  for k in range(1, steps)), b]
 
