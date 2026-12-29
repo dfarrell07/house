@@ -487,7 +487,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
     """Return a sorted list of problems for one house directory (empty when it is valid)."""
     house_dir, sealed, problems = Path(house_dir), {s.lower() for s in sealed_fields}, []
     known_prefixes(prefixes(kinds, sealed=False))  # a sealed id is never repeated in plain output
-    for link in sorted([house_dir, *house_dir.rglob("*")]):  # a link would read a file from anywhere, and CI has none
+    for link in sorted([house_dir, house_dir / "house.yml", house_dir / RETIRED, house_dir / "spec", *(house_dir / "spec").rglob("*")]):  # states/ checks its own; a link would read a file from anywhere, and CI has none
         if link.is_symlink():
             problems.append(f"{link}: must not be a symlink")
     _identity(house_dir, sealed, problems)
