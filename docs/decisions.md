@@ -34,7 +34,7 @@ in [owner-decisions.md](owner-decisions.md).
 - 2026-12-16: Agents get no access to the inventory, neither reading nor changing it, everyday items included: `make inv`
   refuses a real house under an agent session and the bundle holds the owners' keys only. A tier agents may open is not
   built; asking for one means an owner loosening a deny rule, so it is the owners' call.
-- 2026-12-22: PRs 18 to 22 touched protected paths (AGENTS.md rule 7). Daniel told the house agent to merge them, as his own repo, so Ewelina's approval was not obtained; this records it and does not change the rule. A real house (the planned beach house, label 'Beach house', renameable) cannot pass `make check` until owner decision 1 (layout) is answered, so `make new-house` waits for that.
+- 2026-12-22: PRs 18 to 22 touched protected paths (AGENTS.md rule 7). The repository owner told the house agent to merge them, so the second owner's approval was not obtained; this records it and does not change the rule. A real house (the planned beach house, label 'Beach house', renameable) cannot pass `make check` until owner decision 1 (layout) is answered, so `make new-house` waits for that.
 - 2026-12-22: The glTF output of the example house and of its kitchen-reno state passes the Khronos glTF validator (gltf-validator from npm, run from a scratch folder: 0 errors, 0 warnings, 0 infos, 0 hints). A viewer render waits: no Blender here. The Trust check moved from pull_request_target (blocked by GitHub in public repositories since 2026-12-02) to workflow_run after CI (docs/trust.md).
 - 2026-12-22: Done (state checks): a change set may end with `checks:` (`id`, `field`, `is` lt|le|eq|ge|gt, `value`) on stored fields after its operations; quantities compare in SI, messages name ids and fields only (docs/spec-format.md). Not yet: checks on derived values.
 - 2026-12-22: Done (state checks on derived values): `state.yml` may carry `checks:` on the derived values of the finished state (`id`, `derived`, `is`, `value`; ratios are plain numbers, others carry a unit). Messages name ids and the derived name only.
@@ -48,8 +48,7 @@ in [owner-decisions.md](owner-decisions.md).
 - 2026-12-26: Done (the shell of the house): `up_to` on a wall, `slabs` and `ceilings`. A wall rises only to the roof it names; nothing is guessed from what is above it. In the 3D model a slab stays whole and the walls and stairs of its building give way; a stair that lacks a hole in it is shown, not refused. A ceiling is the underside of a roof over its room, the lower of two counts, and the room's volume and the check on furniture follow it. Not yet: vents, beams, footings.
 - 2026-12-26: Agents merge reviewed, green pull requests themselves, `tools/house/`, `schemas/` and most docs included, and the
   Trust approval check no longer asks for a signature there. Keys, sealing, the `Makefile`, the guard, hooks, CI, pins, the policy
-  and the trust check stay with the owners ([trust.md](trust.md)). Daniel decided this and told the house agent to merge PRs 48
-  to 52; Ewelina was not asked.
+  and the trust check stay with the owners ([trust.md](trust.md)). The repository owner decided
+  this and told the house agent to merge PRs 48 to 52; the second owner was not asked.
 - 2026-12-29: The repository owner's approval alone is enough for a protected change (owner decision 2: B); it no longer waits for
   the second owner. Agents still never approve one. The keys, who can open the sealed data, and decisions 3 and 5 are unchanged.
-  Daniel decided this.
