@@ -4,9 +4,10 @@ import unittest
 from fractions import Fraction as F
 from unittest import mock
 
-from support import HouseCase, pts
+from support import KINDS, HouseCase, pts
+from test_gltf import Model
 
-from tools.house import checks, geometry
+from tools.house import checks, geometry, gltf
 
 SQUARE = "[[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]"
 NORTH = "path: [[0 m, 0 m], [4 m, 0 m]]"  # of wall-n-01, with op-n-window at 1 m, 1.2 m wide, 0.9 m to 2.1 m high
@@ -166,6 +167,26 @@ class Openings(HouseCase):
         self.edit("structure.yml", "offset: 2.1 m", "offset: 2.2 m")
         self.beside("id: op-last, offset: 3 m, width: 0.5 m")
         self.one("op-last overlaps op-next on wall-n-01")
+
+    def test_one_may_stand_above_another(self):
+        self.edit("structure.yml", "    height: 2.4 m\n    path: [[0 m, 0 m], [4 m, 0 m]]\n", "    height: 4 m\n    path: [[0 m, 0 m], [4 m, 0 m]]\n")
+        above = "id: op-transom, wall: wall-n-01, form: window, offset: 2.4 m, width: 1.1 m"
+        others = ("id: op-door, wall: wall-n-01, form: door, offset: 2.5 m, width: 0.9 m, head: 2.1 m",
+                  "id: op-gable, wall: wall-n-01, form: window, offset: 1.2 m, width: 0.8 m, sill: 2.7 m, head: 3.5 m")
+        self.more("openings", f"{above}, sill: 2.1 m, head: 2.6 m", *others)  # op-gable is over the kitchen window
+        self.fine()
+        m = Model(gltf.render(self.house, KINDS))
+        self.assertAlmostEqual(m.volume("wall-n-01"), 0.14 * (4.14 * 4 - 1.2 * 1.2 - 0.9 * 2.1 - 1.1 * 0.5 - 0.8 * 0.8), places=4)
+        drawn = self.svg()
+        self.assertLess(drawn.index('"op-transom"'), drawn.index('"op-door"'))  # the lower one is on top
+        for sill in ("sill: 2.09 m, ", ""):  # left out, it is on the floor
+            self.more("openings", f"{above}, {sill}head: 2.6 m", *others)
+            self.one("op-door overlaps op-transom on wall-n-01")
+
+    def test_one_of_which_a_height_is_not_known_is_reported_once(self):
+        self.beside("id: op-next, offset: 1.5 m, width: 0.9 m, sill: low", "id: op-last, offset: 1.5 m, width: 0.2 m, sill: 1 m")
+        self.assertEqual(len([p for p in self.problems() if "op-next" in p]), 1)
+        self.has("op-last overlaps op-n-window")
 
     def test_a_long_opening_hides_nothing_behind_a_short_one(self):
         self.edit("structure.yml", "offset: 1 m\n    width: 1.2 m", "offset: 3.6 m\n    width: 0.2 m")

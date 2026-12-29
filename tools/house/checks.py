@@ -288,19 +288,22 @@ def _top(opening, wall, elements):
 
 
 def _openings_overlap(openings, err):
-    """Two openings on one wall may not share any stretch of it (touching edges are fine)."""
+    """Two openings on one wall may not share any of it (touching edges are fine, and so is one above the other). One whose `sill` or
+    `head` has a problem of its own is left out."""
     spans = defaultdict(list)
     for eid, (item, f) in openings.items():
-        offset, width = units.size(item, "offset"), units.size(item, "width")
-        if None not in (offset, width, item.get("wall")) and not _leaving(item):
-            spans[item["wall"]].append((offset, eid, offset + width, item, f))
+        offset, width, head = (units.size(item, key) for key in ("offset", "width", "head"))
+        sill = units.size(item, "sill") if "sill" in item else 0
+        if None not in (offset, width, sill, head, item.get("wall")) and not _leaving(item):
+            spans[item["wall"]].append((offset, eid, offset + width, sill, head, item, f))
     for wall, found in spans.items():
-        (_, far_id, far, _, _), *rest = sorted(found, key=lambda span: span[:2])  # `far_id` reaches furthest along the wall so far
-        for low, eid, high, item, f in rest:
-            if low < far:
-                err(f, item, "offset", f"{eid} overlaps {far_id} on {wall}")
-            if high > far:
-                far, far_id = high, eid
+        before = []  # those that reach past the start of the next one
+        for span in sorted(found, key=lambda span: span[:2]):
+            low, eid, _, sill, head, item, f = span
+            before = [one for one in before if one[2] > low]
+            if over := [one for one in before if one[3] < head and sill < one[4]]:
+                err(f, item, "offset", f"{eid} overlaps {max(over, key=lambda one: one[2])[1]} on {wall}")
+            before.append(span)
 
 
 def _orders(levels, err):

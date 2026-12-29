@@ -4,7 +4,7 @@ level's local frame, x to the right and y down the page (only `lines`, the walls
 import math
 from types import SimpleNamespace
 
-from . import doors, furnishings, geometry, phase, query, stairs, walls
+from . import doors, furnishings, geometry, phase, query, stairs, units, walls
 
 NOTE = "Schematic only: not for construction."
 LEAST = 0.45  # the smallest label, in font heights
@@ -40,7 +40,8 @@ def view(house_dir, house_name, kinds, level=None, state=None):
     flights = [(e, d) for e, d in query.of(elements, "stairs") if level in (d["level"], d["to"])]
     if not (rooms or lines or flights):
         raise DrawingError(f"level {level} has nothing to draw: no wall has a `path`, no room an `outline` and no stair meets it")
-    openings = [(e, d) for e, d in query.of(elements, "openings") if d["wall"] in lines]
+    openings = sorted(((e, d) for e, d in query.of(elements, "openings") if d["wall"] in lines),
+                      key=lambda o: -(units.size(o[1], "sill") or 0))  # a door is drawn over the window above it
     # rugs lie under everything, then from the floor up, so a piece on a desk is drawn over the desk
     pieces = sorted(((e, d) for e, d in query.of(elements, "furnishings") if d["room"] in dict(here)),
                     key=lambda p: (p[1]["form"] != "rug", _level_in_stack(p[1], elements), p[0]))
