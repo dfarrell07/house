@@ -339,7 +339,7 @@ from the wall.
   lamp. Pieces may overlap.
 - Under [ceilings](#ceilings) its top is held against those over its footprint, less 5 cm all round: an appliance, cabinet, desk,
   shelving, table or wardrobe against the lowest height there, any other form, such as a bed with its headboard at the high end,
-  against the highest. A built-in cut to the slope is `form: other`.
+  against the highest. So is every piece 10 cm deep or less. A built-in cut to the slope is `form: other`.
 - A piece to be demolished may also be left behind by a new outline, hole or height of its room.
 
 A real house says only what `furnishing_detail` allows (`policy.toml`; [owner-decisions.md](owner-decisions.md) 6). Until it is
