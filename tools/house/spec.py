@@ -94,6 +94,8 @@ def is_yaml(name):
 
 def yaml_files(folder):
     """Every YAML file under a folder at any depth, one that is called only `.yml` included. A link is never followed."""
+    if folder.is_symlink():
+        return []
     return sorted(p for p in folder.rglob("*") if is_yaml(p.name) and p.is_file() and not p.is_symlink())
 
 
@@ -485,7 +487,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
     """Return a sorted list of problems for one house directory (empty when it is valid)."""
     house_dir, sealed, problems = Path(house_dir), {s.lower() for s in sealed_fields}, []
     known_prefixes(prefixes(kinds, sealed=False))  # a sealed id is never repeated in plain output
-    for link in sorted([house_dir / "house.yml", *(house_dir / "spec").rglob("*")]):  # a link would read a file from anywhere, and CI has none
+    for link in sorted([house_dir, *house_dir.rglob("*")]):  # a link would read a file from anywhere, and CI has none
         if link.is_symlink():
             problems.append(f"{link}: must not be a symlink")
     _identity(house_dir, sealed, problems)

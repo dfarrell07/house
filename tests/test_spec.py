@@ -5,7 +5,7 @@ import subprocess
 import unittest
 from fractions import Fraction
 
-from support import ROOT, HouseCase
+from support import KINDS, ROOT, HouseCase
 
 from tools.foundation import policy
 from tools.house import __main__ as cli
@@ -102,6 +102,25 @@ class Files(HouseCase):
                     self.assertFalse([f for f in spec.yaml_files(self.house / "spec") if f.is_symlink() or f.parent.is_symlink()])
                 finally:
                     link.unlink()
+
+    def test_the_spec_folder_retired_yml_and_the_house_folder_may_not_be_links(self):
+        spec_dir, kept = self.house / "spec", self.tmp / "spec-real"
+        spec_dir.rename(kept)
+        spec_dir.symlink_to(kept)
+        self.has("spec: must not be a symlink")
+        self.assertEqual(spec.yaml_files(spec_dir), [])
+        spec_dir.unlink()
+        kept.rename(spec_dir)
+        retired, real = self.house / "retired.yml", self.tmp / "retired-real.yml"
+        retired.rename(real)
+        retired.symlink_to(real)
+        self.has("retired.yml: must not be a symlink")
+        retired.unlink()
+        moved = self.tmp / "house-real"
+        self.house.rename(moved)
+        self.house.symlink_to(moved)
+        self.assertTrue([p for p in spec.validate_house(self.house, KINDS) if "must not be a symlink" in p])
+        self.assertEqual(spec.yaml_files(self.house), [])
 
     def test_house_yml_may_not_be_a_link(self):
         real = self.house / "house.yml"
