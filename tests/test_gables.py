@@ -13,12 +13,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from support import KINDS, HouseCase  # noqa: E402
+from support import KINDS, SEALED, HouseCase  # noqa: E402
 from test_gltf import Model, overlaid  # noqa: E402
 from test_ifc import Building  # noqa: E402
 from test_roofs import ELL, SIX, roof  # noqa: E402
 
-from tools.house import geometry, gltf, ifc, quantities, walls  # noqa: E402
+from tools.house import geometry, gltf, ifc, quantities, states, walls  # noqa: E402
 
 TAN = math.tan(math.radians(30))
 END, EAVES = "[[0.07 m, 0.07 m], [0.07 m, 5.93 m]]", "[[0.07 m, 0.07 m], [7.93 m, 0.07 m]]"  # under the 8 m x 6 m of `roof`
@@ -202,8 +202,22 @@ class Checks(GableCase):
         self.refused("which is 2.40 m there", past, overhang="0.5 m", **window(offset="2 m"))
 
     def test_a_window_is_not_held_against_a_roof_nobody_measured(self):
-        for fields in ({"pitch": None}, {"eaves": None}, {"outline": None}, {"status": "demolish"}):  # it is there, whatever the roof
+        for fields in ({"pitch": None}, {"eaves": None}, {"outline": None}):
             self.assertEqual(self.build(wall(), openings=[WINDOW], **fields), [], fields)
+
+    def test_a_window_that_stays_is_not_held_up_by_a_roof_that_goes(self):
+        self.refused("op-0.head is above the top of wall-0, which is 2.40 m there at its lowest once roof-a is demolished", wall(),
+                     openings=[WINDOW], status="demolish")
+        self.assertEqual(self.build(wall(), openings=[{**WINDOW, "sill": "1 m", "head": "2.4 m"}], status="demolish"), [])
+        self.assertEqual(self.build(wall(status="demolish"), openings=[WINDOW], status="demolish"), [])  # it goes with its wall
+        self.assertEqual(self.build(wall(), openings=[WINDOW]), [])
+        change = self.house / "states" / "no-roof" / "changes" / "cs-no-roof.yml"
+        change.parent.mkdir(parents=True)
+        change.write_text("schema_version: 1\nintent: Take the roof off.\nrationale: It leaks.\noperations:\n"
+                          "  - {op: set, id: roof-a, expect: {status: null}, to: {status: demolish}}\n")
+        (change.parents[1] / "state.yml").write_text("schema_version: 1\nbase: as-built\nchanges: [cs-no-roof]\n")
+        [found] = states.validate_states(self.house, KINDS, SEALED)
+        self.assertIn("op-0.head is above the top of wall-0", found)
 
     def test_a_window_that_goes_is_held_against_the_roof_there_is_until_then(self):
         gone = [{**WINDOW, "status": "demolish"}]
