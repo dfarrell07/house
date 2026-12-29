@@ -127,7 +127,7 @@ class Guard(Repo):
                      ".copier-answers.yml", "AGENTS.md", "tools/__init__.py", "tools/house/x.RECIPIENTS", "tools/house/.gitattributes", "docs/.gitattributes",
                      "requirements-dev.txt", "ruff.toml", "sitecustomize.py", "docs/Trust.md",
                      "tools/house/Trust.py", "tools/house/tru\u017ft.py", "docs/foundation.md",
-                     "extra.recipients", "docs/a.recipients", "new-file.py", "tools/house/CLAUDE.md", "tests/CLAUDE.local.md", "docs/agents.md",
+                     "extra.recipients", "docs/a.recipients", "new-file.py", "tools/house/CLAUDE.md", "tests/CLAUDE.local.md", "docs/AGENTS.override.md", "tests/GEMINI.md", "docs/.codex/x.toml", "docs/agents.md",
                      "houses/x/.claude/settings.json", "tests/a/.Claude/hooks/x.py"):
             with self.subTest(path=path):
                 self.branch("b", {path: self.line("other")})
@@ -202,6 +202,11 @@ class Guard(Repo):
         self.branch("b", {"trust/approvers": self.line("owner").replace("owner", "Owner.One")})
         with self.assertRaisesRegex(trust.TrustError, "this change's trust/approvers.*name of a-z, 0-9, _ and -"):
             self.verdict()
+        kind, key = HardwareKey().line.split()[1:]
+        for line in (f"owner {kind} {key[:40]}\n", f"owner {kind} {self.line('owner').split()[2]}\n", f"owner {kind} {key[:-4]}AAAA\n"):
+            self.branch("cut", {"trust/approvers": line})
+            with self.assertRaisesRegex(trust.TrustError, "this change's trust/approvers"):
+                self.verdict()
         self.merge("b")
         self.branch("repair", {"trust/approvers": self.line("owner")})
         with self.assertRaisesRegex(trust.TrustError, "the base branch's trust/approvers"):
@@ -220,6 +225,8 @@ class Guard(Repo):
         ok, message = self.verdict()
         self.assertFalse(ok)
         self.assertIn(r"(x\n::notice::approved by owner\x1b[2K\ufffd)", message)
+        git(self.root, "config", "user.name", "t")
+        git(self.root, "config", "user.email", "t@example.invalid")
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed), self.assertRaisesRegex(trust.TrustError, "could not sign"):
             trust.sign(self.root, "main", "HEAD", self.keys / "none", allow_software=True)

@@ -35,6 +35,7 @@ HARDWARE = ("sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com")
 # beyond ASCII (look-alikes) are never free.
 FREE_DIRS = ("docs/", "fixtures/", "houses/", "schemas/", "tests/", "tools/house/")
 FREE_FILES = ("readme.md",)
+AGENTS = {"claude.md", "claude.local.md", ".claude", ".mcp.json", "agents.md", "agents.override.md", ".codex", "gemini.md", ".gemini"}
 # this check, and the documents an owner follows when changing keys or signing: rewriting one is as good as changing what it
 # describes
 NEVER_FREE = (SELF, "docs/trust.md", "docs/security.md", "docs/keys-runbook.md", "docs/guard.md", "docs/foundation.md",
@@ -69,7 +70,7 @@ def protected(path, mode="100644"):
         return True
     if name.endswith((".recipients", ".gitattributes")):
         return True
-    if ".claude" in name.split("/") or name.split("/")[-1] in ("claude.md", "claude.local.md", "agents.md"):
+    if AGENTS.intersection(name.split("/")):
         return True
     return not (name.startswith(FREE_DIRS) or name in FREE_FILES)
 
@@ -113,6 +114,28 @@ def changes(root, base, head):
     return changed, before, after
 
 
+def fields(data, count):
+    """The first `count` length-prefixed fields of an SSH blob, and what follows them. ValueError when it is cut off."""
+    out = []
+    for _ in range(count):
+        end = 4 + int.from_bytes(data[:4], "big")
+        if len(data) < max(end, 4):
+            raise ValueError("cut off")
+        out.append(data[4:end])
+        data = data[end:]
+    return out, data
+
+
+def usable(kind, text):
+    """Whether the base64 text is a whole public key of this kind."""
+    try:
+        parts, rest = fields(base64.b64decode(text, validate=True), {HARDWARE[0]: 3, HARDWARE[1]: 4}.get(kind, 2))
+    except ValueError:
+        return False
+    sizes = {HARDWARE[0]: [32], HARDWARE[1]: [8, 65]}.get(kind, [32])
+    return not rest and parts[0] == kind.encode() and [len(p) for p in parts[1:1 + len(sizes)]] == sizes
+
+
 def approvers(root, base, head, allow_software=False):
     """The allowed_signers lines of the base branch. Only hardware key types count, and the line is read as strictly as
     ssh-keygen reads it: no options, no patterns, no look-alike spaces. The head's lines are read first: once merged, one that
@@ -127,7 +150,7 @@ def approvers(root, base, head, allow_software=False):
             line = raw.decode("ascii", errors="replace")
             parts = line.split(" ")
             if not (line.isprintable() and line.isascii() and len(parts) >= 3 and re.fullmatch(r"[a-z0-9_-]+", parts[0])
-                    and parts[1] in kinds and re.fullmatch(r"[A-Za-z0-9+/]+=*", parts[2])):
+                    and parts[1] in kinds and usable(parts[1], parts[2])):
                 raise TrustError(f"{whose} {APPROVERS}: each line is `name sk-... key` (a name of a-z, 0-9, _ and -, a hardware key), "
                                  "single spaces, plain ASCII")
             out.append(" ".join(parts[:3]))
@@ -137,15 +160,6 @@ def approvers(root, base, head, allow_software=False):
 def touched(signature):
     """Whether a hardware key's signature says that the key was touched. ssh-keygen accepts one that says it was not, and has no
     option to refuse it. The answer is signed too, so it counts once ssh-keygen has verified the signature."""
-    def fields(data, count):
-        out = []
-        for _ in range(count):
-            end = 4 + int.from_bytes(data[:4], "big")
-            if len(data) < max(end, 4):
-                raise ValueError("cut off")
-            out.append(data[4:end])
-            data = data[end:]
-        return out, data
     armor = re.fullmatch(rb"-----BEGIN SSH SIGNATURE-----\n([A-Za-z0-9+/=\n]+)\n-----END SSH SIGNATURE-----\n?", signature)
     try:
         blob = base64.b64decode(armor[1].replace(b"\n", b""), validate=True) if armor else b""
@@ -263,7 +277,7 @@ def main(argv=None, root=None):
             if not re.fullmatch(r"[A-Za-z0-9._/-]+", args.head):
                 raise TrustError("that branch name has unusual characters; sign its commit id instead")
             commit = sign(root, args.base, args.head, args.key)
-            branch = args.head.removeprefix("origin/") if args.head.startswith("origin/") else "BRANCH"
+            branch = args.head.removeprefix("origin/") if args.head.startswith("origin/") else "<branch>"
             print(f"signed. Send it: git push origin {commit}:refs/heads/{branch}")
             return 0
         ok, message = check(root, args.base, args.head)
