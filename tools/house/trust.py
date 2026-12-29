@@ -16,6 +16,7 @@ if __name__ == "__main__" and not sys.flags.isolated:
     sys.exit("trust: run it with python3 -I, or a file beside it could stand in for a module it imports")
 
 import argparse
+import base64
 import hashlib
 import os
 import re
@@ -128,6 +129,29 @@ def approvers(root, base, allow_software=False):
     return out
 
 
+def touched(signature):
+    """Whether a hardware key's signature says that the key was touched. ssh-keygen accepts one that says it was not, and has no
+    option to refuse it. The answer is signed too, so it counts once ssh-keygen has verified the signature."""
+    def fields(data, count):
+        out = []
+        for _ in range(count):
+            end = 4 + int.from_bytes(data[:4], "big")
+            if len(data) < max(end, 4):
+                raise ValueError("cut off")
+            out.append(data[4:end])
+            data = data[end:]
+        return out, data
+    armor = re.fullmatch(rb"-----BEGIN SSH SIGNATURE-----\n([A-Za-z0-9+/=\n]+)\n-----END SSH SIGNATURE-----\n?", signature)
+    try:
+        blob = base64.b64decode(armor[1].replace(b"\n", b""), validate=True) if armor else b""
+        (*_, inner), rest = fields(blob[10:], 5)  # after "SSHSIG" and a version: key, namespace, reserved, hash, signature
+        (kind, _), state = fields(inner, 2)  # then a byte of flags, whose lowest bit is the touch, and a counter of 4
+    except ValueError:
+        return False
+    return (blob[:10] == b"SSHSIG\0\0\0\1" and not rest and kind.decode("ascii", errors="replace") in HARDWARE
+            and len(state) == 5 and bool(state[0] & 1))
+
+
 def verify(signed, signature, allowed):
     with tempfile.TemporaryDirectory() as tmp:
         sig, signers = Path(tmp, "sig"), Path(tmp, "signers")
@@ -137,6 +161,8 @@ def verify(signed, signature, allowed):
             done = subprocess.run(["ssh-keygen", "-Y", "verify", "-f", str(signers), "-I", name, "-n", NAMESPACE, "-s", str(sig)],
                                   input=signed, capture_output=True, timeout=60, check=False)
             if done.returncode == 0:
+                if any(line.split()[1] in HARDWARE for line in allowed) and not touched(signature):
+                    raise TrustError(f"{SIGNATURE} does not show a touch of the key: sign again, with a key that asks for one")
                 return name
     return None
 
