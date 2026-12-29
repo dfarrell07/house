@@ -11,20 +11,15 @@ from pathlib import Path
 
 from tools.foundation import policy, scan
 
-from . import spec
+from . import decisions, spec
 
-PLAIN_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]| (?! ))*[A-Za-z0-9]|[A-Za-z0-9]", re.ASCII)
-HOUSE_YML = """# {id}: a working label, not an address (docs/foundation.md section 3). Everything that identifies the place lives in
-# sealed bundles, never here.
-schema_version: 1
+# No comments: until the owners decide on the layout, a real house holds only the lines that decisions.py lists.
+HOUSE_YML = """schema_version: 1
 id: {id}
 uuid: {uid}
 name: '{name}'
 """
-RETIRED_YML = """# Ids that were removed and may never be used again (a new object gets a new id; docs/foundation.md section 5).
-schema_version: 1
-retired: []
-"""
+RETIRED_YML = "schema_version: 1\nretired: []\n"
 SPEC_YML = "schema_version: 1\n"
 
 
@@ -34,11 +29,11 @@ class NewHouseError(ValueError):
 
 def create(root, house_id, name=None):
     """Write houses/<id>/ with house.yml, retired.yml and an empty spec/; refuse a bad id or name or an existing house."""
-    if not isinstance(house_id, str) or not spec.SLUG.fullmatch(house_id):
-        raise NewHouseError(f"a house id is a lowercase slug (letters, digits, dashes), got {house_id!r}")
-    label = name if name is not None else house_id.replace("-", " ").capitalize() + " house"
-    if not PLAIN_NAME.fullmatch(label):
-        raise NewHouseError("the name is plain words: letters, digits, single spaces and dashes")
+    if not isinstance(house_id, str) or not spec.SLUG.fullmatch(house_id) or not decisions.IDENTITY_LINES.fullmatch(f"id: {house_id}"):
+        raise NewHouseError(f"a house id is a lowercase slug (letters, digits, dashes; at most 31), got {house_id!r}")
+    label = name if name is not None else " ".join(re.findall("[a-z]+", house_id)[:2]).capitalize() + " house"
+    if not decisions.IDENTITY_LINES.fullmatch(f"name: '{label}'"):
+        raise NewHouseError("the name is one to three words of plain letters, with single spaces")
     if scan.scan_text(label):
         raise NewHouseError("the name looks like a secret value; use plain words")
     root = Path(root)
