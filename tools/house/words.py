@@ -8,6 +8,7 @@ so this protects the computer that commits, not the repository. A finding never 
 import os
 import re
 import subprocess
+import unicodedata
 from pathlib import Path
 
 from tools.foundation import scan
@@ -28,17 +29,23 @@ class WordsError(ValueError):
     """The list or the repository could not be read; callers treat it as a refusal."""
 
 
+def _nfc(text):
+    """An accented letter may be stored as one character or as two (macOS file names): compare both as one."""
+    return unicodedata.normalize("NFC", text)
+
+
 def patterns(words):
     """One pattern per word, matching whole parts as the commit-message scan does (tools/foundation/scan.py)."""
     out = []
     for word in sorted(words, key=len, reverse=True):  # longest first, so masking never leaves half of a phrase
-        parts = [re.escape(x) for x in re.split(r"[-_\s.]+", word.strip()) if x]
+        parts = [re.escape(x) for x in re.split(r"[-_\s.]+", _nfc(word).strip()) if x]
         if parts:
             out.append(re.compile(scan.WORD_LEFT + GAP.join(parts) + scan.WORD_RIGHT, re.I))
     return out
 
 
 def mask(text, pats):
+    text = _nfc(text)
     for pattern in pats:
         text = pattern.sub("***", text)
     return text
@@ -46,6 +53,7 @@ def mask(text, pats):
 
 def hits(text, pats):
     """Line numbers of `text` that hold a word; a phrase that wraps counts where it starts."""
+    text = _nfc(text)
     out = set()
     for pattern in pats:
         line, seen = 1, 0
@@ -72,7 +80,7 @@ def screen_files(content_root, paths, words):
     out = []
     for path in sorted(paths):
         shown = mask(path, pats)
-        if shown != path:
+        if hits(path, pats):
             out.append(f"{shown}: the file name holds a private word")
         if path.lower().endswith(SKIP_SUFFIXES):
             continue
@@ -116,7 +124,7 @@ def screen_history(root, words):
         names = _git(root, "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "-m", "--first-parent", sha)
         for path in sorted({p for p in names.split("\0") if p}):
             shown = mask(path, pats)
-            if shown != path:
+            if hits(path, pats):
                 out.append(f"{short}: {shown}: the file name holds a private word")
             if path.lower().endswith(SKIP_SUFFIXES):
                 continue
