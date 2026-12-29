@@ -184,13 +184,16 @@ def check(root, base, head, allow_software=False):
     return True, f"approved by {name}: {named}"
 
 
-def sign(root, base, head, key):
+def sign(root, base, head, key, allow_software=False):
     """Sign `head` without checking it out, and add the signature as one commit on top of it. Returns that commit."""
     head = git(root, "rev-parse", "--verify", f"{head}^{{commit}}").decode().strip()
     changed, before, after = changes(root, base, head)
     wanted = [p for p in changed if p != SIGNATURE]
     if not wanted:
         raise TrustError("no protected file changes to approve")
+    allowed = approvers(root, base, allow_software)
+    if not allowed:
+        raise TrustError(f"{APPROVERS} of {base} lists no approver, so no signature counts yet: an owner merges this by hand")
     print(f"You are approving these changes of {head[:12]} against {base}:")
     for path in wanted:
         print(f"  {shown(path)}: {before.get(path, 'new')} -> {after.get(path, 'removed')}")
@@ -204,6 +207,8 @@ def sign(root, base, head, key):
                               check=False)
         if done.returncode:
             raise TrustError("ssh-keygen could not sign")
+        if verify(data.read_bytes(), Path(tmp, "manifest.sig").read_bytes(), allowed) is None:
+            raise TrustError(f"this key is not listed in {APPROVERS} of {base}, so the check would refuse: sign with one that is")
         # a private index: the working tree stays as it is, and no hook or file of the signed branch is run
         env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp, "index"))}
 

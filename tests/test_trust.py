@@ -98,7 +98,13 @@ class Repo(unittest.TestCase):
     def approve(self, key):
         git(self.root, "config", "user.name", "t")
         git(self.root, "config", "user.email", "t@example.invalid")
-        git(self.root, "reset", "-q", "--hard", trust.sign(self.root, "main", "HEAD", key))
+        git(self.root, "reset", "-q", "--hard", trust.sign(self.root, "main", "HEAD", key, allow_software=True))
+
+    def signed_by_hand(self, key):
+        """Commit a signature that `sign` itself would refuse to make."""
+        data = trust.manifest(*trust.changes(self.root, "main", "HEAD")[1:])
+        done = subprocess.run(["ssh-keygen", "-Y", "sign", "-f", str(key), "-n", trust.NAMESPACE], input=data, check=True, capture_output=True)
+        self.commit({trust.SIGNATURE: done.stdout.decode()})
 
     def merge(self, name):
         git(self.root, "switch", "-q", "main")
@@ -160,7 +166,7 @@ class Guard(Repo):
         git(self.root, "config", "user.name", "t")
         git(self.root, "config", "user.email", "t@example.invalid")
         git(self.root, "switch", "-q", "main")
-        commit = trust.sign(self.root, "main", "b", self.owner)
+        commit = trust.sign(self.root, "main", "b", self.owner, allow_software=True)
         self.assertEqual((self.root / READERS).read_text(), "age1a\n")
         self.assertFalse((self.root / trust.SIGNATURE).exists())
         ok, message = self.verdict(commit)
@@ -187,7 +193,7 @@ class Guard(Repo):
         self.assertIn(r"(x\n::notice::approved by owner\x1b[2K\ufffd)", message)
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed), self.assertRaisesRegex(trust.TrustError, "could not sign"):
-            trust.sign(self.root, "main", "HEAD", self.keys / "none")
+            trust.sign(self.root, "main", "HEAD", self.keys / "none", allow_software=True)
         self.assertNotIn("\n::notice", printed.getvalue())
 
     def test_a_hardware_key_must_be_touched(self):
@@ -215,12 +221,20 @@ class Guard(Repo):
             self.assertFalse(trust.touched(bad), bad)
 
     def test_an_unlisted_key_and_a_self_added_key_are_refused(self):
+        for files in ({READERS: "age1b\n"}, {"trust/approvers": self.line("other"), READERS: "age1b\n"}):
+            self.branch("b", files)
+            self.signed_by_hand(self.other)
+            self.assertIn("not a current signature", self.verdict()[1])
+
+    def test_signing_says_when_the_check_would_refuse(self):
+        self.branch("b", {"trust/approvers": self.line("other"), READERS: "age1b\n"})
+        with self.assertRaisesRegex(trust.TrustError, "not listed in trust/approvers of main"):
+            self.approve(self.other)
+        git(self.root, "switch", "-q", "main")
+        self.commit({"trust/approvers": "# none yet\n"})
         self.branch("b", {READERS: "age1b\n"})
-        self.approve(self.other)
-        self.assertFalse(self.verdict()[0])
-        self.branch("c", {"trust/approvers": self.line("other"), READERS: "age1b\n"})
-        self.approve(self.other)
-        self.assertFalse(self.verdict()[0])
+        with self.assertRaisesRegex(trust.TrustError, "no approver"):  # before the touch: no key is asked for
+            self.approve(self.keys / "none")
 
     def test_an_old_approval_cannot_be_replayed(self):
         self.branch("add", {READERS: "age1a\nage1b\n"})
