@@ -127,7 +127,7 @@ class Guard(Repo):
                      ".copier-answers.yml", "AGENTS.md", "tools/__init__.py", "tools/house/x.RECIPIENTS", "tools/house/.gitattributes", "docs/.gitattributes",
                      "requirements-dev.txt", "ruff.toml", "sitecustomize.py", "docs/Trust.md",
                      "tools/house/Trust.py", "tools/house/tru\u017ft.py", "docs/foundation.md",
-                     "extra.recipients", "docs/a.recipients", "new-file.py", "tools/house/CLAUDE.md", "docs/agents.md",
+                     "extra.recipients", "docs/a.recipients", "new-file.py", "tools/house/CLAUDE.md", "tests/CLAUDE.local.md", "docs/agents.md",
                      "houses/x/.claude/settings.json", "tests/a/.Claude/hooks/x.py"):
             with self.subTest(path=path):
                 self.branch("b", {path: self.line("other")})

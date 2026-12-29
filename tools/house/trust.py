@@ -69,7 +69,7 @@ def protected(path, mode="100644"):
         return True
     if name.endswith((".recipients", ".gitattributes")):
         return True
-    if ".claude" in name.split("/") or name.split("/")[-1] in ("claude.md", "agents.md"):
+    if ".claude" in name.split("/") or name.split("/")[-1] in ("claude.md", "claude.local.md", "agents.md"):
         return True
     return not (name.startswith(FREE_DIRS) or name in FREE_FILES)
 
@@ -263,7 +263,8 @@ def main(argv=None, root=None):
             if not re.fullmatch(r"[A-Za-z0-9._/-]+", args.head):
                 raise TrustError("that branch name has unusual characters; sign its commit id instead")
             commit = sign(root, args.base, args.head, args.key)
-            print(f"signed. Send it: git push origin {commit}:refs/heads/<the pull request's branch>")
+            branch = args.head.removeprefix("origin/") if args.head.startswith("origin/") else "BRANCH"
+            print(f"signed. Send it: git push origin {commit}:refs/heads/{branch}")
             return 0
         ok, message = check(root, args.base, args.head)
     except (TrustError, OSError, subprocess.SubprocessError) as e:
