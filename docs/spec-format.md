@@ -175,7 +175,7 @@ share a number.
   top, write the largest rectangle that fits.
 - It ends before the wall does (1 mm slack) and does not run across a bend: split the wall there. A point where the path runs
   straight on is no bend; one beside a curved segment always is.
-- Openings of a wall may touch, not overlap.
+- Openings of a wall may touch or stand one above the other, not overlap.
 
 ## Doors
 
