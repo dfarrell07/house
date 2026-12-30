@@ -1,6 +1,7 @@
 """`python3 -m tools.house <command>`: `check` is the gate that every hook, CI and `make check` runs; the others are in `--help`."""
 
 import argparse
+import gc
 import re
 import subprocess
 import sys
@@ -148,6 +149,7 @@ def warnings(root, paths):
 def _text(house, kinds, args, root, sealed):
     """What a command makes of a house, or of a future state of it, as text; a model goes to a file, and the text is its name."""
     if args.cmd == "study":
+        gc.disable()  # looking for what is no longer needed took a quarter of the time and found next to nothing
         return studies.render(house, kinds, sealed, args.study, args.members, args.verify)
     state = None if args.state == states.AS_BUILT else args.state
     view = states.derived_house(house, kinds, sealed, state)
