@@ -35,7 +35,8 @@ A real house may differ. The table says nothing about whether a brace or a bolt 
 ## With a tape
 
 1. **Where they stand.** Make a sketch from above and number the pilings. Measure from the middle of one to the middle of the next, both
-   ways, and both diagonals of the whole field: equal diagonals mean square corners. (`at`)
+   ways, and both diagonals of the whole field. Equal diagonals alone do not prove square corners (an isosceles trapezoid has them), so
+   check both pairs of opposite sides as well. (`at`)
 2. **How thick they are.** Two sides of each square one, with a long caliper, or once round a round one and divide by 3.14: just above
    the ground, where a brace meets it, and at the worst place. Rock the caliper to its smallest reading, measure twice, and let the second
    person not see the first numbers. Write down the smaller size and say so in `notes` where one is worn or tapers. (`width`, `depth`,
