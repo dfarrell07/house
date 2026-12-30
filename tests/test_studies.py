@@ -7,6 +7,7 @@ import random
 import re
 import subprocess
 import sys
+import types
 import unittest
 from unittest import mock
 
@@ -352,6 +353,19 @@ class Formulas(unittest.TestCase):
 
 
 class Assembly(unittest.TestCase):
+    def test_a_share_just_over_one_is_named_though_it_rounds_to_one(self):
+        """The row says 1 for 1.004, and the warning is of what is above 1."""
+        figure, broken = studies.BUCKLING["post"], studies.BENDING_IN.format("brace-a")
+        state = types.SimpleNamespace(clear=None, frame={"members": [], "joints": [], "missing": []}, why=[], lacks={}, look=[])
+        for share in (0.999, 1.0, 1.004, 1.5):
+            with self.subTest(share):
+                run = {studies.SIDEWAYS: (0.0, None), studies.SAG: (0.0, None), figure: (share, ("post-a", None)), broken: (share, ("brace-a", None))}
+                past, _ = studies._warnings({"loads": []}, {"as-built": state}, {"as-built": [run]})
+                said = [text for text in past if "post-a" in text or "brace-a" in text]
+                self.assertEqual(len(said), 3 if share > 1 else 0, said)  # the post, and the brace at best and in some run
+                if share == 1.004:
+                    self.assertTrue(all("1.004 " in text for text in said), said)
+
     def test_where_the_frame_ends_must_be_a_fixed_point(self):
         for more, paths, words in (
                 ({"on": None, "form": None}, {}, "nothing says what carries beam-a"),
