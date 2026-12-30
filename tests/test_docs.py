@@ -2,19 +2,20 @@
 checks beside the example house."""
 
 import re
+import shutil
 import unittest
 
 import yaml
 from support import KINDS, ROOT, SEALED, HouseCase
 
 from tools.foundation import policy
-from tools.house import export, query, spec, states, study_file
+from tools.house import export, query, spec, states, study_file, unmeasured
 
 DOCS = {ROOT / name: (ROOT / name).read_text() for name in policy.tracked(ROOT) if re.fullmatch(r"(docs/)?[^/]+\.md", name)}
 SPEC = {page.name: text for page, text in DOCS.items() if page.name.startswith("spec-")}
 TEXT = "\n".join(SPEC.values())
 YAML = re.findall(r"(?ms)^```ya?ml\n(.*?)^```$", TEXT)
-OTHER = {"retired", "changes", "operations", "checks", "assumptions", "loads"}  # what a block holds that is no example of a kind; each has a test below
+OTHER = {"buildings", "retired", "changes", "operations", "checks", "assumptions", "loads"}  # what a block holds that is no example of a kind; each has a test below
 UPSTAIRS = """\
 schema_version: 1
 levels:
@@ -90,6 +91,15 @@ class Examples(HouseCase):
                 (self.house / "spec" / "upstairs.yml").write_text(UPSTAIRS)
                 (self.house / "spec" / "docs.yml").write_text("schema_version: 1\n" + text)
                 self.fine()
+
+    def test_the_first_house_is_whole(self):
+        for path in self.house.iterdir():
+            path.unlink() if path.name == "retired.yml" else shutil.rmtree(path) if path.is_dir() else None
+        (self.house / "spec").mkdir()
+        (self.house / "spec" / "house.yml").write_text(blocks("buildings")[0])
+        self.fine()
+        self.assertEqual(unmeasured.render(self.house, KINDS), "")
+        self.assertLessEqual({"rm-kitchen", "wall-n", "op-window", "op-door", "fur-table"}, set(self.drawn()[1]))
 
     def test_the_example_of_a_state_holds(self):
         state = self.house / "states" / "kitchen-reno"

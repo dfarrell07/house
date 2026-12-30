@@ -17,9 +17,8 @@ What the tools make of the spec of a house ([spec-format.md](spec-format.md)): d
 
 They have this in common:
 
-- Each takes `HOUSE=<id>` and `STATE=<id>`, a [future state](spec-states.md) (`frame` has no `make` target yet: it
-  takes `--house` and `--state`; a study names its states itself), and refuses a spec that fails its checks. `LEVEL` may be left out
-  when there is one level.
+- Each takes `HOUSE=<id>` and `STATE=<id>`, a [future state](spec-states.md), and refuses a spec that fails its checks. Those without a
+  `make` target take `--house` and `--state` (a study names its states itself). `LEVEL` may be left out when there is one level.
 - To keep what goes to stdout: `mkdir -p build && make plan HOUSE=example > build/plan.svg`. Git ignores `build/`.
 - Sealed kinds and the inventory never appear, and nothing unmeasured is invented.
 - The same spec gives the same bytes, with no date or path in them, so a diff shows only real changes.
