@@ -72,10 +72,8 @@ for tandem breakers has fewer slots than spaces, so there it may name some that 
 In a US panel (240 V, with circuits of 120 V on it) each row is on the other leg than the row above: 1 and 2 on one, 3 and 4 on the other,
 5 and 6 on the first again, and both halves of a slot on the same. Two circuits that share a neutral belong on two legs, since on one
 their currents add up on that wire instead of cancelling out. `make show` of a circuit or a panel names those that are likely on one leg,
-and a breaker of 240 V whose two slots are. Where 2 is under 1 and not beside it, it goes by that as soon as two breakers of 240 V have two
-such numbers and none has two like 1 and 3. A single one may be a mistake: it names that breaker, and no shared neutrals.
-`make check` does not refuse this: panels differ, as some take a narrow breaker of 240 V in one slot, and a mistake that is there is worth
-writing down.
+and a breaker of 240 V whose two slots are. In a panel where 2 is under 1 and not beside it, it needs two breakers of 240 V with two such
+numbers to see that. `make check` does not refuse this: panels differ, and a mistake that is there is worth writing down.
 
 **This does not make a wire safe to touch.** The label of a breaker can be wrong, and so can this list. It knows only what is
 written: a second breaker, a borrowed neutral or a generator that nobody wrote down is not in it, and it does not say so. Two

@@ -22,13 +22,21 @@ make show ID=rm-kitchen HOUSE=example      # one element of the fictional house
 mkdir -p build && make plan HOUSE=example > build/plan.svg   # and its floor plan
 ```
 
+## What to read
+
 | To | Read |
 | --- | --- |
-| describe a house: start here | [A first house](docs/spec-format.md#a-first-house), then the rest of that page |
-| plan a future state | [docs/spec-states.md](docs/spec-states.md) |
-| measure posts, beams and braces under a house | [docs/measuring-supports.md](docs/measuring-supports.md) |
-| get drawings, models and tables out of it | [docs/outputs.md](docs/outputs.md) |
+| describe a house: start here | [A first house](docs/spec-format.md#a-first-house), then the rest of that page: what every kind shares, rooms, walls, openings, furniture |
+| write its stairs, roofs, slabs and ceilings | [docs/spec-shell.md](docs/spec-shell.md) |
+| write its posts, beams and braces | [docs/spec-supports.md](docs/spec-supports.md), and [docs/measuring-supports.md](docs/measuring-supports.md) to measure them |
+| write its breaker panels, circuits and appliances, and know what to turn off | [docs/spec-panels.md](docs/spec-panels.md) |
+| write its pipes, valves, drains and gas, and know what to shut | [docs/spec-water.md](docs/spec-water.md) |
+| know what is stored where | [docs/spec-inventory.md](docs/spec-inventory.md) |
+| plan changes | [docs/spec-states.md](docs/spec-states.md) |
+| compare plans under assumed loads, wind and water | [docs/spec-studies.md](docs/spec-studies.md); to check the numbers, [docs/study-methods.md](docs/study-methods.md) |
+| get drawings, models and tables | [docs/outputs.md](docs/outputs.md) |
 | know why it is built this way, and what was decided | [docs/foundation.md](docs/foundation.md), [docs/decisions.md](docs/decisions.md) |
 | settle what is still open | [docs/owner-decisions.md](docs/owner-decisions.md) |
 | know what is protected and how | [docs/security.md](docs/security.md), [docs/guard.md](docs/guard.md), [docs/trust.md](docs/trust.md) |
 | handle keys and backups | [docs/keys-runbook.md](docs/keys-runbook.md), [docs/restore-drill.md](docs/restore-drill.md) |
+| run an agent on a timer | [docs/runs.md](docs/runs.md) |
