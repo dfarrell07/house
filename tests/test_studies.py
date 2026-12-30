@@ -160,6 +160,19 @@ class Formulas(unittest.TestCase):
                 for got, wanted in zip(moved[f"post-{n}:1"], (-turn * y, FORCE / 4 / k + turn * x), strict=False):
                     self.assertAlmostEqual(got, wanted, delta=0.002 * FORCE / k)
 
+    def test_the_house_may_sway_less_than_what_stands_beside_it(self):
+        corners = {"a": (-2, -2), "b": (2, -2), "c": (-2, 2), "d": (2, 2), "porch": (5, 0)}
+        d = made(*((f"post-{n}", "pile", [(x, y, 0.0), (x, y, 2.0)], 0.2, 0.2, {}) for n, (x, y) in corners.items()), supports=[
+            (f"post-{n}:0", GROUND) for n in corners])
+        model = solve.assemble(d, {"wood": E}, depth=1.0, floors=[("slab-t", [f"post-{n}:1" for n in "abcd"])])
+        loads, k = Loads({"post-a:1": (4 * FORCE, 0, 0, 0, 0, 0), "post-porch:1": (3 * FORCE, 0, 0, 0, 0, 0)}, {}), 3 * E * 0.2**4 / 12 / 3.0**3
+        found = studies._figures(solve.settled(model, loads, solve.OWN), loads)
+        shift, turn = FORCE / k, 4 * FORCE * 2 / (k * 4 * 8)
+        for figure, value, of in (("largest sideways movement", 3 * FORCE / k, "post-porch"),
+                                  ("largest sideways movement of slab-t", math.hypot(shift + 2 * turn, 2 * turn), "slab-t")):  # a corner of it
+            self.near(found[figure][0], value)
+            self.assertEqual(found[figure][1], of)
+
     def test_how_far_the_end_of_a_beam_turns(self):
         beam = made(("beam-a", "beam", [(0, 0, 0), (4, 0, 0)], 0.05, 0.2, {}), supports=[("beam-a:0", {}), ("beam-a:1", {})])
         model = solve.assemble(beam, {"wood": E})

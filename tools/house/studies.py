@@ -787,6 +787,7 @@ SIDEWAYS, SAG, FORCE_IN, PRESSED, PULL, HELD, SLIDE, WEIGHT, ASIDE, *WATER = (
     "largest pull at one place on a support", "largest pull at one place where a part only rests",
     "largest sideways force at one place where a part only rests", "weight of all parts", "largest sum of the loads sideways",
     "largest push of the water on all posts", "largest push of the water on all braces")
+SWAY = "largest sideways movement of {}"  # a stiff floor
 BENDING = "largest bending stress in {}"  # an element, or `a` with a kind
 BUCKLING = {kind: f"largest push along a {kind} against what buckles it" for kind in ("post", "brace")}
 UNIT = {SIDEWAYS: ("mm", 1e3), SAG: ("mm", 1e3),
@@ -840,6 +841,8 @@ def _figures(solved, loads):
             seen(PULL if link.ends else HELD, max(up, 0.0), link.of)
             if link.rests:
                 seen(SLIDE, math.hypot(x, y), link.of)
+        elif model.held.get(link.a) == solve.PLATE:
+            seen(SWAY.format(link.of), math.hypot(*moved[link.b][:2]), link.of)
     return found
 
 
@@ -892,14 +895,14 @@ def _orders(columns, runs, every):
     return out
 
 
-def _measure_first(results, runs, labels):
+def _measure_first(results, runs, labels, floors):
     """What each assumption alone does between its low and its high end, as a share of the figure at the best numbers, in the state where
     that is most; the one that does most first, and none that does less than 1%."""
     out = []
     for label in labels:
         low, high = (runs.index({**runs[0], label: end}) for end in ("low", "high"))
         shares = {figure: max(abs(found[high][figure][0] - found[low][figure][0]) / found[0][figure][0] for found in results.values())
-                  for figure in (SIDEWAYS, BENDING.format("a pile"), BENDING.format("a post"), HELD)
+                  for figure in (SIDEWAYS, *map(SWAY.format, floors), BENDING.format("a pile"), BENDING.format("a post"), HELD)
                   if all(found[0].get(figure, (0.0,))[0] > 0 for found in results.values())}
         if (most := max(shares.values(), default=0.0)) >= 0.01:
             out.append((-most, label, {figure: _short(share, 2, 0.005) for figure, share in shares.items()}))
@@ -954,7 +957,7 @@ def _worked_out(state, doc, given, runs, second):
 
 def _row(figure, column):
     """The range of a figure over the runs, the first of which is the best."""
-    unit, times = UNIT.get(figure, (SHARE, 1.0))
+    unit, times = UNIT.get(figure) or (UNIT[SIDEWAYS] if figure.startswith(SWAY.format("")) else (SHARE, 1.0))
     least, (best, _), most = min(value for value, _ in column), column[0], column[0]
     for one in column:
         most = one if _more(one[0], most) else most
@@ -1042,7 +1045,8 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
            "name": doc.get("name"), "use": USE,
            **({"above_the_water": {s: state.clear for s, state in held.items()}} if bed is not None else {}),
            **({"warnings": said} if (said := _warnings(doc, held, results)) else {}),
-           **({"measure_first": _measure_first(results, runs, [one for one, row in _labels(doc) if one in wide and "kind" not in row])}
+           **({"measure_first": _measure_first(results, runs, [one for one, row in _labels(doc) if one in wide and "kind" not in row],
+                                               [row["on"] for row in doc.get("stiff_floors", [])])}
               if results and not every and not members else {}),
            "touches_without_a_link": {s: state.touching for s, state in held.items()},
            **({"gaps_with_braces": {s: state.gaps for s, state in held.items()}} if any(state.gaps for state in held.values()) else {}),
