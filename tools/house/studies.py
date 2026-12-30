@@ -270,7 +270,9 @@ def _figures(solved, loads):
     for link in model.links:
         if link.ends or link.rests:
             x, y, up, *_ = solve.hold(link, model.at, moved)
-            seen(PULL if link.ends else HELD, max(up, 0.0), link.of)
+            for there, figure in ((link.ends, PULL), (link.rests, HELD)):  # one that is fastened to the ground and rests on it is both
+                if there:
+                    seen(figure, max(up, 0.0), link.of)
             if link.rests or link.beside:  # a ledger on a wall, which the wind pulls off it
                 seen(SLIDE if link.rests else OFF, math.hypot(x, y), link.of)
         elif model.held.get(link.a) == solve.PLATE:
