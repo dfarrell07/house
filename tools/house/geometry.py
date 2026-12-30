@@ -115,6 +115,12 @@ def cross(o, a, b):
     return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
 
 
+def middle(rings):
+    """The centre of what convex `rings` cover."""
+    parts = [(abs(cross(ring[0], b, c)), ring[0], b, c) for ring in rings for b, c in zip(ring[1:], ring[2:], strict=False)]
+    return [sum(twice * (a[k] + b[k] + c[k]) for twice, a, b, c in parts) / 3 / sum(twice for twice, *_ in parts) for k in (0, 1)]
+
+
 def bend(before, after):
     """The tangent of half the turn from one direction to the next, positive when it turns from +x toward +y; huge when it folds back."""
     (ux, uy), (vx, vy) = before, after

@@ -29,7 +29,7 @@ direction.
   optional. Write the same number twice for one that is known. Nothing has a default: a state that needs an assumption the file
   does not give gets no figures.
 - Its units, beside those of the [spec](spec-format.md#units): `Pa`, `kPa`, `MPa`, `GPa`, `psi` and `psf`; `N`, `kN` and `lbf`; `kN/m`,
-  `kN/mm` and `lbf/in`; `kg/m3` and `lb/ft3`.
+  `kN/mm` and `lbf/in`; `kg/m3` and `lb/ft3`; `m/s`, `km/h` and `mph`.
 - `stiffness` and `bending_limit` are of the wood or the steel, for the `materials` listed, as `material` has them in the spec.
   `joint_stiffness` is the force that shifts the two parts of a bolted joint a certain way against each other. `fixed_depth` is how far
   below the ground a pile is held as if cast in, which stands for the soil. A pile known to end above that depth gets no figures.
@@ -58,8 +58,8 @@ direction.
 - Two loads of a kind on the same element each need a `name`, such as `boards` and `people`, or a push from the left and a larger one from
   the right.
 - `stiff_floors` keep the places where their beams rest together, as a sheet of plywood would. Without one, each beam gets its share of
-  a push and hands on none, so that braces under one side of the house help the other side too little. If in doubt, make a study
-  with and one without.
+  a push and hands on none, so that braces under one side of the house help the other side too little. Which braces look best may hang on
+  this, so make a study with and one without: a load `down` of 0 kN on the floor keeps it in the second.
 
 The same deck by its own weight, with people on it or with a storm under it:
 
@@ -72,6 +72,38 @@ loads:
   - {kind: down, on: slab-deck, case: party, low: 0 kPa, high: 4 kPa, source: "guess: people"}
   - {kind: up, on: slab-deck, case: storm, low: 0.5 kPa, high: 1.5 kPa, source: "guess: wind under the boards"}
 ```
+
+## Wind
+
+One line is the wind on a house on posts or piles, for a study of how to brace it. It names no wall and no direction, and goes with
+`kind: weight`, for without that the pulls are too large:
+
+```yaml
+loads:
+  - {kind: weight}
+  - {kind: wind, low: 45 m/s, high: 60 m/s, terrain: sea, source: "guess: a hurricane"}
+```
+
+- The speed is a 3 second gust 10 m above open flat ground; that of a forecast or a hurricane category is a mean of a minute, and lower.
+  `terrain` is what the wind comes over: `sea`, `open` or `suburban`. A `case` goes with it as with any load.
+- It blows from the four ways that the house faces, each solved by itself: `wind toward 0 deg` in `cases`. For each state the forces are
+  worked out from the state's own outer walls, roofs, raised floors, posts and braces, so that a brace brings its own:
+  `largest sum of the loads sideways` shows how much. A state that takes out an outer wall, or two that face each other, gets no figures,
+  for what the wind does inside such a house is not counted.
+- Like a weight it is that of the parts linked to what other loads or the `stiff_floors` are on, so name the raised floor there.
+- Its coefficients are two more ranges, so that a study has nine others before it no longer tries all combinations. `wind_sideways` goes
+  from the least to the most push for all walls, posts, braces and the slopes that the wind blows up, and `wind_lift` from the least to
+  the most lift for all other roofs and the undersides of all floors: less lift with more push is tried, and the reverse, but not a roof
+  that is sucked up over a floor that is sucked down.
+- Of an outside surface that has no figures, such as a porch roof, the wind is not counted. Where all states lack the same, `warnings`
+  names it. A state that lacks what another does not gets no figures, for it would seem better than it is: `no_figures_because` says
+  what to measure or to link.
+
+It leaves out much that an engineer has to add, such as a wind along a diagonal, which can bend square piles about a third more, water, and what tears off at the edges: see where its
+numbers come from and what they do not cover in [outputs.md](outputs.md#wind), and check them with
+`.venv/bin/python -m tools.house wind`, which prints the force on each part.
+
+## The answer
 
 ```text
 .venv/bin/python -m tools.house study --house example --study deck-post
@@ -105,9 +137,13 @@ It then says for each state between which numbers each figure lies, and at `best
 - The figures are the largest movement sideways and down of the posts and beams, not of the braces, which sag and slip in their bolts
   where the house does not move; the largest bending stress for each kind of part, braces too, and each element as a share of
   `bending_limit` (above 1 the assumed load goes past the assumed limit), the largest force along a brace, the largest push along a post,
-  the largest pull on a support and, where the study has a weight, that of all parts. The largest pull and the largest sideways force where
+  the same along a post and a brace as a share of what buckles it, the largest pull on a support and, where the study has a weight, that of all parts. The largest pull and the largest sideways force where
   a part only rests say how hard something must be held down or kept from sliding there: the model holds it, and the house may not. Each is
   for one place, the worst, and not the sum: a beam rests on each of its posts, and along a wall about every half metre.
+- What buckles a post or a brace is Euler's load, pi^2 E I / L^2, about its weaker axis, with the `stiffness` of the run as E and, as L,
+  what is free between two places where it meets other parts or is held, with its ends taken as pinned. That reads high for a post whose
+  top can sway: a quarter or less may do. Past 1 `warnings` names the worst part, for the model lets it carry on. Try a slender
+  diagonal as `pulls_only` then, which counts for nothing when pushed.
 - `ranking` has the order of the states for each figure, smallest first, `=` for less than 1% apart, and in how many runs. More than
   one order means that the guesses decide it: `when`, where all combinations were solved, names the ends that go with each. That is what to
   measure first.

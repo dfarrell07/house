@@ -37,6 +37,7 @@ class Units(unittest.TestCase):
             "force": {"N": 1, "kN": 1000, "lbf": si("1 lb") * Fraction("9.80665")},
             "stiffness": {"kN/m": 1000, "kN/mm": 10**6, "lbf/in": si("1 lbf") / si("1 in")},
             "density": {"kg/m3": 1, "lb/ft3": si("1 lb") / si("1 ft") ** 3},
+            "speed": {"m/s": 1, "km/h": Fraction(1000, 3600), "mph": 5280 * si("1 ft") / 3600},
             "current": {"A": 1}, "voltage": {"V": 1}, "power": {"W": 1, "kW": 1000}, "apparent_power": {"VA": 1, "kVA": 1000}, "angle": {"deg": 1},
             "temperature": {"K": 1, "degC": 1 + Fraction("273.15"), "degF": (1 + Fraction("459.67")) / Fraction("1.8")}}
         self.assertEqual({dim: {unit: si(f"1 {unit}") for unit, (its, _) in units.UNITS.items() if its == dim} for dim in units.DIMENSIONS}, defined)

@@ -14,7 +14,7 @@ DOCS = {ROOT / name: (ROOT / name).read_text() for name in policy.tracked(ROOT) 
 SPEC = {page.name: text for page, text in DOCS.items() if page.name.startswith("spec-")}
 TEXT = "\n".join(SPEC.values())
 YAML = re.findall(r"(?ms)^```ya?ml\n(.*?)^```$", TEXT)
-OTHER = {"retired", "changes", "operations", "checks", "assumptions"}  # what a block holds that is no example of a kind; each has a test below
+OTHER = {"retired", "changes", "operations", "checks", "assumptions", "loads"}  # what a block holds that is no example of a kind; each has a test below
 UPSTAIRS = """\
 schema_version: 1
 levels:
@@ -100,8 +100,9 @@ class Examples(HouseCase):
     def test_the_example_of_a_study_is_that_of_the_example_house(self):
         (shown, weighed), path = blocks("assumptions"), self.house / "studies" / "deck-post.yml"
         self.assertEqual(yaml.safe_load(shown), yaml.safe_load(path.read_text()))
-        path.write_text(shown[:shown.index("loads:")] + weighed.removeprefix("assumptions:\n"))
-        self.assertEqual(studies.validate_studies(self.house, KINDS, SEALED), [])
+        for more in (weighed.removeprefix("assumptions:\n"), blocks("loads")[-1] + shown[shown.index("stiff_floors:"):]):
+            path.write_text(shown[:shown.index("loads:")] + more)
+            self.assertEqual(studies.validate_studies(self.house, KINDS, SEALED), [])
 
     def test_a_retired_id_is_written_as_shown(self):
         (self.house / "retired.yml").write_text(blocks("retired")[0])

@@ -1,0 +1,509 @@
+"""Wind: the pressure, the coefficients against published examples, and a box on piles worked out by hand, alone and in a study."""
+
+import math
+import re
+import shutil
+import tempfile
+import unittest
+from itertools import product
+from pathlib import Path
+from unittest import mock
+
+from support import KINDS, SEALED, HouseCase
+
+from tools.house import query, solve, spec, studies, wind
+from tools.house.frame import less
+
+WAYS = {"as drawn": lambda x, y: (x, y), "mirrored": lambda x, y: (-x, y), "turned": lambda x, y: (-y, x),
+        "askew": lambda x, y: (0.8 * x - 0.6 * y, 0.6 * x + 0.8 * y)}
+ASKEW = math.degrees(math.atan2(0.6, 0.8))
+GABLE = "form: gable, low_side: 1, eaves: 3 m, pitch: {:g} deg"  # the ridge runs along x
+SHED = "form: shed, low_side: 4, eaves: 3 m, pitch: {:g} deg"  # rises along x
+
+
+def box(way="as drawn", roof="form: flat, eaves: 3 m", up_to=(), floor="2.5 m"):
+    """A room of 8 m by 6 m and 3 m high whose floor is 2.5 m above the ground, on four piles of 0.3 m with a brace between two of them;
+    the piles stand nearer its left side. The walls `up_to` go up to the roof. Returns its folder."""
+    def at(*points):
+        return ", ".join("[{:.7g} m, {:.7g} m]".format(*WAYS[way](x, y)) for x, y in points)
+
+    corners = (0, 0), (8, 0), (8, 6), (0, 6)
+    house = Path(tempfile.mkdtemp()) / "box"
+    (house / "spec").mkdir(parents=True)
+    (house / "house.yml").write_text("schema_version: 1\nid: box\nuuid: 5a0c0d6e-58f4-4f0b-9a30-3f3a5b1d7c11\nname: Box\n")
+    walls = "".join(f"  - {{id: wall-{n}, level: lv-1, bounds: [rm-1], thickness: 0.2 m, height: 3 m, on: [slab-1], path: [{at(a, b)}]"
+                    f"{', up_to: roof-1' if n in up_to else ''}}}\n"
+                    for n, (a, b) in enumerate(zip(corners, corners[1:] + corners[:1], strict=True)))
+    piles = "".join(f"  - {{id: post-{n}, level: lv-1, form: pile, at: {at(p)}, width: 0.3 m, depth: 0.3 m, top: -0.2 m, ground: -2.5 m, "
+                    f"material: pine}}\n"
+                    for n, p in enumerate(((1, 1), (5, 1), (5, 5), (1, 5))))
+    (house / "spec" / "box.yml").write_text(f"""schema_version: 1
+buildings:
+  - {{id: bld-1, name: Box}}
+levels:
+  - {{id: lv-1, name: Floor, building: bld-1, order: 1, elevation: {floor}}}
+rooms:
+  - {{id: rm-1, level: lv-1, name: Room, height: 3 m, outline: [{at(*corners)}]}}
+walls:
+{walls}roofs:
+  - {{id: roof-1, level: lv-1, outline: [{at(*corners)}], {roof}}}
+slabs:
+  - {{id: slab-1, level: lv-1, form: floor, thickness: 0.2 m, outline: [{at(*corners)}], on: [post-0, post-1, post-2, post-3]}}
+posts:
+{piles}braces:
+  - {{id: brace-1, level: lv-1, path: [{at((1, 1), (5, 1))}], heights: [-2.5 m, -0.2 m], width: 0.1 m, depth: 0.05 m, ties: [post-0, post-1],
+     material: pine}}
+""")
+    return house
+
+
+MISSING = "{:.1f} m of outer wall are missing on one side or two: not in the spec, named here, or a roof is there"
+
+
+def edit(house, old, new, count=-1):
+    path = house / "spec" / "box.yml"
+    text = path.read_text()
+    assert old in text, old
+    path.write_text(text.replace(old, new, count))
+
+
+def parts(house):
+    return wind.parts(query.plain_index(house, KINDS))["bld-1"]
+
+
+def place(house):
+    return wind.place(query.plain_index(house, KINDS))["bld-1"]
+
+
+def whole(house, toward):
+    """(what each part gets, and of these the range of the sum of) the force along the wind, the lift and the moment that tips the house, at a
+    pressure of 1."""
+    (x, y, ground), _ = place(house)
+    dx, dy, rows, sums = math.cos(math.radians(toward)), math.sin(math.radians(toward)), [], {which: [[0] * 3, [0] * 3] for which in wind.RANGES}
+    for part, faces, which, ends, pushes in wind.forces(parts(house)[0], ground, toward):
+        rx, ry, rz = less(part["at"], (x, y, ground))
+        found = [(a * dx + b * dy, up, rz * (a * dx + b * dy) - (rx * dx + ry * dy) * up) for a, b, up in pushes]
+        rows.append({"element": part["element"], "faces": faces.split(",")[0], "area": part.get("area"), "at": tuple(part["at"]), "range": which,
+                     "coefficient": tuple(ends), "found": found})
+        sums[which] = [[a + b for a, b in zip(*two, strict=True)] for two in zip(sums[which], found, strict=True)]
+    every = [[a + b for a, b in zip(*two, strict=True)] for two in product(*sums.values())]
+    return rows, {key: (min(v), max(v)) for key, v in zip(("along", "lift", "tips"), zip(*every, strict=True), strict=True)}
+
+
+def one(rows, element):
+    (found,) = (row for row in rows if row["element"] == element)
+    return found
+
+
+class Pressure(unittest.TestCase):
+    def test_the_pressure_of_a_speed(self):
+        self.assertAlmostEqual(wind.HALF_AIR * 50 ** 2, 1532.5)
+        self.assertAlmostEqual(wind.exposure(10, "open"), 1.0)
+        # by EN 4.3 to 4.5: (kr ln(z / z0))2 (1 + 7 / ln(z / z0)), with kr 0.156, 0.19 and 0.2154 and z0 0.003, 0.05 and 0.3 m
+        for terrain, height, there in (("sea", 10, 2.98), ("open", 10, 2.35), ("suburban", 10, 1.71), ("sea", 1, 1.81), ("suburban", 5, 1.28)):
+            self.assertAlmostEqual(wind.profile(height, *wind.TERRAIN[terrain]), there, 2, (terrain, height))
+        for terrain, least in (("sea", 1), ("open", 2), ("suburban", 5)):  # no slower below
+            self.assertEqual(wind.exposure(least / 2, terrain), wind.exposure(least, terrain))
+            self.assertLess(wind.exposure(least, terrain), wind.exposure(least * 1.1, terrain))
+
+    def test_the_peak_pressure_of_a_published_example(self):
+        # structuralbasics.com/how-to-calculate-the-wind-load-of-a-pitched-roof: 24 m/s, air of 1.25 kg/m3, roughness 0.3 m, 6 m up:
+        # kr = 0.215, cr = 0.65, Iv = 0.334, vm = 15.5 m/s and a peak velocity pressure of 0.5 kN/m2
+        log = math.log(6 / 0.3)
+        self.assertAlmostEqual(0.19 * (0.3 / 0.05) ** 0.07, 0.215, 3)
+        self.assertAlmostEqual(1 / log, 0.334, 3)
+        self.assertAlmostEqual(0.5 * 1.25 * 24 ** 2 * wind.profile(6, 0.3, 5), 500, delta=1)
+        self.assertAlmostEqual(0.5 * 1.25 * 15.5 ** 2 * (1 + 7 * 0.334), 500, delta=2)
+
+    def test_the_coefficients_of_a_published_example(self):
+        # skyciv.com/docs/tech-notes/loading/en-1991-1-4-wind-load-calculation-example, table 5: 10.973 m high, 19.507 m deep, a roof of
+        # 3 in 16, 838.80 Pa: walls D 622.11 and E -321.54 Pa, roof H -361.86 and 94.28, J -691.84 and 73.48
+        q, pitch = 838.80, math.degrees(math.atan(3 / 16))
+        for found, there in zip(wind.between(wind.WALLS, 10.973 / 19.507), (622.11, -321.54), strict=True):
+            self.assertAlmostEqual(found * q, there, delta=0.05)
+        up_low, up_high, down_low, down_high, *_ = wind.between(wind.GABLE, pitch)
+        for found, there in ((up_low, -361.86), (up_high, 94.28), (down_low, -691.84), (down_high, 73.48)):
+            self.assertAlmostEqual(found * q, there, delta=0.05)
+
+    def test_between_the_rows_and_beyond_them(self):
+        self.assertEqual(wind.between(wind.WALLS, 0.1), [0.7, -0.3])
+        self.assertEqual(wind.between(wind.WALLS, 9), [0.8, -0.7])
+        self.assertEqual(wind.between(wind.WALLS, 3), [0.8, -0.6])
+
+
+def square(high, deep):
+    """The coefficients of the windward and the leeward wall of a house from 0.25 to 1 times as high as it is deep."""
+    way = (high / deep - 0.25) / 0.75
+    return 0.7 + 0.1 * way, -0.3 - 0.2 * way
+
+
+BOX = square(5.5, 8.2)  # from outside to outside
+
+
+class BoxCase(unittest.TestCase):
+    def house(self, *args, **kwargs):
+        house = box(*args, **kwargs)
+        self.addCleanup(shutil.rmtree, house.parent)
+        self.assertEqual(spec.validate_house(house, KINDS, SEALED), [])
+        return house
+
+
+class Box(BoxCase):
+    def test_a_box_on_piles_by_hand(self):
+        rows, found = whole(self.house(), 0)
+        by = {(row["element"], row["faces"]): row for row in rows}
+        front, back = BOX
+        self.assertEqual({k: (round(v["area"], 6), v["coefficient"]) for k, v in by.items() if k[0] not in ("wall-0", "wall-2") and v["area"]}, {
+            ("wall-3", "windward"): (18, (front * 0.85, front)), ("wall-1", "leeward"): (18, (back * 0.85, back)),
+            ("roof-1", "flat"): (48, (0.2, -0.7)), ("slab-1", "underside"): (48, (-1.1, 0.8))})  # from the least lift to the most
+        for eid in ("wall-0", "wall-2"):  # along the wind
+            self.assertEqual([[round(v, 9) for v in end] for end in one(rows, eid)["found"]], [[0, 0, 0]] * 2)
+        # each pile is seen as 0.3 x 2.3 m and the brace, which climbs 2.3 m over 4 m along the wind, as 0.1 x 2.3 m
+        for n in range(4):
+            self.assertAlmostEqual(one(rows, f"post-{n}")["found"][0][0], 2 * 0.69)
+        self.assertAlmostEqual(one(rows, "brace-1")["found"][1][0], 2 * 0.23)
+        drag, both = 2 * (4 * 0.69 + 0.23), 18 * (front - back)
+        for (low, high), (least, most) in zip(found.values(), (
+                (0.85 * both + drag, both + drag), (-0.2 * 48 - 1.1 * 48, 0.7 * 48 + 0.8 * 48),
+                # the walls 4 m and the piles 1.15 m above the ground; the roof and the floor over the middle
+                (0.85 * both * 4 + drag * 1.15, both * 4 + drag * 1.15)), strict=True):
+            self.assertAlmostEqual(low, least, 6)
+            self.assertAlmostEqual(high, most, 6)
+        self.assertEqual(by["slab-1", "underside"]["at"], (4, 3, 2.3))
+
+    def test_a_gable_roof_by_hand(self):
+        house, tan = self.house(roof=GABLE.format(15), up_to=(1, 3)), math.tan(math.radians(15))
+        self.assertEqual(parts(house)[1], {})
+        front, back = square(5.5 + 3 * tan, 6.2) if 5.5 + 3 * tan < 6.2 else (0.8, -0.5 - 0.2 * ((5.5 + 3 * tan) / 6.2 - 1) / 4)
+        rows, found = whole(house, 90)
+        self.assertEqual({(r["faces"], *(round(c, 9) + 0.0 for c in r["coefficient"])) for r in rows if r["element"] == "roof-1"}, {
+            ("slope the wind blows up", -0.3, 0.2), ("slope the wind blows down", 0.0, -1.0)})
+        self.assertEqual({(r["faces"], r["range"]) for r in rows if r["element"] == "roof-1"}, {
+            ("slope the wind blows up", "wind_sideways"), ("slope the wind blows down", "wind_lift")})
+        self.assertAlmostEqual(one(rows, "wall-1")["area"], 18 + 9 * tan)
+        # each slope is 24 m2 on the plan, its middle 1.5 m upwind or downwind of that of the house and half way up; the brace is seen along
+        # its 4.61 m. Sideways the most is where the slope in front is pressed with 0.2 while the one behind is sucked at with 1.0
+        drag, both, up = 2 * (4 * 0.69 + 0.1 * math.hypot(4, 2.3)), 24 * (front - back), 5.5 + 1.5 * tan
+        self.assertAlmostEqual(found["along"][1], both + drag + 24 * tan * (1.0 + 0.2), 6)
+        self.assertAlmostEqual(found["lift"][1], 24 * (0.3 + 1.0) + 0.8 * 48, 6)
+        self.assertAlmostEqual(found["tips"][1], both * 4 + drag * 1.15 + 24 * (tan * up - 1.5) * (1.0 + 0.2), 6)
+
+    def test_every_row_of_the_slopes(self):
+        rows = {GABLE: {5: ((-0.6, 0.0), (-0.6, 0.2), (-0.7, -0.6)), 15: ((-0.3, 0.2), (-1.0, 0.0), (-0.6, -0.5)),
+                        30: ((-0.2, 0.4), (-0.5, 0.0), (-0.8, -0.5))},
+                SHED: {5: ((-0.6, 0.0), (-0.8, -0.8), (-0.6, -0.5)), 15: ((-0.3, 0.2), (-0.9, -0.9), (-0.8, -0.7)),
+                       30: ((-0.2, 0.4), (-0.8, -0.8), (-1.0, -0.8))}}
+        for form, (up, along) in {GABLE: (90, 0), SHED: (0, 90)}.items():
+            for pitch, (rises, falls, ridge) in rows[form].items():
+                house = self.house(roof=form.format(pitch))
+                for toward, faces, there in ((up, "slope the wind blows up", rises), (up + 180, "slope the wind blows down", falls),
+                                             (along, "slope along the wind", ridge)):
+                    with self.subTest(form=form, pitch=pitch, faces=faces):
+                        found = [r for r in whole(house, toward)[0] if r["element"] == "roof-1" and r["faces"] == faces]
+                        self.assertTrue(found)
+                        for low, high in (sorted(r["coefficient"]) for r in found):
+                            self.assertAlmostEqual(low, there[0], 6)
+                            self.assertAlmostEqual(high, there[1], 6)
+
+    def test_round_piles(self):
+        house = self.house()
+        edit(house, "form: pile,", "form: pile, shape: round,")
+        edit(house, "ground: -2.5 m", "ground: -2.5 m, base: -4 m")  # what is in the ground is out of the wind
+        rows, _ = whole(house, 0)
+        self.assertEqual(one(rows, "post-0")["coefficient"], (0.7, 2.0))
+        self.assertAlmostEqual(one(rows, "post-0")["found"][0][0], 0.7 * 0.69, 6)
+
+    def test_heights_count_from_the_lowest_ground(self):
+        plain, high = self.house(), self.house(floor="7.5 m")
+        self.assertEqual([place(h)[0] for h in (plain, high)], [(4, 3, 0), (4, 3, 5)])
+        for toward in (0, 90):
+            for key, there in whole(plain, toward)[1].items():
+                for a, b in zip(whole(high, toward)[1][key], there, strict=True):
+                    self.assertAlmostEqual(a, b, 6)
+        edit(plain, "ground: -2.5 m", "ground: -4 m", 1)
+        self.assertEqual(place(plain)[0], (4, 3, -1.5))
+        self.assertAlmostEqual(wind.height(parts(self.house(roof=GABLE.format(30)))[0], 0), 5.5 + 3 * math.tan(math.radians(30)))  # to the ridge
+
+    def test_what_is_demolished_is_not_there(self):
+        house = self.house()
+        edit(house, "- {id: brace-1,", "- {id: brace-1, status: demolish,")
+        edit(house, "- {id: rm-1, level: lv-1, name: Room,", "- {id: rm-2, level: lv-1, name: Old, status: demolish, outline: [[8 m, 0 m], [9 m, 0 m], "
+                                                             "[9 m, 6 m], [8 m, 6 m]]}\n  - {id: rm-1, level: lv-1, name: Room,")
+        edit(house, "thickness: 0.2 m, outline: [[0 m, 0 m], [8 m, 0 m], [8 m, 6 m]", "thickness: 0.2 m, outline: [[0 m, 0 m], [9 m, 0 m], [9 m, 6 m]")
+        rows = whole(house, 0)[0]
+        self.assertNotIn("brace-1", {row["element"] for row in rows})
+        self.assertAlmostEqual(one(rows, "slab-1")["area"], 48)  # no more than the room that stays
+
+    def test_a_wall_at_an_angle_counts_by_what_the_wind_sees_of_it(self):
+        plain = whole(self.house(), 0)[1]["along"]
+        for deep in (1, 2):  # the ends of the bay stand at 45 and at 27 deg to the wind
+            house = self.house()
+            edit(house, "path: [[0 m, 6 m], [0 m, 0 m]]", f"path: [[0 m, 6 m], [-{deep} m, 5 m], [-{deep} m, 1 m], [0 m, 0 m]]")
+            edit(house, "8 m, 6 m], [0 m, 6 m]]}", f"8 m, 6 m], [0 m, 6 m], [-{deep} m, 5 m], [-{deep} m, 1 m]]}}", 1)  # the room
+            front, back = square(5.5, 8.2 + deep)
+            self.assertAlmostEqual(whole(house, 0)[1]["along"][1] - plain[1], 18 * (front - back - BOX[0] + BOX[1]), 6)
+
+    def test_a_mirrored_or_turned_house_in_a_wind_that_goes_with_it(self):
+        shed = SHED.format(20) + ", overhang: 0.3 m"
+        first = self.house(roof=shed)
+        ways = {"mirrored": lambda t: 180 - t, "turned": lambda t: t + 90, "askew": lambda t: t + ASKEW}
+        for way, turn in ways.items():
+            other = self.house(way, shed)
+            for toward in (0, 90, 180, 270):
+                with self.subTest(way=way, toward=toward):
+                    rows, found = whole(first, toward)
+                    others, same = whole(other, turn(toward))
+                    self.assertEqual([r["element"] for r in rows], [r["element"] for r in others])
+                    for here, there in zip(rows, others, strict=True):
+                        for a, b in zip((v for end in here["found"] for v in end), (v for end in there["found"] for v in end), strict=True):
+                            self.assertAlmostEqual(a, b, 3)
+                    for key in found:
+                        for here, there in zip(found[key], same[key], strict=True):
+                            self.assertAlmostEqual(here, there, 4)
+        self.assertNotAlmostEqual(whole(first, 0)[1]["along"][1], whole(first, 180)[1]["along"][1], 1)
+
+    def test_what_has_no_figures_is_named(self):
+        self.assertEqual(parts(self.house())[1], {})
+        house = self.house()
+        edit(house, ", eaves: 3 m", "")
+        edit(house, "post-3, level: lv-1, form: pile, at: [1 m, 5 m],", "post-3, level: lv-1, form: pile,")
+        self.assertEqual(parts(house)[1], {"post-3": "where it is, or how high, is not measured", "roof-1": "it is not measured enough: eaves"})
+        gable = self.house(roof=GABLE.format(20), up_to=(1,))  # the other end has no `up_to`
+        self.assertEqual(parts(gable)[1], {"wall-3": "only up to its `height`: 3.3 m2 more lie below roof-1, but it has no `up_to`"})
+        self.assertEqual(parts(self.house(roof=GABLE.format(20), up_to=(1, 3)))[1], {})
+        self.assertEqual(parts(self.house(roof=SHED.format(31), up_to=(0, 1, 2)))[1],
+                         {"roof-1": "it is steeper than 30 deg, for which no numbers were verified"})
+        unknown = self.house(roof="form: gable, low_side: 1, pitch: 20 deg", up_to=(1, 3))
+        self.assertEqual(parts(unknown)[1].keys(), {"roof-1", "wall-1", "wall-3"})
+        bare = self.house()
+        edit(bare, ", path: [[8 m, 0 m], [8 m, 6 m]]", "")
+        self.assertEqual(parts(bare)[1]["lv-1"], MISSING.format(6))
+        self.assertEqual(parts(bare)[1].keys(), {"wall-1", "lv-1"})
+        for way, out, gap in (("as drawn", (1, 3), 6), ("askew", (1, 3), 6), ("askew", (0, 2), 8), ("as drawn", (0, 1, 2, 3), 8)):  # face to face
+            bare = self.house(way)
+            for n in out:
+                edit(bare, f"- {{id: wall-{n},", f"- {{id: wall-{n}, status: demolish,")
+            self.assertEqual(parts(bare)[1], {"lv-1": MISSING.format(gap)}, (way, out))
+        edit(bare := self.house(), "{id: roof-1,", "{id: roof-1, status: demolish,")
+        self.assertEqual(parts(bare)[1], {"bld-1": "no roof is in the spec"})
+
+    def test_only_a_floor_on_posts_with_nothing_under_it_is_open_below(self):
+        ROOM = "  - {{id: rm-{0}, level: lv-{0}, name: Room, height: 2 m, outline: [[0 m, 0 m], [{1} m, 0 m], [{1} m, 6 m], [0 m, 6 m]]}}\n"
+        plain, upper, store = self.house(), self.house(), self.house()
+        edit(upper, "levels:\n", "levels:\n  - {id: lv-2, name: Upper, building: bld-1, order: 2, elevation: 5.5 m}\n")
+        edit(upper, "rooms:\n", "rooms:\n" + ROOM.format(2, 8))
+        edit(upper, "slabs:\n", "slabs:\n  - {id: slab-2, level: lv-2, form: floor, thickness: 0.2 m, outline: [[0 m, 0 m], [8 m, 0 m], "
+                                 "[8 m, 6 m], [0 m, 6 m]], on: [wall-0, wall-1, wall-2, wall-3]}\n")
+        edit(upper, "bounds: [rm-1], thickness: 0.2 m,", "bounds: [rm-1], thickness: 0.2 m,")
+        self.assertEqual(spec.validate_house(upper, KINDS, SEALED), [])
+        self.assertEqual(parts(upper)[1], {})
+        for toward in (0, 90):  # the floor of the upper storey, which stands on the walls and so on the piles, is inside
+            self.assertEqual(whole(upper, toward)[1], whole(plain, toward)[1])
+        edit(store, "levels:\n", "levels:\n  - {id: lv-0, name: Store, building: bld-1, order: 0, elevation: 0 m}\n")
+        edit(store, "rooms:\n", "rooms:\n" + ROOM.format(0, 3))
+        self.assertEqual(spec.validate_house(store, KINDS, SEALED), [])
+        self.assertEqual(parts(store)[1], {"slab-1": "rm-0 under it: it is not open below all over, and no numbers were found for that"})
+        self.assertNotIn("slab-1", {part["element"] for part in parts(store)[0]})
+
+    def test_a_floor_near_the_ground_gets_less(self):
+        house = self.house()
+        edit(house, "ground: -2.5 m", "ground: -0.6 m")
+        edit(house, "heights: [-2.5 m, -0.2 m]", "heights: [-0.6 m, -0.2 m]")
+        self.assertEqual(spec.validate_house(house, KINDS, SEALED), [])
+        low, high = one(whole(house, 0)[0], "slab-1")["coefficient"]  # 0.4 m clear under a house of 3.6 m: a third of a third of it
+        self.assertAlmostEqual(low, -1.1 / 3)
+        self.assertAlmostEqual(high, 0.8 / 3)
+        edit(house, "ground: -0.6 m", "ground: -1.4 m", 1)  # 1.2 m clear at one pile and so a house of 4.4 m: 1.2 of 1.4667 m
+        self.assertAlmostEqual(one(whole(house, 0)[0], "slab-1")["coefficient"][1], 0.8 * 1.2 / (4.4 / 3))
+        self.assertEqual(one(whole(self.house(floor="1.9 m"), 0)[0], "slab-1")["coefficient"], (-1.1, 0.8))  # 5.5 m high and 2.3 m clear
+
+    def test_a_roof_that_the_wind_gets_under_is_named(self):
+        ROOF = "id: roof-1, level: lv-1, outline: [[0 m, 0 m], [{} m, 0 m], [{} m, 6 m], [0 m, 6 m]]"
+        for wide, why in ((9, None), (10.5, "it reaches more than 1 m past the rooms under it, as over a porch: the wind under that is not counted"),
+                          (4, "rm-1 is under a roof for a part only: the wind gets under it there, which is not counted")):
+            with self.subTest(wide=wide):
+                house = self.house()
+                edit(house, ROOF.format(8, 8), ROOF.format(wide, wide))
+                self.assertEqual(parts(house)[1], {"roof-1": why} if why else {})
+        house = self.house()  # a second roof over the other half: all of the room is under a roof
+        edit(house, ROOF.format(8, 8), ROOF.format(4, 4))
+        edit(house, "roofs:\n", "roofs:\n  - {id: roof-2, level: lv-1, form: flat, eaves: 3 m, outline: [[4 m, 0 m], [8 m, 0 m], [8 m, 6 m], [4 m, 6 m]]}\n")
+        self.assertEqual((spec.validate_house(house, KINDS, SEALED), parts(house)[1]), ([], {}))
+
+
+class Study(BoxCase):
+    """The box in a wind of 40 to 50 m/s over open ground."""
+    STATES = {
+        "one-wall": "  - {op: set, id: wall-1, expect: {status: null}, to: {status: demolish}}",
+        "no-ends": "  - {op: set, id: wall-1, expect: {status: null}, to: {status: demolish}}\n"
+                   "  - {op: set, id: wall-3, expect: {status: null}, to: {status: demolish}}",
+        "braced": "  - {op: add, kind: braces, element: {id: brace-2, level: lv-1, path: [[5 m, 5 m], [5 m, 1 m]], heights: [-2.5 m, -0.2 m], width: 0.1 m, "
+                  "depth: 0.05 m, ties: [post-2, post-1], material: pine}}",
+        "rod": "  - {op: add, kind: braces, element: {id: brace-2, level: lv-1, path: [[5 m, 5 m], [5 m, 1 m]], heights: [-2.5 m, -0.2 m], shape: round, "
+               "width: 0.02 m, depth: 0.02 m, pulls_only: true, ties: [post-2, post-1], material: pine}}"}
+
+    def house(self, *states, load="{kind: wind, low: 40 m/s, high: 50 m/s, terrain: open, source: guess}", **kwargs):
+        house = super().house(**kwargs)
+        edit(house, "form: flat", "on: [wall-0, wall-2], form: flat")
+        for sid in states:
+            folder = house / "states" / sid / "changes"
+            folder.mkdir(parents=True)
+            (folder.parent / "state.yml").write_text(f"schema_version: 1\nbase: as-built\nchanges: [cs-{sid}]\n")
+            (folder / f"cs-{sid}.yml").write_text(f"schema_version: 1\nintent: Try it.\nrationale: Why not.\noperations:\n{self.STATES[sid]}\n")
+        (house / "studies").mkdir()
+        (house / "studies" / "storm.yml").write_text("schema_version: 1\nstates: [{}]\nassumptions:\n{}loads:\n  - {}\n{}".format(
+            ", ".join(["as-built", *states]), "".join(f"  - {{name: {name}, low: {size}, high: {size}, source: guess}}\n" for name, size in (
+                ("stiffness, materials: [pine]", "8 GPa"), ("bending_limit, materials: [pine]", "12 MPa"), ("joint_stiffness", "5 kN/mm"),
+                ("fixed_depth", "1 m"))), load, "stiff_floors:\n  - {on: slab-1, source: guess}\n"))
+        return house
+
+    def answer(self, house):
+        return studies.build(house, KINDS, SEALED, "storm")
+
+    def told(self, house):
+        return [line.split(": ", 1)[1] for line in studies.validate_studies(house, KINDS, SEALED)]
+
+    def reactions(self, house, at=(4.0, -3.0, 0.0)):
+        """The answer, and state -> (speed, sideways, lift) -> what the frame does to the ground in the wind toward 0 deg: the force, and its
+        moment about a point."""
+        out, solved = {}, studies._solve
+
+        def spy(state, doc, given, run):
+            found = solved(state, doc, given, run)
+            (model, moved, _), _ = found[0]["wind toward 0 deg"]
+            force, turn = [0.0] * 3, [0.0] * 3
+            for link in (link for link in model.links if link.ends):
+                six = solve.hold(link, model.at, moved)
+                force = [a + b for a, b in zip(force, six, strict=False)]
+                turn = [a + b + c for a, b, c in zip(turn, six[3:], solve.cross(less(model.at[link.b], at), six), strict=True)]
+            out.setdefault(tuple(run.values()), []).append((force, turn))  # one for each state
+            return found
+
+        with mock.patch.object(studies, "_solve", spy):
+            answer = self.answer(house)
+        return answer, {sid: {ends: found[n] for ends, found in out.items()} for n, sid in enumerate(answer["states"])}
+
+    def test_the_ground_holds_what_the_wind_does_to_the_box(self):
+        """As worked out by hand above, at each end of the three ranges; the box tips about the axis across the wind."""
+        answer, found = self.reactions(self.house())
+        found = found["as-built"]
+        self.assertEqual((answer["cases"], len(found), answer["runs"]["count"]), ([f"wind toward {way} deg" for way in (0, 90, 180, 270)], 9, 9))
+        drag, both = 2 * (4 * 0.69 + 0.23), 18 * (BOX[0] - BOX[1])
+        for (speed, sideways, lift), (force, turn) in found.items():
+            if speed != "best":
+                q = 0.613 * wind.exposure(5.5, "open") * {"low": 40, "high": 50}[speed] ** 2
+                walls = both * {"low": 0.85, "high": 1.0}[sideways]
+                with self.subTest(speed=speed, sideways=sideways, lift=lift):
+                    for a, b in zip(force, (walls + drag, 0, 48 * {"low": -1.3, "high": 1.5}[lift]), strict=True):
+                        self.assertAlmostEqual(a / q, b, 3)
+                    for a, b in zip(turn, (0, walls * 4 + drag * 1.15), strict=False):  # and a little about the upright, for the brace is at one side
+                        self.assertAlmostEqual(a / q, b, 3)
+        (row,) = (row for row in answer["states"]["as-built"]["figures"] if row["figure"] == "largest sum of the loads sideways")
+        q = 0.613 * wind.exposure(5.5, "open") / 1000
+        most = 24 * (square(5.5, 6.2)[0] - square(5.5, 6.2)[1]) + 2 * (4 * 0.69 + 0.1 * math.hypot(4, 2.3))  # on the long side
+        self.assertEqual((row["case"], row["unit"], "element" in row), ("wind toward 90 deg", "kN", False))
+        self.assertAlmostEqual(row["high"], q * 2500 * most, delta=0.05)
+        turned = self.answer(self.house(way="askew"))
+        self.assertEqual(turned["cases"], [f"wind toward {way:g} deg" for way in (36.87, 126.87, 216.87, 306.87)])
+        self.assertIn({**row, "case": "wind toward 126.87 deg"}, turned["states"]["as-built"]["figures"])
+        self.assertEqual([(a["of"], a["low"], a["best"], a["high"]) for a in answer["assumptions"][-2:]],
+                         [("wind_sideways", 0, 0.5, 1), ("wind_lift", 0, 0.5, 1)])
+
+    def test_each_state_gets_its_own_wind(self):
+        """Toward 0 deg: a brace across the wind brings its own."""
+        with mock.patch.object(studies, "ALL", 0):  # the worst alone is enough
+            answer, found = self.reactions(self.house("braced", "rod"))
+        plain, *others = (found[sid]["high", "high", "high"] for sid in ("as-built", "braced", "rod"))
+        q = 0.613 * wind.exposure(5.5, "open") * 2500
+        for (force, turn), wide in zip(others, (0.1, 0.02), strict=True):  # seen from the side, where it is 4.61 m long; the middle of it is 1.15 m up
+            self.assertAlmostEqual((force[0] - plain[0][0]) / q, 2 * wide * math.hypot(4, 2.3), 3)
+            self.assertAlmostEqual((turn[1] - plain[1][1]) / q, 2 * wide * math.hypot(4, 2.3) * 1.15, 3)
+        (orders,) = (row["orders"] for row in answer["ranking"] if row["figure"] == "largest sum of the loads sideways")
+        self.assertEqual(orders[0]["order"], "as-built = rod < braced")  # on the long sides the wind is the most
+
+    def test_braces_that_buckle_and_stiff_floors_are_named(self):
+        """Both braces are 0.1 x 0.05 m of 8 GPa, bend about the 0.05 m, and are free for sqrt(4^2 + 2.3^2) m; the rod can only pull."""
+        answer = self.answer(house := self.house("braced", "rod"))
+        rows = {sid: {row["figure"]: row for row in state["figures"]} for sid, state in answer["states"].items()}
+        push, share = "largest force along a brace", "largest push along a brace against what buckles it"
+        holds = math.pi ** 2 * 8e9 * 0.1 * 0.05 ** 3 / 12 / (4 ** 2 + 2.3 ** 2) / 1e3
+        self.assertAlmostEqual(rows["braced"][share]["high"] / (rows["braced"][push]["high"] / holds), 1, delta=0.02)
+        self.assertGreater(rows["braced"][share]["high"], 1)
+        said = [text for text in answer["warnings"] if "buckles" in text]
+        self.assertRegex(said[1], "^braced: brace-[12] is pushed with up to [0-9.]+ times what buckles it, .*`pulls_only`$")
+        self.assertEqual(rows["rod"][share]["element"], "brace-1")
+        self.assertTrue([text for text in answer["warnings"] if "`stiff_floors`" in text])
+        self.assertIn("about a third more", " ".join(answer["not_covered"]))
+        edit(house, "- {id: brace-1,", "- {id: brace-1, status: demolish,")
+        study = house / "studies" / "storm.yml"
+        study.write_text(study.read_text().replace(", braced, rod", ""))
+        self.assertNotIn("`stiff_floors`", " ".join(self.answer(house)["warnings"]))  # there is no brace to compare
+
+    def test_a_state_that_lacks_what_another_has_gets_no_figures(self):
+        why = f"lv-1: {MISSING.format(6)}"
+        answer = self.answer(self.house("one-wall", "no-ends"))
+        self.assertIsNotNone(answer["states"]["as-built"]["figures"])
+        for sid in ("one-wall", "no-ends"):
+            self.assertEqual(answer["states"][sid]["no_figures_because"], [f"the wind on this is not counted, and in another state it is: {why}"])
+        house = self.house("braced")  # both lack it
+        edit(house, "  - {id: wall-1,", "  - {id: wall-1, status: demolish,")
+        answer = self.answer(house)
+        self.assertEqual([state["no_figures_because"] for state in answer["states"].values()], [[], []])
+        self.assertIn(f"the wind on this is counted in no state: {why}", answer["warnings"])
+        house = self.house()
+        edit(house, "on: [wall-0, wall-2], form", "form")
+        self.assertIn("the wind on this is counted in no state: roof-1: it has no `on`, and may lie on wall-0, wall-1, wall-2, wall-3",
+                      self.answer(house)["warnings"])
+
+    def test_the_file(self):
+        good = "{kind: wind, low: 40 m/s, high: 50 m/s, terrain: open, source: guess}"
+        for old, new, why in ((", terrain: open", "", "missing required field 'terrain'"), ("open", "hills", "not one of sea, open, suburban"), ("40 m/s", "40 kN", "expected speed"),
+                              ("kind: wind", "kind: wind, on: slab-1", "'on' does not go with this kind of load"),
+                              ("kind: wind", "kind: down, on: slab-1", "'terrain' does not go with this kind of load"),
+                              ("kind: wind", "kind: wind, toward: [0 deg]", "'toward' does not go"),
+                              ("kind: wind", "kind: wind, name: wind_lift", "has the `name` of an assumption")):
+            told = self.told(self.house(load=good.replace(old, new)))
+            self.assertTrue(told and why in told[0], (new, told))
+        house = self.house(load=good.replace("wind,", "wind, case: storm,") + "\n  - {kind: down, on: slab-1, low: 1 kPa, high: 1 kPa, source: guess}")
+        self.assertEqual(self.answer(house)["cases"], ["down", "storm: down", *(f"storm: down and wind toward {way} deg" for way in (0, 90, 180, 270))])
+        self.assertIn("the weight of the house", self.answer(house)["warnings"][0])
+        edit(house, ", ground: -2.5 m", ", base: -5 m")
+        with self.assertRaisesRegex(studies.StudyError, "a wind needs a measured outer wall of bld-1, and a post with the `ground` beside it"):
+            self.answer(house)
+        far = {f"{kind}-{n}": (f"{kind}s", {"level": f"level-{n}", "building": f"bld-{n}"}) for kind in ("slab", "level") for n in (1, 2)}
+        with self.assertRaisesRegex(studies.StudyError, "a wind blows on one building: make a study for each of bld-1, bld-2"):
+            studies._blowing({"loads": [{"kind": "wind"}, {"kind": "down", "on": "slab-1"}, {"kind": "down", "on": "slab-2"}]}, far)
+
+
+class Command(HouseCase):
+    def run_wind(self, speed, state=None):
+        return self.command("wind", speed=speed, state=state, terrain="sea")
+
+    def test_the_example(self):
+        code, out, _ = self.run_wind(["100 mph", "60 m/s"], "deck-post")
+        said = out.splitlines()
+        self.assertEqual((code, said[0]), (0, wind.USE))
+        self.assertIn("4.48 m high above the lowest ground beside a post, gust pressure (sea) 1.326 to 2.389 kPa; it tips over about x 2.75 m", said[2])
+        self.assertEqual([line.split(" deg")[0] for line in said if " tipping" in line], [f"toward {way}" for way in (0, 90, 180, 270)])
+        named = {line.split(":")[0].strip() for line in said if line.startswith("  ")}
+        self.assertLessEqual({"roof-main", "roof-office", "wall-e-01", "post-deck-3", "brace-deck-1"}, named)
+        self.assertFalse({"wall-i-01", "wall-i-02", "wall-i-03", "wall-w-02", "slab-deck"} & named)  # between two rooms, and an open deck
+        self.assertTrue(said[-1].startswith("INCOMPLETE, wall-w-02: roof-main is over one of its two rooms only"), said[-1])
+
+    def test_the_sums_are_those_of_the_parts(self):
+        out = self.run_wind(["50 m/s"])[1]
+        for text in re.split("(?m)^toward ", out)[1:]:
+            (whole_of, *rows), most = text.splitlines(), []
+            for row in [row for row in rows if row.startswith("  ")]:
+                most.append(max(map(float, re.search(r": (\S+)(?: to (\S+))? sideways", row).groups("-99"))))
+            self.assertGreaterEqual(sum(most) + 0.1 * len(most), float(re.search(r"(\S+) sideways", whole_of)[1]))
+
+    def test_what_it_refuses(self):
+        for more, why in (((["50"],), "not a quantity"), ((["50 m"],), "expected speed"), ((["50 m/s"], "none"), "none"), ((["-5 m/s"],), "above 0")):
+            code, _, err = self.run_wind(*more)
+            self.assertEqual(code, 1, more)
+            self.assertIn(why, err)
+
+
+if __name__ == "__main__":
+    unittest.main()

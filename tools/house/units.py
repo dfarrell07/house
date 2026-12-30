@@ -49,6 +49,9 @@ UNITS = {
     "degC": ("temperature", Fraction(1)),
     "degF": ("temperature", Fraction(5, 9)),
     "deg": ("angle", Fraction(1)),  # base unit of angle is the degree, not the radian (see the module docstring)
+    "m/s": ("speed", Fraction(1)),
+    "km/h": ("speed", Fraction(1000, 3600)),
+    "mph": ("speed", Fraction(1609344, 3600000)),
     "kg": ("mass", Fraction(1)),
     "lb": ("mass", Fraction(45359237, 100000000)),
     "kg/m3": ("density", Fraction(1)),

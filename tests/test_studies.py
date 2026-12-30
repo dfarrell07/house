@@ -206,6 +206,21 @@ class Formulas(unittest.TestCase):
                 self.near(value, FORCE * 5 / 4)
                 self.assertEqual(of, "brace-0")
 
+    def test_what_buckles_a_post_or_a_brace(self):
+        """Each stretch between two places where it is held, about its weaker side; a rod and a beam have none."""
+        d = made(("post-a", "pile", [(0, 0, 0), (0, 0, 1), (0, 0, 4)], 0.2, 0.1, {}), ("brace-a", "brace", [(3, 0, 0), (0, 0, 1)], 0.05, 0.15, {}),
+                 ("brace-r", "brace", [(3, 0, 0), (0, 0, 4)], 0.02, 0.02, {"pulls_only": True}), ("beam-a", "beam", [(0, 0, 4), (2, 0, 4)], 0.1, 0.1, {}),
+                 joints=[("brace-a:1", "post-a:1", "tied"), ("beam-a:0", "post-a:2", "rests")], supports=[("post-a:0", GROUND)])
+        model = solve.assemble(d, {"wood": E}, joint=5e6, depth=1.0)
+        found, by = studies._buckles(model), {}
+        for bar in model.bars:
+            if bar.name in found:
+                by.setdefault(bar.of, []).append(found[bar.name])
+        self.assertEqual({of: len(rows) for of, rows in by.items()}, {"post-a": 10, "brace-a": 7})
+        for value, wide, deep, long in ((by["post-a"][0], 0.2, 0.1, 2), (by["post-a"][3], 0.2, 0.1, 2), (by["post-a"][4], 0.2, 0.1, 3),
+                                        (by["post-a"][9], 0.2, 0.1, 3), (by["brace-a"][3], 0.15, 0.05, math.sqrt(10))):  # from 1 m below the ground
+            self.near(value, math.pi**2 * E * wide * deep**3 / 12 / long**2)
+
     def test_rods_that_a_heavy_load_slackens_pull_again(self):
         """Both rods are pushed by the weight; the push then makes one of them pull, and only that is judged."""
         model = solve.assemble(self.portal(), {"wood": E}, joint=5e6)
