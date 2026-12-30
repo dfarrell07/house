@@ -31,12 +31,17 @@ def _level(levels, level):
 
 def view(house_dir, house_name, kinds, level=None, state=None):
     """What a drawing of one level shows; raises `DrawingError` when there is nothing. Of a future state that is also what it removes, as
-    it was: an opening in its wall as built, which the state may have moved (`around`)."""
+    it was: an opening in its wall as built, which the state may have moved (`around`). What it resizes or moves is drawn as new."""
     new, gone = query.changes(house_dir, kinds)
     elements = dict(sorted({**gone, **query.plain_index(house_dir, kinds)}.items()))
 
     def wall_of(eid, opening):
         return (house_dir.before if eid in gone else elements)[opening["wall"]][1]
+
+    def reshaped(eid):
+        (kind, item, _), was = elements[eid], getattr(house_dir, "before", {}).get(eid)
+        return was and any(item.get(key) != was[1].get(key) for key, fs in kinds[kind]["fields"].items()
+                           if "dim" in fs or fs.get("type") in ("point2", "polyline2", "polygon2"))
 
     level = _level([e for e, _ in query.of(elements, "levels")], level)
     here = query.of(elements, "rooms", level=level)
@@ -69,7 +74,7 @@ def view(house_dir, house_name, kinds, level=None, state=None):
     solid = [furnishings.footprint(d, elements) for _, d in pieces if d["form"] != "rug"]
     title = [house_name, str(elements[level][1].get("name", level)), *([f"future state {state}"] if state else [])]
     drawn = (*rooms, *lines, *dict(flights), *dict(openings), *dict(pieces))
-    status = {e: "demolish" if e in gone else "new" if e in new else None for e in drawn}
+    status = {e: "demolish" if e in gone else "new" if e in new or reshaped(e) else None for e in drawn}
     found = SimpleNamespace(title=" - ".join(title), level=level, elements=elements, rooms=rooms, lines=lines, openings=openings,
                             around=around, pieces=pieces, flights=flights, status=status, stays=lambda e: status[e] != "demolish",
                             boxes=[_box(c) for c in solid + wells if c], extent=(left, top, right, bottom),
