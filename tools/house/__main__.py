@@ -249,7 +249,8 @@ def run_new_house(args):
     print(f"created {path.relative_to(ROOT)}: the owners add the sealed bundles (docs/keys-runbook.md); "
           f"name it HOUSE={args.id} (spec) or UNIT={args.id} (keys) from now on")
     if decisions.load(policy.load(ROOT / "policy.toml"))[0]["layout"] != "B":
-        print("add nothing to its files yet: make check refuses that while the layout is not B (docs/owner-decisions.md 1)")
+        print("add nothing to its files yet: make check refuses that while the layout is not B (docs/owner-decisions.md 1); "
+              "to try things out: docs/spec-format.md \"A first house\"")
     return 0
 
 

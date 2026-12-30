@@ -54,6 +54,14 @@ class NewHouse(HouseCase):
             with self.assertRaisesRegex(newhouse.NewHouseError, "already exists"):
                 newhouse.create(self.root, taken)
 
+    def test_an_id_that_yaml_reads_as_no_text_and_a_placeholder_name_are_refused(self):
+        for house_id, name in (("null", None), ("true", None), ("false", "Lake house"), ("lake", "TODO")):
+            with self.assertRaisesRegex(newhouse.NewHouseError, "no text to `make check`", msg=house_id):
+                newhouse.create(self.root, house_id, name)
+        self.assertEqual(list((self.root / "houses").iterdir()), [])
+        for house_id in ("no", "todo", "nulls"):
+            self.assertEqual(spec.validate_house(newhouse.create(self.root, house_id), KINDS), [])
+
     def test_names_that_yaml_would_retype_stay_text(self):
         for word in ("null", "true", "no"):
             house = newhouse.create(self.root, "n" + word, word)
@@ -92,7 +100,7 @@ class NewHouse(HouseCase):
         git(self.root, "init", "-q")
         with mock.patch.object(cli, "ROOT", self.root), redirect_stdout(io.StringIO()) as out:
             cli.main(["new-house", "second"])
-        self.assertIn("add nothing to its files yet", out.getvalue())
+        self.assertRegex(out.getvalue(), 'add nothing to its files yet.*"A first house"')
         git(self.root, "add", "-A")
         (self.root / ".gitignore").write_text("*.swp\n")
         spec_dir = self.root / "houses" / "second" / "spec"

@@ -9,6 +9,8 @@ import shutil
 import uuid
 from pathlib import Path
 
+import yaml
+
 from tools.foundation import policy, scan
 
 from . import decisions, spec
@@ -34,6 +36,8 @@ def create(root, house_id, name=None):
     label = name if name is not None else " ".join(re.findall("[a-z]+", house_id)[:2]).capitalize() + " house"
     if not decisions.IDENTITY_LINES.fullmatch(f"name: '{label}'"):
         raise NewHouseError("the name is one to three words of plain letters, with single spaces")
+    if label == "TODO" or yaml.load(house_id, Loader=spec.Loader) != house_id:  # noqa: S506 - Loader subclasses SafeLoader
+        raise NewHouseError("null, true and false as an id and TODO as a name are no text to `make check`: use another word")
     if scan.scan_text(label):
         raise NewHouseError("the name looks like a secret value; use plain words")
     root = Path(root)
