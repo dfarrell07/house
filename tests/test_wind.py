@@ -458,7 +458,8 @@ class Study(BoxCase):
             self.assertEqual(answer["cases"], [f"wind toward {way}" for way in ways.split(", ")])
             told[len(ways)] = answer
         square, turned = told.values()
-        self.assertIn("a wind along a diagonal of the house, which can bend square posts about a third more", " ".join(square["not_covered"]))
+        self.assertIn("a wind along a diagonal of the house, which can bend square posts up to half more", " ".join(square["not_covered"]))
+        self.assertIn("the pressure inside the house", " ".join(square["not_covered"]))
         self.assertNotIn("diagonal", " ".join(turned["not_covered"]) + " ".join(square["method"]))
         self.assertIn("a wind along a diagonal is that of the two ways beside it", " ".join(turned["method"]))
         storm = "\n  - ".join(f"{{name: {name}, kind: wind, case: {name}, toward: [{way} deg], low: {low} m/s, high: {low + 5} m/s, terrain: open, source: guess}}"

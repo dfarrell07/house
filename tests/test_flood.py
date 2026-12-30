@@ -198,6 +198,13 @@ class Study(BoxCase):
             force = self.figure(self.answer(house)[0], "largest push of the water on all braces")["high"]
             self.assertAlmostEqual(force, SALT * G * 1.2 / 4 * 0.1 * math.hypot(4, 1) * seen / 1e3, delta=0.003)
 
+    def test_a_study_without_waves_speaks_of_none(self):
+        for waves, said in (("none", False), ("breaking", True)):
+            answer = self.answer(self.house(WATER.format("1.4 m", waves)))[0]
+            text = " ".join(answer["not_covered"] + answer["method"] + answer["warnings"])
+            self.assertEqual(["breaking wave" in text, "wave that breaks" in text, "and its waves" in text], [said] * 3)
+            self.assertEqual("waves, for the study has none" in text, not said)
+
     def test_a_house_just_above_the_water_is_named(self):
         for depth, named in (("1.3 m", True), ("1.2 m", False)):  # the slab is 2.3 m above the ground, the crests 2.01 or 1.86 m
             answer = self.answer(self.house(WATER.format(depth, "breaking")))[0]
