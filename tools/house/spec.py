@@ -124,12 +124,16 @@ def _is_date(v):
         return False
 
 
+HALF_SLOT = re.compile(r"([1-9][0-9]?|1[0-9]{2}|200)[ab]")
+
 SCALARS = {  # type -> (whether a value is one, how a message calls it)
     "text": (lambda v: isinstance(v, str), "text"),
     "int": (lambda v: type(v) is int, "a whole number"),
     "bool": (lambda v: type(v) is bool, "true or false"),
     "date": (_is_date, "a calendar date written YYYY-MM-DD"),
     "sha256": (lambda v: isinstance(v, str) and bool(SHA256.fullmatch(v)), "64 lowercase hex digits (a SHA-256)"),
+    "slot": (lambda v: type(v) is int and 0 < v <= 200 or isinstance(v, str) and HALF_SLOT.fullmatch(v),
+             "a breaker slot from 1 to 200, or half of one such as 7a"),
 }
 TYPES = {*SCALARS, "point2", "polyline2", "polygon2"}
 SHAPES = {"type", "dim", "ref", "enum", "items"}
@@ -350,7 +354,7 @@ class Check:
         self.missing = []
 
     def element(self, item, schema, label):
-        """Check one element; returns it with None in the place of every value that has a problem."""
+        """Check one element; returns it with None in the place of every value that has a problem, and without what is no field."""
         _sealed_keys(item, self.sealed, str(self.path), self.problems)
         return self.item(item, schema, label, {"id"})
 
@@ -366,6 +370,7 @@ class Check:
                 near = difflib.get_close_matches(key, list(fields), n=1)
                 hint = f"; did you mean {near[0]!r}?" if near else ""
                 self.err(at(self.path, item, key), label, f"unknown field {shown_name(key)}{hint}")
+                del sound[key]
         for key in schema.get("required", []):
             if key not in item:
                 self.err(at(self.path, item), label, f"missing required field {key!r}")

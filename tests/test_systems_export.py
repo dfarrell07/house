@@ -40,7 +40,7 @@ class Systems(HouseCase):
 
 
 class Panels(HouseCase):
-    """A main panel (240 V, 100 A) with cir-07 on it, and tests that hang a subpanel and more circuits on it."""
+    """A main panel (240 V, 100 A) with cir-07 and a feeder of two spaces on it, and tests that hang a subpanel and more circuits on it."""
 
     def setUp(self):
         super().setUp()
@@ -102,23 +102,23 @@ class Panels(HouseCase):
         export.build(self.house, KINDS)  # ends, though the command refuses such a spec before it gets here
 
     def test_circuits_may_fill_a_panel_but_not_overfill_it(self):
-        self.edit("systems.yml", "spaces: 20", "spaces: 3")
+        self.edit("systems.yml", "spaces: 20", "spaces: 5")
         self.more("circuits", "id: cir-20, breaker: 30 A, voltage: 240 V, panel: pnl-main, poles: 2")
         self.fine()
-        self.edit("systems.yml", "spaces: 3", "spaces: 2")
-        self.has("systems.yml:", "pnl-main has 2 spaces but its circuits take 3 (a tandem slot counts as two)")
+        self.edit("systems.yml", "spaces: 5", "spaces: 4")
+        self.has("systems.yml:", "pnl-main has 4 spaces but its circuits take 5 (a tandem slot counts as two)")
 
     def test_a_circuit_to_be_removed_takes_no_space(self):
-        self.edit("systems.yml", "spaces: 20", "spaces: 1")
+        self.edit("systems.yml", "spaces: 20", "spaces: 3")
         self.more("circuits", "id: cir-20, breaker: 20 A, voltage: 120 V, panel: pnl-main, status: new")
-        self.has("pnl-main has 1 spaces but its circuits take 2")
+        self.has("pnl-main has 3 spaces but its circuits take 4")
         self.edit("systems.yml", "  - id: cir-07\n", "  - id: cir-07\n    status: demolish\n")
         self.edit("systems.yml", "    circuit: cir-07\n", "    circuit: cir-20\n")
         self.fine()
 
     def test_the_circuits_of_a_subpanel_take_no_space_in_the_main_panel(self):
         self.subpanel()
-        self.edit("systems.yml", "spaces: 20", "spaces: 1")
+        self.edit("systems.yml", "spaces: 20", "spaces: 3")
         self.fine()
 
     def test_a_panel_without_spaces_is_not_counted(self):
@@ -127,11 +127,11 @@ class Panels(HouseCase):
         self.fine()
 
     def test_a_breaker_of_four_modules_takes_four_spaces(self):
-        self.edit("systems.yml", "spaces: 20", "spaces: 5")
+        self.edit("systems.yml", "spaces: 20", "spaces: 7")
         self.more("circuits", "id: cir-20, breaker: 16 A, voltage: 400 V, panel: pnl-main, poles: 4")  # three phases and the neutral
         self.fine()
-        self.edit("systems.yml", "spaces: 5", "spaces: 4")
-        self.has("pnl-main has 4 spaces but its circuits take 5")
+        self.edit("systems.yml", "spaces: 7", "spaces: 6")
+        self.has("pnl-main has 6 spaces but its circuits take 7")
 
     def test_poles_or_spaces_out_of_range_are_reported_once_by_the_schema(self):
         for old, new, *words in (("panel: pnl-main\n", "panel: pnl-main\n    poles: 5\n", "cir-07.poles", "outside max 4"),

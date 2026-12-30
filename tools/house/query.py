@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from . import ceilings, checks, roofs, slabs, spec, supports, water
+from . import ceilings, checks, panels, roofs, slabs, spec, supports, water
 
 
 class QueryError(ValueError):
@@ -108,6 +108,14 @@ def show(house_dir, kinds, eid):
     out = [f"# {f}:{item.line} ({kind})", yaml.safe_dump(plain(item), sort_keys=False).rstrip()]
     pointing = refs(house_dir, kinds, eid)
     out.append("referenced by: " + (", ".join(f"{o}.{w}" for o, w in pointing) if pointing else "nothing"))
+    if kind in panels.FED:  # what the checks refuse may be about this one, whichever element it is on
+        sound, unread = dict(idx), []
+        for e, (k, data, at) in idx.items():
+            if k in panels.FED:
+                sound[e] = (k, spec.Check(at, kinds, (), idx, []).element(data, kinds[k], e), at)
+                unread += [f"{e}.{key}" for key in data if key[:2] != "x-" and sound[e][1].get(key) is None]
+        out += [f"{', '.join(unread)} cannot be read: run `make check`"] if unread else []
+        out += panels.lines(sound, eid)
     out += water.lines(idx, eid)
     out += roofs.lines(item) if kind == "roofs" else slabs.lines(item, idx) if kind == "slabs" else []
     out += supports.lines(eid, idx)
