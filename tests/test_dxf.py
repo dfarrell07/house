@@ -466,9 +466,9 @@ class Status(Drawing):
 
     def test_a_layer_is_declared_and_explained_only_when_something_is_on_it(self):
         door = ("openings", "id: op-side-door, wall: wall-s-01, form: door, offset: 0.1 m, width: 0.8 m, head: 2 m")
-        for ops, wanted, words in (([door], [("NEW", "94", "CONTINUOUS")], "Layer NEW: new."),
+        for ops, wanted, words in (([door], [("NEW", "94", "CONTINUOUS")], "Layer NEW: new or changed."),
                                    ([door, "fur-lamp"], [("NEW", "94", "CONTINUOUS"), ("DEMOLISH", "1", "DASHED")],
-                                    "Layer NEW: new. Layer DEMOLISH: to be demolished.")):
+                                    "Layer NEW: new or changed. Layer DEMOLISH: to be demolished.")):
             self.state(*ops)
             found = records(groups(self.text()))
             layers = [dict(f) for n, f in found if n == "LAYER"]

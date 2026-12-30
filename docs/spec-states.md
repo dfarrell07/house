@@ -44,10 +44,10 @@ another is held against the house as built too, so what its base adds and it rem
 
 - The checks run on what the state leaves. What goes is no longer there: what replaces it may take its place, and nothing that stays may
   still name it.
-- `make plan` and `make dxf` with `STATE=id` draw what is new and, as it was, what goes, each [marked](outputs.md#floor-plans). An opening
-  that goes is drawn in its wall as built, also when the state moves that wall. What a `set` resizes or moves is drawn as it will be, and
-  as new; one that changes a name or what an element refers to marks nothing. To show the old one as going too, remove it and add the
-  new one under another id.
+- `make plan` and `make dxf` with `STATE=id` draw what is new and, as it was, what goes, each [marked](outputs.md#floor-plans). An
+  opening that goes is drawn in its wall as built, also when the state moves that wall. What a `set` resizes, moves or gives
+  another form is drawn as it will be, and as new; a new name, new layers or another room marks nothing. To show the old one as
+  going too, remove it and add the new one under another id.
 - The tables, the 3D model and the building model say `new` and `demolish` in the same way ([outputs.md](outputs.md)), with what goes
   as it was. What a `set` changes is there and stays in them.
 

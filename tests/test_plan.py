@@ -270,6 +270,20 @@ class Status(HouseCase):
         _, by_id = self.drawn()
         self.assertEqual([by_id[e].get("class") for e in ("op-n-window", "rm-kitchen", "wall-n-01")], ["opening window new", "room", "wall"])
 
+    def test_a_window_that_becomes_a_door_and_a_door_in_another_wall_are_drawn_as_new(self):
+        self.state({"op": "set", "id": "op-s-window", "expect": {"form": "window", "sill": "0.9 m"}, "to": {"form": "door", "sill": None}},
+                    {"op": "set", "id": "op-office-door", "expect": {"wall": "wall-w-02"}, "to": {"wall": "wall-n-03"}},
+                    {"op": "set", "id": "wall-n-03", "expect": {"bounds": ["rm-office"]}, "to": {"bounds": None}})
+        _, by_id = self.drawn()
+        self.assertEqual([by_id[e].get("class") for e in ("op-s-window", "op-office-door", "wall-n-03")],
+                         ["opening door new", "opening door new", "wall"])
+
+    def test_a_wall_on_another_level_is_drawn_as_new_there(self):
+        self.add("levels", "id: lv-2, building: bld-main, name: Upper floor, elevation: 2.8 m")
+        self.add("walls", "id: wall-low, level: lv-1, thickness: 100 mm, height: 2.4 m, path: [[10 m, 0 m], [12 m, 0 m]]")
+        self.state({"op": "set", "id": "wall-low", "expect": {"level": "lv-1"}, "to": {"level": "lv-2"}})
+        self.assertEqual(self.drawn(level="lv-2")[1]["wall-low"].get("class"), "wall new")
+
     def test_a_door_that_goes_keeps_its_dashed_swing(self):
         self.state("op-office-door")
         _, by_id = self.drawn()
@@ -357,6 +371,6 @@ class Status(HouseCase):
         self.add("levels", "id: lv-2, building: bld-main, elevation: 2.8 m")
         self.add("walls", "id: wall-up, level: lv-2, thickness: 100 mm, height: 2.4 m, path: [[0 m, 0 m], [4 m, 0 m]]")
         door = ("openings", "id: op-side-door, wall: wall-s-01, form: door, offset: 0.1 m, width: 0.8 m, head: 2 m")
-        for ops, wanted in ((["wall-up"], []), (["wall-up", door], ["new"]), (["wall-up", door, "fur-lamp"], ["new", "to be demolished"])):
+        for ops, wanted in ((["wall-up"], []), (["wall-up", door], ["new or changed"]), (["wall-up", door, "fur-lamp"], ["new or changed", "to be demolished"])):
             self.state(*ops)
             self.assertEqual(legend(), wanted)  # never the other level's

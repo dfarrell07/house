@@ -241,7 +241,7 @@ def _walls(view, openings):
 def _legend(found, x, y, font):
     """What the colours mean, for the statuses `found` on the level; nothing when all of it is there and stays."""
     out = []
-    for status, name, look in (("new", "new", {"fill": NEW_FILL, "stroke": NEW, "stroke_width": font / 7}),
+    for status, name, look in (("new", "new or changed", {"fill": NEW_FILL, "stroke": NEW, "stroke_width": font / 7}),
                                ("demolish", "to be demolished", _dashed(font))):
         if status in found:
             out += [_tag("rect", x=x, y=y - 0.8 * font, width=1.6 * font, height=font, **look), _tag("text", name, x=x + 2.2 * font, y=y)]

@@ -31,14 +31,15 @@ def _level(levels, level):
 
 def view(house_dir, house_name, kinds, level=None, state=None):
     """What a drawing of one level shows; raises `DrawingError` when there is nothing. Of a future state that is also what it removes, as
-    it was: an opening in its wall as built, which the state may have moved (`around`). What it resizes or moves is drawn as new."""
+    it was: an opening in its wall as built, which the state may have moved (`around`). What it resizes, moves or gives another
+    form is drawn as new."""
     shown = query.shown(house_dir, kinds)
     elements = shown.elements
 
     def reshaped(eid):
         (kind, item, _), was = elements[eid], shown.before.get(eid)
         return was and any(item.get(key) != was[1].get(key) for key, fs in kinds[kind]["fields"].items()
-                           if "dim" in fs or fs.get("type") in ("point2", "polyline2", "polygon2"))
+                           if key in ("wall", "level") or not ("ref" in fs or "items" in fs or fs.get("type") == "text"))
 
     level = _level([e for e, _ in query.of(elements, "levels")], level)
     here = query.of(elements, "rooms", level=level)
