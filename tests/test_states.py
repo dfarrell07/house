@@ -47,7 +47,9 @@ class States(StateCase):
     def test_diff_lists_added_changed_and_removed_ids(self):
         self.assertEqual(states.diff(self.house, KINDS, "kitchen-reno"), [
             "added\tcir-08\tcircuits", "added\tdev-dishwasher\tdevices", "added\teq-sink-kitchen-double\tequipment",
-            "changed\top-i-passage\toffset, width", "changed\top-n-window\tsill, width", "changed\tsys-kitchen-power\tmembers",
+            "changed\top-i-passage\toffset 1.2 m -> 0.6 m, width 1 m -> 1.8 m",
+            "changed\top-n-window\tsill 0.9 m -> 1.05 m, width 1.2 m -> 1.8 m",
+            "changed\tsys-kitchen-power\tmembers [dev-fridge] -> [dev-fridge, dev-dishwasher]",
             "removed\teq-sink-kitchen\tequipment",
             "touched\tdev-fridge\tsys-kitchen-power.members",
             "touched\tpipe-sink-cold\teq-sink-kitchen-double.supply, eq-sink-kitchen.supply",
@@ -57,6 +59,15 @@ class States(StateCase):
             "touched\trm-kitchen\tdev-dishwasher.room, eq-sink-kitchen-double.room, eq-sink-kitchen.room",
             "touched\tsys-power\tsys-kitchen-power.parent", "touched\twall-i-01\top-i-passage.wall",
             "touched\twall-n-01\top-n-window.wall", "touched\tzn-kitchen-reno\tsys-kitchen-power.serves"])
+
+    def test_diff_gives_a_short_value_and_names_the_rest(self):
+        layers, long = [{"material": "drywall", "thickness": "1/2 in"}], "a" * 61
+        for key, old, new, said in (("name", None, "Back\tdoor", "name not given -> Back door"), ("pulls_only", False, True, "pulls_only false -> true"),
+                                    ("risers", 14, 15, "risers 14 -> 15"), ("at", ["1 m", "2 m"], ["1 m", "3 m"], "at [1 m, 2 m] -> [1 m, 3 m]"),
+                                    ("name", "x", long, "name"), ("name", "x", long[1:], f"name x -> {long[1:]}"), ("layers", None, layers, "layers"),
+                                    ("notes", "x", "y", "notes"), ("x-supplier", "x", "y", "x-supplier")):
+            with self.subTest(key=key, new=new):
+                self.assertEqual(states._change(key, old, new), said)
 
     def figures(self, sid):
         view = states.derived_house(self.house, KINDS, SEALED, sid)

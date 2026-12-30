@@ -40,8 +40,8 @@ To look at one element of a state, with what refers to it and its figures there:
 `.venv/bin/python -m tools.house show --house example --state kitchen-reno dev-dishwasher`. `refs` and `list` take `--state` too
 (`make show`, `make refs` and `make list` do not pass one on yet: they answer for the house as built).
 
-`make state-diff STATE=id` lists the ids added, changed (with the field names) and removed compared with as-built, then what else
-to look at: one `touched` line per unchanged element that is directly tied to a listed one, with the reference that ties them.
+`make state-diff STATE=id` lists the ids added, changed and removed compared with as-built, then what else to look at: one
+`touched` line per unchanged element that is directly tied to a listed one, with the reference that ties them.
 
 ```text
 touched	wall-n-01	op-n-window.wall       # the changed op-n-window names this wall
@@ -57,6 +57,9 @@ Last comes one `derived` line per element whose [derived values](outputs.md#deri
 or a span of a beam that has lost its support. Those of an added element are in the export and the tables of the state. After them
 an `open` line says what is newly in doubt about a [post or a beam](spec-supports.md): it rests on too little, nothing carries it,
 it is right under a beam whose `on` leaves it out, or a size is missing. For a brace it names missing sizes only.
+
+A `changed` line gives each field as written before and after, `width 1 m -> 1.8 m`. Of `notes`, `x-` keys and a value of more
+than 60 characters, such as an outline, only the field is named.
 
 ## Checks of a state
 
