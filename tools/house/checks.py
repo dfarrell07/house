@@ -29,11 +29,8 @@ OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
 
 
 def _num(x):
-    """A short number for a message; a value beyond float range (hostile input) prints as `a huge value`."""
-    try:
-        return f"{float(x):.4g}"
-    except OverflowError:
-        return "a huge value"
+    """A short number for a message."""
+    return f"{float(x):.4g}"
 
 
 def run(elements, err, kinds):

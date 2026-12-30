@@ -53,6 +53,9 @@ class Units(unittest.TestCase):
                          ("12 ft 3 ft", "come inches")):
             with self.assertRaisesRegex(units.UnitError, why, msg=bad):
                 units.parse(bad)
+        self.assertEqual(units.to_si("0." + "9" * 20 + " m"), 1 - Fraction(1, 10**20))
+        with self.assertRaisesRegex(units.UnitError, "^too many digits: a text of 25 characters, and a size has at most 24$"):
+            units.parse("0." + "9" * 21 + " m")
         with self.assertRaisesRegex(units.UnitError, "the value is a current, expected length"):
             units.parse("20 A", "length")
 

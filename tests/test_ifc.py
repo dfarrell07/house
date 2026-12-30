@@ -243,9 +243,6 @@ class File(Built):
     def test_numbers_are_step_reals(self):
         self.assertEqual([ifc._value(x) for x in (0.0, -0.0, 1.0, -2.5, 1e-9, 1e-12, 1e16, 3)],
                          ["0.", "0.", "1.", "-2.5", "0.000000001", "0.", "10000000000000000.", "3"])
-        self.edit("structure.yml", "    name: Living room\n    height: 8 ft\n", "    name: Living room\n    height: 1" + "0" * 400 + " m\n")
-        with self.assertRaisesRegex(ifc.IfcError, "too large"):
-            self.blob()
 
 
 class Tree(Built):

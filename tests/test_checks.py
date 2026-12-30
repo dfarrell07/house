@@ -9,8 +9,6 @@ from test_states import StateCase
 
 from tools.house import checks, geometry
 
-HUGE = "1" + "0" * 400
-
 
 class Layers(HouseCase):
     def with_layers(self, *thicknesses):
@@ -30,10 +28,6 @@ class Layers(HouseCase):
     def test_layers_may_be_incomplete(self):
         self.with_layers("12.5 mm")
         self.fine()
-
-    def test_a_huge_layer_is_a_problem_not_a_traceback(self):
-        self.with_layers(f"{HUGE} mm")
-        self.one("wall-n-01.layers add up to a huge value mm")
 
 
 def box(x, y, width, depth):
@@ -351,9 +345,13 @@ class Headroom(HouseCase):
         self.edit("structure.yml", "    height: 450 mm\n", "    height: 1.8 m\n")
         self.one("fur-lamp.on: 'fur-desk' is in another room")
 
-    def test_a_huge_height_is_a_problem_not_a_traceback(self):
-        self.shelving(f"    height: {HUGE} m\n")
-        self.assertEqual(len(self.problems()), 1)
+    def test_a_width_beyond_all_reason_is_told_at_its_field_and_stops_no_other_check(self):
+        self.shelving("    height: 9 m\n")
+        self.edit("structure.yml", "160\n    width: 1.6 m\n", f"160\n    width: 1{'0' * 400} m\n")
+        self.edit("structure.yml", "m\n    depth: 0.8 m\n", f"m\n    depth: 1{'0' * 20} m\n")
+        self.has("pd-desk-160.depth: the value is outside max 100 m")
+        self.has("pd-desk-160.width: too many digits")
+        self.has("fur-shelving reaches 9 m")
 
 
 class Slack(unittest.TestCase):

@@ -88,11 +88,12 @@ retired:
 
 ## Units
 
-A size is text, `<number> <unit>`, of the dimension its field has: `height: 8 ft`, `breaker: 20 A`, `diameter: 1 1/2 in`. It has
-one unit, and only feet and inches go together, as a tape reads them: `6 ft 8 in`, `12 ft 3 1/2 in` (`6'8"`, `6ft 8in` and
-`1 m 20 cm` are refused). A decimal has a point (`2.4 m`). A size stays as written and is converted exactly. A negative value is
-refused unless the schema allows one; a minus counts for the whole, so `-1 ft 6 in` is `-18 in`. The units are `mm`, `cm`, `m`, `in`
-and `ft`; `m2` and `ft2`; `deg`; `A`; `V`; `W` and `kW`; `L/min` and `gpm`. A [study](spec-studies.md) has units of its own too.
+A size is text, `<number> <unit>`, of the dimension its field has: `height: 8 ft`, `breaker: 20 A`, `diameter: 1 1/2 in`. It has one
+unit, and only feet and inches go together, as a tape reads them: `6 ft 8 in`, `12 ft 3 1/2 in` (`6'8"`, `6ft 8in` and `1 m 20 cm`
+are refused). A decimal has a point (`2.4 m`), and a size at most 24 characters. It stays as written and is converted exactly. A
+negative value is refused unless the schema allows one; a minus counts for the whole, so `-1 ft 6 in` is `-18 in`. The units are
+`mm`, `cm`, `m`, `in` and `ft`; `m2` and `ft2`; `deg`; `A`; `V`; `W` and `kW`; `L/min` and `gpm`. A [study](spec-studies.md) has
+units of its own too.
 
 ## Plan geometry
 

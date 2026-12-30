@@ -401,7 +401,7 @@ class Speed(unittest.TestCase):
         case.setUp()
         self.addCleanup(case.doCleanups)
         case.build(on="[wall-t, slab-t]")
-        huge = f"1{'0' * 400} m"
+        huge = f"{'9' * 22} m"
         case.more("walls", f"id: wall-t, level: lv-1, path: [[20 m, 0 m], [20 m, 6 m]], thickness: {huge}, height: {huge}")
         case.more("slabs", f"id: slab-t, level: lv-1, form: floor, thickness: {huge}, outline: {FLOOR}")
         self.assertFalse([p for p in case.problems() if "stopped" in p])

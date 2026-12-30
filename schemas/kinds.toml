@@ -199,10 +199,10 @@ room = { ref = "rm" }
 form = { enum = ["desk", "table", "chair", "seating", "bed", "shelving", "cabinet", "wardrobe", "lamp", "appliance", "rug", "other"] }
 at = { type = "point2" }
 rotation = { dim = "angle", min = "0 deg", max = "360 deg" }
-width = { dim = "length", min = "1 mm" }
-depth = { dim = "length", min = "1 mm" }
-height = { dim = "length", min = "1 mm" }
-base = { dim = "length", min = "0 mm" }
+width = { dim = "length", min = "1 mm", max = "100 m" }
+depth = { dim = "length", min = "1 mm", max = "100 m" }
+height = { dim = "length", min = "1 mm", max = "100 m" }
+base = { dim = "length", min = "0 mm", max = "100 m" }
 on = { ref = "fur", hangs = true }
 shape = { enum = ["rect", "round"] }
 outline = { type = "polygon2" }
@@ -218,9 +218,9 @@ required = ["maker", "model"]
 [products.fields]
 maker = { type = "text" }
 model = { type = "text" }
-width = { dim = "length", min = "1 mm" }
-depth = { dim = "length", min = "1 mm" }
-height = { dim = "length", min = "1 mm" }
+width = { dim = "length", min = "1 mm", max = "100 m" }
+depth = { dim = "length", min = "1 mm", max = "100 m" }
+height = { dim = "length", min = "1 mm", max = "100 m" }
 source = { type = "text" }
 checked = { type = "date" }
 

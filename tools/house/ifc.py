@@ -511,7 +511,8 @@ def _furnishing(out, eid, item, elements, floor):
     return piece
 
 
-def _build(house_dir, kinds, state):
+def render(house_dir, kinds, state=None):
+    """The .ifc as bytes; `state` names the future state `house_dir` holds."""
     house = query.meta(house_dir)
     elements = query.plain_index(house_dir, kinds)
 
@@ -550,12 +551,4 @@ def _build(house_dir, kinds, state):
         value = out.add("IfcPropertyEnumeratedValue", "Status", None, [_Raw(f"IFCLABEL('{status}')")], None)
         given = out.root(f"{name}#{status}#set", "IfcPropertySet", name, None, [value])
         out.relate(f"{name}#{status}", "IfcRelDefinesByProperties", given, given_to)
-    return out.text(f"{house['id']}{'_' + state if state else ''}.ifc")
-
-
-def render(house_dir, kinds, state=None):
-    """The .ifc as bytes; `state` names the future state `house_dir` holds."""
-    try:
-        return _build(house_dir, kinds, state).encode("ascii")
-    except OverflowError:
-        raise IfcError("a size is too large for a number in an IFC file") from None
+    return out.text(f"{house['id']}{'_' + state if state else ''}.ifc").encode("ascii")
