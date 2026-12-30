@@ -402,9 +402,9 @@ class StudyCase(HouseCase):
         text = self.file.read_text()
         self.file.write_text(f"{text[:text.index('loads:')]}loads:\n  - {load}\n{text[text.index('stiff_floors:'):]}")
 
-    def pair(self):
+    def pair(self, base=", base: -3 m"):
         """A floor of 2 x 2 m on a beam of 2 m on two piles of 0.2 m that stand 2 m out of the ground."""
-        self.more("posts", *(f"id: post-{n}, level: lv-1, at: [{x} m, 1 m], width: 0.2 m, depth: 0.2 m, top: 2 m, form: pile, ground: 0 m, "
+        self.more("posts", *(f"id: post-{n}, level: lv-1, at: [{x} m, 1 m], width: 0.2 m, depth: 0.2 m, top: 2 m, form: pile, ground: 0 m{base}, "
                              "material: treated pine" for n, x in (("a", 20), ("b", 22))))
         self.more("beams", "id: beam-t, level: lv-1, path: [[20 m, 1 m], [22 m, 1 m]], width: 0.1 m, height: 0.2 m, top: 2.2 m, on: [post-a, post-b], "
                            "material: treated pine")
@@ -474,6 +474,14 @@ class Answer(StudyCase):
         row = self.figures(self.answer(), "as-built")["largest push along a post"]
         self.close([row[k] for k in ("low", "best", "high")], (10, 15, 20), 0.05)
         self.assertEqual(row["unit"], "kN")
+
+    def test_a_part_bent_past_its_limit_and_a_pile_without_a_base_are_named(self):
+        for foot, deep in (("form: pile, ground: 0 m, base: -4 m", False), ("form: pile, ground: 0 m", True)):
+            self.doCleanups(), self.setUp()
+            self.tower(foot=foot, load="{kind: down, on: slab-t, low: 40 kN, high: 80 kN, source: guess}")
+            said = "\n".join(self.answer()["warnings"])
+            self.assertRegex(said, r"as-built: bent past the assumed limit, .*: beam-j \(up to 1\.9 times\), beam-s \(up to 1\.5 times\), beam-t \(")
+            self.assertEqual("nobody gave the `base` of post-a, post-b, post-c, post-d: " in said, deep)
 
     def test_a_thin_post_whose_top_may_sway_is_named(self):
         """Posts of 0.1 m, 3 m from where they are held, under 10 to 20 kN: half of what buckles them on pins, twice that if their tops sway."""
@@ -692,7 +700,7 @@ class Answer(StudyCase):
             self.assertTrue(state["figures"])
 
     def test_a_wall_on_a_floor_on_piles_that_nobody_knows_the_foot_of(self):
-        self.pair()
+        self.pair(base="")
         self.add("levels", "id: lv-2, building: bld-main, order: 2, elevation: 2.3 m")
         self.more("walls", "id: wall-t, level: lv-2, path: [[21 m, 0 m], [21 m, 2 m]], thickness: 0.1 m, height: 1 m, on: [slab-t]")
         self.fine()
@@ -701,6 +709,7 @@ class Answer(StudyCase):
         answer = self.answer()
         state = answer["states"]["as-built"]
         self.assertEqual(state["missing"], [{"element": f"post-{n}", "field": "base"} for n in "ab"])
+        self.assertIn("nobody gave the `base` of post-a, post-b: ", answer["warnings"][-1])
         pile, stiff = self.figures(answer, "as-built"), 8e9 * 0.2**4 / 12
         self.assertEqual(answer["runs"]["count"], 5)  # the depth and the limit
         share = [1000 * (2.8 + d) / (0.2**3 / 6) / limit for d, limit in ((1, 16e6), (1.5, 12e6), (2, 8e6))]  # up to the middle of the wall
