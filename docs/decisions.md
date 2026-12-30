@@ -27,7 +27,8 @@ Owner choices a future agent should not undo without a new request, oldest first
   name, and so is a reference to what is not there. A reference is a single id unless its field says `many = true`.
 - 2026-12-16: A kind may be `sealed = true`: plain files may not hold it and plain elements may not refer to it, while sealed ones may
   refer to plain. The sealed words of `policy.toml` guard undeclared and `x-` keys and the field names of plain kinds. Names such as
-  `code_section`, `street_facing`, `pin_height` and `local_coordinates` stay refused: write `code_ref`, `faces`, `mount_height`, `at`.
+  `code_section`, `street_facing`, `pin_height` and `local_coordinates` stay refused: name the field
+  [for what it is](spec-format.md#free-keys).
 - 2026-12-16: Every kind has a display `name`, separate from the id, which may go stale, and a `status`. An id in `retired.yml` is
   never used again. The kind for fixtures is called `equipment` (prefix `eq`). Angles count in degrees, not radians.
 - 2026-12-16: Geometry is lists of lengths in the level's local frame, with exact arithmetic and simple polygons only. An opening is
