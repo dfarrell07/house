@@ -2,6 +2,7 @@
 
 The value stays as written in the files; `to_si` derives SI for checks and exports. The number is a decimal (`0.91`), a
 fraction (`1/2`) or a mixed number (`3 1/2`), as US trades write inches. The number and the unit are separated by a space.
+Feet and inches may stand together, as a US tape reads: `12 ft 3 1/2 in` is a number of inches.
 Angle is the one exception to SI: its base is the degree, because radians would need pi and values stay exact fractions.
 """
 
@@ -56,7 +57,7 @@ UNITS = {
     "lb/ft3": ("density", Fraction(45359237, 100000000) / Fraction(3048, 10000) ** 3),
 }
 
-_QTY = re.compile(r"^(-?)([0-9]+ [0-9]+/[0-9]+|[0-9]+/[0-9]+|[0-9]+(?:\.[0-9]+)?) +([A-Za-z][A-Za-z0-9/]*)$")
+_QTY = re.compile(r"(-?)(?:([0-9]+) +ft +)?([0-9]+ [0-9]+/[0-9]+|[0-9]+/[0-9]+|[0-9]+(?:\.[0-9]+)?) +([A-Za-z][A-Za-z0-9/]*)")
 
 
 class UnitError(ValueError):
@@ -69,17 +70,17 @@ def parse(text, dimension=None):
         raise UnitError(f"a quantity must be text with a unit, not {type(text).__name__}")
     m = _QTY.fullmatch(text.strip())
     if not m:
-        raise UnitError(f"not a quantity: {shown_value(text)}; "
-                        "write one number, a space and one unit, such as `2.4 m`, or `80 in` for 6 ft 8 in")
-    sign, number, unit = m.groups()
+        raise UnitError(f"not a quantity: {shown_value(text)}; write a number, a space and a unit, such as `2.4 m`, or `6 ft 8 in`")
+    sign, feet, number, unit = m.groups()
     try:
-        parts = number.split()
-        if len(parts) == 2 and int(parts[1].split("/")[0]) >= int(parts[1].split("/")[1]):
-            raise UnitError(f"improper mixed number in {shown_value(text)}")
-        value = sum(Fraction(part) for part in parts)
+        feet, *parts = map(Fraction, (feet or "0", *number.split()))
     except (ArithmeticError, ValueError):  # 1/0, or digit strings beyond Python's int limit
         raise UnitError(f"not a quantity: {shown_value(text)}") from None
-    value = -value if sign else value
+    if len(parts) == 2 and parts[1] >= 1:
+        raise UnitError("the fraction after a whole number is below 1, as in `3 1/2 in`")
+    if m[2] and (unit != "in" or sum(parts) >= 12):
+        raise UnitError("after feet come inches, fewer than 12, as in `6 ft 8 in`")
+    value = (feet * 12 + sum(parts)) * (-1 if sign else 1)
     if unit not in UNITS:
         raise UnitError("unknown unit (known: " + ", ".join(sorted(UNITS)) + ")")
     dim = UNITS[unit][0]
