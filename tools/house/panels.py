@@ -159,6 +159,17 @@ def _sharing(eid, items, neutrals):
     return sorted(reach(neutrals, eid)[1:])
 
 
+def _legs(slots, doubles):
+    """(circuit -> its leg, 0 or 1, when all its `slots` are on one; the breaker of 240 V that alone speaks for a panel numbered down each
+    side, else None). The `doubles` are the breakers of 240 V."""
+    # the legs take turns from row to row, and a breaker of 240 V takes two rows: slots 1 and 3 where 2 is beside 1, as in most panels, but
+    # 1 and 2 where 2 is under it. One alone in slots like 1 and 2 may show such a panel, or be a mistake
+    far = {e: max(slots[e]) - min(slots[e]) for e in doubles}
+    down = [e for e in doubles if far[e] == 1] if 2 not in far.values() else []
+    legs = {e: {(n if len(down) > 1 else (n + 1) // 2) % 2 for n in numbers} for e, numbers in slots.items()}
+    return {e: min(on) for e, on in legs.items() if len(on) == 1}, down[0] if len(down) == 1 else None
+
+
 def _one_leg(eid, items, neutrals):
     """What is likely on one of the two legs of a US split-phase panel and should be on both: of a circuit, or of all in a panel."""
     pid = eid if items[eid][0] == "panels" else items[eid][1].get("panel")
@@ -167,21 +178,20 @@ def _one_leg(eid, items, neutrals):
     volts = {e: units.size(item, "voltage", "voltage") for e, item in here.items()}
     if not pid or units.size(items[pid][1], "voltage", "voltage") != 240 or 120 not in volts.values():
         return []
-    slots = {e: [n for n, _ in _halves(*item["slots"])] for e, item in here.items()}
-    # legs alternate from row to row; breakers of 240 V tell whether 2 is beside 1, as in most panels, or under it
-    apart = {e: max(slots[e]) - min(slots[e]) for e in here if volts[e] == 240}
-    beside = [e for e in apart if apart[e] == 1 and 2 not in apart.values()]
-    legs = {e: {(n if len(beside) > 1 else (n + 1) // 2) % 2 for n in slots[e]} for e in here}
-    one, odd = [e for e in here if len(legs[e]) == 1], beside if len(beside) == 1 else []  # such a panel, or a mistake
-    out = [f"{_where(here[e])} of {e} are likely {'on one leg, which gives no 240 V' if e in one else 'on opposite sides'}"
-           f"{', unless the panel is numbered down each side' if e in odd else ''}: check the numbers"
-           for e in apart if e in (*one, *odd) and eid in (e, pid) and len(here[e]["slots"]) == 2]
+    leg, odd = _legs({e: [n for n, _ in _halves(*item["slots"])] for e, item in here.items()}, [e for e in here if volts[e] == 240])
+    mine, out = [e for e in here if eid in (e, pid)], []
+    for e in mine:
+        if volts[e] == 240 and len(here[e]["slots"]) == 2 and (e in leg or e == odd):
+            where = "on one leg, which gives no 240 V" if e in leg else "on opposite sides"
+            unless = ", unless the panel is numbered down each side" * (e == odd)
+            out.append(f"{_where(here[e])} of {e} are likely {where}{unless}: check the numbers")
     if odd:
         return out
     why = "are likely on one leg, so that wire carries the current of both, and no breaker guards it: ask an electrician"
-    for e in (e for e in one if volts[e] == 120 and eid in (e, pid)):
-        out += [f"{e} and {other} share a neutral and {why}" for other in _sharing(e, items, neutrals)
-                if other in one and volts[other] == 120 and legs[other] == legs[e] and (eid == e or e < other)]
+    for e in mine:
+        if volts[e] == 120 and e in leg:
+            out += [f"{e} and {other} share a neutral and {why}" for other in _sharing(e, items, neutrals)
+                    if volts.get(other) == 120 and leg.get(other) == leg[e] and (eid == e or e < other)]
     return out
 
 
