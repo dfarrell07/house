@@ -165,7 +165,7 @@ TABLES = {
 def render(house_dir, kinds, table):
     rows, header = TABLES[table]
     shown, place, found = query.shown(house_dir, kinds), header.index("status"), []
-    for status in ("", "new", "demolish"):
+    for status in {"", *shown.status.values()}:
         ids = {e for e in shown.elements if shown.status.get(e, "") == status}
         elements = shown.before if status == "demolish" else shown.after
         some = rows(elements, ids) if table == "materials" else (row for row in rows(elements) if row[0] in ids)

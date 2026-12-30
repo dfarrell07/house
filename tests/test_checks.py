@@ -452,6 +452,6 @@ class FutureState(StateCase):
 
     def test_a_status_is_never_written_and_the_message_names_states(self):
         self.make("marked", "  - {op: set, id: wall-n-01, expect: {status: null}, to: {status: demolish}}\n")
-        self.refused("states/marked", "wall-n-01: unknown field 'status'", "a state adds and removes it (docs/spec-states.md)")
+        self.refused("states/marked", "wall-n-01: unknown field 'status'", "leave it out; what comes and what goes is said by a future state (docs/spec-states.md)")
         self.edit("structure.yml", "  - id: wall-n-01\n", "  - id: wall-n-01\n    status: new\n")
-        self.one("wall-n-01: unknown field 'status'", "a state adds and removes it (docs/spec-states.md)")
+        self.one("wall-n-01: unknown field 'status'", "leave it out; what comes and what goes is said by a future state (docs/spec-states.md)")

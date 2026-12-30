@@ -46,6 +46,5 @@ def lines(eid, elements):
     slab = elements[eid][1]
     if slab.get("form") == "footing" or "outline" not in slab or slab.get("thickness") is None:
         return []
-    met = [(at, stair) for at, (kind, stair, *_) in sorted(elements.items()) if kind == "stairs"]
     return [f"no hole over {at}, which has a tread less than {NEAR_M} m under the slab"
-            for at, stair in met if _blocked(slab, stair, elements)]
+            for at, (kind, stair, *_) in sorted(elements.items()) if kind == "stairs" and _blocked(slab, stair, elements)]
