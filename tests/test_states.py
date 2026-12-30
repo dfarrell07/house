@@ -168,6 +168,19 @@ class States(StateCase):
         self.assertEqual(found.status, {"cir-08": "new", "eq-sink-kitchen-double": "new", "eq-sink-kitchen": "demolish"})  # the base added it
         self.assertEqual(query.shown(self.house, KINDS).status, {})
 
+    def test_who_asks_for_what_the_base_added_and_the_state_removes_is_told_so(self):
+        wall = "level: lv-1, thickness: 100 mm, height: 2.4 m, path: [[10 m, 0 m], [12 m, 0 m]]"
+        self.make("one", f"  - {{op: add, kind: walls, element: {{id: wall-x, {wall}}}}}\n")
+        self.make("two", f"  - {{op: remove, id: wall-x, expect: {{{wall}}}}}\n", base="one")
+        self.assertEqual(self.found(), [])
+        self.assertIn("(walls, new)", query.show(states.derived_house(self.house, KINDS, SEALED, "one"), KINDS, "wall-x"))
+        for ask in (query.show, query.refs):
+            for eid, told in (("wall-x", "this state removes wall-x, which an earlier change set adds"), ("wall-y", "no element 'wall-y'"),
+                              ("dev-oven", "no element 'dev-oven'")):  # that one is retired
+                with self.assertRaises(query.QueryError) as refused:
+                    ask(states.derived_house(self.house, KINDS, SEALED, "two"), KINDS, eid)
+                self.assertTrue(str(refused.exception).startswith(told), refused.exception)
+
     def check(self, checks, sid="chk"):
         self.make(sid, "  - {op: set, id: cir-08, expect: {breaker: 20 A}, to: {breaker: 15 A}}\n", base="kitchen-reno")
         p = self.house / "states" / sid / "changes" / f"cs-{sid}.yml"

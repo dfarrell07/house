@@ -49,6 +49,7 @@ class View(NamedTuple):
     meta: dict  # what its house.yml says
     elements: dict  # as `index` gives them
     before: dict  # the as-built house, as `plain_index` gives it
+    removed: frozenset = frozenset()  # the ids that its change sets and those of its base remove
 
 
 def meta(house):
@@ -133,6 +134,8 @@ def _known(eid, house, idx):
         return
     if isinstance(house, View) and eid in house.before:
         raise QueryError(f"this state removes {eid}: without --state it is there")
+    if isinstance(house, View) and eid in house.removed:
+        raise QueryError(f"this state removes {eid}, which an earlier change set adds")
     word = eid.casefold()
     near = [e for e, (_, item, _) in sorted(idx.items()) if word in e or word in str(item.get("name", "")).casefold()]
     near = near or difflib.get_close_matches(word, idx, n=5)

@@ -250,7 +250,7 @@ def derived_house(house_dir, kinds, sealed, sid):
                         {s.lower() for s in sealed}, problems)
     if problems:
         raise StateError(*sorted(problems))
-    view = query.View(query.meta(house_dir), held, query.plain_index(house_dir, kinds))
+    view = query.View(query.meta(house_dir), held, query.plain_index(house_dir, kinds), gone - spec.retired(house_dir, kinds))
     state = _document(house_dir / "states" / sid / "state.yml", STATE_KEYS, {"base", "changes"})
     if "checks" in state:
         sides = partial(_worked_out, export.build(view, kinds)["derived"])
