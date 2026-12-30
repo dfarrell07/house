@@ -19,7 +19,8 @@ class Units(unittest.TestCase):
     def test_a_size_is_exact_in_si(self):
         for text, dim, si in (
                 ("36 in", "length", 36 * INCH), ("1/2 in", "length", INCH / 2), ("3 1/2 in", "length", INCH * Fraction(7, 2)),
-                ("-1/4 in", "length", -INCH / 4), ("1.5 m", "length", Fraction(3, 2))):
+                ("-1/4 in", "length", -INCH / 4), ("12 ft 3 in", "length", 147 * INCH), ("12 ft 3 1/2 in", "length", INCH * Fraction(295, 2)),
+                ("-1 ft 6 in", "length", -18 * INCH), ("0 ft 1/2 in", "length", INCH / 2), ("5 ft 11.5 in", "length", INCH * Fraction(143, 2)), ("1.5 m", "length", Fraction(3, 2))):
             self.assertEqual(units.to_si(text, dim), si, text)
 
     def test_each_unit_is_the_size_its_definition_says(self):
@@ -41,12 +42,16 @@ class Units(unittest.TestCase):
         self.assertEqual(({si(f"1 {its}") for its in written}, set(units.DIMENSIONS.values()) - written), ({1}, {"m3/s", "N/m"}))
 
     def test_anything_else_is_refused(self):
-        for bad in ("0.91", "3 furlongs", 5, "m 3", "3 7/2 in", "3 2/2 in", "1/0 in", "1/ in", "3 1 in", ".5 m", "2.4m", "1e-3 m", "- 3 m",
+        for bad in ("0.91", "3 furlongs", 5, "m 3", "1/0 in", "1/ in", "3 1 in", ".5 m", "2.4m", "1e-3 m", "- 3 m",
                     "1/2/3 in", "9" * 5000 + " m", "1/" + "9" * 5000 + " m", "1." + "9" * 5000 + " m"):
             with self.assertRaises(units.UnitError, msg=repr(bad)[:40]):
                 units.parse(bad)
-        for bad in ("7 ft 1 in", '85"', "2,4 m", "85in"):  # the message says what to write, and not what was written
-            with self.assertRaisesRegex(units.UnitError, f"^not a quantity: a text of {len(bad)} characters; write one number, a space and one unit"):
+        for bad in ("12'3\"", "12ft", "12 ft 3in", "12 ft 3", "12.5 ft 3 in", "12 ft -3 in", "1 m 20 cm", '85"', "2,4 m", "85in"):  # the message says what to write, and not what was written
+            with self.assertRaisesRegex(units.UnitError, f"^not a quantity: a text of {len(bad)} characters; write a number, a space and a unit"):
+                units.parse(bad)
+        for bad, why in (("3 7/2 in", "is below 1"), ("3 2/2 in", "is below 1"), ("12 ft 12 in", "fewer than 12"), ("12 ft 3 cm", "come inches"),
+                         ("12 ft 3 ft", "come inches")):
+            with self.assertRaisesRegex(units.UnitError, why, msg=bad):
                 units.parse(bad)
         with self.assertRaisesRegex(units.UnitError, "the value is a current, expected length"):
             units.parse("20 A", "length")
