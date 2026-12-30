@@ -2,7 +2,7 @@
 level's local frame, x to the right and y down the page (only `lines`, the walls, stay in metres). The caller checks the spec first."""
 
 import math
-from types import SimpleNamespace
+from typing import NamedTuple
 
 from . import doors, furnishings, geometry, query, stairs, units, walls
 
@@ -12,6 +12,27 @@ LEAST = 0.45  # the smallest label, in font heights
 
 class DrawingError(ValueError):
     pass
+
+
+class View(NamedTuple):
+    """What a drawing of one level shows, by element id. Of a future state that is also what it removes, as it was."""
+
+    title: str
+    level: str
+    elements: dict
+    rooms: dict  # id -> its outline and its holes
+    lines: dict  # wall id -> what `walls.line` gives, in metres
+    openings: list  # (id, element), like the pieces of furniture and the stairs, in the order in which they are drawn
+    around: dict  # opening id -> the line of its wall, of one that goes as it was built
+    pieces: list
+    flights: list
+    status: dict  # id -> "new", "demolish" or None for what is there and stays
+    boxes: list  # (left, top, right, bottom) of what the name of a room keeps off; names that are drawn first add theirs
+    extent: tuple  # (left, top, right, bottom)
+    font: float  # the height of a letter
+
+    def stays(self, eid):
+        return self.status[eid] != "demolish"
 
 
 def mm(line):
@@ -30,9 +51,8 @@ def _level(levels, level):
 
 
 def view(house_dir, house_name, kinds, level=None, state=None):
-    """What a drawing of one level shows; raises `DrawingError` when there is nothing. Of a future state that is also what it removes, as
-    it was: an opening in its wall as built, which the state may have moved (`around`). What it resizes, moves or gives another
-    form is drawn as new."""
+    """The `View` of a level; raises `DrawingError` when there is nothing to draw. What a state resizes, moves or gives another form is
+    drawn as new."""
     shown = query.shown(house_dir, kinds)
     elements = shown.elements
 
@@ -73,12 +93,11 @@ def view(house_dir, house_name, kinds, level=None, state=None):
     title = [house_name, str(elements[level][1].get("name", level)), *([f"future state {state}"] if state else [])]
     drawn = (*rooms, *lines, *dict(flights), *dict(openings), *dict(pieces))
     status = {e: shown.status.get(e, "new" if reshaped(e) else None) for e in drawn}
-    found = SimpleNamespace(title=" - ".join(title), level=level, elements=elements, rooms=rooms, lines=lines, openings=openings,
-                            around=around, pieces=pieces, flights=flights, status=status, stays=lambda e: status[e] != "demolish",
-                            boxes=[_box(c) for c in solid + wells if c], extent=(left, top, right, bottom),
-                            font=max(max(right - left, bottom - top) / 45, 100.0))
-    found.boxes += [_name_box(d, found) for _, d in pieces if d["form"] == "rug"]  # the name of a room may lie on a rug, not on its name
-    return found
+    font = max(max(right - left, bottom - top) / 45, 100.0)
+    boxes = [_box(c) for c in solid + wells if c]
+    boxes += [_name_box(d, elements, font) for _, d in pieces if d["form"] == "rug"]  # the name of a room may lie on a rug, not on its name
+    return View(title=" - ".join(title), level=level, elements=elements, rooms=rooms, lines=lines, openings=openings, around=around,
+                pieces=pieces, flights=flights, status=status, boxes=boxes, extent=(left, top, right, bottom), font=font)
 
 
 def name(eid, view):
@@ -151,24 +170,24 @@ def _box(corners):
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def piece_label(item, view):
+def piece_label(item, elements, font):
     """(the name of a piece, its font height, whether it reads up the page): as large as fits on the piece, if its size is known."""
-    text, shape = str(item.get("name", item["form"])), furnishings.local_shape(item, view.elements)
+    text, shape = str(item.get("name", item["form"])), furnishings.local_shape(item, elements)
     if shape is None:
-        return text, view.font * 0.6, False
+        return text, font * 0.6, False
     w, d = (1000 * (max(v) - min(v)) for v in zip(*shape, strict=True))
     round_ = "outline" not in item and item.get("shape") == "round"
-    return text, *_fit(text, view.font * 0.6, w, d, geometry.rotation(item), round_)
+    return text, *_fit(text, font * 0.6, w, d, geometry.rotation(item), round_)
 
 
-def _name_box(item, view):
-    [(x, y)], (text, size, up) = mm([geometry.point(item["at"])]), piece_label(item, view)
+def _name_box(item, elements, font):
+    [(x, y)], (text, size, up) = mm([geometry.point(item["at"])]), piece_label(item, elements, font)
     return label_box(text, x, y if up else y + size / 2.4, size, up)
 
 
 def hidden(item, view):
     """True when the name of a piece to be demolished would run over a piece that stays."""
-    left, top, right, bottom = _name_box(item, view)
+    left, top, right, bottom = _name_box(item, view.elements, view.font)
     others = (furnishings.footprint(d, view.elements) for e, d in view.pieces if view.stays(e) and d["form"] != "rug")
     return any(left < c and a < right and top < d and b < bottom for a, b, c, d in (_box(o) for o in others if o))
 
