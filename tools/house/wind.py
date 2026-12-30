@@ -1,6 +1,6 @@
 """The wind on a house on posts or piles, for a study of how to brace it (tools/house/studies.py): `parts` reads the outer walls, roofs,
 raised floors, and posts and braces in the open from the spec, `forces` puts the coefficients to them for a wind that blows one way, and
-`render` prints them for whoever checks. Where each number comes from: docs/outputs.md "Wind"."""
+`render` prints them for whoever checks. Where each number comes from: docs/study-methods.md "Wind"."""
 
 import math
 from itertools import pairwise, product
@@ -283,7 +283,7 @@ def _span(values, digits=1):
 def render(elements, speeds, terrain, as_built):
     """The wind on each building, from the first speed to the last: on the whole and on each part, for the four ways square to its walls."""
     places, lines = place(as_built), [USE, f"In kN and kN m, for a 3 s gust of {_span(speeds)} m/s 10 m above open flat ground. The tables "
-                                           'are of EN 1991-1-4; all else is in docs/outputs.md "Wind"']
+                                           'are of EN 1991-1-4; all else is in docs/study-methods.md "Wind"']
     for building, (here, lacks) in sorted(parts(elements).items()):
         if building not in places:
             lines.append(f"{building}: it needs a measured outer wall, and a post with the `ground` beside it")

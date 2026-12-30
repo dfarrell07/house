@@ -89,8 +89,8 @@ UNBLOWN = ("a wind along a diagonal of the house, which can bend square posts ab
            "the edges and corners of walls, roofs and floors, where a wind sucks hardest; open decks, eaves, stairs, beams and joists; and "
            "gusts that shake the house")
 BLOWN = ("the wind has one pressure for the whole house and a coefficient for each outer wall, roof, raised floor, post and brace of a "
-         "state (docs/outputs.md, Wind); wind_sideways takes walls, posts, braces and the slopes that the wind blows up from the least "
-         "to the most push together, wind_lift all other roofs and the floors from the least to the most lift",
+         "state (docs/study-methods.md, Wind); wind_sideways takes walls, posts, braces and the slopes that the wind blows up from the "
+         "least to the most push together, wind_lift all other roofs and the floors from the least to the most lift",
          "the wind on a wall or a roof acts at its middle: sideways it comes down as a push does, up or down as such a load, and what that "
          "leaves over tips the house; on a post or a brace it lies evenly, on a rod or cable at the places where it is fastened")
 UNWADED = ("water on walls below the floor, such as those of a store under the house, and on the beams and the floor: a state in which it "
@@ -98,8 +98,8 @@ UNWADED = ("water on walls below the floor, such as those of a store under the h
            "what floats in the water, such as a log that hits a pile or a brace, or what catches on the braces and dams the water up",
            "the blow of a wave that breaks on a brace, which gets the current alone, and the lift of water under what is in it",
            "soil that yields or turns liquid, sand that goes from the whole beach, and a footing that is washed out")
-WADED = ("water has one level and one speed for all posts and braces (docs/outputs.md, Water around the piles): water_speed goes from the "
-         "least to the most for its depth, and none stands in the lee of another",
+WADED = ("water has one level and one speed for all posts and braces (docs/study-methods.md, Water around the piles): water_speed goes "
+         "from the least to the most for its depth, and none stands in the lee of another",
          "a breaking wave hits all posts at once, at the height of the still water, in place of the current, which pushes on the braces up "
          "to the crests",
          "scour lowers the ground that holds every pile alike, in every case, and fixed_depth counts from there; the water is as deep as "
@@ -971,7 +971,7 @@ def _listed(doc, given, used):
             **({"toward": _directions(row)} if "toward" in row else {}), **({"case": _named(row)} if "case" in row else {}),
             **{key: row[key] for key in OWN.values() if key in row},
             **({} if label in used else {"used": False})})
-    out["assumptions"] += [{"of": label, "unit": "from its least to its most", **given[label], "source": f'docs/outputs.md "{page}"'}
+    out["assumptions"] += [{"of": label, "unit": "from its least to its most", **given[label], "source": f'docs/study-methods.md "{page}"'}
                            for label, page in ((wind.RANGES[0], "Wind"), (wind.RANGES[1], "Wind"), (flood.RANGE, "Water around the piles"))
                            if label in used]
     return {**out, "stiff_floors": [{"on": row["on"], "source": row["source"]} for row in doc.get("stiff_floors", [])]}
