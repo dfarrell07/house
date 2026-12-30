@@ -64,6 +64,8 @@ class Fields(HouseCase):
         self.more("devices", *(f"id: dev-{key}, room: rm-kitchen, {key}: x" for key in ("model", "manual", "product", "warranty")))
         for key, said in (("model", "goes in products"), ("manual", "goes in media"), ("product", "goes in furnishings"), ("warranty", "mean 'warranty_until'")):
             self.has(f"dev-{key}: unknown field '{key}'; ", said)
+        with self.edited("systems.yml", "id: eq-water-heater\n", "id: eq-water-heater\n    circuit: cir-07\n"):  # an electric one
+            self.has("eq-water-heater: unknown field 'circuit'; it goes in devices, see docs/spec-panels.md")
         self.more("devices", "id: dev-x, room: rm-kitchen, warranty_until: 2029-05-31")
         self.assertIn("warranty_until: '2029-05-31'", query.show(self.house, KINDS, "dev-x"))
 
