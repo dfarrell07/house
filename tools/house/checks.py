@@ -28,7 +28,7 @@ LAYER_SLACK_M = Fraction(5, 1000)  # layers, each rounded by its maker, may add 
 # The fields that name what an element hangs on: it can be there only as long as that is.
 HANGS_ON = {"openings": ("wall",), "furnishings": ("on",), "circuits": ("panel",), "panels": ("fed_from",),
             "devices": ("circuit", "supply", "drain"), "equipment": ("supply", "drain"),
-            "pipes": ("branch_of", "source"), "valves": ("pipe",), **dict.fromkeys(supports.CARRIED, ("on",))}
+            "pipes": ("branch_of", "source", "into"), "valves": ("pipe",), **dict.fromkeys(supports.CARRIED, ("on",))}
 
 OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
 
@@ -82,10 +82,10 @@ def _run(elements, err, kinds):
     _orders(of["levels"], err)
     _systems(of["systems"], err)
     _panels(of["panels"], of["circuits"], err)
-    loops(of["pipes"], "branch_of", err)
+    loops({**of["pipes"], **of["devices"], **of["equipment"]}, err, "branch_of", "into", "drain")
     water.check(elements, err)
     supports.check(elements, err)
-    loops({eid: found for kind in supports.CARRIED for eid, found in of[kind].items()}, "on", err)
+    loops({eid: found for kind in supports.CARRIED for eid, found in of[kind].items()}, err, "on")
     _measurements(of["measurements"], elements, err, kinds)
 
 
@@ -374,13 +374,13 @@ def _systems(systems, err):
             own, above = item.get("domain"), systems[item["parent"]][0].get("domain")
             if None not in (own, above) and own != above:
                 err(f, item, "parent", f"{sid} is {own} but its parent {item['parent']} is {above}")
-    loops(systems, "parent", err)
+    loops(systems, err, "parent")
 
 
 def _panels(panels, circuits, err):
     """`fed_from` never loops back, and the circuits of a panel take no more spaces than it has. A feeder breaker is not counted, nor
     a circuit to be demolished: what replaces it may already be written."""
-    loops(panels, "fed_from", err)
+    loops(panels, err, "fed_from")
     taken = Counter()
     for item, _ in circuits.values():
         if not _leaving(item):
@@ -391,11 +391,14 @@ def _panels(panels, circuits, err):
             err(f, item, "spaces", f"{pid} has {spaces} spaces but its circuits take {taken[pid]} (a tandem slot counts as two)")
 
 
-def loops(items, key, err):
-    """Report each loop that the reference field `key`, one id or a list, makes among `items` (id -> (item, file)), on its smallest id."""
-    named = {eid: item.get(key) for eid, (item, _) in items.items()}
-    for loop in links.circles({eid: [to for to in (on if isinstance(on, list) else [on]) if to in items] for eid, on in named.items()}):
+def loops(items, err, *keys):
+    """Report each loop that the reference fields `keys`, each one id or a list, make among `items` (id -> (item, file)), on its smallest
+    id."""
+    named = {eid: {to: key for key in keys for on in [item.get(key)] for to in (on if isinstance(on, list) else [on]) if to in items}
+             for eid, (item, _) in items.items()}
+    for loop in links.circles(named):
         item, f = items[loop[0]]
+        key = named[loop[0]][loop[1 % len(loop)]]
         shown = loop if len(loop) <= 8 else [*loop[:8], "..."]
         err(f, item, key, f"{loop[0]}.{key} loops back through " + " -> ".join([*shown, loop[0]]))
 

@@ -64,9 +64,9 @@ invent a key.
 | `zones` | `zn` | rooms that belong together for a `purpose`: heating, fire, a Home Assistant area (`ha_area`), a work area |
 | [`panels`](#panels) | `pnl` | a breaker panel |
 | [`circuits`](#panels) | `cir` | what one `breaker` of a panel protects |
-| [`devices`](#water) | `dev` | what draws power: its `load` and `circuit`; water too, if it has a `supply` or `drain` |
-| [`equipment`](#water) | `eq` | what water runs through: its `flow`, `supply` and `drain` |
-| [`pipes`](#water) | `pipe` | a stretch of pipe with one kind of water |
+| [`devices`](#water) | `dev` | what draws power: its `load` and `circuit`; water or gas too, if it has a `supply` or `drain` |
+| [`equipment`](#water) | `eq` | what water or gas runs through: its `flow`, `supply` and `drain` |
+| [`pipes`](#water) | `pipe` | a stretch of pipe with one kind of water, or with gas or air |
 | [`valves`](#water) | `vlv` | what shuts a pipe off |
 | [`systems`](#systems) | `sys` | what serves one purpose |
 | [`media`](#evidence-and-measurements) | `med` | the fingerprint of a photo, scan or document |
@@ -106,7 +106,7 @@ goes does not say what happens to the sofa.
 
 What stays or is new may not hang on what goes, nor what goes on what is new. That holds for an opening and its `wall`, a piece of
 furniture and what it stands `on`, a circuit and its `panel`, a panel and what it is `fed_from`, a device or equipment and its
-`circuit`, `supply` and `drain`, a pipe and its `branch_of` or `source`, a valve and its `pipe`, and a part of the structure and
+`circuit`, `supply` and `drain`, a pipe and its `branch_of`, `source` or `into`, a valve and its `pipe`, and a part of the structure and
 what it is `on`. When a circuit goes and the fridge on it stays, name the fridge's new circuit, or leave `circuit` out until there
 is one.
 
@@ -490,14 +490,14 @@ valves:
 - A valve closes its `pipe` and all its branches, so a pipe with a valve partway is two pipes, the second starting at the valve. A
   valve outside the house has no `room`; do not say in its name or notes where it is, since that helps a stranger more than you:
   it belongs in the human bundle.
-- `diameter` is the size the pipe is sold by. `fall` is how much lower its street end is, over its `length`; leave it out for a
-  pumped drain.
+- `diameter` is the size the pipe is sold by. `fall` is how much lower its street end is, over its `length`. A pumped drain has a `rise`
+  instead: how much higher its far end is.
 - Derived: `slope`, `fall` over `length`. A quarter inch per foot is 0.0208 (2.1%), an eighth 0.0104.
 - `make check` refuses pipes that loop, a branch that carries something else than the pipe it is on, hot water with neither a
   `source` nor a hot pipe before it (when it comes from outside the house, write the equipment where it enters), a drain among the
   `supply` or a supply as the `drain`, a `fall` greater than the `length`, and a fixture with a `drain` whose water only goes
   round, since something must fill that loop. Hot water that circulates is fine, and so is a sealed heating loop.
-- Not described: vents, traps, pumps on a drain, two pipes that join to feed one, and where pipes run.
+- Not described: traps, two pipes that join to feed one, and where pipes run.
 
 `make show` answers from there. For a fixture, a heater or a pipe it names every known valve that alone stops the water, nearest
 first (through the heater to its cold supply; a valve on one of two ways in does not count). For a heater, a valve or a pipe it
@@ -507,11 +507,58 @@ lists all that is fed through it, and for a drain each pipe on the way out:
 $ make show ID=eq-sink-kitchen HOUSE=example
 shut off pipe-sink-hot (hot) at: vlv-sink-hot (Hot stop under the sink, rm-kitchen), or vlv-heater, or vlv-main (Main shut-off, rm-kitchen)
 runs out through: pipe-sink-drain (slope 2.5%), then pipe-drain-main (slope unknown)
+vents on the way out: pipe-sink-vent (off pipe-sink-drain)
 ```
 
 It knows only what is written: turn a tap on to test a valve before relying on it. A pressure tank or cistern runs on until it is
 empty, and a return pipe without a check valve can feed taps backwards. In a loop it names only the valves that close the pipe
 wherever the loop is filled.
+
+Pumps, tanks, vents and gas are written the same way. Here a floor drain runs into a pit, a pump lifts it to the sewer pipe, and that
+ends in a septic tank:
+
+```yaml
+rooms:
+  - {id: rm-yard, level: lv-1, name: Yard}   # equipment needs a room: outside, one without an outline
+devices:
+  - {id: dev-pit-pump, room: rm-kitchen, circuit: cir-07, drain: pipe-lift}   # `drain` is the pipe it pumps into
+equipment:
+  - {id: eq-septic, room: rm-yard}
+  - {id: eq-gas-heater, room: rm-kitchen, supply: [pipe-cold, pipe-heater-gas]}
+pipes:
+  - {id: pipe-floor-drain, carries: drain, into: dev-pit-pump}   # `into` instead of `branch_of`
+  - {id: pipe-lift, carries: drain, branch_of: pipe-sewer, length: 4 m, rise: 2.4 m}
+  - {id: pipe-sewer, carries: drain, into: eq-septic}
+  - {id: pipe-floor-vent, carries: vent, branch_of: pipe-floor-drain}
+  - {id: pipe-cold, carries: cold}
+  - {id: pipe-gas-main, carries: gas}
+  - {id: pipe-heater-gas, carries: gas, branch_of: pipe-gas-main}
+valves:
+  - {id: vlv-heater-gas, pipe: pipe-heater-gas, room: rm-kitchen}
+```
+
+- `into` is the device or equipment a drain empties into. When water comes out of that again, as from a rain cistern, the drain is one
+  more way in, which no valve on the other pipes stops.
+- Write a pump, and what has one built in, as a device with its `circuit`, and give the pipe it pumps into, its `drain`, a `rise`.
+  `make show` of anything that drains through it then says which circuit it needs, and of that circuit what cannot drain while it is
+  off. Without a `rise` it does not say so, since a waste disposal has a circuit too and drains without it.
+- A vent lets air into the drains. Its `branch_of` is the drain or the other vent it branches off, or its `source` the pit or tank it
+  comes out of.
+- Gas pipes have valves of their own. What burns gas names its gas pipe in `supply`, beside its water pipes, and `make show` gives the
+  valves of each apart.
+- `make check` refuses an `into` that is not on a drain, stands beside a `branch_of` or names something else than a device or
+  equipment, drains that lead back to where they began, a `rise` beside a `fall` or greater than the `length`, a vent off a supply
+  pipe, and gas and water in one line. It does not say that a drain needs a vent, or that a gas pipe is safe.
+
+```text
+$ make show ID=pipe-pan-drain HOUSE=example
+runs out through: pipe-pan-drain (slope unknown), then dev-pan-pump (needs cir-07), then pipe-pan-lift, then pipe-drain-main (slope unknown)
+```
+
+```text
+$ make show ID=cir-07 HOUSE=example
+without it nothing runs out of: dev-pan-pump, pipe-pan-drain
+```
 
 ## Systems
 
