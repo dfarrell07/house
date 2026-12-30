@@ -373,12 +373,12 @@ ELSEWHERE = {"maker": "products", "model": "products", "manual": "media", "produ
 
 
 class Check:
-    """The elements of one file: every key must be declared, every value of the declared shape. `elements` holds the ids there are,
-    and `missing` gathers the problems that say an id is not among them."""
+    """The elements of one file: every key must be declared, every value of the declared shape. `elements` holds the ids there are, `gone`
+    those that were removed, and `missing` gathers the problems that say an id is not among the first."""
 
-    def __init__(self, path, kinds, sealed, elements, problems):
+    def __init__(self, path, kinds, sealed, elements, problems, gone=()):
         self.path, self.kinds, self.sealed, self.elements, self.problems = path, kinds, sealed, elements, problems
-        self.missing = []
+        self.missing, self.gone = [], gone
 
     def element(self, item, schema, label):
         """Check one element; returns it with None in the place of every value that has a problem, and without what is no field."""
@@ -455,7 +455,8 @@ class Check:
             if v.split("-")[0] in prefixes(self.kinds, sealed=True):
                 self.err(line, label, "plain data cannot refer to a sealed kind")
             else:
-                self.err(line, label, f"no element {shown_id(v)}")
+                self.err(line, label, f"no element {shown_id(v)}"
+                         + (f", which was removed: remove {label.partition('.')[0]} too, or change it" if v in self.gone else ""))
                 self.missing.append(self.problems[-1])
         elif want != ANY and v.split("-")[0] not in _wanted(want):
             named = " or ".join(", ".join(f"{prefix}-" for prefix in _wanted(want)).rsplit(", ", 1))
@@ -595,7 +596,7 @@ def check_elements(rows, gone, kinds, sealed, problems, unread=False):
         problems.append(f"{elements[eid][2]}: id {shown_id(eid)} is retired in {RETIRED} and cannot be used again")
     for f, kind, i, item in rows:
         eid = item.get("id") if is_id(item.get("id"), kinds[kind]["prefix"]) else None
-        checked = Check(f, kinds, sealed, elements, problems)
+        checked = Check(f, kinds, sealed, elements, problems, gone)
         sound = checked.element(item, kinds[kind], eid or f"{kind}[{i}]")
         missing += checked.missing
         if eid and elements[eid][1] is item:

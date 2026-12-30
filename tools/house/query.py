@@ -128,10 +128,12 @@ def references(kind, item, kinds):
     return found
 
 
-def _known(eid, idx):
+def _known(eid, house, idx):
     """Refuse an id that no element has, and name those that may be meant: by a word in their id or name, else by a typing mistake."""
     if eid in idx:
         return
+    if isinstance(house, View) and eid in house.before:
+        raise QueryError(f"this state removes {eid}: without --state it is there")
     word = eid.casefold()
     near = [e for e, (_, item, _) in sorted(idx.items()) if word in e or word in str(item.get("name", "")).casefold()]
     near = near or difflib.get_close_matches(word, idx, n=5)
@@ -142,17 +144,18 @@ def _known(eid, idx):
 def refs(house_dir, kinds, eid):
     """Elements that point at `eid`: a sorted list of (element id, field path)."""
     idx = index(house_dir)
-    _known(eid, idx)
+    _known(eid, house_dir, idx)
     return sorted((other, where) for other, (kind, item, _) in idx.items() if kind in kinds
                   for where, target in references(kind, item, kinds) if target == eid)
 
 
 def show(house_dir, kinds, eid):
     idx = index(house_dir)
-    _known(eid, idx)
+    _known(eid, house_dir, idx)
     kind, item, f = idx[eid]
     sound, refused = _sound(idx, kinds)
-    out = [f"# {spec.at(f, item)} ({kind})", yaml.safe_dump(plain(item), sort_keys=False).rstrip()]
+    new = ", new" * (isinstance(house_dir, View) and eid not in house_dir.before)
+    out = [f"# {spec.at(f, item)} ({kind}{new})", yaml.safe_dump(plain(item), sort_keys=False).rstrip()]
     pointing = refs(house_dir, kinds, eid)
     out.append("referenced by: " + (", ".join(f"{o}.{w}" for o, w in pointing) if pointing else "nothing"))
     answers = {lines: {*about, *more} for lines, about, *more in ANSWERS if kind in about}

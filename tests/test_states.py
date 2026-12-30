@@ -295,7 +295,7 @@ class States(StateCase):
         self.refused("states/kitchen-reno:", "dev-dishwasher.load")
         self.change(FITTINGS, "load: 1200 A", "load: 1200 W")
         self.make("gone", "  - {op: remove, id: cir-07, expect: {breaker: 20 A, voltage: 120 V, panel: pnl-main, slots: [1], traced: all}}\n")
-        self.refused("states/gone:", "dev-fridge.circuit")
+        self.refused("states/gone:", "dev-fridge.circuit", "no element 'cir-07', which was removed: remove dev-fridge too, or change it")
 
     def test_removed_and_retired_ids_are_not_reused(self):
         add = "  - {op: add, kind: equipment, element: {id: eq-sink-kitchen, room: rm-kitchen}}\n"
