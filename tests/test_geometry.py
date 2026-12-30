@@ -204,7 +204,7 @@ class Openings(HouseCase):
         wall = {"path": [["0 m", "0 m"], ["50 m", "0 m"]], "height": "3 m"}
         openings = {f"op{i:02}": ("openings", {"wall": "w", "offset": f"{2 * i} m", "width": "1 m", "head": "2 m"}, "f") for i in range(20)}
         with mock.patch.object(geometry, "curved_length", wraps=geometry.curved_length) as examined:
-            checks.run({"w": ("walls", wall, "f"), **openings}, lambda *a: self.fail(a), {})
+            checks.run({"w": ("walls", wall, "f"), **openings}, lambda *a: self.fail(a), KINDS)
         self.assertEqual(examined.call_count, 1)
 
 

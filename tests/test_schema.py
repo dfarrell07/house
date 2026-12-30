@@ -178,6 +178,8 @@ class KindsFile(unittest.TestCase):
                 ({"ref": "zz"}, "ref 'zz' is not a kind prefix"), ({"enum": []}, "enum must be a non-empty list"),
                 ({"enum": "ab"}, "enum must be a non-empty list"), ({"enum": [1]}, "enum must be a non-empty list"),
                 ({"type": "text", "many": "yes"}, "many must be true or false"), ({"items": []}, "items must be a table"),
+                ({"ref": "aa", "hangs": False}, "hangs is true, on a ref only"), ({"type": "text", "hangs": True}, "hangs is true, on a ref only"),
+                ({"items": {"fields": {"r": {"ref": "aa", "hangs": True}}}}, "hangs is for a field of the kind itself"),
                 ({"items": {"fields": {"r": {"ref": "zz"}}}}, "c.f.r: ref 'zz'"), ({"items": {"requird": []}}, "not requird"),
                 ({"dim": "length", "min": "5 A"}, "min: the value is a current"), ({"dim": "length", "max": 5}, "max: a quantity must be text"),
                 ({"dim": "length", "min": "5 m", "max": "1 m"}, "min is above max"), ({"type": "int", "min": 5, "max": 1}, "min is above max"),
@@ -188,7 +190,8 @@ class KindsFile(unittest.TestCase):
                 self.assertEqual(len(found), 1, found)
                 self.assertIn("kind c.f", found[0])
                 self.assertIn(why, found[0])
-        for field in ({"dim": "length", "min": "1 m", "max": "1 m"}, {"type": "int", "min": 1, "max": 1}, {"ref": "*", "many": True}):
+        for field in ({"dim": "length", "min": "1 m", "max": "1 m"}, {"type": "int", "min": 1, "max": 1}, {"ref": "*", "many": True},
+                      {"ref": "aa", "hangs": True}):
             self.assertEqual(spec.validate_kinds(self.kinds(fields={"f": field})), [])
 
     def test_a_kind_has_a_name_a_prefix_of_its_own_and_known_keys(self):

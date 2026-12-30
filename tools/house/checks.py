@@ -25,11 +25,6 @@ FAR_M = 3 + geometry.NOISE_M  # a roof this far outside a wall that rises to it 
 SUNK_M = 0.25  # a ceiling may come out this far below the floor: a pitch is read to a degree or two
 LAYER_SLACK_M = Fraction(5, 1000)  # layers, each rounded by its maker, may add up to 5 mm more than the whole read off a tape
 
-# The fields that name what an element hangs on: it can be there only as long as that is.
-HANGS_ON = {"openings": ("wall",), "furnishings": ("on",), "circuits": ("panel",), "panels": ("fed_from", "also_fed_by"),
-            "devices": ("circuit", "also_fed_by", "supply", "drain"), "equipment": ("supply", "drain"),
-            "pipes": ("branch_of", "source", "into"), "valves": ("pipe",), **{kind: (key,) for kind, key in supports.LINKS.items()}}
-
 OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
 
 
@@ -55,7 +50,7 @@ def _run(elements, err, kinds):
     of = defaultdict(dict)  # kind -> id -> (item, file)
     for eid, (kind, item, f) in sorted(elements.items()):
         of[kind][eid] = (item, f)
-        _hangs(eid, item, f, HANGS_ON.get(kind, ()), elements, err)
+        _hangs(eid, item, f, [key for key, fs in kinds[kind]["fields"].items() if fs.get("hangs")], elements, err)
     floors = {rid: _room(rid, item, f, err) for rid, (item, f) in of["rooms"].items()}
     paths = {wid: _wall(wid, item, f, elements, err) for wid, (item, f) in of["walls"].items()}
     for eid, (item, f) in of["openings"].items():
