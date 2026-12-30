@@ -213,11 +213,11 @@ def parts(elements):
         try:
             new = (_wall(eid, item, elements, float(floor)) if kind == "walls" else _roof(eid, item, float(floor)) if kind == "roofs" else
                    _floor(eid, item, elements, on, building, floor) if kind == "slabs" else _bar(eid, kind, item, elements))
+            if kind == "roofs":
+                _open(item, elements, building, floor)  # a roof refused has no figures, and what it would add is not left in
             here += new
             if kind == "walls" and new:
-                _gap(item, elements)
-            if kind == "roofs":
-                _open(item, elements, building, floor)
+                _gap(item, elements)  # a wall refused stays: it is named, so that it is not missing
         except WindError as e:
             lacks[eid] = str(e)
     for building, (here, lacks) in found.items():

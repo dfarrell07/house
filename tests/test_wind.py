@@ -382,6 +382,7 @@ class Box(BoxCase):
                 house = self.house()
                 edit(house, ROOF.format(8, 8), ROOF.format(wide, wide))
                 self.assertEqual(parts(house)[1], {"roof-1": why} if why else {})
+                self.assertEqual(bool([part for part in parts(house)[0] if part["element"] == "roof-1"]), not why)  # a roof refused has no wind
         house = self.house()  # a second roof over the other half: all of the room is under a roof
         edit(house, ROOF.format(8, 8), ROOF.format(4, 4))
         edit(house, "roofs:\n", "roofs:\n  - {id: roof-2, level: lv-1, form: flat, eaves: 3 m, outline: [[4 m, 0 m], [8 m, 0 m], [8 m, 6 m], [4 m, 6 m]]}\n")
