@@ -364,9 +364,10 @@ class State:
             """What hits between two nodes goes to both, by how near it is."""
             way = math.cos(math.radians(toward)), -math.sin(math.radians(toward)), 0.0
             surface, top = self.bed + depth, self.bed + flood.crest(depth, waves)
-            fast = flood.speed(depth, given[flood.RANGE][run.get(flood.RANGE, "best")])
+            most = given[flood.RANGE][run.get(flood.RANGE, "best")]
+            fast = flood.speed(depth, most)
             under.update(bar.name for bar in model.bars if (model.at[bar.a][2] + model.at[bar.b][2]) / 2 < surface)
-            for bar, force, place in flood.forces(model.bars, model.at, self.grounds, surface, top, fast, way):
+            for bar, force, place in flood.forces(model.bars, model.at, self.grounds, surface, top, fast, way, most):
                 water["brace" if bar.kind == "brace" else "post"] += force
                 fastened = sorted(self.rods.get(bar.of, (bar.a, bar.b)), key=lambda name: model.at[name][2])
                 a, b = fastened[0], fastened[-1]

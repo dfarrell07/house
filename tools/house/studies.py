@@ -81,8 +81,9 @@ UNWADED = ("water on walls below the floor, such as those of a store under the h
 CALM = "waves, for the study has none (`waves: none`)"
 WADED = ("water has one level and one speed for all posts and braces (docs/study-methods.md, Water around the piles): water_speed goes "
          "from the least to the most for its depth, and none stands in the lee of another",
-         "a breaking wave hits all posts at once, at the height of the still water, in place of the current, which pushes on the braces up "
-         "to the crests",
+         "a breaking wave hits all posts at once, at the height of the still water, and the current pushes on the braces up to the "
+         "crests. What it does to a post goes with water_speed from the least that the sources ask to the most: from a square post as "
+         "wide as its side and no current to one as wide as its diagonal with the current too",
          "scour lowers the ground that holds every pile alike, in every case, and fixed_depth counts from there; the water is as deep as "
          "without it")
 EVERY = ("every combination of the low and the high ends. In rare cases a figure goes below its `low` between them: a load on an overhang "

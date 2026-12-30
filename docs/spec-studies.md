@@ -145,8 +145,8 @@ loads:
   0 m if you like. The piles are then held at `fixed_depth` below that, in every case, and one known to end above it gets no figures.
   FEMA's rule of thumb is twice as deep as a pile is wide (corner to corner), but some of its authors advise three to four times,
   and more where the whole beach goes.
-- Its speed is one more range, `water_speed`, from the least to the most that goes with the depth. Older guides ask for twice the most
-  near the shore: see [study-methods.md](study-methods.md#water-around-the-piles) before you trust braces that stand low in the water.
+- Its speed is one more range, `water_speed`, from the least to the most that goes with the depth; what a breaking wave does to a post
+  goes with it from the least to the most that the sources ask. Older guides ask for twice the most speed near the shore: see [study-methods.md](study-methods.md#water-around-the-piles) before you trust braces that stand low in the water.
 - `largest push of the water on all braces` shows what the braces catch, beside that `on all posts`: with breaking waves up to the crests.
 - Below the still water there is no wind, to the nearest piece of up to half a metre. Between that and the crests a brace gets both, which
   reads high.
