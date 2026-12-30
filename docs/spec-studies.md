@@ -180,6 +180,12 @@ It then says for each state between which numbers each figure lies, and at `best
 - `ranking` has the order of the states for each figure, smallest first, `=` for less than 1% apart, and in how many runs. More than
   one order means that the guesses decide it: `when`, where all combinations were solved, names the ends that go with each. That is what to
   measure first.
+- `measure_first`, in a study with too many ranges for that, lists the assumptions by how much each alone changes the sway, the bending of
+  the piles and posts and the pull where a part only rests: 0.7 means that between its `low` and its `high` the figure changes by 70% of
+  what it is at `best`, in the state where that is most. What changes none of them by 1% is left out. The loads, the wind and the water
+  are not in it, nor a figure that is 0 at `best` in one of the states, nor what two ranges do only together. It knows the ranges of the
+  study only: how thick the piles are and where the braces go counts as measured, and [this
+  table](measuring-supports.md#what-matters-most) says how much that matters.
 - `no_figures_because` says why a state has none: all that is `missing` or in `doubts` in its [frame](outputs.md#frame) first, but for the
   `base` of a pile. A state that a small push, a twist or a load down would move far at the `best` numbers has none either, whatever its
   loads: nothing holds it. One that the loads move more than half a metre keeps its figures, and `warnings` says in how many runs: it moves

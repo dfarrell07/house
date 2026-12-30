@@ -872,6 +872,20 @@ def _orders(columns, runs, every):
     return out
 
 
+def _measure_first(results, runs, labels):
+    """What each assumption alone does between its low and its high end, as a share of the figure at the best numbers, in the state where
+    that is most; the one that does most first, and none that does less than 1%."""
+    out = []
+    for label in labels:
+        low, high = (runs.index({**runs[0], label: end}) for end in ("low", "high"))
+        shares = {figure: max(abs(found[high][figure][0] - found[low][figure][0]) / found[0][figure][0] for found in results.values())
+                  for figure in (SIDEWAYS, BENDING.format("a pile"), BENDING.format("a post"), HELD)
+                  if all(found[0].get(figure, (0.0,))[0] > 0 for found in results.values())}
+        if (most := max(shares.values(), default=0.0)) >= 0.01:
+            out.append((-most, label, {figure: _short(share, 2, 0.005) for figure, share in shares.items()}))
+    return [{"of": label, **shares} for _, label, shares in sorted(out, key=lambda row: row[:2])]
+
+
 def _solve(state, doc, given, run):
     """(case -> (what `solve.settled` gives, the loads), the weight of all parts in N)."""
     out, model = {}, state.model(given, run)
@@ -1008,6 +1022,8 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
            "name": doc.get("name"), "use": USE,
            **({"above_the_water": {s: state.clear for s, state in held.items()}} if bed is not None else {}),
            **({"warnings": said} if (said := _warnings(doc, held, results)) else {}),
+           **({"measure_first": _measure_first(results, runs, [one for one, row in _labels(doc) if one in wide and "kind" not in row])}
+              if results and not every and not members else {}),
            "touches_without_a_link": {s: state.touching for s, state in held.items()},
            **dict(zip(("not_covered", "method"), _said(doc), strict=True)), "solved_with": solve.OWN.name,
            "checked_with": second.name if second and results else None, **_listed(doc, given, used), "cases": list(_cases(doc)),
