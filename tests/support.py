@@ -18,7 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from tools.house import __main__ as cli  # noqa: E402
-from tools.house import plan, spec  # noqa: E402
+import yaml  # noqa: E402
+
+from tools.house import plan, query, spec, states  # noqa: E402
 
 KINDS = spec.load_kinds(ROOT / "schemas" / "kinds.toml")
 SEALED = {"camera", "address", "latitude", "lat", "zip", "door_code", "true_north", "alarm"}
@@ -61,6 +63,7 @@ class HouseCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         self.house = self.tmp / "example"
         shutil.copytree(ROOT / "fixtures" / "example", self.house)
+        self.view = self.house  # what the drawings and models are made of: the house, or a `state` of it
 
     def edit(self, name, old, new):
         """Replace a text of a spec file, which must be there."""
@@ -80,8 +83,29 @@ class HouseCase(unittest.TestCase):
         finally:
             p.write_text(text)
 
-    def mark(self, eid, status):
-        self.edit("structure.yml", f"  - id: {eid}\n", f"  - id: {eid}\n    status: {status}\n")
+    def marked(self, new=(), gone=()):
+        """The house as a future state that added its elements `new` and removes `gone`, unchecked, which the drawings and models then show."""
+        index = query.plain_index(self.house, KINDS)
+        after, before = ({e: found for e, found in index.items() if e not in left_out} for left_out in (gone, new))
+        self.view = query.View(query.meta(self.house), after, before)
+        return self.view
+
+    def state(self, *operations):
+        """The future state `t` of the house, checked, which the drawings and models then show. An operation as a state has it, or shorter:
+        an id for what goes, (kind, fields of an element) for what comes."""
+        index, ops = query.index(self.house), []
+        for op in operations:
+            if isinstance(op, str):
+                op = {"op": "remove", "id": op, "expect": {k: v for k, v in query.plain(index[op][1]).items() if k != "id"}}
+            elif isinstance(op, tuple):
+                op = {"op": "add", "kind": op[0], "element": yaml.safe_load(f"{{{op[1]}}}")}
+            ops.append(op)
+        folder = self.house / "states" / "t" / "changes"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder.parent / "state.yml").write_text("schema_version: 1\nbase: as-built\nchanges: [cs-t]\n")
+        (folder / "cs-t.yml").write_text(yaml.safe_dump({"schema_version": 1, "intent": "A test.", "rationale": "A test.", "operations": ops}))
+        self.view = states.derived_house(self.house, KINDS, SEALED, "t")
+        return self.view
 
     def add(self, kind, text):
         self.edit("structure.yml", f"\n{kind}:\n", f"\n{kind}:\n  - {{{text}}}\n")
@@ -119,7 +143,7 @@ class HouseCase(unittest.TestCase):
         return found[0]
 
     def svg(self, **kw):
-        return plan.render(self.house, "Example cottage", KINDS, **kw)
+        return plan.render(self.view, "Example cottage", KINDS, **kw)
 
     def drawn(self, **kw):
         """(the plan, its elements by id)."""

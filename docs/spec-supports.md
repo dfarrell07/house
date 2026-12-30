@@ -1,6 +1,6 @@
 # Supports
 
-What every kind shares, such as ids, units and `status`, is in [spec-format.md](spec-format.md).
+What every kind shares, such as ids and units, is in [spec-format.md](spec-format.md).
 
 What holds the house up: `posts`, `beams`, with `on` what each part of the structure rests on, and `braces`. This is a deck beside a
 house:

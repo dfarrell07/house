@@ -244,15 +244,13 @@ def derived_house(house_dir, kinds, sealed, sid):
     if sid in (None, AS_BUILT):
         return house_dir
     elements, gone = apply(house_dir, kinds, sid)
-    for eid in elements.keys() - as_built(house_dir, kinds).keys():  # what a state adds is new, unless it says otherwise
-        elements[eid][1].setdefault("status", "new")
     label, problems = f"{house_dir}/states/{sid}", []  # what is wrong with the state as a whole is in no one file of it
     held = {eid: (kind, data, label) for eid, (kind, data) in sorted(elements.items())}
     spec.check_elements([(label, kind, place, data) for place, (kind, data, _) in enumerate(held.values())], gone, kinds,
                         {s.lower() for s in sealed}, problems)
     if problems:
         raise StateError(*sorted(problems))
-    view = query.View(query.meta(house_dir), held)
+    view = query.View(query.meta(house_dir), held, query.plain_index(house_dir, kinds))
     state = _document(house_dir / "states" / sid / "state.yml", STATE_KEYS, {"base", "changes"})
     if "checks" in state:
         sides = partial(_worked_out, export.build(view, kinds)["derived"])

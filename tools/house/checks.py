@@ -10,7 +10,7 @@ from collections import defaultdict
 from fractions import Fraction
 from itertools import chain, combinations, pairwise
 
-from . import ceilings, doors, furnishings, geometry, links, panels, phase, roofs, stairs, supports, units, walls, water
+from . import ceilings, doors, furnishings, geometry, links, panels, roofs, stairs, supports, units, walls, water
 from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
@@ -47,7 +47,6 @@ def _run(elements, err, kinds):
     of = defaultdict(dict)  # kind -> id -> (item, file)
     for eid, (kind, item, f) in sorted(elements.items()):
         of[kind][eid] = (item, f)
-        _hangs(eid, item, f, [key for key, fs in kinds[kind]["fields"].items() if fs.get("hangs")], elements, err)
     floors = {rid: _room(rid, item, f, err) for rid, (item, f) in of["rooms"].items()}
     paths = {wid: _wall(wid, item, f, elements, err) for wid, (item, f) in of["walls"].items()}
     for eid, (item, f) in of["openings"].items():
@@ -67,7 +66,7 @@ def _run(elements, err, kinds):
         _ceiling(eid, item, f, elements, err)
     _openings_overlap(of["openings"], err)
     _walls_twice(of["walls"], paths, elements, err)
-    floors = {rid: floor for rid, floor in floors.items() if floor and not _leaving(elements[rid][1])}
+    floors = {rid: floor for rid, floor in floors.items() if floor}
     for rid in _rooms_overlap(floors, elements, err):
         del floors[rid]
     _bounds(floors, paths, elements, err)
@@ -81,25 +80,6 @@ def _run(elements, err, kinds):
     supports.check(elements, err)
     loops(elements, dict.fromkeys(supports.CARRIED, "on"), err)
     _measurements(of["measurements"], elements, err, kinds)
-
-
-def _leaving(item):
-    """True for what is to be demolished: what replaces it may already be in the spec, in the same place."""
-    return item.get("status") == "demolish"
-
-
-def _hangs(eid, item, f, keys, elements, err):
-    """What stays or is new may not hang on what goes, nor what goes on what is new (docs/spec-format.md "What goes and what comes")."""
-    if "status" in item and item["status"] is None:
-        return
-    own = phase.status(item, elements)
-    why = (f"new but {eid} is to be demolished: correct the status of one, or name what it is on until then" if own == "demolish" else
-           f"to be demolished but {eid} is not: mark it `demolish` too, or name what stays or replaces it")
-    for key in keys:
-        named = item.get(key) or []
-        for target in named if isinstance(named, list) else [named]:
-            if not phase.meets(own, phase.status(elements[target][1], elements)):
-                err(f, item, key, f"{eid}.{key}: {shown_id(target)} is {why}")
 
 
 def _floor(eid, item, f, err, what):
@@ -151,14 +131,12 @@ def _ceiling(eid, item, f, elements, err):
         err(f, item, "holes", f"{eid}.holes: a ceiling with holes needs an `outline`, its own or that of its room")
     elif None not in (outline, item.get("holes")):
         _holes(eid, item, geometry.points(outline, 3, "polygon"), f, err)
-    if _leaving(item):  # it may be left behind by the new outline or height of its room, as furniture may
-        return
     if None not in (item.get("outline"), room.get("outline")):
         own, floor = (geometry.points(shape["outline"], 3, "polygon") for shape in (item, room))
         if geometry.strays(own, floor, BOUNDS_SLACK_M):
             err(f, item, "outline", f"{eid}.outline lies partly outside {item['room']}: correct one of them, or name the room it is in")
     ground = geometry.convex(geometry.room_rings(room)) if None not in (room.get("outline"), room.get("holes", [])) else []
-    own, together = {high for _, high in ceilings.surface(item, room)}, ceilings.of(item["room"], elements, phase.status(item, elements))
+    own, together = {high for _, high in ceilings.surface(item, room)}, ceilings.of(item["room"], elements)
     found = [geometry.height(high, p) for piece, high in ceilings.over(ground, room, together) if high in own for p in piece]
     stated, limit = {key: units.size(item, key) for key in ("height", "high") if item.get(key) is not None}, units.size(room, "height")
     if limit is not None and max(found if own and ground else stated.values(), default=0) > limit + furnishings.HEADROOM_SLACK_M:
@@ -199,7 +177,7 @@ def _bounds(floors, paths, elements, err):
     for wid, found in paths.items():
         wall = elements[wid][1]
         thickness = units.size(wall, "thickness")
-        if not found or thickness is None or _leaving(wall):
+        if not found or thickness is None:
             continue
         path, sagittas, _ = found
         line, reach = geometry.flatten(path, sagittas), thickness / 2 + BOUNDS_SLACK_M
@@ -246,12 +224,11 @@ def _wall(eid, item, f, elements, err):
 
 
 def _walls_twice(found, paths, elements, err):
-    """Two walls of one level, thickness and height on the same line, whichever end each starts from, are one wall entered twice. Only walls
-    of one status are compared: a `new` one may be the old one raised."""
-    alike = defaultdict(list)  # (level, status, thickness, height) -> [(id, the numbers of its path and bulges)]
+    """Two walls of one level, thickness and height on the same line, whichever end each starts from, are one wall entered twice."""
+    alike = defaultdict(list)  # (level, thickness, height) -> [(id, the numbers of its path and bulges)]
     for wid, line in paths.items():
         item, f = found[wid]
-        key = item.get("level"), phase.status(item, elements) or "existing", units.size(item, "thickness"), units.size(item, "height")
+        key = item.get("level"), units.size(item, "thickness"), units.size(item, "height")
         if not line or None in key:
             continue
         path, bows = line[0], line[1] or [0] * (len(line[0]) - 1)
@@ -301,9 +278,7 @@ def _opening(eid, item, f, elements, paths, err):
         if "up_to" not in wall:
             err(f, item, "head", f"{eid}.head {item['head']} is above the height of {item['wall']} ({wall['height']})")
         elif paths[item["wall"]] and None not in (offset, width) and head > (top := _top(item, wall, elements)) + roofs.SLACK_M:
-            stays = phase.meets(phase.status(item, elements), phase.status(elements[wall["up_to"]][1], elements))
-            err(f, item, "head", f"{eid}.head is above the top of {item['wall']}, which is {top:.2f} m there at its lowest"
-                                 + ("" if stays else f" once {wall['up_to']} is demolished"))
+            err(f, item, "head", f"{eid}.head is above the top of {item['wall']}, which is {top:.2f} m there at its lowest")
     if paths[item["wall"]] and None not in (offset, width):
         path, sagittas, length = paths[item["wall"]]
         if offset + width > length + geometry.FIT_SLACK_M:
@@ -315,10 +290,7 @@ def _opening(eid, item, f, elements, paths, err):
 
 def _top(opening, wall, elements):
     """How high a wall that rises to a roof is over an opening, at its lowest. Without end where nobody knows, as past the outline of a
-    roof whose overhang is not measured. A roof to be demolished lifts nothing for an opening that stays."""
-    wall = {**wall, "status": phase.status(opening, elements)}  # one to be demolished is under the roof there is until then
-    if wall["up_to"] is not None and not _leaving(wall) and walls.over(wall, elements) is None:
-        return float(units.size(wall, "height"))
+    roof whose overhang is not measured."""
     if not (cover := walls.cover(wall, elements)):
         return math.inf
     place = walls.span(opening, walls.line(wall)[0])
@@ -334,7 +306,7 @@ def _openings_overlap(openings, err):
     for eid, (item, f) in openings.items():
         offset, width, head = (units.size(item, key) for key in ("offset", "width", "head"))
         sill = units.size(item, "sill") if "sill" in item else 0
-        if None not in (offset, width, sill, head, item.get("wall")) and not _leaving(item):
+        if None not in (offset, width, sill, head, item.get("wall")):
             spans[item["wall"]].append((offset, eid, offset + width, sill, head, item, f))
     for wall, found in spans.items():
         before = []  # those that reach past the start of the next one
@@ -352,7 +324,7 @@ def _orders(levels, err):
     lowest = {}  # (building, order) -> (elevation, level id)
     for lid, (item, _) in levels.items():
         key, elevation = (item.get("building"), item.get("order")), units.size(item, "elevation")
-        if None not in (*key, elevation) and not _leaving(item):
+        if None not in (*key, elevation):
             lowest[key] = min(lowest.get(key, (elevation, lid)), (elevation, lid))
     for ((building, _), (under, below)), ((other, _), (elevation, lid)) in pairwise(sorted(lowest.items())):
         if building == other and elevation < under:

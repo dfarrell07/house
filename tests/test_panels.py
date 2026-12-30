@@ -23,9 +23,7 @@ class PanelCase(HouseCase):
 
 class Checks(PanelCase):
     def test_a_slot_holds_one_breaker_or_the_two_of_a_tandem(self):
-        for one, two, clash in (("7", "7", True), ("7a", "7b", False), ("7a", "7a", True), ("7a", "7", True), ("7", "7b", True),
-                                ("7], status: demolish", "7], status: new", False), ("7], status: demolish", "7", True), ("7], status: new", "7", True),
-                                ("7a], status: demolish", "7a], status: new", False)):
+        for one, two, clash in (("7", "7", True), ("7a", "7b", False), ("7a", "7a", True), ("7a", "7", True), ("7", "7b", True)):
             with self.subTest(one=one, two=two):
                 self.circuits(*(f"id: cir-{n}, slots: [{n - 5}, {slot}" + "]" * ("]" not in slot) for n, slot in ((20, one), (21, two))))
                 self.one("circuits-more.yml:4", "cir-21 and cir-20 are both in slot 7 of pnl-main") if clash else self.fine()
@@ -78,8 +76,7 @@ class Checks(PanelCase):
         self.more("devices", "id: dev-saw, room: rm-office, circuit: cir-20")
         self.circuits("id: cir-20, traced: spare")
         self.one("circuits-more.yml:3", "cir-20.traced is `spare`, so it feeds nothing, but dev-saw is on it")
-        self.more("devices", "id: dev-saw, room: rm-office, circuit: cir-20, status: demolish")
-        self.fine()  # it will be a spare
+        self.circuits("id: cir-20")
         self.office("slots: [2, 4]}", "slots: [2, 4], traced: spare}")
         self.one("cir-office.traced is `spare`", "pnl-office is on it")
 
@@ -148,10 +145,10 @@ class Show(PanelCase):
         self.assertEqual(self.shown("dev-fridge"), ["turn off at: cir-07 (slot 1 of pnl-main, Main panel)"])
 
     def test_a_neutral_said_once_shows_on_all_that_share_it(self):
-        self.circuits("id: cir-20, shares_neutral: [cir-07]", "id: cir-21, shares_neutral: [cir-20], status: demolish", "id: cir-22, shares_neutral: [cir-20], status: new")
+        self.circuits("id: cir-20, shares_neutral: [cir-07]", "id: cir-21, shares_neutral: [cir-20]", "id: cir-22, shares_neutral: [cir-20]")
         partners = {eid: [line.split()[2] for line in self.shown(eid) if "neutral" in line] for eid in ("cir-07", "cir-20", "cir-21", "cir-22")}
         self.assertEqual(partners, {"cir-07": ["cir-20", "cir-21", "cir-22"], "cir-20": ["cir-07", "cir-21", "cir-22"],
-                                    "cir-21": ["cir-07", "cir-20"], "cir-22": ["cir-07", "cir-20"]})
+                                    "cir-21": ["cir-07", "cir-20", "cir-22"], "cir-22": ["cir-07", "cir-20", "cir-21"]})
 
     def test_what_nobody_wrote_down_is_not_guessed(self):
         self.more("devices", "id: dev-saw, room: rm-office", "id: dev-fan, room: rm-office, circuit: cir-20")
@@ -224,15 +221,15 @@ class Show(PanelCase):
             "nothing written about slots 2, 5 to 8"])
 
     def test_the_directory_of_a_panel_with_all_sorts_on_it(self):
-        self.circuits("id: cir-20, slots: [13b, 11b]", "id: cir-21, slots: [11a]", "id: cir-22, slots: [3], poles: 2, status: new", "id: cir-23, slots: [1], status: demolish")
+        self.circuits("id: cir-20, slots: [13b, 11b]", "id: cir-21, slots: [11a]", "id: cir-22, slots: [3], poles: 2", "id: cir-23, slots: [1]")
         self.edit("systems.yml", "    slots: [1]\n", "")
         self.edit("systems.yml", "    spaces: 20\n", "")
         self.more("panels", "id: pnl-garage, main: 30 A, voltage: 240 V, fed_from: pnl-main")
         self.fine()
         self.assertEqual(self.shown("pnl-main")[1:], [
-            "slot 1: 15 A, cir-23, demolish, nothing written about what it feeds",
+            "slot 1: 15 A, cir-23, nothing written about what it feeds",
             "slots 2, 4: 40 A, cir-office (Feeder to the office), feeds pnl-office",
-            "slot 3: 15 A, 2 poles, cir-22, new, nothing written about what it feeds",
+            "slot 3: 15 A, 2 poles, cir-22, nothing written about what it feeds",
             "slot 11a: 15 A, cir-21, nothing written about what it feeds",
             "slots 11b, 13b: 15 A, cir-20, nothing written about what it feeds",
             "unknown slot: 20 A, cir-07, feeds dev-fridge, dev-pan-pump, all traced",

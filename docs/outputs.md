@@ -29,6 +29,8 @@ They have this in common:
 
 `elements` lists the plain elements by kind, each size as `{"text", "si", "unit"}`: as written, and in SI (angles in degrees, flow
 in m3/s). `derived` holds the [derived values](#derived-values) by element id, each `{"si", "unit"}`; a ratio has the unit `"1"`.
+Of a [future state](spec-states.md#what-comes-and-what-goes), `new` and `demolish` list the ids that it adds and removes; what it
+removes is not among the `elements`.
 
 ## Derived values
 
@@ -55,15 +57,15 @@ gives those of its element, a length or an area also in feet when a size of that
 
 Rows are sorted by id, `materials` by material, thickness and status. A header names the unit of its column. Each cell is worked
 out exactly and rounded once, to three decimals, so a product of two rounded cells may differ in the last digits. A cell is empty
-where the spec does not say. `status` is the one in force ([what goes and what comes](spec-format.md#what-goes-and-what-comes)).
+where the spec does not say. `status` is empty but for a [future state](spec-states.md#what-comes-and-what-goes): `new` for what it adds, and
+`demolish` for what it removes, whose row is as it was.
 
 - `rooms`: the floor area is that of the outline less its holes, else the stated `area`; the perimeter is that of the outline.
   `volume_m3` is up to the height, or under the room's ceilings: empty when one of them is not measured, or more than a tenth of
   the floor has neither.
 - `walls`: `rooms` are those it `bounds`. Areas are of one face, measured on the centreline and up to the roof that the wall rises
-  to; corners are not adjusted, and the real faces of a curved wall are a little longer and shorter. An opening to be demolished cuts nothing from a wall that stays, so
-  the patch that closes it counts as that wall, and a new one cuts it. A wall that is itself to be demolished has the openings it
-  has until then.
+  to; corners are not adjusted, and the real faces of a curved wall are a little longer and shorter. An opening that goes cuts nothing from a wall that stays, so
+  the patch that closes it counts as that wall, and a new one cuts it. A wall that goes has the openings it had.
 - `openings`: `height_m` is head less sill.
 - `materials`: one row per material, thickness and status of the wall or slab, so what to buy (`new`), what is there and what is
   stripped out (`demolish`) stay apart. Each layer counts the net area of its wall or slab, so drywall on both sides counts twice,
@@ -117,7 +119,7 @@ id stay). A room always keeps its name, clear of stairs and furniture where it c
 the holes, in ft2 when that is written in feet or inches, else in m2; it is left out where it would be too small to read or run over a
 piece, and of a room to be demolished.
 
-A level that holds anything `new` or to be demolished shows it, with a legend:
+Of a [future state](spec-states.md#what-comes-and-what-goes), a level that holds anything new or to be demolished shows it, with a legend:
 
 - `new` is green, a wall or a piece of furniture light inside, and furniture and stairs with a thick outline, to stand out in grey
   too.
@@ -173,8 +175,7 @@ y). It is the house as it will stand.
 - Without a height a piece is its footprint; without a width and depth, or a known height underneath, an empty node, as is an
   opening on a wall without a `path`. `extras.unmeasured` lists what is missing: with `position` or `base` in it the node sits at
   the level's origin or floor only for want of a place.
-- What is marked `demolish`, or is part of something that is, keeps its node so that its id is still found, but has no mesh and
-  cuts nothing. `extras.status` is `new` or `demolish` on such nodes and on no others: a script that puts its own window at each
+- What a future state removes keeps its node, as it was, so that its id is still found, but has no mesh and cuts nothing. `extras.status` is `new` or `demolish` on such nodes and on no others: a script that puts its own window at each
   opening must skip the ones to be demolished.
 - Where walls of one level meet, the ground they share is in one of them only, so that no two faces lie on each other: at a T the
   end usually stops at the face of the other wall, at a corner one runs through, and where neither can, one straight cut parts
@@ -209,8 +210,8 @@ An IFC4 file (ISO 16739-1:2018), `build/<house>[_<state>].ifc`, for programs tha
   here.
 - A post is an `IfcColumn`, or an `IfcPile` when its form is `pile`, and a beam an `IfcBeam`, a row of joists as one
   (`JOIST`), with its length, volume and material. A brace is an `IfcMember` (`BRACE`) with the same.
-- `Status`, in the standard property set of an element, or in a set `House_Common` for a building, level or room, is the status in
-  force; a void and the parts of a stair have it too. What is to be demolished is there with its shape, and still cuts its wall:
-  filter on `Status`. Hiding an old window leaves its hole; delete the void to close it.
+- `Status`, in the standard property set of an element, or in a set `House_Common` for a building, level or room, is `NEW` for what
+  a future state adds and `DEMOLISH` for what it removes; a void and the parts of a stair have it too. What is to be demolished is there
+  with its shape, as it was, and still cuts its wall: filter on `Status`. An opening that goes from a wall that the state moves is left out. Hiding an old window leaves its hole; delete the void to close it.
 - Left out: coordinates, address and north of the site, notes, products, zones, and circuits, panels, pipes, valves, devices and
   equipment.

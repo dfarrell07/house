@@ -6,7 +6,7 @@ piece itself, else from its `product`, and is never guessed. Rotated corners are
 
 import math
 
-from . import ceilings, geometry, phase, roofs, units, walls
+from . import ceilings, geometry, roofs, units, walls
 from .redact import shown_id
 
 SIZES = ("width", "depth", "height")
@@ -171,17 +171,16 @@ def check(eid, item, f, elements, err):
     if item.get("room") is None:
         return
     room, where = elements[item["room"]][1], linked_to.get("room")
-    if where not in (None, item["room"]) and "demolish" not in (item.get("status"), linked_to.get("status")):
+    if where not in (None, item["room"]):
         err(f, item, "device", f"{eid}.device: {shown_id(item['device'])} is in {where} but the piece is in {item['room']}: "
                                "correct the room of one of them, or leave `device` off this piece")
         return  # the room is in doubt, so nothing is measured against it
-    if item.get("status") != "demolish":  # it may be left behind by the new outline or ceiling of its room, as a wall may
-        _check_room(eid, item, f, room, elements, err)
+    _check_room(eid, item, f, room, elements, err)
     corners = footprint(item, elements)
     if not corners:
         return
     for wid, (kind, wall, _) in sorted(elements.items()):
-        if kind == "walls" and wall.get("level") == room.get("level") and phase.meets(item.get("status"), phase.status(wall, elements)):
+        if kind == "walls" and wall.get("level") == room.get("level"):
             if any(_overlap_area(corners, box) > 1e-9 for box in _wall_boxes(wall)):
                 err(f, item, "at", f"{eid} crosses the face of {shown_id(wid)}: move, turn or resize it")
 
@@ -204,7 +203,7 @@ def _headroom(item, elements):
     """The heights of the ceiling at every corner it has over a piece, without end where nobody knows them. Of a piece so thin that
     `EDGE_M` all round leaves nothing it is the highest alone: a few centimetres decide what it is under."""
     def over(ring):
-        found = ceilings.heights(geometry.convex([ring]), item["room"], elements, item.get("status"))
+        found = ceilings.heights(geometry.convex([ring]), item["room"], elements)
         return [geometry.height(high, p) for piece, high in found for p in piece]
 
     shape, whole = footprint(item, elements), units.metres(elements[item["room"]][1], "height")
@@ -252,8 +251,6 @@ def _check_stack(eid, item, f, elements, err):
     direct = elements[item["on"]][1]
     if direct.get("room") != item.get("room"):
         err(f, item, "on", f"{eid}.on: {shown_id(item['on'])} is in another room")
-        return
-    if not phase.meets(item.get("status"), direct.get("status")):  # reported with all else that hangs on another (checks.py)
         return
     under = footprint(direct, elements)
     if under and item.get("at") is not None and not _inside(tuple(map(float, geometry.point(item["at"]))), under):

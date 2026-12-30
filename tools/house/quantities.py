@@ -2,7 +2,7 @@
 
 Values are exact until the one rounding to three decimals (a millimetre, a litre) when a cell is written, in the unit its column
 names. A cell is empty where the spec does not say. A wall's face is its centreline length times its height, or up to its roof, less its
-openings: those the house will have or, for a wall to be demolished, those it has until then.
+openings. Of a future state, `status` is `new` for what it adds, and what it removes is there as it was, with `demolish`.
 """
 
 import csv
@@ -12,7 +12,7 @@ import re
 from fractions import Fraction
 from functools import partial
 
-from . import ceilings, geometry, phase, query, roofs, slabs, supports, units, walls
+from . import ceilings, geometry, query, roofs, slabs, supports, units, walls
 
 FORMULA = re.compile(r"[\s\x00]*[=+\-@\uff1d\uff0b\uff0d\uff20]|[\t\r\n]")  # text a spreadsheet may run, = + - @ also in full width
 
@@ -35,41 +35,41 @@ def _exact(metres):
 
 
 def _of_kind(found, kind):
-    """(id, element, status in force) of a kind, sorted by id."""
-    return [(e, item, phase.status(item, found)) for e, (k, item, _) in found.items() if k == kind]
+    """(id, element) of a kind, sorted by id."""
+    return [(e, item) for e, (k, item, _) in found.items() if k == kind]
 
 
-def _under(rid, area, height, status, found):
+def _under(rid, area, height, found):
     """The volume of a room up to its ceilings, or up to its height where it has none."""
-    if not ceilings.of(rid, found, status):
+    if not ceilings.of(rid, found):
         return _times(area, height)
     volume = ceilings.volume(rid, found)
     return None if volume is None else _exact(volume)
 
 
 def _rooms(found):
-    for rid, r, status in _of_kind(found, "rooms"):
+    for rid, r in _of_kind(found, "rooms"):
         area, perimeter, height = units.size(r, "area", "area"), None, units.size(r, "height")
         if "outline" in r:
             (first, *rest), *_ = rings = geometry.room_rings(r)
             area, perimeter = geometry.net_area(rings), _exact(geometry.length([first, *rest, first]))
-        yield rid, r.get("name"), r["level"], status, area, perimeter, height, _under(rid, area, height, status, found)
+        yield rid, r.get("name"), r["level"], area, perimeter, height, _under(rid, area, height, found)
 
 
 def _openings(found):
-    for oid, o, status in _of_kind(found, "openings"):
+    for oid, o in _of_kind(found, "openings"):
         width, sill = units.size(o, "width"), units.size(o, "sill") or Fraction(0)
         height = units.size(o, "head") - sill
-        yield oid, o.get("name"), o["wall"], o["form"], status, width, height, width * height, sill
+        yield oid, o.get("name"), o["wall"], o["form"], width, height, width * height, sill
 
 
 def _walls(found):
     openings = {}
-    for _, _, wall, _, status, _, _, area, _ in _openings(found):
-        openings.setdefault(wall, []).append((status, area))
-    for wid, w, status in _of_kind(found, "walls"):
+    for _, _, wall, _, _, _, area, _ in _openings(found):
+        openings.setdefault(wall, []).append(area)
+    for wid, w in _of_kind(found, "walls"):
         length, height = None, units.size(w, "height")
-        cuts = sum((area for other, area in openings.get(wid, []) if phase.meets(status, other)), Fraction(0))
+        cuts = sum(openings.get(wid, []), Fraction(0))
         if "path" in w:
             length = _exact(geometry.wall_length(w))
         gross = _times(length, height)
@@ -79,7 +79,7 @@ def _walls(found):
             gross = None
         net = None if gross is None else max(gross - cuts, Fraction(0))  # an opening may overhang its wall by a millimetre
         rooms = " ".join(w.get("bounds", []))
-        yield wid, w.get("name"), w["level"], rooms, status, length, height, units.size(w, "thickness"), gross, cuts, net
+        yield wid, w.get("name"), w["level"], rooms, length, height, units.size(w, "thickness"), gross, cuts, net
 
 
 def areas(found):
@@ -87,59 +87,60 @@ def areas(found):
     return {row[0]: row[n] for rows, n in ((_walls, -1), (_slabs, -2), (_roofs, -1)) for row in rows(found)}
 
 
-def _materials(found):
+def _materials(found, ids):
+    """Of the walls and slabs `ids`, which are counted apart for each status."""
     net = areas(found)
-    totals = {}  # (material, thickness, status of the wall or slab) -> [area, ids counted, ids with no known area]
-    for wid, w, status in _of_kind(found, "slabs") + _of_kind(found, "walls"):
-        for layer in w.get("layers", []):
-            total = totals.setdefault((layer["material"], units.size(layer, "thickness"), status or ""), [None, {}, {}])
+    totals = {}  # (material, thickness) -> [area, ids counted, ids with no known area]
+    for wid, w in _of_kind(found, "slabs") + _of_kind(found, "walls"):
+        for layer in w.get("layers", []) if wid in ids else []:
+            total = totals.setdefault((layer["material"], units.size(layer, "thickness")), [None, {}, {}])
             if net[wid] is None:
                 total[2][wid] = True
             else:
                 total[0] = (total[0] or 0) + net[wid]
                 total[1][wid] = True
-    for (material, thickness, status), (area, counted, unknown) in sorted(totals.items()):
-        yield material, thickness * 1000, status, area, _times(area, thickness), " ".join(counted), " ".join(unknown)
+    for (material, thickness), (area, counted, unknown) in totals.items():
+        yield material, thickness * 1000, area, _times(area, thickness), " ".join(counted), " ".join(unknown)
 
 
 def _roofs(found):
-    for rid, r, status in _of_kind(found, "roofs"):
+    for rid, r in _of_kind(found, "roofs"):
         pitch, ridge, area = (_exact(v) if v is not None else None for v in map(roofs.derived(r).get, ("pitch", "ridge", "area")))
         eaves, over, thick = units.size(r, "eaves"), units.size(r, "overhang"), units.size(r, "thickness")
         if eaves is None and (worked_out := roofs.eaves(r)) is not None:
             eaves = _exact(worked_out)
-        yield rid, r.get("name"), r["level"], r["form"], status, pitch, eaves, ridge, over, thick, area
+        yield rid, r.get("name"), r["level"], r["form"], pitch, eaves, ridge, over, thick, area
 
 
 def _slabs(found):
-    for sid, s, status in _of_kind(found, "slabs"):
+    for sid, s in _of_kind(found, "slabs"):
         area, volume = map(slabs.derived(s).get, ("area", "volume"))
-        yield sid, s.get("name"), s["level"], s.get("form"), status, slabs.heights(s)[1], units.size(s, "thickness"), area, volume
+        yield sid, s.get("name"), s["level"], s.get("form"), slabs.heights(s)[1], units.size(s, "thickness"), area, volume
 
 
 def _ceilings(found):
-    for cid, c, status in _of_kind(found, "ceilings"):
+    for cid, c in _of_kind(found, "ceilings"):
         known = ceilings.derived(c, found[c["room"]][1])
         pitch, lowest, highest, area = (_exact(known[k]) if k in known else None for k in ("pitch", "lowest", "highest", "area"))
-        yield cid, c.get("name"), c["room"], c["form"], status, pitch, lowest, highest, units.size(c, "thickness"), area
+        yield cid, c.get("name"), c["room"], c["form"], pitch, lowest, highest, units.size(c, "thickness"), area
 
 
 def _pieces(found, kind, names):
     """Posts or braces with their derived figures `names`, the `length` first."""
-    for pid, p, status in _of_kind(found, kind):
+    for pid, p in _of_kind(found, kind):
         width, depth, known = units.size(p, "width"), units.size(p, "depth"), supports.derived(pid, found)
         figures = [_exact(known[k]) if k in known else None for k in names]
         section = _times(_times(width, depth), _exact(math.pi / 4) if p.get("shape") == "round" else 1)
         on = " ".join(p.get(supports.LINKS[kind], []))
-        yield pid, p.get("name"), p["level"], on, status, p.get("material"), width, depth, *figures, _times(section, figures[0])
+        yield pid, p.get("name"), p["level"], on, p.get("material"), width, depth, *figures, _times(section, figures[0])
 
 
 def _beams(found):
-    for bid, b, status in _of_kind(found, "beams"):
+    for bid, b in _of_kind(found, "beams"):
         width, height, count, known = units.size(b, "width"), units.size(b, "height"), b.get("count", 1), supports.derived(bid, found)
         length, span, over = (_exact(known[k]) if k in known else None for k in ("length", "clear_span", "overhang"))
         total = _times(length, count)
-        yield (bid, b.get("name"), b["level"], " ".join(b.get("on", [])), status, b.get("material"), str(count), width, height, length,
+        yield (bid, b.get("name"), b["level"], " ".join(b.get("on", [])), b.get("material"), str(count), width, height, length,
                span, over, total, _times(_times(width, height), total))
 
 
@@ -163,8 +164,14 @@ TABLES = {
 
 def render(house_dir, kinds, table):
     rows, header = TABLES[table]
+    after, (new, gone) = query.plain_index(house_dir, kinds), query.changes(house_dir, kinds)
+    place, found = header.index("status"), []
+    parts = ("", after, after.keys() - new.keys()), ("new", after, new), ("demolish", gone and house_dir.before, gone)
+    for status, elements, ids in parts:
+        some = rows(elements, ids) if table == "materials" else (row for row in rows(elements) if row[0] in ids)
+        found += [[*row[:place], status, *row[place:]] for row in some]
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(header)
-    writer.writerows([_cell(v) for v in row] for row in rows(query.plain_index(house_dir, kinds)))
+    writer.writerows([_cell(v) for v in row] for row in sorted(found, key=lambda row: row[:place + 1]))
     return out.getvalue()

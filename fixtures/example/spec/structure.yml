@@ -35,7 +35,6 @@ rooms:
 walls:
   - id: wall-n-01
     level: lv-1
-    status: existing
     bounds: [rm-kitchen]
     thickness: 140 mm
     height: 2.4 m

@@ -81,16 +81,15 @@ class Figures(SlabCase):
         self.edit("structure.yml", "elevation: 0 m", "elevation: -2.7 m")
         up, lacks = "[[21 m, 1.5 m], [25 m, 1.5 m]]", "no hole over st-test, which has a tread less than 1 m under the slab"
         half = "[[23.5 m, 0 m], [28 m, 0 m], [28 m, 6 m], [23.5 m, 6 m]]"
-        for named, path, status, fields in ((True, up, "existing", {}), (True, up, "existing", {"thickness": "0.1 m", "outline": half}),
-                                            (True, up, "existing", {"top": "-4.5 m"}),  # low over the foot of the stair
-                                            (False, up, "demolish", {}), (False, up, "new", {"status": "demolish"}),
-                                            (False, up, "existing", {"holes": f"[{WELL}]"}),
-                                            (False, "[[16 m, 1.5 m], [20.03 m, 1.5 m]]", "existing", {}),  # it ends at the edge, give or take
-                                            (False, up, "existing", {"level": "lv-1", "top": "0.5 m", "thickness": "0.6 m"}),  # it stands on this one
-                                            (False, up, "existing", {"level": "lv-1", "top": "1 m", "outline": half})):  # and is over this one
-            self.more("stairs", f"{STAIR}{path}, status: {status}")
+        for named, path, fields in ((True, up, {}), (True, up, {"thickness": "0.1 m", "outline": half}),
+                                    (True, up, {"top": "-4.5 m"}),  # low over the foot of the stair
+                                    (False, up, {"holes": f"[{WELL}]"}),
+                                    (False, "[[16 m, 1.5 m], [20.03 m, 1.5 m]]", {}),  # it ends at the edge, give or take
+                                    (False, up, {"level": "lv-1", "top": "0.5 m", "thickness": "0.6 m"}),  # it stands on this one
+                                    (False, up, {"level": "lv-1", "top": "1 m", "outline": half})):  # and is over this one
+            self.more("stairs", f"{STAIR}{path}")
             self.built(**{"level": "lv-2", **fields})
-            self.assertEqual(self.last() == lacks, named, (path, status, fields))
+            self.assertEqual(self.last() == lacks, named, (path, fields))
 
     def test_a_stair_that_cannot_be_read_is_named_and_the_figures_stay(self):
         path = "[[21 m, 1.5 m], [25 m, 1.5 m]]"
@@ -112,8 +111,8 @@ class Figures(SlabCase):
         self.assertAlmostEqual(m.box("st-test")[1][1], 14 * 0.18, places=4)
 
     def test_the_table_of_slabs(self):
-        self.built(holes=f"[{WELL}]", form="floor", top="-0.15 m", name="=Porch", status="new")
-        self.assertEqual(quantities.render(self.house, KINDS, "slabs"), "id,name,level,form,status,top_m,thickness_m,area_m2,volume_m3\n"
+        self.built(holes=f"[{WELL}]", form="floor", top="-0.15 m", name="=Porch")
+        self.assertEqual(quantities.render(self.marked(new=["slab-test"]), KINDS, "slabs"), "id,name,level,form,status,top_m,thickness_m,area_m2,volume_m3\n"
                                                                         "slab-test,'=Porch,lv-1,floor,new,-0.150,0.250,44.000,11.000\n")
         self.built(outline=None, thickness=None)
         self.assertIn("\nslab-test,,lv-1,,,0.000,,,\n", quantities.render(self.house, KINDS, "slabs"))
@@ -180,10 +179,10 @@ class InTheModel(SlabCase):
 
     def test_its_node_and_its_solid_open_at_the_holes(self):
         flue = "[[26 m, 4 m], [26 m, 5 m], [27 m, 5 m], [27 m, 4 m]]"  # listed the other way round
-        m = self.model(holes=f"[{WELL}, {flue}]", top="-0.15 m", form="ground", status="new")
+        m = self.model(holes=f"[{WELL}, {flue}]", top="-0.15 m", form="ground")
         node = m.nodes["slab-test"]
         self.assertEqual((m.parent["slab-test"], node["translation"], node["extras"]),
-                         ("lv-1", [20, 0, 0], {"form": "ground", "kind": "slabs", "status": "new"}))
+                         ("lv-1", [20, 0, 0], {"form": "ground", "kind": "slabs"}))
         self.assertAlmostEqual(m.volume("slab-test"), (48 - 4 - 1) * 0.25, places=4)
         self.close(sum(m.box("slab-test"), []), [20, -0.4, 0, 28, -0.15, 6])
         self.assertEqual([m.hits("slab-test", (x, -1.0, z), (0.0, 1.0, 0.0)) for x, z in ((23.1, 1.55), (26.4, 4.55), (23.1, 3.05))], [0, 0, 2])
@@ -205,20 +204,20 @@ class InTheModel(SlabCase):
             self.edit("structure.yml", f"    up_to: {name}", "    #")
         self.assertEqual(materials(), ["wall", "floor", "furniture", "slab"])
 
-    def test_what_is_missing_is_named_and_one_to_be_demolished_cuts_nothing(self):
+    def test_what_is_missing_is_named_and_one_that_goes_cuts_nothing(self):
         for missing in (["outline"], ["thickness"], ["outline", "thickness"]):
             node = self.model(**dict.fromkeys(missing)).nodes["slab-test"]
             self.assertEqual((node.get("mesh"), node["extras"]), (None, {"kind": "slabs", "unmeasured": missing}))
-        m = self.model(given=[("lv-1", 2.7, "")], level="lv-2", status="demolish")
+        self.model(given=[("lv-1", 2.7, "")], level="lv-2")
+        m = Model(gltf.render(self.marked(gone=["slab-test"]), KINDS))
         self.assertNotIn("mesh", m.nodes["slab-test"])
         self.assertEqual(self.spans(m, "wall-t1"), [(0, 2.7)])
 
     def test_a_floor_lies_a_hair_above_a_slab_or_a_wall_that_ends_there(self):
         self.more("rooms", f"id: rm-test, level: lv-1, outline: {RECT}", f"id: rm-up, level: lv-2, outline: {RECT}")
         for fields, lifted in (({}, [1, 0]), ({"top": "-0.1 m"}, [0, 0]), ({"top": "0.1 m"}, [0, 0]), ({"level": "lv-2", "top": "-2.7 m"}, [1, 0]),
-                               ({"level": "lv-2"}, [0, 1]), ({"status": "demolish"}, [0, 0]), ({"thickness": None}, [0, 0]),
-                               ({"thickness": None, "given": [("lv-1", 2.7, "")]}, [0, 1]),
-                               ({"thickness": None, "given": [("lv-1", 2.7, ", status: demolish")]}, [0, 0])):
+                               ({"level": "lv-2"}, [0, 1]), ({"thickness": None}, [0, 0]),
+                               ({"thickness": None, "given": [("lv-1", 2.7, "")]}, [0, 1])):
             m = self.model(**fields)
             for name, floor, n in zip(("rm-test", "rm-up"), (0, 2.7), lifted, strict=True):
                 self.assertAlmostEqual(m.box(name)[0][1], floor + n * gltf.FLOOR_LIFT, delta=2e-7, msg=(fields, name))
@@ -279,7 +278,9 @@ class InABuildingModel(SlabCase):
         self.assertEqual([self.one_of(form=form)[2][8] for form in ("floor", None)], [".FLOOR.", ".NOTDEFINED."])
 
     def test_its_sizes_layers_status_and_level(self):
-        b, number, _ = self.one_of(holes=f"[{WELL}]", status="new", layers=BOARDS)
+        self.built(holes=f"[{WELL}]", layers=BOARDS)
+        b = Building(ifc.render(self.marked(new=["slab-test"]), KINDS))
+        number, _ = b.one("IfcSlab", "slab-test")
         given = {b.all[one][1][2]: b.all[one] for one, many in b.related("IfcRelDefinesByProperties").items() if number in many}
         self.assertEqual({b.all[q][1][0]: b.all[q][1][3] for q in given["Qto_SlabBaseQuantities"][1][5]},
                          {"Width": 0.25, "NetArea": 44.0, "NetVolume": 11.0})

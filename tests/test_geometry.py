@@ -8,7 +8,7 @@ from unittest import mock
 from support import KINDS, HouseCase, pts
 from test_gltf import Model
 
-from tools.house import checks, geometry, gltf
+from tools.house import checks, geometry, gltf, states
 
 SQUARE = "[[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]"
 NORTH = "path: [[0 m, 0 m], [4 m, 0 m]]"  # of wall-n-01, with op-n-window at 1 m, 1.2 m wide, 0.9 m to 2.1 m high
@@ -140,7 +140,7 @@ class Fields(HouseCase):
 
     def test_a_wall_bounds_only_rooms_of_its_own_level(self):
         self.edit("structure.yml", "levels:\n", "levels:\n  - {id: lv-2, building: bld-main, elevation: 3 m}\n")
-        self.edit("structure.yml", "    level: lv-1\n    status: existing", "    level: lv-2\n    status: existing")
+        self.edit("structure.yml", "  - id: wall-n-01\n    level: lv-1\n", "  - id: wall-n-01\n    level: lv-2\n")
         self.has("wall-n-01.bounds", "'rm-kitchen' is on level 'lv-1', the wall is on 'lv-2'")
 
 
@@ -213,11 +213,11 @@ class Openings(HouseCase):
         self.has("op-b overlaps op-a")
         self.has("op-c overlaps op-a")
 
-    def test_one_may_take_the_place_of_one_to_be_demolished(self):
-        self.beside("id: op-next, status: new, offset: 1 m, width: 0.9 m")
-        self.one("op-next")
-        self.mark("op-n-window", "demolish")
-        self.fine()
+    def test_one_may_take_the_place_of_one_that_goes(self):
+        new = ("openings", "id: op-next, wall: wall-n-01, form: window, offset: 1 m, width: 0.9 m, sill: 0.9 m, head: 2.1 m")
+        with self.assertRaisesRegex(states.StateError, "op-next overlaps op-n-window"):
+            self.state(new)
+        self.state("op-n-window", new)
 
     def test_a_wall_is_examined_once_however_many_openings_it_has(self):
         wall = {"path": [["0 m", "0 m"], ["50 m", "0 m"]], "height": "3 m"}

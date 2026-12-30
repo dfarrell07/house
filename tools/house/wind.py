@@ -5,7 +5,7 @@ raised floors, and posts and braces in the open from the spec, `forces` puts the
 import math
 from itertools import pairwise, product
 
-from . import geometry, phase, query, roofs, slabs, supports, units, walls
+from . import geometry, query, roofs, slabs, supports, units, walls
 from .links import reach
 
 USE = "An estimate to discuss with a structural engineer, never proof that a support is safe."
@@ -117,8 +117,7 @@ def _roof(eid, roof, floor):
 def _rooms(elements, building, fits):
     """The outlines of the rooms of a building on the levels whose elevation fits, by their ids."""
     return {rid: geometry.room_rings(room) for rid, room in query.of(elements, "rooms")
-            if "outline" in room and phase.status(room, elements) != "demolish"
-            and (level := elements[room["level"]][1])["building"] == building and fits(units.size(level, "elevation"))}
+            if "outline" in room and (level := elements[room["level"]][1])["building"] == building and fits(units.size(level, "elevation"))}
 
 
 def _open(roof, elements, building, floor):
@@ -201,7 +200,7 @@ def parts(elements):
     `area`, middle `at` (x, y on the plan, elevation) and the direction `out` of it, or a bar."""
     found, on = {}, {eid: [to for to in item.get("on") or [] if to in elements] for eid, (_, item, *_) in elements.items()}
     for eid, (kind, item, *_) in elements.items():
-        if kind not in ("walls", "roofs", "slabs", "posts", "braces") or phase.status(item, elements) == "demolish":
+        if kind not in ("walls", "roofs", "slabs", "posts", "braces"):
             continue
         level = elements[item["level"]][1]
         floor, building = units.size(level, "elevation"), level["building"]
@@ -221,7 +220,7 @@ def parts(elements):
             lacks[building] = "no roof is in the spec"
         for level in sorted({wall["level"] for _, wall in query.of(elements, "walls")}):
             rings = [geometry.room_rings(room)[0] for _, room in query.of(elements, "rooms", level=level)
-                     if "outline" in room and phase.status(room, elements) != "demolish"]
+                     if "outline" in room]
             if (elements[level][1]["building"] == building
                     and (gap := _missing([part for part in here if part.get("level") == level], rings)) > GAP[1]):
                 lacks[level] = f"{gap:.1f} m of outer wall are missing on one side or two: not in the spec, named here, or a roof is there"

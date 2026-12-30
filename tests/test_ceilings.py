@@ -43,7 +43,7 @@ class CeilingCase(HouseCase):
 
     def row(self, table, eid):
         self.fine()
-        return next(r for r in csv.DictReader(io.StringIO(quantities.render(self.house, KINDS, table))) if r["id"] == eid)
+        return next(r for r in csv.DictReader(io.StringIO(quantities.render(self.view, KINDS, table))) if r["id"] == eid)
 
     def volume(self, *each):
         self.ceilings(*each)
@@ -85,7 +85,6 @@ class Checks(CeilingCase):
         for outline in ("[[5 m, 1 m], [6 m, 1 m], [6 m, 2 m], [5 m, 2 m]]", larger):
             self.wrong("outline", "lies partly outside rm-kitchen", **{**FLAT, "outline": outline})
         self.sound({**FLAT, "outline": "[[-0.5 m, -0.5 m], [4.5 m, -0.5 m], [4.5 m, 3.5 m], [-0.5 m, 3.5 m]]"})  # over thick walls
-        self.sound({**FLAT, "status": "demolish", "outline": larger})  # the room was larger
         self.edit("structure.yml", OUTLINE, "    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 0.4 m], [0.4 m, 0.4 m], [0.4 m, 3 m], [0 m, 3 m]]\n")
         self.wrong("outline", "lies partly outside", **{  # its corners are those of the room, but not what is between them
             **FLAT, "outline": "[[0 m, 0 m], [4 m, 0 m], [4 m, 0.4 m], [0.4 m, 3 m], [0 m, 3 m]]"})
@@ -101,7 +100,6 @@ class Checks(CeilingCase):
         self.wrong("height", "is above the `height` of rm-kitchen", height="1.06 m")
         self.sound({"height": "1.04 m"})
         self.wrong("high", "is above the `height`", pitch=None, high="4.1 m")
-        self.sound({"height": "2 m", "status": "demolish"})  # as furniture may be, it is left behind by the new height
         self.no_height()
         self.sound({"height": "9 m"})
 
@@ -141,7 +139,7 @@ class Figures(CeilingCase):
 
     def test_the_volume_of_a_room_is_that_under_its_ceilings(self):
         whole, soffit = {**FLAT, "id": "ceil-a", "height": "3 m"}, {**FLAT, "id": "ceil-b", "outline": STRIP, "height": "2 m"}
-        for each, wanted in (([{"status": "demolish"}], "48.000"), ([{}], "30.000"), ([FLAT], "28.800"), ([GABLE], "33.000"),
+        for each, wanted in (([{}], "30.000"), ([FLAT], "28.800"), ([GABLE], "33.000"),
                              ([HIP], "30.750"),  # 24, a ridge of 1 m and two halves of a pyramid
                              ([whole, soffit], "32.000"), ([soffit], "40.000"),  # the rest is as high as the room
                              ([{**whole, "holes": MIDDLE}, {**soffit, "outline": MIDDLE[1:-1], "height": "3.5 m"}], "37.000"),  # a tray
@@ -177,18 +175,18 @@ class Figures(CeilingCase):
             self.assertEqual(query.show(self.house, KINDS, "ceil-test").splitlines()[-1], said)
 
     def test_the_table(self):
-        self.sound({"name": "=Slope", "thickness": "12.5 mm", "status": "new"}, {**FLAT, "id": "ceil-unknown", "height": None})
+        self.sound({"name": "=Slope", "thickness": "12.5 mm"}, {**FLAT, "id": "ceil-unknown", "height": None})
         self.assertEqual(quantities.render(self.house, KINDS, "ceilings").splitlines()[:1] + [
             line for line in quantities.render(self.house, KINDS, "ceilings").splitlines() if "kitchen" in line], [
             "id,name,room,form,status,pitch_deg,lowest_m,highest_m,thickness_m,area_m2",
-            "ceil-test,'=Slope,rm-kitchen,shed,new,45.000,1.000,4.000,0.012,16.971", "ceil-unknown,,rm-kitchen,flat,,0.000,,,,12.000"])
+            "ceil-test,'=Slope,rm-kitchen,shed,,45.000,1.000,4.000,0.012,16.971", "ceil-unknown,,rm-kitchen,flat,,0.000,,,,12.000"])
 
-    def test_an_unmarked_ceiling_takes_the_status_of_its_room(self):
-        self.edit("structure.yml", "    order: 1\n", "    order: 1\n    status: new\n")
-        self.ceilings({}, {"id": "ceil-kept", "status": "existing"})
-        self.assertEqual([self.row("ceilings", eid)["status"] for eid in ("ceil-test", "ceil-kept")], ["new", "existing"])
-        self.mark("rm-kitchen", "demolish")
-        self.assertEqual([self.row("ceilings", eid)["status"] for eid in ("ceil-test", "ceil-kept")], ["demolish", "existing"])
+    def test_of_a_state_the_table_has_the_ceiling_that_goes_as_it_was_and_the_new_one(self):
+        self.ceilings({})
+        self.state("ceil-test", ("ceilings", "id: ceil-new, room: rm-kitchen, form: flat, height: 2 m"))
+        self.assertEqual([(r["status"], r["lowest_m"]) for r in (self.row("ceilings", eid) for eid in ("ceil-test", "ceil-new"))],
+                         [("demolish", "1.000"), ("new", "2.000")])
+        self.assertEqual(self.row("rooms", "rm-kitchen")["volume_m3"], "24.000")  # under the new one alone
 
 
 class Furniture(CeilingCase):
@@ -250,9 +248,8 @@ class Furniture(CeilingCase):
     def test_a_room_without_a_height_has_that_of_its_ceilings(self):
         self.no_height()
         self.refused("wardrobe", (2, 0.45), 2)
-        for fields in ({"height": None}, {"status": "demolish"}):
-            self.ceilings(fields)
-            self.stands("wardrobe", (2, 0.45), 2)
+        self.ceilings({"height": None})
+        self.stands("wardrobe", (2, 0.45), 2)
 
     def test_a_piece_without_a_size_is_held_against_the_room(self):
         self.more("furnishings", "id: fur-test, room: rm-kitchen, form: wardrobe, at: [2 m, 0.4 m], height: 5 m")
@@ -292,9 +289,9 @@ class InAModel(CeilingCase):
         self.edit("structure.yml", OUTLINE, "")
         self.assertEqual(self.model({}).nodes["ceil-test"]["extras"]["unmeasured"], ["outline", "thickness"])
 
-    def test_one_that_goes_with_its_room_has_no_mesh(self):
-        self.mark("rm-kitchen", "demolish")
-        m = self.model({}, {"id": "ceil-that-stays", "status": "existing"})
+    def test_one_that_goes_has_no_mesh(self):
+        self.sound({}, {"id": "ceil-that-stays"})
+        m = Model(gltf.render(self.state("ceil-test"), KINDS))
         self.assertEqual(m.nodes["ceil-test"]["extras"]["status"], "demolish")
         self.assertEqual(["mesh" in m.nodes[e] for e in ("ceil-test", "ceil-that-stays")], [False, True])  # nor does it cut the other
 
@@ -332,7 +329,8 @@ class InABuildingModel(CeilingCase):
         return {b.all[q][1][0]: b.all[q][1][3] for q in given[1][5]}
 
     def test_a_ceiling_covers_its_space(self):
-        b = self.built({**GABLE, "thickness": "0.2 m", "holes": MIDDLE, "name": "Slope", "status": "new"})
+        fields = {**SHED, **GABLE, "thickness": "0.2 m", "holes": MIDDLE, "name": "Slope"}
+        b = Building(ifc.render(self.state(("ceilings", ", ".join(f"{k}: {v}" for k, v in fields.items()))), KINDS))
         number, ceiling = b.one("IfcCovering", "ceil-test")
         space = b.one("IfcSpace", "rm-kitchen", 2)[0]
         self.assertEqual((ceiling[2], ceiling[8]), ("Slope", ".CEILING."))

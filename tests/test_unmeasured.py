@@ -9,7 +9,7 @@ from tools.house import unmeasured
 class Unmeasured(HouseCase):
     def lines(self):
         self.fine()
-        return [tuple(line.split("\t")) for line in unmeasured.render(self.house, KINDS).splitlines()]
+        return [tuple(line.split("\t")) for line in unmeasured.render(self.view, KINDS).splitlines()]
 
     def test_a_house_that_is_all_measured_has_none_and_the_command_says_so(self):
         self.assertEqual(self.lines(), [])
@@ -23,8 +23,8 @@ class Unmeasured(HouseCase):
         self.more("rooms", "id: rm-den, level: lv-1", "id: rm-hall, level: lv-1, height: 8 ft, area: 4 m2")
         self.more("walls", "id: wall-x, level: lv-1, thickness: 0.1 m, height: 2.4 m",
                   "id: wall-loft, level: lv-1-loft, thickness: 0.1 m, height: 2.4 m",
-                  "id: wall-new, level: lv-1, thickness: 0.1 m, height: 2.4 m, status: new",
-                  "id: wall-old, level: lv-1, thickness: 0.1 m, height: 2.4 m, status: demolish")
+                  "id: wall-new, level: lv-1, thickness: 0.1 m, height: 2.4 m",
+                  "id: wall-old, level: lv-1, thickness: 0.1 m, height: 2.4 m")
         self.more("openings", *(f"id: op-{form}, wall: wall-x, form: {form}, offset: {at} m, width: 1 m, head: 2 m"
                                 for at, form in enumerate(("door", "window", "passage"))),
                   "id: op-new, wall: wall-new, form: window, offset: 0 m, width: 1 m, head: 2 m")
@@ -39,6 +39,7 @@ class Unmeasured(HouseCase):
         self.more("braces", "id: brace-x, level: lv-1, path: [[9 m, 9 m], [9.5 m, 9 m]]")
         self.more("furnishings", "id: fur-den, room: rm-den, form: other, at: [0 m, 0 m], product: pd-x",
                   "id: fur-kitchen, room: rm-kitchen, form: rug, at: [2 m, 1.5 m], outline: [[-0.2 m, -0.2 m], [0.2 m, -0.2 m], [0 m, 0.2 m]]")
+        self.marked(new=["wall-new", "op-new"])  # what is not there yet cannot be measured
         self.assertEqual(self.lines(), [
             ("lv-1/beam-x", "path, top, width, height, on, count"),
             ("lv-1/brace-x", "heights, width, depth, ties"),

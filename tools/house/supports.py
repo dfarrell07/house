@@ -5,7 +5,7 @@ refused, and nothing here says whether a support is strong enough. `show` also r
 
 import math
 
-from . import geometry, phase, roofs, slabs, units, walls
+from . import geometry, roofs, slabs, units, walls
 from .links import reach, turned
 
 CARRIED = ("beams", "posts", "slabs", "walls", "roofs")
@@ -322,7 +322,7 @@ def _stood_on(eid, middle, elements):
     for to, (kind, slab, *_) in elements.items() if found else ():
         if kind != "slabs" or slab.get("form") == "footing" or elements[slab["level"]][1].get("building") != building:
             continue
-        if phase.meets(phase.status(item, elements), phase.status(slab, elements)) and max(found) + GAP_M < top_of(to, elements) < high:
+        if max(found) + GAP_M < top_of(to, elements) < high:
             if not (rings := _ground(to, elements)) or any(geometry.within(at, ring) for ring in rings):
                 return None
     return max(found, default=None)
@@ -405,8 +405,7 @@ def _right_under(lower, upper, elements):
     if None in (low, top) or not -NEAR_M <= top - low <= min(NEAR_M, (high - low) / 2) or not _one_building(lower, upper, elements):
         return False
     half, boxes = max((units.metres(item, "width") or 0.0) / 2, GAP_M + POINT_M), _boxes(_ground(lower, elements))
-    return phase.meets(phase.status(item, elements), phase.status(elements[lower][1], elements)) and any(
-        _crossed(a, b, half, boxes, -GAP_M) for a, b in _members(item))
+    return any(_crossed(a, b, half, boxes, -GAP_M) for a, b in _members(item))
 
 
 def unlinked(eid, elements, below=False):

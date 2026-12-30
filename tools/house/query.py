@@ -48,6 +48,7 @@ class View(NamedTuple):
 
     meta: dict  # what its house.yml says
     elements: dict  # as `index` gives them
+    before: dict  # the as-built house, as `plain_index` gives it
 
 
 def meta(house):
@@ -77,6 +78,15 @@ def index(house):
 def plain_index(house, kinds):
     """The `index` of what may leave the house in an export: declared kinds that are not sealed, sorted by id."""
     return {e: found for e, found in sorted(index(house).items()) if found[0] in kinds and not kinds[found[0]].get("sealed")}
+
+
+def changes(house, kinds):
+    """(what a state adds to the as-built house, what it removes, as it was): two indexes, empty for a house as built. What a state only
+    changes is in neither: it is there and stays."""
+    if not isinstance(house, View):
+        return {}, {}
+    after = plain_index(house, kinds)
+    return {e: v for e, v in after.items() if e not in house.before}, {e: v for e, v in house.before.items() if e not in after}
 
 
 def of(elements, kind, **where):

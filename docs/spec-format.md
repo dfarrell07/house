@@ -132,10 +132,9 @@ share a number.
   higher than its `height`. This fits a gable end (`height` is that of the eaves), an inner wall up to a slope and one under a flat
   roof. The roof may be on another level. Under two sheds that meet (a saltbox) write a wall under each, both ending half the
   thickness short of the ridge.
-- A wall that stays rises to no roof marked `demolish`, one marked `demolish` to no `new` roof, and none to a roof whose `outline`,
-  `eaves` or slope is not known yet. `make check` refuses a roof more than 3 m away from the wall, and one whose underside is
+- A wall rises to no roof whose `outline`, `eaves` or slope is not known yet. `make check` refuses a roof more than 3 m away from the wall, and one whose underside is
   everywhere more than 1 m below its `height`.
-- Two walls of a level with the same `status`, `thickness`, `height` and line, from either end (1 mm slack), are refused as one wall
+- Two walls of a level with the same `thickness`, `height` and line, from either end (1 mm slack), are refused as one wall
   entered twice: its materials would count twice.
 - `bounds` lists the rooms it bounds, all on its own level. The wall passes within half its thickness and 75 cm of each, or runs
   inside it.
@@ -190,7 +189,6 @@ from the wall.
 - Under [ceilings](spec-shell.md#ceilings) its top is held against those over its footprint, less 5 cm all round: an appliance,
   cabinet, desk, shelving, table or wardrobe against the lowest height there, any other form, such as a bed with its headboard at
   the high end, against the highest. So is every piece 10 cm deep or less. A built-in cut to the slope is `form: other`.
-- A piece to be demolished may also be left behind by a new outline, hole or height of its room.
 
 A real house says only what `furnishing_detail` allows (`policy.toml`; [owner-decisions.md](owner-decisions.md) 6). Until it is
 `full` that is form, size and position: no `name`, `notes`, `finish`, `product`, `device`, `x-` key or product record; ids
@@ -200,7 +198,7 @@ yours to keep plain.
 
 ## Kinds
 
-Every element also takes `name` (text to show), `status` and `notes`. A text with a number sign needs quotes (`'Bedroom #2'`), else
+Every element also takes `name` (text to show) and `notes`. A text with a number sign needs quotes (`'Bedroom #2'`), else
 the rest is a comment; a comment has a space after its `#`. A field that points at another element holds its id, which must exist; a
 field with `many = true` holds a list. Add a kind or field to `schemas/kinds.toml` first, with its tests; never invent a key.
 
@@ -235,20 +233,8 @@ field with `many = true` holds a list. Add a kind or field to `schemas/kinds.tom
 
 ## What goes and what comes
 
-`status` is `existing`, `new` or `demolish`; unmarked means it is there and stays. What is `new` and what is marked `demolish` are
-never in the house together, so they may take the same place. What stays or is new is measured against the house as it will stand,
-without what goes; what is to be demolished against the house until then, without what comes.
-
-An element without a `status` takes that of what it is part of: an opening its wall's; a ceiling its room's; a wall, room, stair,
-roof, slab, post, beam or brace its level's (a stair the level of its foot); a level its building's. Furniture takes none: that a room
-goes does not say what happens to the sofa.
-
-What stays or is new may not hang on what goes, nor what goes on what is new. That holds for an opening and its `wall`, a piece of
-furniture and what it stands `on`, a circuit and its `panel`, a panel and what it is `fed_from`, a device or equipment and its
-`circuit`, `supply` and `drain`, a panel or device and what it is `also_fed_by`, a pipe and its `branch_of`, `source` or `into`, a
-valve and its `pipe`, a part of the structure and what it is `on`, and a brace and its `ties`. When a circuit goes and the fridge on
-it stays, name the fridge's new circuit, or leave `circuit` out until there is one. In `schemas/kinds.toml` such a field has
-`hangs = true`.
+The spec says what is there. What is planned, to be built or to be demolished, is not marked in it: a
+[future state](spec-states.md#what-comes-and-what-goes) adds and removes elements, and `make check` refuses a `status`.
 
 ## Systems
 

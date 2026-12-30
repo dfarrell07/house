@@ -4,7 +4,7 @@ import json
 
 from support import KINDS, HouseCase
 
-from tools.house import export
+from tools.house import export, states
 
 
 class Systems(HouseCase):
@@ -67,21 +67,11 @@ class Panels(HouseCase):
                  "id: pnl-deep, main: 40 A, voltage: 240 V, fed_from: pnl-sub")
         self.assertEqual([self.derived()[p]["load"]["si"] for p in ("pnl-main", "pnl-sub", "pnl-deep")], [3700.0, 3000.0, 3000.0])
 
-    def test_what_goes_and_what_replaces_it_are_not_both_a_load(self):
-        self.edit("systems.yml", "    load: 700 W\n", "    load: 700 W\n    status: demolish\n")
-        self.more("devices", "id: dev-new, room: rm-kitchen, circuit: cir-07, load: 200 W, status: new",
-                 "id: dev-kept, room: rm-kitchen, circuit: cir-07, load: 50 W")
-        self.assertEqual([self.derived()[e]["load"]["si"] for e in ("cir-07", "pnl-main")], [250.0, 250.0])
-        self.edit("systems.yml", "    breaker: 20 A\n", "    breaker: 20 A\n    status: demolish\n")
-        self.more("devices", "id: dev-old, room: rm-kitchen, circuit: cir-07, load: 50 W, status: demolish")
-        self.assertEqual([self.derived()[e]["load"]["si"] for e in ("cir-07", "pnl-main")], [750.0, 0.0])  # the circuit as it is until then
-
-    def test_a_panel_to_be_demolished_carries_nothing_for_the_one_that_feeds_it(self):
-        self.subpanel()
-        for kind in ("panels", "circuits", "devices"):  # it goes with all that is on it
-            path = self.house / "spec" / f"{kind}-more.yml"
-            path.write_text(path.read_text().replace("}", ", status: demolish}"))
-        self.assertEqual([self.derived()[e]["load"]["si"] for e in ("pnl-main", "pnl-sub")], [700.0, 3000.0])
+    def test_of_a_state_what_goes_is_no_load_and_what_replaces_it_is(self):
+        self.more("devices", "id: dev-old, room: rm-kitchen, circuit: cir-07, load: 50 W")
+        self.assertEqual([self.derived()[e]["load"]["si"] for e in ("cir-07", "pnl-main")], [750.0, 750.0])
+        after = export.build(self.state("dev-old", ("devices", "id: dev-new, room: rm-kitchen, circuit: cir-07, load: 200 W")), KINDS)["derived"]
+        self.assertEqual([after[e]["load"]["si"] for e in ("cir-07", "pnl-main")], [900.0, 900.0])
 
     def test_an_overloaded_panel_is_shown_not_refused(self):
         self.edit("systems.yml", "load: 700 W", "load: 30 kW")
@@ -101,14 +91,13 @@ class Panels(HouseCase):
         self.edit("systems.yml", "spaces: 5", "spaces: 4")
         self.has("systems.yml:", "pnl-main has 4 spaces but its circuits take 5 (a tandem slot counts as two)")
 
-    def test_a_circuit_to_be_removed_takes_no_space(self):
-        self.edit("systems.yml", "spaces: 20", "spaces: 3")
-        self.edit("systems.yml", "slots: [2, 4]", "slots: [2, 3]")
-        self.more("circuits", "id: cir-20, breaker: 20 A, voltage: 120 V, panel: pnl-main, status: new")
-        self.has("pnl-main has 3 spaces but its circuits take 4")
-        self.edit("systems.yml", "  - id: cir-07\n", "  - id: cir-07\n    status: demolish\n")
-        self.edit("systems.yml", "    circuit: cir-07\n", "    circuit: cir-20\n")
-        self.fine()
+    def test_a_circuit_that_a_state_removes_takes_no_space(self):
+        self.edit("systems.yml", "spaces: 20", "spaces: 4")
+        self.more("circuits", "id: cir-19, breaker: 15 A, voltage: 120 V, panel: pnl-main")
+        new = ("circuits", "id: cir-20, breaker: 20 A, voltage: 120 V, panel: pnl-main")
+        with self.assertRaisesRegex(states.StateError, "pnl-main has 4 spaces but its circuits take 5"):
+            self.state(new)
+        self.state(new, "cir-19")
 
     def test_the_circuits_of_a_subpanel_take_no_space_in_the_main_panel(self):
         self.subpanel()

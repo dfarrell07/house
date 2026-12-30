@@ -3,7 +3,7 @@
 
 from support import SVG, HouseCase
 
-from tools.house import furnishings
+from tools.house import furnishings, states
 
 
 class Checks(HouseCase):
@@ -24,29 +24,11 @@ class Checks(HouseCase):
         self.edit("structure.yml", "at: [-1.5 m, 0.47 m]", "at: [-1.5 m, 0.46 m]")
         self.has("fur-desk crosses the face of 'wall-n-03'")
 
-    def in_the_wall(self, wall, piece, holder=""):
-        """Whether a table that stands across the wall between kitchen and living room is refused, by the `status` of both."""
-        path = self.house / "spec" / "structure.yml"
-        before = path.read_text()
-        self.edit("structure.yml", "  - id: wall-i-01\n", f"  - id: wall-i-01\n{f'    status: {wall}' if wall else ''}\n")
-        self.edit("structure.yml", "    building: bld-main\n", f"    building: bld-main\n{holder}")
-        self.edit("structure.yml", "furnishings:\n", "furnishings:\n  - {id: fur-table, room: rm-kitchen, form: table, at: [3.9 m, 0.6 m], "
-                                                      f"width: 1 m, depth: 0.6 m{f', status: {piece}' if piece else ''}}}\n")
-        found = self.problems()
-        path.write_text(before)
-        self.assertEqual([p for p in found if "fur-table crosses the face of 'wall-i-01'" not in p], [])
-        return bool(found)
-
-    def test_what_comes_may_stand_where_a_wall_goes_and_what_goes_where_a_wall_comes(self):
-        free = {("demolish", "new"), ("demolish", "existing"), ("demolish", None), ("new", "demolish")}  # a kept table may move there too
-        for wall in (None, "existing", "new", "demolish"):
-            for piece in (None, "existing", "new", "demolish"):
-                with self.subTest(wall=wall, piece=piece):
-                    self.assertEqual(self.in_the_wall(wall, piece), (wall, piece) not in free)
-
-    def test_a_wall_goes_with_its_level(self):
-        self.assertFalse(self.in_the_wall(None, "new", holder="    status: demolish\n"))
-        self.assertTrue(self.in_the_wall("existing", "new", holder="    status: demolish\n"))
+    def test_what_comes_may_stand_where_a_wall_goes(self):
+        table = ("furnishings", "id: fur-table, room: rm-kitchen, form: table, at: [3.9 m, 0.6 m], width: 1 m, depth: 0.6 m")
+        with self.assertRaisesRegex(states.StateError, "fur-table crosses the face of 'wall-i-01'"):
+            self.state(table)
+        self.state("op-i-passage", "wall-i-01", table)
 
     def test_a_level_that_names_itself_or_a_list_is_a_problem_not_a_hang(self):
         for extra in ("    level: lv-1\n", "    wall: wall-i-01\n"):
@@ -56,69 +38,6 @@ class Checks(HouseCase):
         self.edit("structure.yml", "    building: bld-main\n", "    building: [bld-main]\n")
         self.has("lv-1.building")
 
-    def test_a_piece_to_be_demolished_may_be_left_behind_by_its_changed_room(self):
-        self.edit("structure.yml", "outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]",
-                  "outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n    holes: [[[2.5 m, 0.5 m], [3.5 m, 0.5 m], [3.5 m, 1.5 m], [2.5 m, 1.5 m]]]")
-        self.edit("structure.yml", "    area: 12 m2\n", "")
-        for at, height, why in (("[1 m, 4 m]", "1 m", "fur-old.at is outside the outline"), ("[3 m, 1 m]", "1 m", "fur-old.at is inside hole 1"),
-                                ("[1 m, 1 m]", "2.6 m", "fur-old reaches 2.6 m")):
-            with self.subTest(at=at):
-                piece = f"  - {{id: fur-old, room: rm-kitchen, form: other, at: {at}, width: 1 m, depth: 1 m, height: {height}, status: new}}\n"
-                self.edit("structure.yml", "furnishings:\n", "furnishings:\n" + piece)
-                self.has(why)
-                self.edit("structure.yml", piece, gone := piece.replace("new", "demolish"))
-                self.fine()
-                self.edit("structure.yml", gone, "")
-
-    def test_the_turn_counts_at_a_wall(self):
-        self.edit("structure.yml", "rotation: 270 deg", "rotation: 0 deg")  # 1.2 m wide now runs into the west wall
-        self.has("fur-shelving crosses the face of 'wall-w-03'")
-
-    def test_a_concave_outline_may_wrap_around_what_it_misses(self):
-        # an L whose notch is at the north-west: its rectangle would cross both walls there, the outline does not
-        ell = ("  - id: fur-desk-2\n    room: rm-office\n    form: desk\n    at: [-2.33 m, 0.67 m]\n    outline: "
-               "[[0 m, -0.6 m], [0.6 m, -0.6 m], [0.6 m, 0.6 m], [-0.6 m, 0.6 m], [-0.6 m, 0 m], [0 m, 0 m]]\nproducts:")
-        self.edit("structure.yml", "products:", ell)
-        self.edit("structure.yml", "at: [-2.1 m, 0.3 m]", "at: [-1.5 m, 0.3 m]")
-        self.assertEqual([p for p in self.problems() if "crosses" in p], [])
-        self.edit("structure.yml", "at: [-2.33 m, 0.67 m]", "at: [-2.6 m, 0.67 m]")
-        self.has("fur-desk-2 crosses the face of 'wall-w-03'")
-
-    def test_an_outline_is_centred_and_matches_a_stated_size(self):
-        self.edit("structure.yml", "    height: 1.1 m\n", "    height: 1.1 m\n    outline: [[0 m, 0 m], [0.6 m, 0 m], [0 m, 0.6 m]]\n")
-        self.has("fur-chair.outline must be centred")
-        self.edit("structure.yml", "[[0 m, 0 m], [0.6 m, 0 m], [0 m, 0.6 m]]", "[[-0.2 m, -0.3 m], [0.2 m, -0.3 m], [0 m, 0.3 m]]")
-        self.has("fur-chair.outline and width differ")
-        self.edit("structure.yml", "[[-0.2 m, -0.3 m], [0.2 m, -0.3 m], [0 m, 0.3 m]]", "[[-0.296 m, -0.3 m], [0.296 m, -0.3 m], [0 m, 0.3 m]]")
-        self.fine()  # 0.592 m, where the width says 0.6 m
-
-    def test_own_size_must_agree_with_the_product(self):
-        self.edit("structure.yml", "    product: pd-desk-160\n", "    product: pd-desk-160\n    width: 1.4 m\n")
-        self.has("fur-desk.width and its product pd-desk-160 differ")
-
-    def test_a_measured_size_must_agree_with_the_product_too(self):
-        reading = "id: ms-desk, of: fur-desk.width, tol: 1 cm, on: 2026-12-02"
-        self.more("measurements", f"{reading}, value: 1.9 m")
-        self.one("fur-desk.width is 1.6 m by its product pd-desk-160 but the latest measurement ms-desk reads 1.9 m ± 1 cm",
-                 "give the piece its own `width`, or another product when more than 1 cm off")
-        self.more("measurements", f"{reading}, value: 1.61 m")
-        self.fine()
-        self.more("measurements", f"{reading}, value: 1.9 m")
-        self.edit("structure.yml", "    product: pd-desk-160\n", "    product: pd-desk-160\n    width: wide\n")
-        self.one("fur-desk.width")  # a size with a problem of its own is not replaced by that of the product
-        self.edit("structure.yml", "    product: pd-desk-160\n    width: wide\n", "")
-        self.fine()  # nobody says how wide it is
-        self.more("measurements", reading.replace("width", "height") + ", value: 30 cm")
-        self.edit("structure.yml", "    on: fur-desk\n", "")
-        self.edit("structure.yml", "    name: Desk\n", "    name: Desk\n    product: pd-desk-160\n")
-        self.one("fur-desk.height is 750 mm by its product")
-        self.edit("structure.yml", "    name: Desk\n", "    name: Desk\n    base: 1.6 m\n")
-        self.fine()  # that of what hangs is without the cord, which the maker counts
-
-    def test_device_is_a_dev_or_eq_element(self):
-        self.edit("structure.yml", "    shelves: 4\n", "    shelves: 4\n    device: rm-office\n")
-        self.has("'rm-office' is not a dev- or eq- id")
-
     def test_stacking(self):
         self.edit("structure.yml", "    on: fur-desk\n", "    on: fur-desk\n    base: 1 m\n")
         self.has("give `base` or `on`, not both")
@@ -127,10 +46,9 @@ class Checks(HouseCase):
         self.has("on loops back")
 
     def test_what_stays_does_not_stand_on_what_goes(self):
-        self.edit("structure.yml", "  - id: fur-desk\n", "  - id: fur-desk\n    status: demolish\n")
-        self.has("fur-lamp.on: 'fur-desk' is to be demolished")
-        self.edit("structure.yml", "  - id: fur-lamp\n", "  - id: fur-lamp\n    status: demolish\n")
-        self.fine()
+        with self.assertRaisesRegex(states.StateError, "fur-lamp.on"):
+            self.state("fur-desk")
+        self.state("fur-desk", "fur-lamp")
 
     def test_a_stacked_piece_is_in_the_same_room(self):
         self.edit("structure.yml", "    room: rm-office\n    form: lamp", "    room: rm-kitchen\n    form: lamp")

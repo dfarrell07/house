@@ -4,7 +4,7 @@
 It names the fields without which the drawings, models and tables leave an element out or have to stop short. What the checks require is
 never among them, nor what may rightly be absent, as an overhang or layers, nor what no visit tells, as how deep a pile goes."""
 
-from . import ceilings, checks, frame, furnishings, phase, query, roofs, slabs
+from . import ceilings, checks, frame, furnishings, query, roofs, slabs
 
 PAPER = ("material", "base")  # what a stamp on the wood or the pile driver's log says, not a tape
 
@@ -46,10 +46,10 @@ def _with_readings(elements):
 def render(house_dir, kinds):
     """`place<TAB>fields`, sorted by place; a field that only the element still lacks says `(measured)`. What is not there yet cannot be
     measured."""
-    elements = query.plain_index(house_dir, kinds)
+    elements, new = query.plain_index(house_dir, kinds), query.changes(house_dir, kinds)[0]
     read, lines = _with_readings(elements), []
     for eid, (kind, item, _) in elements.items():
-        if kind in FIELDS and phase.status(item, elements) != "new" and (lacks := FIELDS[kind](item, elements)):
+        if kind in FIELDS and eid not in new and (lacks := FIELDS[kind](item, elements)):
             still = FIELDS[kind](read[eid][1], read)
             lines.append((_place(eid, item, elements), ", ".join(k if k in still else f"{k} (measured)" for k in lacks)))
     return "".join(f"{'/'.join(place)}\t{fields}\n" for place, fields in sorted(lines))

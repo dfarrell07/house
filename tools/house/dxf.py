@@ -104,19 +104,19 @@ def _beside(pieces, at, side):
 def _wall(eid, view):
     """A wall and its openings. One to be demolished in a wall that stays is its outline, dashed, over the wall, which is whole there."""
     (pieces, half), size = view.lines[eid], view.font * 0.3
-    openings = [(oid, item, walls.span(item, pieces), view.stays(eid) and not view.stays(oid))
-                for oid, item in view.openings if item["wall"] == eid]
-    solids = walls.solids(pieces, [span for *_, span, closed in openings if not closed])
+    openings = [(oid, item, view.stays(eid) and not view.stays(oid)) for oid, item in view.openings if item["wall"] == eid]
+    solids = walls.solids(pieces, [walls.span(item, pieces) for _, item, closed in openings if not closed])
     beside = half + size / 1000
     x, y, angle = _beside(pieces, sum(p.length() for p in pieces) / 2, beside)
     out = _marked([*(_polyline("WALLS", mm(walls.outline(solid, half))) for solid in solids), _text("IDS", eid, x, y, size, angle)],
                   view.status[eid])
-    for oid, item, (low, high), closed in openings:
+    for oid, item, closed in openings:
         layer, sides = OPENING_LAYERS[item["form"]]
-        gap = walls.gap(item, pieces)
+        pieces, half = view.around[oid]  # of one that goes, its wall as it was
+        (low, high), gap = walls.span(item, pieces), walls.gap(item, pieces)
         drawn = [_polyline(layer, mm(walls.outline(gap, half)))] if closed else []
         drawn += [_polyline(layer, mm(walls.face(gap, side * half)), closed=False) for side in sides if not (closed and side)]
-        if door := drawing.door(item, view.lines[eid]):  # the open leaf and, from its end, the quarter circle back to where it shuts
+        if door := drawing.door(item, view.around[oid]):  # the open leaf and, from its end, the quarter circle back to where it shuts
             hinge, shut, opened, _, turn = door
             drawn.append(_polyline(layer, [hinge, (*opened, -turn * math.pi / 2), shut], closed=False))
         x, y, angle = _beside(pieces, (low + high) / 2, -beside)

@@ -5,7 +5,7 @@ import unittest
 from unittest import mock
 
 from support import KINDS, SEALED
-from test_wind import BoxCase, edit
+from test_wind import BoxCase, drop, edit
 
 from tools.house import flood, solve, spec, studies, study_file
 from tools.house.wind import exposure
@@ -143,7 +143,7 @@ class Study(BoxCase):
         bends = {}
         for scour in (0, 0.8):
             house = self.house(WATER.format("1.2 m", "breaking"), scour=f"{scour} m")
-            edit(house, "- {id: brace-1,", "- {id: brace-1, status: demolish,")
+            drop(house, "brace-1")
             answer, _ = self.answer(house)
             self.assertAlmostEqual(self.deepest, -1 - scour)
             bends[scour] = self.figure(answer, "largest bending stress in a pile")["high"]

@@ -143,7 +143,7 @@ SCALARS = {  # type -> (whether a value is one, how a message calls it)
 }
 TYPES = {*SCALARS, "point2", "polyline2", "polygon2"}
 SHAPES = {"type", "dim", "ref", "enum", "items"}
-FIELD_KEYS = SHAPES | {"min", "max", "many", "hangs"}
+FIELD_KEYS = SHAPES | {"min", "max", "many"}
 KIND_KEYS = {"prefix", "required", "fields", "sealed"}
 
 
@@ -199,8 +199,6 @@ def _field_problem(fs, prefixes):
         return f"a field is a table with only {', '.join(sorted(FIELD_KEYS))}"
     if type(fs.get("many", False)) is not bool:
         return "many must be true or false"
-    if fs.get("hangs", True) is not True or "hangs" in fs and "ref" not in fs:
-        return "hangs is true, on a ref only"
     if len(SHAPES & set(fs)) != 1:
         return f"needs exactly one of {', '.join(sorted(SHAPES))}"
     if "type" in fs and fs["type"] not in TYPES:
@@ -215,9 +213,6 @@ def _field_problem(fs, prefixes):
         return "items must be a table"
     if "items" in fs and (stray := _stray(fs["items"], {"fields", "required"})):
         return f"items takes only fields and required, not {stray}"
-    nested = fs.get("items", {}).get("fields")
-    if isinstance(nested, dict) and any(isinstance(inner, dict) and "hangs" in inner for inner in nested.values()):
-        return "hangs is for a field of the kind itself, not for one inside items"
     return _bounds_problem(fs)
 
 
@@ -403,6 +398,8 @@ class Check:
                 hint = f"; did you mean {near[0]!r}?" if near else _comma(value)
                 if key in ELSEWHERE and not near:
                     hint = f"; it goes in {ELSEWHERE[key]}, see docs/spec-panels.md \"An appliance\""
+                if key == "status":
+                    hint = ": what comes and what goes is not marked, a state adds and removes it (docs/spec-states.md)"
                 if KEY.fullmatch(key.lower()):  # else reported as no key at all
                     self.err(at(self.path, item, key), label, f"unknown field {shown_name(key)}{hint}")
                 del sound[key]

@@ -8,7 +8,7 @@ from unittest import mock
 from support import KINDS, ROOT, SEALED, HouseCase
 
 from tools.house import __main__ as cli
-from tools.house import export, spec, states
+from tools.house import export, query, spec, states
 
 LAYOUT, FITTINGS = "kitchen-reno/changes/cs-kitchen-layout.yml", "kitchen-reno/changes/cs-kitchen-fittings.yml"
 MARK = "Hunter2Secret 7731"
@@ -147,7 +147,8 @@ class States(StateCase):
     def test_export_of_a_state_is_marked_and_derived(self):
         view = states.derived_house(self.house, KINDS, SEALED, "kitchen-reno")
         data = json.loads(export.render(view, KINDS, "kitchen-reno"))
-        self.assertEqual(data["state"], "kitchen-reno")
+        self.assertEqual((data["state"], data["new"], data["demolish"]),
+                         ("kitchen-reno", ["cir-08", "dev-dishwasher", "eq-sink-kitchen-double"], ["eq-sink-kitchen"]))
         self.assertEqual(data["derived"]["cir-08"]["load"]["si"], 1200.0)
         self.assertEqual(data["derived"]["pnl-main"]["load"]["si"], 1900.0)
         self.assertNotIn("eq-sink-kitchen", [e["id"] for e in data["elements"]["equipment"]])
@@ -157,6 +158,15 @@ class States(StateCase):
         self.make("later", "  - {op: set, id: cir-08, expect: {breaker: 20 A}, to: {breaker: 15 A}}\n", base="kitchen-reno")
         self.assertEqual(self.found(), [])
         self.assertEqual(states.apply(self.house, KINDS, "later")[0]["cir-08"][1]["breaker"], "15 A")
+
+    def test_what_is_new_and_what_goes_is_held_against_the_house_as_built_not_the_base(self):
+        washer = "{name: Dishwasher, room: rm-kitchen, circuit: cir-08, load: 1200 W, supply: [pipe-sink-hot], drain: pipe-sink-drain}"
+        self.make("no-washer", f"  - {{op: remove, id: dev-dishwasher, expect: {washer}}}\n"
+                               "  - {op: set, id: sys-kitchen-power, expect: {members: [dev-fridge, dev-dishwasher]}, to: {members: [dev-fridge]}}\n",
+                  base="kitchen-reno")
+        new, gone = query.changes(states.derived_house(self.house, KINDS, SEALED, "no-washer"), KINDS)
+        self.assertEqual((sorted(new), sorted(gone)), (["cir-08", "eq-sink-kitchen-double"], ["eq-sink-kitchen"]))  # the base added it
+        self.assertEqual(query.changes(self.house, KINDS), ({}, {}))
 
     def check(self, checks, sid="chk"):
         self.make(sid, "  - {op: set, id: cir-08, expect: {breaker: 20 A}, to: {breaker: 15 A}}\n", base="kitchen-reno")

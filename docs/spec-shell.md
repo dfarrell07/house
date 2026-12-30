@@ -1,6 +1,6 @@
 # Stairs, roofs, slabs and ceilings
 
-What every kind shares, such as ids, units and `status`, is in [spec-format.md](spec-format.md).
+What every kind shares, such as ids and units, is in [spec-format.md](spec-format.md).
 
 ## Stairs
 
@@ -129,7 +129,7 @@ ceilings:
 - Ceilings of a room may lie over each other, as a soffit under the whole: the lower one counts.
 - `make check` refuses an outline that does not fit its form or goes more than 75 cm past the room (which face of the wall was
   drawn is no matter), a ceiling above its room's `height` (5 cm slack), `high` not above `height`, and one that comes below the
-  floor. A ceiling to be demolished may be left behind by a new outline or height of its room.
+  floor.
 - Derived: `pitch`, `lowest`, `highest` and `area`, what a painter covers: along the slope, less the holes; and for its room the
   `volume` under all its ceilings, up to its `height` beside them.
 - Nothing compares a ceiling with the roof above it or with doors and windows.

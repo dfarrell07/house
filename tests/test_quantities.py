@@ -25,7 +25,7 @@ class QuantityCase(HouseCase):
     def table(self, name, house=None):
         """id (or material, thickness_mm, status) -> row, after the spec passed its checks."""
         self.fine()
-        text = quantities.render(house or self.house, KINDS, name)
+        text = quantities.render(house or self.view, KINDS, name)
         rows = list(csv.DictReader(io.StringIO(text)))
         keys = [(r["material"], r["thickness_mm"], r["status"]) if name == "materials" else r["id"] for r in rows]
         self.assertEqual(len(set(keys)), len(keys))
@@ -62,10 +62,14 @@ rm-office,Office,lv-1,,9.000,12.000,2.438,21.946
         self.assertEqual(list(rooms["rm-kitchen"].values()), ["rm-kitchen", "", "lv-1", "", "12.000", "", "", ""])
         self.assertEqual(list(rooms["rm-living"].values()), ["rm-living", "Living room", "lv-1", "", "", "", "2.438", ""])
 
-    def test_the_status_of_a_room_is_shown(self):
-        self.structure("    name: Kitchen\n", "    name: Kitchen\n    status: new\n")
-        self.assertEqual({r["id"]: r["status"] for r in self.table("rooms").values()},
-                         {"rm-bedroom": "", "rm-kitchen": "new", "rm-living": "", "rm-office": ""})
+    def test_a_room_that_a_state_adds_is_new_and_one_that_it_removes_is_there_as_it_was(self):
+        outline = "outline: [[10 m, 0 m], [14 m, 0 m], [14 m, 3 m], [10 m, 3 m]]"
+        self.add("rooms", f"id: rm-shed, level: lv-1, {outline}")
+        self.state("rm-shed", ("rooms", f"id: rm-great, level: lv-1, {outline}"))
+        rooms = self.table("rooms")
+        self.assertEqual({eid: r["status"] for eid, r in rooms.items()},
+                         {"rm-bedroom": "", "rm-great": "new", "rm-kitchen": "", "rm-living": "", "rm-office": "", "rm-shed": "demolish"})
+        self.assertEqual(rooms["rm-shed"]["floor_area_m2"], "12.000")
 
 
 class Walls(QuantityCase):
@@ -73,7 +77,7 @@ class Walls(QuantityCase):
         walls = self.table("walls")
         self.assertEqual(len(walls), 13)
         self.assertEqual(list(walls["wall-n-01"].values()),
-                         ["wall-n-01", "", "lv-1", "rm-kitchen", "existing", "4.000", "2.400", "0.140", "9.600", "1.440", "8.160"])
+                         ["wall-n-01", "", "lv-1", "rm-kitchen", "", "4.000", "2.400", "0.140", "9.600", "1.440", "8.160"])
         # the bay: chord 2.4 m, 0.4 m deep, so radius 2 m and arc 4 asin(0.6) = 2.574 m, between 1 m and 1.1 m of straight wall
         self.assertEqual(list(walls["wall-n-02"].values()),
                          ["wall-n-02", "", "lv-1", "rm-living", "", "4.674", "2.400", "0.140", "11.218", "2.400", "8.818"])
@@ -85,7 +89,7 @@ class Walls(QuantityCase):
                          ["wall-e-01", "", "lv-1", "rm-living", "", "5.000", "2.400", "0.140", f"{12 + above:.3f}", "1.920", f"{10.08 + above:.3f}"])
 
     def test_the_name_and_the_rooms_are_as_written(self):
-        self.structure("    status: existing\n    bounds: [rm-kitchen]\n", "    name: Sink wall\n")
+        self.structure("  - id: wall-n-01\n    level: lv-1\n    bounds: [rm-kitchen]\n", "  - id: wall-n-01\n    level: lv-1\n    name: Sink wall\n")
         wall = self.table("walls")["wall-n-01"]
         self.assertEqual((wall["name"], wall["rooms"], wall["status"]), ("Sink wall", "", ""))
 
@@ -99,37 +103,29 @@ class Walls(QuantityCase):
         self.structure(WALL, "")
         self.assertEqual(list(self.table("walls")["wall-n-01"].values())[5:], ["", "2.400", "0.140", "", "1.440", ""])
 
-    def replaced(self):
-        """The kitchen window (1.44 m2) is to be demolished for one of 2.4 m2 in the same place."""
-        self.structure("    name: Kitchen window\n", "    status: demolish\n")
-        self.structure("openings:\n", "openings:\n  - {id: op-n-new, wall: wall-n-01, form: window, status: new, offset: 1 m, "
-                                      "width: 2 m, sill: 0.9 m, head: 2.1 m}\n")
-
     def cuts(self):
         return list(self.table("walls")["wall-n-01"].values())[-2:]
 
-    def test_an_opening_to_be_demolished_cuts_nothing_from_a_wall_that_stays(self):
-        self.structure("    name: Kitchen window\n", "    status: demolish\n")
+    def test_an_opening_that_goes_cuts_nothing_from_a_wall_that_stays(self):
+        self.state("op-n-window")
         self.assertEqual(self.cuts(), ["0.000", "9.600"])
+        self.assertEqual({eid: r["status"] for eid, r in self.table("openings").items() if r["status"]}, {"op-n-window": "demolish"})
 
     def test_a_window_and_the_one_that_replaces_it_are_not_both_cut(self):
-        self.replaced()
-        self.assertEqual(self.cuts(), ["2.400", "7.200"])
+        """The kitchen window (1.44 m2) goes for one of 2.4 m2 in the same place."""
         self.structure(WALL, WALL + LAYERS)
-        self.assertEqual(list(self.table("materials")["cork", "10.000", "existing"].values())[3:5], ["7.200", "0.072"])
+        self.state("op-n-window", ("openings", "id: op-n-new, wall: wall-n-01, form: window, offset: 1 m, width: 2 m, sill: 0.9 m, head: 2.1 m"))
+        self.assertEqual(self.cuts(), ["2.400", "7.200"])
+        self.assertEqual(list(self.table("materials")["cork", "10.000", ""].values())[3:5], ["7.200", "0.072"])
 
-    def test_a_wall_to_be_demolished_has_the_openings_it_has_until_then(self):
-        self.structure("    status: existing\n", "    status: demolish\n")
-        self.assertEqual(self.cuts(), ["1.440", "8.160"])
-        self.structure("    name: Kitchen window\n", "    status: demolish\n")
-        self.assertEqual(self.cuts(), ["1.440", "8.160"])
-
-    def test_the_status_is_that_of_what_the_element_is_part_of(self):
-        self.structure("    building: bld-main\n", "    building: bld-main\n    status: new\n")
-        self.assertEqual({k: r["status"] for k, r in self.table("walls").items() if r["status"] != "new"}, {"wall-n-01": "existing"})
-        self.assertEqual({k: r["status"] for k, r in self.table("openings").items() if r["status"] != "new"}, {"op-n-window": "existing"})
-        self.assertEqual({r["status"] for r in self.table("rooms").values()}, {"new"})
-        self.assertEqual({r["status"] for r in self.table("materials").values()}, {"new"})
+    def test_a_wall_that_goes_has_the_openings_it_had(self):
+        self.state("op-n-window", "wall-n-01", {"op": "remove", "id": "ms-wall-n-01-thickness", "expect": {
+            "of": "wall-n-01.thickness", "value": "141 mm", "tol": "2 mm", "method": "caliper", "on": "2026-12-01", "by": "owner",
+            "evidence": ["med-kitchen-wall"]}}, {"op": "set", "id": "med-kitchen-wall", "expect": {"of": ["wall-n-01", "rm-kitchen"]},
+                                                 "to": {"of": ["rm-kitchen"]}})
+        walls = self.table("walls")
+        self.assertEqual(list(walls["wall-n-01"].values())[4:], ["demolish", "4.000", "2.400", "0.140", "9.600", "1.440", "8.160"])
+        self.assertEqual(walls["wall-n-02"]["status"], "")
 
     def test_an_opening_a_millimetre_over_its_wall_leaves_no_negative_area(self):
         self.structure("    offset: 1 m\n    width: 1.2 m\n    sill: 0.9 m\n    head: 2.1 m\n",
@@ -146,7 +142,7 @@ class Openings(QuantityCase):
         openings = self.table("openings")
         self.assertEqual(len(openings), 9)
         self.assertEqual(list(openings["op-n-window"].values()),
-                         ["op-n-window", "Kitchen window", "wall-n-01", "window", "existing", "1.200", "1.200", "1.440", "0.900"])
+                         ["op-n-window", "Kitchen window", "wall-n-01", "window", "", "1.200", "1.200", "1.440", "0.900"])
         self.assertEqual(list(openings["op-front-door"].values()),
                          ["op-front-door", "", "wall-s-01", "door", "", "0.900", "2.100", "1.890", "0.000"])
 
@@ -167,19 +163,15 @@ wood siding,20.000,,22.708,0.454,wall-e-01 wall-n-02,
         volume = sum(float(r["volume_m3"]) for r in self.table("materials").values())
         self.assertAlmostEqual(volume, thick["wall-e-01"] + thick["wall-i-01"] + thick["wall-n-02"], delta=0.003)
 
-    def test_walls_of_another_status_are_another_row(self):
-        self.structure(WALL, WALL + LAYERS)
-        was = "existing"
-        for status in ("existing", "new", "demolish"):
-            with self.subTest(status=status):
-                self.structure(f"    status: {was}\n", f"    status: {status}\n")
-                was = status
-                found = self.table("materials")
-                self.assertEqual(list(found["cork", "10.000", status].values()),
-                                 ["cork", "10.000", status, "8.160", "0.082", "wall-n-01", ""])
-                self.assertEqual(list(found["drywall", "12.500", status].values())[3:], ["8.160", "0.102", "wall-n-01", ""])
-                self.assertEqual(list(found["drywall", "12.500", ""].values())[3:],
-                                 ["32.908", "0.411", "wall-e-01 wall-i-01 wall-n-02", ""])
+    def test_walls_that_come_and_go_are_rows_of_their_own(self):
+        wall = "id: wall-more, level: lv-1, thickness: 140 mm, height: 2.4 m, path: [[0 m, 10 m], [4 m, 10 m]], " + LAYERS.strip()
+        self.state("op-i-passage", "wall-i-01", ("walls", wall))
+        found = {k: list(r.values())[3:] for k, r in self.table("materials").items() if k[0] in ("cork", "drywall", "timber frame")}
+        self.assertEqual(found, {("cork", "10.000", "new"): ["9.600", "0.096", "wall-more", ""],
+                                 ("drywall", "12.500", ""): ["22.708", "0.284", "wall-e-01 wall-n-02", ""],
+                                 ("drywall", "12.500", "demolish"): ["10.200", "0.128", "wall-i-01", ""],  # its two boards
+                                 ("drywall", "12.500", "new"): ["9.600", "0.120", "wall-more", ""],
+                                 ("timber frame", "75.000", "demolish"): ["5.100", "0.382", "wall-i-01", ""]})
 
     def test_boards_of_another_thickness_are_another_row(self):
         self.structure("{material: drywall, thickness: 12.5 mm}", "{material: drywall, thickness: 5/8 in}")  # wall-n-02
@@ -192,12 +184,7 @@ wood siding,20.000,,22.708,0.454,wall-e-01 wall-n-02,
         self.structure(WALL, WALL + "    layers: [{material: cork, thickness: 10 cm}, {material: cork, thickness: 9 mm}]\n")
         self.assertEqual([k[1] for k in self.table("materials") if k[0] == "cork"], ["9.000", "100.000"])
 
-    def test_rows_of_one_board_are_in_order_of_status(self):
-        self.structure("  - id: wall-e-01\n    level: lv-1\n", "  - id: wall-e-01\n    level: lv-1\n    status: new\n")  # the first wall by id
-        self.assertEqual([k[2] for k in self.table("materials") if k[0] == "drywall"], ["", "new"])
-
     def test_a_wall_of_unknown_area_is_named_not_counted(self):
-        self.structure("    status: existing\n", "")
         self.structure(WALL, LAYERS)
         found = self.table("materials")
         self.assertEqual(list(found["cork", "10.000", ""].values()), ["cork", "10.000", "", "", "", "", "wall-n-01"])
@@ -242,4 +229,4 @@ class Command(QuantityCase):
             kinds = {k: v for k, v in KINDS.items() if k != table}
             self.assertEqual(quantities.render(self.house, kinds, table).count("\n"), 1)
         walls = quantities.render(self.house, {k: v for k, v in KINDS.items() if k != "openings"}, "walls")
-        self.assertIn("wall-n-01,,lv-1,rm-kitchen,existing,4.000,2.400,0.140,9.600,0.000,9.600\n", walls)
+        self.assertIn("wall-n-01,,lv-1,rm-kitchen,,4.000,2.400,0.140,9.600,0.000,9.600\n", walls)

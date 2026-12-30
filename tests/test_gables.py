@@ -8,7 +8,7 @@ import shutil
 import unittest
 from collections import Counter
 
-from support import KINDS, ROOT, SEALED, HouseCase
+from support import KINDS, ROOT, HouseCase
 from test_gltf import Model, overlaid
 from test_ifc import Building
 from test_roofs import ELL, SIX, roof
@@ -162,8 +162,7 @@ class Checks(GableCase):
     def test_what_can_be_passes(self):
         for item, fields in ((wall(), {}), (wall(), {"overhang": "0.4 m"}), (wall(), {"pitch": None}), (wall(), {"eaves": None}),
                              (wall(), {"outline": None}), (wall(path=None), {}), (wall(height="5.1 m"), {}),  # a roof up to 1 m thick
-                             (wall("[[-1.2 m, 0 m], [-1.2 m, 6 m]]"), {}),  # under an overhang nobody measured
-                             (wall(), {"status": "demolish"}), (wall(status="demolish"), {"status": "new"})):
+                             (wall("[[-1.2 m, 0 m], [-1.2 m, 6 m]]"), {})):  # under an overhang nobody measured
             self.assertEqual(self.build(item, **fields), [], (item, fields))
 
     def test_a_roof_that_is_nowhere_over_the_wall_or_wholly_below_its_top(self):
@@ -201,23 +200,11 @@ class Checks(GableCase):
             self.assertEqual(self.build(wall(), openings=[WINDOW], **fields), [], fields)
 
     def test_a_window_that_stays_is_not_held_up_by_a_roof_that_goes(self):
-        self.refused("op-0.head is above the top of wall-0, which is 2.40 m there at its lowest once roof-a is demolished", wall(),
-                     openings=[WINDOW], status="demolish")
-        self.assertEqual(self.build(wall(), openings=[{**WINDOW, "sill": "1 m", "head": "2.4 m"}], status="demolish"), [])
-        self.assertEqual(self.build(wall(status="demolish"), openings=[WINDOW], status="demolish"), [])  # it goes with its wall
         self.assertEqual(self.build(wall(), openings=[WINDOW]), [])
-        change = self.house / "states" / "no-roof" / "changes" / "cs-no-roof.yml"
-        change.parent.mkdir(parents=True)
-        change.write_text("schema_version: 1\nintent: Take the roof off.\nrationale: It leaks.\noperations:\n"
-                          "  - {op: set, id: roof-a, expect: {status: null}, to: {status: demolish}}\n")
-        (change.parents[1] / "state.yml").write_text("schema_version: 1\nbase: as-built\nchanges: [cs-no-roof]\n")
-        [found] = states.validate_states(self.house, KINDS, SEALED)
-        self.assertIn("op-0.head is above the top of wall-0", found)
-
-    def test_a_window_that_goes_is_held_against_the_roof_there_is_until_then(self):
-        gone = [{**WINDOW, "status": "demolish"}]
-        self.assertEqual(self.build(wall(), openings=gone, pitch="20 deg", status="new"), [])
-        self.refused("which is 3.31 m there", wall(), openings=gone, pitch="20 deg", status="demolish")
+        flat = {"op": "set", "id": "wall-0", "expect": {"up_to": "roof-a"}, "to": {"up_to": None}}
+        for ops, why in ((["roof-a"], "wall-0.up_to"), (["roof-a", flat], "op-0.head 3.4 m is above the height of wall-0")):
+            with self.assertRaisesRegex(states.StateError, why):
+                self.state(*ops)
 
     def test_an_empty_note_on_the_roof_changes_nothing(self):
         self.build(wall(), **{"x-note": "null"})
@@ -318,17 +305,6 @@ class InTheModel(GableCase):
             for corners, _ in self.model(wall(up_to=up_to), thickness=None).triangles("roof-a"):
                 for _, y, z in corners:
                     self.assertAlmostEqual(y, 3.4 + lift + min(z, 6 - z) * TAN, places=5)
-
-    def test_a_wall_rises_only_to_a_roof_that_stands_with_it(self):
-        full, flat = 0.14 * (6 * 2.4 + 9 * TAN), 0.14 * 6 * 2.4
-        for own, of_roof, wanted in ((None, "demolish", flat), ("new", "demolish", flat), (None, "new", full), ("existing", "existing", full)):
-            m = self.model(wall(status=own), status=of_roof)
-            self.assertAlmostEqual(m.volume("wall-0"), wanted, places=4, msg=(own, of_roof))
-            self.assertNotIn("unmeasured", m.nodes["wall-0"]["extras"])
-            self.assertAlmostEqual(float(self.table()["wall-0"]["gross_area_m2"]) * 0.14, wanted, delta=0.05)
-        for of_roof, more in (("demolish", True), (None, True), ("new", False)):  # a wall that goes stood under the roof there was
-            self.build(wall(status="demolish"), status=of_roof)
-            self.assertEqual(float(self.table()["wall-0"]["gross_area_m2"]) > 5.86 * 2.4 + 0.01, more, of_roof)
 
     def test_what_any_walls_fill_under_a_roof_is_filled_once_and_nothing_else(self):
         rng = random.Random(5)
