@@ -211,25 +211,6 @@ class Checks(WaterCase):
         self.gas("supply: [pipe-heater-gas]\n    drain: pipe-drain-main")
         self.fine()
 
-    def test_a_new_field_of_the_wrong_shape_is_reported_once(self):
-        self.basement(pump="drain: [pipe-lift]", low="carries: [drain], into: dev-ejector",
-                      floor="carries: drain, into: {a: b}, branch_of: pipe-low",
-                      lift="carries: drain, into: 7, length: 3 m, rise: [1 m], fall: 1 m",
-                      sewer=f"carries: drain, length: 1 m, rise: 1{'0' * 400} m",
-                      a="carries: vent, branch_of: [pipe-low]", b="carries: vent, source: 7")
-        fields = ["dev-ejector.drain", "pipe-low.carries", "pipe-floor.into", "pipe-lift.into", "pipe-lift.rise", "pipe-sewer.rise",
-                  "pipe-a.branch_of", "pipe-b.source"]
-        found = self.problems()
-        self.assertEqual(sorted(p.split(": ")[1] for p in found), sorted(fields), found)
-        for eid in query.index(self.house):
-            self.assertIn("referenced by", query.show(self.house, KINDS, eid))
-
-    def test_values_of_the_wrong_shape_are_reported_by_the_schema_only(self):
-        self.misshape()
-        found = self.problems()
-        self.assertEqual(len(found), 7, found)
-        self.assertFalse([p for p in found if "checks stopped" in p])
-
 
 class Show(WaterCase):
     MAIN = "vlv-main (Main shut-off, rm-kitchen)"

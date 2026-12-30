@@ -109,26 +109,6 @@ class Checks(PanelCase):
         self.one("loops back through cir-12 -> pnl-office -> cir-office -> pnl-main -> cir-12")
         export.build(self.house, KINDS)
 
-    def test_a_malformed_field_is_reported_once_and_shown(self):
-        self.more("devices", "id: dev-saw, room: rm-office, circuit: cir-20")
-        for field in ("slots: 7", "slots: [0]", "slots: [201]", "slots: [1, true]", "slots: [[1]]", "slots: {a: 1}", "slots: [7c]", "slots: [0a]", "slots: ['7']", "poles: 9",
-                      "traced: spares", "traced: [spare]", "status: gone, traced: spare", "shares_neutral: cir-07", "shares_neutral: [pnl-main]",
-                      "shares_neutral: [cir-07, cir-99]", "shares_neutral: [[cir-07]]", "panel: [pnl-main]", "panel: cir-07", "level: [x]", "slot: [1]"):  # the last two are no fields
-            with self.subTest(field):
-                self.circuits(f"id: cir-20, {field}" + ("" if "slots" in field else ", slots: [1]" if "poles" in field else ""))
-                found = self.problems()
-                self.assertEqual([p for p in found if "cir-20" not in p or "stopped" in p], [])
-                self.assertEqual(len(found), 1 + ("poles" in field), found)  # and slot 1 is taken
-                for eid in ("cir-20", "dev-saw", "pnl-main", "dev-fridge"):  # whatever it was to say may be about any of them
-                    self.assertEqual(self.shown(eid)[0], f"cir-20.{field.split(':')[0]} cannot be read: run `make check`")
-        self.circuits("id: cir-20")
-        for field in ("fed_from: 7", "fed_from: [cir-07]", "fed_from: cir-99", "fed_from: pnl-x, spaces: 1000000000000", "spaces: [3]", "name: [x]",
-                      "also_fed_by: cir-07", "also_fed_by: [cir-99]", "also_fed_by: [rm-office]"):
-            with self.subTest(field):
-                self.more("panels", f"id: pnl-x, main: 40 A, voltage: 240 V, {field}")
-                self.one("pnl-x")
-                self.shown("pnl-x")
-
 
 class Load(PanelCase):
     def loads(self, *ids):

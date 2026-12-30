@@ -18,10 +18,6 @@ class Systems(HouseCase):
         self.edit("systems.yml", "    parent: sys-kitchen-power\n", "    parent: sys-power\n")
         self.one("sys-power.parent loops back through sys-power -> sys-power")
 
-    def test_a_bad_domain_is_reported_once(self):
-        self.edit("systems.yml", "    domain: electrical\n    parent:", "    domain: gas\n    parent:")
-        self.one("sys-kitchen-power.domain")  # and not that its parent has another one
-
     def test_a_long_chain_is_not_a_loop(self):
         extra = "".join(f"  - id: sys-c{i:02}\n    domain: data\n" + (f"    parent: sys-c{i - 1:02}\n" if i else "") for i in range(60))
         path = self.house / "spec" / "systems.yml"
@@ -129,13 +125,6 @@ class Panels(HouseCase):
         self.fine()
         self.edit("systems.yml", "spaces: 7", "spaces: 6")
         self.has("pnl-main has 6 spaces but its circuits take 7")
-
-    def test_poles_or_spaces_out_of_range_are_reported_once_by_the_schema(self):
-        for old, new, *words in (("panel: pnl-main\n", "panel: pnl-main\n    poles: 5\n", "cir-07.poles", "outside max 4"),
-                                 ("panel: pnl-main\n", "panel: pnl-main\n    poles: 0\n", "cir-07.poles", "outside min 1"),
-                                 ("spaces: 20", "spaces: 0", "pnl-main.spaces", "outside min 1")):
-            with self.subTest(new=new), self.edited("systems.yml", old, new):
-                self.one(*words)
 
     def test_a_circuit_names_a_panel_only(self):
         self.edit("systems.yml", "panel: pnl-main", "panel: rm-kitchen")

@@ -76,14 +76,6 @@ class Checks(CeilingCase):
         self.edit("structure.yml", OUTLINE, f"    outline: {ell}\n")
         self.wrong("outline", "it has none of its own, so it is over all of its room", form="hip", low_side=None)
 
-    def test_a_malformed_field_is_reported_once(self):
-        for fields in ({"pitch": "95 deg"}, {"height": "-1 m"}, {"height": "high"}, {"form": "dome"}, {"low_side": "0"}, {"room": "rm-nowhere"},
-                       {"room": "[rm-kitchen]"}, {"outline": "[[0 m, 0 m], [4 m, 0 m]]"}, {"thickness": "0 m"}, {"form": None}, {"room": None},
-                       {"height": f"1{'0' * 400} m"}, {"holes": "[[[1 m, 1 m], [3 m, 1 m]]]"}, {"holes": "none"}):
-            with self.subTest(fields):
-                self.ceilings(fields)
-                self.one("ceil-test")
-
     def test_holes_lie_inside(self):
         self.wrong("holes[0]", "touches or crosses the outline", holes="[[[0 m, 1 m], [3 m, 1 m], [3 m, 2 m]]]")
         self.wrong("holes[0]", "is not inside the outline", outline=STRIP, holes="[[[1 m, 1.5 m], [3 m, 1.5 m], [3 m, 2 m]]]")

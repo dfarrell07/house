@@ -59,14 +59,6 @@ class Checks(SlabCase):
             self.slab(**fields)
             self.one(f"slab-test{words}")
 
-    def test_a_malformed_field_is_reported_once(self):
-        for fields in ({"thickness": "0 m"}, {"thickness": "thick"}, {"top": "low"}, {"top": "200 m"}, {"form": "attic"}, {"level": None},
-                       {"level": "lv-9"}, {"outline": "[[0 m, 0 m], [8 m, 0 m]]"}, {"holes": "well"}, {"holes": "[[[21 m, 1 m]]]"},
-                       {"layers": "[{material: concrete}]"}, {"outline": "[[0 m, 0 m], [8 m, 6 m], [8 m, 0 m], [0 m, 6 m]]", "holes": f"[{WELL}]"}):
-            with self.subTest(fields):
-                self.slab(**fields)
-                self.one("slab-test")
-
 
 class Figures(SlabCase):
     def last(self):

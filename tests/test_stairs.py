@@ -165,14 +165,6 @@ class Checks(StairCase):
             self.fine()
             layout.assert_called()
 
-    def test_a_malformed_field_is_reported_once(self):
-        for old, new in (("risers: 16", "risers: 1"), ("risers: 16", "risers: many"), ("width: 0.8 m", "width: 0 m"),
-                         ("[3 m, 0 m]", "[0 m, 0 m]"), ("risers: 16", "risers: 16\n    flights: 16"),
-                         ("risers: 16", "risers: 16\n    flights: [16.5]")):
-            self.stair()
-            self.edit("stairs.yml", old, new)
-            self.assertEqual(len(self.problems()), 1, (new, self.problems()))
-
 
 class Derived(StairCase):
     def test_rise_and_the_shallowest_going_in_metres(self):

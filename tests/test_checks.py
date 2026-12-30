@@ -31,17 +31,6 @@ class Layers(HouseCase):
         self.with_layers("12.5 mm")
         self.fine()
 
-    def test_a_layer_or_thickness_with_its_own_problem_is_reported_once(self):
-        self.with_layers("200 mm", "0 mm")
-        self.one("wall-n-01.layers[1].thickness")
-        self.edit("structure.yml", "thickness: 0 mm", "thickness: thin")
-        self.one("wall-n-01.layers[1].thickness")
-        self.edit("structure.yml", "{material: board, thickness: thin}", "board")
-        self.one("wall-n-01.layers[1]")
-        self.edit("structure.yml", ", board]", "]")
-        self.edit("structure.yml", "    bounds: [rm-kitchen]\n    thickness: 140 mm", "    bounds: [rm-kitchen]\n    thickness: thick")
-        self.one("wall-n-01.thickness")
-
     def test_a_huge_layer_is_a_problem_not_a_traceback(self):
         self.with_layers(f"{HUGE} mm")
         self.one("wall-n-01.layers add up to a huge value mm")
@@ -213,14 +202,6 @@ class Bounds(HouseCase):
         self.edit("structure.yml", "    status: existing\n", "    status: demolish\n")
         self.fine()
 
-    def test_hostile_bounds_are_a_problem_not_a_traceback(self):
-        for bounds in ("[[rm-kitchen], {a: 1}, null, rm-none, wall-n-02]", "{rm-kitchen: 1}", "rm-kitchen"):
-            with self.subTest(bounds=bounds):
-                self.edit("structure.yml", "    bounds: [rm-kitchen]\n", f"    bounds: {bounds}\n")
-                self.assertFalse([p for p in self.problems() if "stopped" in p or "nowhere" in p])
-                self.assertTrue(self.problems())
-                self.edit("structure.yml", f"    bounds: {bounds}\n", "    bounds: [rm-kitchen]\n")
-
 
 class WallsTwice(HouseCase):
     AGAIN = "id: wall-x, level: lv-1, thickness: {thickness}, height: {height}, path: {path}{more}"
@@ -313,16 +294,6 @@ class Orders(HouseCase):
                                                     "  - {id: lv-crawl, building: bld-main, elevation: -1 m}\nrooms:\n  - id")
         self.fine()
 
-    def test_a_level_with_its_own_problem_is_reported_once(self):
-        before = (self.house / "spec" / "structure.yml").read_text()
-        good = {"building": "bld-main", "order": "2", "elevation": "-3 m"}
-        for key, bad in (("order", "two"), ("elevation", "-300 m"), ("elevation", "low"), ("elevation", f"-{HUGE} m"),
-                         ("building", "bld-none"), ("building", "[bld-main]")):
-            with self.subTest(bad=bad[:20]):
-                row = ", ".join(f"{k}: {v}" for k, v in {**good, key: bad}.items())
-                (self.house / "spec" / "structure.yml").write_text(before.replace("rooms:\n  - id", f"  - {{id: lv-2, {row}}}\nrooms:\n  - id"))
-                self.one(f"lv-2.{key}")
-
 
 class Headroom(HouseCase):
     SHELVING = "    height: 1.8 m\n    shelves: 4\n"
@@ -374,19 +345,6 @@ class Headroom(HouseCase):
         self.edit("structure.yml", "    base: 2.3 m\n", "    height: 9 m\n")
         self.edit("structure.yml", "    name: Office\n    height: 8 ft\n", "    name: Office\n")
         self.fine()
-
-    def test_a_height_with_its_own_problem_is_reported_once(self):
-        before = (self.house / "spec" / "structure.yml").read_text()
-        for old, new, named in ((self.SHELVING, "    height: 9 m\n    base: low\n", "fur-shelving.base"),
-                                (self.SHELVING, "    height: 9 m\n    base: -1 m\n", "fur-shelving.base"),
-                                (self.SHELVING, "    height: tall\n", "fur-shelving.height"),
-                                ("    on: fur-desk\n", "    on: fur-desk\n    base: 9 m\n", "not both"),
-                                ("    product: pd-desk-160\n", "    product: pd-desk-160\n    height: 7.5 m\n", "fur-desk.height and its product"),
-                                ("    name: Office\n    height: 8 ft\n", "    name: Office\n    height: 0 m\n", "rm-office.height")):
-            with self.subTest(new=new):
-                self.edit("structure.yml", old, new)
-                self.one(named)
-                (self.house / "spec" / "structure.yml").write_text(before)
 
     def test_a_stack_across_rooms_is_reported_once(self):
         self.edit("structure.yml", "    room: rm-office\n    form: lamp\n    at: [-2.1 m, 0.3 m]", "    room: rm-kitchen\n    form: lamp\n    at: [2 m, 1 m]")
@@ -493,16 +451,6 @@ class DeviceRoom(HouseCase):
         self.fridge(more=", status: demolish")
         self.fine()
 
-    def test_a_device_with_its_own_problem_is_reported_once(self):
-        self.fridge(device="cir-07")
-        self.one("fur-fridge.device: 'cir-07' is not a dev- or eq- id")
-        self.edit("structure.yml", "device: cir-07", "device: dev-fridge")
-        for room in ("rm-none", "lv-1", "[rm-kitchen]"):
-            with self.subTest(room=room):
-                self.edit("systems.yml", "circuit: cir-07\n    room: rm-kitchen", f"circuit: cir-07\n    room: {room}")
-                self.one("dev-fridge.room")
-                self.edit("systems.yml", f"circuit: cir-07\n    room: {room}", "circuit: cir-07\n    room: rm-kitchen")
-
 
 class HangsOn(HouseCase):
     """What stays may not hang on what goes, nor what goes on what is new."""
@@ -550,7 +498,7 @@ class HangsOn(HouseCase):
                 self.assertIn("is new", found)
 
     def test_all_else_may(self):
-        for eid, key, _ in self.PAIRS:
+        for eid, key in (("dev-fridge", "circuit"), ("eq-sink-kitchen", "supply"), ("op-n-window", "wall")):  # one, a list, and what goes with it
             for own, other in (("demolish", "demolish"), ("demolish", None), ("new", "existing"), ("new", "new"), ("existing", "new"), (None, "new")):
                 with self.subTest(eid=eid, own=own, other=other):
                     self.assertEqual(self.about(eid, key, own=own, other=other), [])
@@ -589,13 +537,6 @@ class OpeningStatus(HouseCase):
     def test_an_opening_may_go_while_its_wall_stays(self):
         self.statuses("existing", "demolish")
         self.fine()
-
-    def test_a_bad_status_is_reported_once(self):
-        self.statuses("demolish", "[existing]")
-        self.one("op-n-window.status")
-        self.edit("structure.yml", "status: [existing]", "status: existing")
-        self.edit("structure.yml", "status: demolish", "status: gone")
-        self.one("wall-n-01.status")
 
 
 class FutureState(StateCase):

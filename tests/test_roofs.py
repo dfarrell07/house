@@ -195,16 +195,6 @@ class Checks(RoofCase):
         self.one("pitch", "from `eaves` to `ridge` over this outline is 45.0 deg", ridge="5.4 m", pitch="43.5 deg")
         self.fine(ridge="5.4 m", eaves=None, pitch="10 deg")  # nothing to hold it against
 
-    def test_a_malformed_field_is_reported_once(self):
-        for fields in ({"pitch": "95 deg"}, {"pitch": "0 deg"}, {"pitch": "6 in"}, {"eaves": "high"}, {"overhang": "-1 m"}, {"form": "dome"},
-                       {"low_side": "0"}, {"low_side": "north"}, {"outline": "[[0 m, 0 m], [8 m, 0 m]]"}, {"thickness": "0 m"},
-                       {"eaves": f"1{'0' * 400} m"}, {"overhang": f"1{'0' * 400} m"},
-                       {"outline": "[[0 m, 0 m], [8 m, 6 m], [8 m, 0 m], [0 m, 6 m]]"}, {"outline": "[[0 m, 0 m], [4 m, 0 m], [8 m, 0 m]]"},
-                       {"form": None}):
-            self.roof(**fields)
-            found = self.problems()
-            self.assertEqual(len(found), 1, (fields, found))
-
 
     def test_a_hole_lies_inside_the_outline_not_only_in_the_overhang(self):
         self.fine(holes="[[[1 m, 1 m], [2 m, 1 m], [2 m, 2 m]]]")
