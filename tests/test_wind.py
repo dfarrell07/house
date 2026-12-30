@@ -326,7 +326,7 @@ class Box(BoxCase):
         edit(house, "post-3, level: lv-1, form: pile, at: [1 m, 5 m],", "post-3, level: lv-1, form: pile,")
         self.assertEqual(parts(house)[1], {"post-3": "where it is, or how high, is not measured", "roof-1": "it is not measured enough: eaves"})
         gable = self.house(roof=GABLE.format(20), up_to=(1,))  # the other end has no `up_to`
-        self.assertEqual(parts(gable)[1], {"wall-3": "only up to its `height`: 3.3 m2 more lie below roof-1, but it has no `up_to`"})
+        self.assertEqual(parts(gable)[1], {"wall-3": "only up to its `height`: 3.3 m2 more lie below roof-1, but it has no `up_to`, so the figures are a lower bound"})
         self.assertEqual(parts(self.house(roof=GABLE.format(20), up_to=(1, 3)))[1], {})
         self.assertEqual(parts(self.house(roof=SHED.format(31), up_to=(0, 1, 2)))[1],
                          {"roof-1": "it is steeper than 30 deg, for which no numbers were verified"})
@@ -376,13 +376,13 @@ class Box(BoxCase):
 
     def test_a_roof_that_the_wind_gets_under_is_named(self):
         ROOF = "id: roof-1, level: lv-1, outline: [[0 m, 0 m], [{} m, 0 m], [{} m, 6 m], [0 m, 6 m]]"
-        for wide, why in ((9, None), (10.5, "it reaches more than 1 m past the rooms under it, as over a porch: the wind under that is not counted"),
-                          (4, "rm-1 is under a roof for a part only: the wind gets under it there, which is not counted")):
+        for wide, why in ((9, None), (10.5, "it reaches more than 1 m past the rooms under it, as over a porch: the wind under that is not counted, so the figures are a lower bound"),
+                          (4, "rm-1 is under a roof for a part only: the wind gets under it there, which is not counted, so the figures are a lower bound")):
             with self.subTest(wide=wide):
                 house = self.house()
                 edit(house, ROOF.format(8, 8), ROOF.format(wide, wide))
                 self.assertEqual(parts(house)[1], {"roof-1": why} if why else {})
-                self.assertEqual(bool([part for part in parts(house)[0] if part["element"] == "roof-1"]), not why)  # a roof refused has no wind
+                self.assertTrue([part for part in parts(house)[0] if part["element"] == "roof-1"])  # with the pressures outside it: a lower bound, not less
         house = self.house()  # a second roof over the other half: all of the room is under a roof
         edit(house, ROOF.format(8, 8), ROOF.format(4, 4))
         edit(house, "roofs:\n", "roofs:\n  - {id: roof-2, level: lv-1, form: flat, eaves: 3 m, outline: [[4 m, 0 m], [8 m, 0 m], [8 m, 6 m], [4 m, 6 m]]}\n")
@@ -590,10 +590,10 @@ class Study(BoxCase):
         drop(house, "wall-1")
         answer = self.answer(house)
         self.assertEqual([state["no_figures_because"] for state in answer["states"].values()], [[], []])
-        self.assertIn(f"the wind on this is counted in no state: {why}", answer["warnings"])
+        self.assertIn(f"the wind on this is not counted in full, in any state: {why}", answer["warnings"])
         house = self.house()
         edit(house, "on: [wall-0, wall-2], form", "form")
-        self.assertIn("the wind on this is counted in no state: roof-1: it has no `on`, and may lie on wall-0, wall-1, wall-2, wall-3",
+        self.assertIn("the wind on this is not counted in full, in any state: roof-1: it has no `on`, and may lie on wall-0, wall-1, wall-2, wall-3",
                       self.answer(house)["warnings"])
 
     def test_the_file(self):
