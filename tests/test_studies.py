@@ -219,6 +219,13 @@ class Formulas(unittest.TestCase):
                 self.near(value, FORCE * 5 / 4)
                 self.assertEqual(of, "brace-0")
 
+    def test_two_solutions_in_which_no_bar_carries_anything_are_alike(self):
+        """The load goes straight into the supports: what is left in the bars is the noise of each program, not a difference."""
+        moved, still = {"a": [2e-4, 0, 0, 0, 0, 0]}, [0.0] * 5
+        self.assertLess(solve.apart((moved, {"b": [3e-13, *still]}), (moved, {"b": [-7e-13, *still]})), 1e-6)
+        self.assertGreater(solve.apart((moved, {"b": [3.0, *still]}), (moved, {"b": [3.1, *still]})), 0.03)
+        self.assertGreater(solve.apart((moved, {"b": still + [0.0]}), ({"a": [3e-4, 0, 0, 0, 0, 0]}, {"b": still + [0.0]})), 0.3)
+
     def test_the_pull_off_a_ledger(self):
         """A beam beside a wall at one end and on a post at the other, pushed away from the wall there: its fastening takes that."""
         d = made(("beam-a", "beam", [(0, 0, 3), (0, 4, 3)], 0.05, 0.2, {}), ("post-a", "post", [(0, 4, 0), (0, 4, 3)], 0.2, 0.2, {}),
