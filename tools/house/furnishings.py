@@ -44,25 +44,13 @@ def local_shape(item, elements):
     if "outline" in item:
         return own_outline(item)
     width, depth = size(item, elements, "width"), size(item, elements, "depth")
-    if width is None or depth is None:
-        return None
-    if item.get("shape") == "round":
-        return [(width / 2 * math.cos(i * math.pi / 16), depth / 2 * math.sin(i * math.pi / 16)) for i in range(32)]
-    return _rectangle(-width / 2, width / 2, -depth / 2, depth / 2)
-
-
-def degrees(item):
-    """The turn, clockwise as drawn."""
-    return float(units.size(item, "rotation", "angle") or 0)
+    return None if width is None or depth is None else geometry.section(width, depth, item.get("shape"))
 
 
 def footprint(item, elements):
     """The corners in the level's frame (metres), or None when the position or the size is unknown."""
     shape = local_shape(item, elements)
-    if shape is None or item.get("at") is None:
-        return None
-    (cx, cy), turn = map(float, geometry.point(item["at"])), math.radians(degrees(item))
-    return [(cx + x * math.cos(turn) - y * math.sin(turn), cy + x * math.sin(turn) + y * math.cos(turn)) for x, y in shape]
+    return None if shape is None or item.get("at") is None else geometry.placed(shape, item)
 
 
 def unmeasured(item, elements):

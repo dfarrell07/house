@@ -8,7 +8,7 @@ import json
 import math
 from itertools import pairwise
 
-from . import furnishings, geometry, phase, query, supports, units
+from . import geometry, phase, query, supports, units
 
 SCHEMA_VERSION = 1
 KIND = {"posts": "post", "beams": "beam", "braces": "brace"}
@@ -126,7 +126,7 @@ def _section(kind, item, line):
         dx, dy, _ = _less(line.end, line.start)
         across = -dy / math.hypot(dx, dy), dx / math.hypot(dx, dy), 0.0
     else:
-        turn = math.radians(furnishings.degrees(item))
+        turn = math.radians(geometry.rotation(item))
         across = math.cos(turn), -math.sin(turn), 0.0
     return {"shape": item.get("shape", "rect"), "width": _size(item, "width"),
             "depth": _size(item, "height" if kind == "beams" else "depth"), "across": [round(v, 9) + 0.0 for v in across]}

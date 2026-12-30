@@ -82,6 +82,24 @@ def turn(ring):
     return 1 if _shoelace(ring) > 0 else -1
 
 
+def section(width, depth, shape=None):
+    """A piece `width` by `depth` metres as an outline about its own middle: a rectangle, or when `round` the 32 corners of an ellipse."""
+    if shape == "round":
+        return [(width / 2 * math.cos(i * math.pi / 16), depth / 2 * math.sin(i * math.pi / 16)) for i in range(32)]
+    return [(-width / 2, -depth / 2), (width / 2, -depth / 2), (width / 2, depth / 2), (-width / 2, depth / 2)]
+
+
+def rotation(item):
+    """How far a piece is turned in degrees, clockwise as drawn."""
+    return float(units.size(item, "rotation", "angle") or 0)
+
+
+def placed(shape, item):
+    """A shape about its own middle, turned as the piece is and moved to where it is `at`: in the level's frame (metres)."""
+    (cx, cy), turn = map(float, point(item["at"])), math.radians(rotation(item))
+    return [(cx + x * math.cos(turn) - y * math.sin(turn), cy + x * math.sin(turn) + y * math.cos(turn)) for x, y in shape]
+
+
 def positive(ring):
     """The outline listed so that its shoelace sum is positive."""
     return ring if turn(ring) > 0 else ring[::-1]

@@ -457,7 +457,7 @@ def _support(out, eid, elements, storey):
         entity, form = "IfcMember", "BRACE"
         if faces := supports.faces(eid, elements):
             shape = out.shape(eid, ("Body", "Tessellation", [out.faces(_PLAN, faces, closed=True)]))
-            volume = geometry.area(furnishings.local_shape(item, elements)) * known["length"]
+            volume = geometry.area(supports.section(item)) * known["length"]
     else:
         entity = "IfcBeam" if kind == "beams" else "IfcPile" if item.get("form") == "pile" else "IfcColumn"
         form = "NOTDEFINED" if entity == "IfcPile" else "COLUMN" if kind == "posts" else "JOIST" if "count" in item else "BEAM"
@@ -486,7 +486,7 @@ def _ceiling(out, eid, item, room, at):
 
 def _furnishing(out, eid, item, elements, floor):
     """A piece as the few boxes of the glTF model: its footprint without a height, a place only when more is unknown."""
-    (x, y), turn = geometry.point(item["at"]), math.radians(furnishings.degrees(item))
+    (x, y), turn = geometry.point(item["at"]), math.radians(geometry.rotation(item))
     low, high = furnishings.base(item, elements), furnishings.size(item, elements, "height")
     outline, shape = furnishings.local_shape(item, elements), None
     if outline and low is not None and high is None:

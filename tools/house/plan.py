@@ -183,7 +183,7 @@ def _furnishing(eid, item, view):
         if item["form"] == "rug" and not gone:
             look["stroke_dasharray"] = f"{_n(font / 3)} {_n(font / 4)}"
         corners = drawing.mm(shape)
-        out += [f"<g{_attrs(transform=f'translate({_n(cx)} {_n(cy)}) rotate({_n(furnishings.degrees(item))})')}>",
+        out += [f"<g{_attrs(transform=f'translate({_n(cx)} {_n(cy)}) rotate({_n(geometry.rotation(item))})')}>",
                 _tag("polygon", points=_points(corners), **look)]
         if "outline" not in item and item.get("shape") != "round" and not gone:
             out += [_tag("line", x1=a, y1=b, x2=c, y2=e, stroke="#777", stroke_width=font / 20)
