@@ -1,51 +1,81 @@
 # Decisions
 
-Owner choices a future agent should not undo without a new request, oldest first. A line says what was so on its date; what is still open is
-in [owner-decisions.md](owner-decisions.md).
+Owner choices a future agent should not undo without a new request, oldest first, with their reasons, the results of
+[restore drills](restore-drill.md), and leaks ([SECURITY.md](../SECURITY.md)). No progress: what is built is in the other pages, what is still open in
+[owner-decisions.md](owner-decisions.md). A decision that a later one replaced is left out, since git keeps the old text.
 
-- 2026-12-15: Repository is public under dfarrell07 (privacy comes from age-sealed bundles and the manager, never from visibility; audited and recreated from a clean history before going public); houses are directories, `first` first and only (working label).
-- 2026-12-15: Foundation is a copier template with a vendored engine (docs/foundation.md section 2); this repository is the
-  first instance, built by hand, and the template is extracted from it and health.
-- 2026-12-15: Spec geometry is plain tracked text (YAML, units written in the value, stable ids); identifying data and
+- 2026-12-15: The repository is public under dfarrell07. Privacy comes from age-sealed bundles and the password manager, never
+  from visibility; it was audited and recreated from a clean history before going public. Houses are directories; `first` is a
+  working label.
+- 2026-12-15: The foundation is a copier template with a vendored engine ([foundation.md](foundation.md) section 2). This repository
+  was built by hand as its first instance, and the template was extracted from it and health.
+- 2026-12-15: Spec geometry is plain tracked text (YAML, units written in the value, stable ids). Identifying data and
   security-relevant kinds are sealed with age to YubiKey recipients plus an offline recovery recipient.
-- 2026-12-15: Done: requirements-dev.txt is hash-locked (--require-hashes) and `.claude/settings.json` denies plaintext paths (2026-12-16). Open: none of this stops a determined agent (docs/guard.md). References are single ids by default; a field may be a list (`many = true`, 2026-12-16).
-- 2026-12-15: Sealed bundles use age with a recipients file per bundle; the human bundle lists a primary for each owner (the two owners each hold their own YubiKeys) plus one offline recovery key; the agent bundle holds agent keys only. Steps: docs/keys-runbook.md.
-- 2026-12-15: Review of the sealed-bundle code: a tracked `<bundle>.sealed-to` holds the hash of the recipients the ciphertext was sealed to, so a key swap is caught and re-wrapped; the unlock stamp binds the ciphertext too. The agent deny rule for `unlocked/` and the approval store is done (`.claude/settings.json`). Open: `make unlock-human` and `make lock-down` wrappers.
-- 2026-12-15: Second review of the spec scan: explicit YAML tags and non-ASCII keys are refused, sealed words match inside compound keys, every plain YAML in a house is scanned, extension matching ignores case. Branch protection requires CI to pass.
-- 2026-12-15: Sealed-bundle fix round: seal refuses on an unmerged `.age`, runs take a per-house lock, writes are atomic, the agent-process check fails closed and covers node-started agents, approval shows only changed keys with fingerprints, and `token`, `secret`, `ssid` are sealed-only field words. The sidecar is a consistency check, not authentication.
-- 2026-12-16: Data-model review acted on. `schemas/kinds.toml` is a closed schema (typed fields, `required`, `min`/`max`, `enum`, `many`, nested `items`); unknown fields are errors with the closest valid name; `kinds.toml` is validated itself. Reference fields may be lists, dangling refs are errors.
-- 2026-12-16: A kind may be `sealed = true`; plain files may not hold it and plain elements may not refer to it (sealed may refer to plain). The sealed-word list in `policy.toml` is unchanged; it now guards undeclared and `x-` keys, and `kinds.toml` field names of plain kinds. Names such as `code_section`, `street_facing`, `pin_height`, `local_coordinates` stay refused as declared names: name them `code_ref`, `faces`, `mount_height`, `at`.
-- 2026-12-16: Every kind has display `name` (separate from the id, which may go stale) and `status` (existing, new, demolish). `houses/<id>/retired.yml` lists never-reusable ids and is enforced. `buildings` (above levels) and `zones` added; the `fixtures` kind is `equipment` (prefix `eq`). Units: fractions of an inch, VA, pressure, volume, temperature (affine); angle is documented as degree-based. Errors carry line numbers. Agent commands `show`, `refs`, `list`, `new`.
-- 2026-12-16: Done (B3, geometry): field types `point2`, `polyline2`, `polygon2` (lists of lengths in the level's local frame; exact arithmetic, simple polygons only); walls have a `path`, rooms an `outline` (`area` optional, checked against it within 1 % or 0.05 m2); an `openings` kind (`op`) is placed by `offset` along the wall with `width`, `sill`, `head`, and must fit the wall (docs/spec-format.md). Not yet: curved walls in plans and glTF (see the 2026-12-22 lines), a level's frame rotation or north (sealed).
-- 2026-12-16: Done (S1, measurements): a `measurements` kind (`ms`: `of: element.field`, `value`, `tol`, `on`, optional `method`, `by`, `evidence`); the newest reading must agree with the adopted value within `tol`. No inline `±` syntax: one shape only.
-- 2026-12-16: Done (I1, evidence): one `media` kind (`med`, not separate `ph-`/`doc-`: `form` says which) with `sha256`, `taken`, `of`; paths, names and metadata stay out of plain spec. Reference fields may be `*` (any plain element). New field types `date` and `sha256`.
-- 2026-12-16: Done (systems model and export): a `systems` kind (`sys`: `domain`, `parent` of the same domain without loops, `members` of any plain element, `serves` zones); loads stay on devices and circuits. `export` prints deterministic JSON of the plain spec (quantities as text, SI and unit; derived areas, path lengths and circuit utilisation, shown not enforced) and refuses a spec that fails its checks (docs/spec-format.md). Not yet: sealed-bundle export, georeference, CAD/IFC targets.
-- 2026-12-16: Done (systems model review): circuit utilisation in the export is `{"si", "unit": "1"}` like every other derived value; a measurement's `by` is a fixed role (owner, family, contractor, inspector, surveyor, other), never a name. The role list is a reversible choice: extend the enum in `schemas/kinds.toml`.
-- 2026-12-16: Five independent reviews (collaboration, agent use, privacy, maintenance, data model) acted on in the docs: owners' guide, spec format, open owner decisions (owner-decisions.md), and a shorter AGENTS.md. Decided: agents never unlock (the agent bundle has no working agent path yet, since unlocked files are denied to agents); a sealed fact told in chat goes nowhere; reviewers and side agents get the fixture house only; the gate is described as field-name checks plus a value-shape warning, not a classifier; a PR touching recipients, policy, tools, `.claude/`, `.github/` or AGENTS.md needs the other owner (CODEOWNERS pending owner-decisions.md 2).
+- 2026-12-15: Python packages are locked by hash, and `.claude/settings.json` denies agents the plaintext paths. None of this stops a
+  determined agent ([guard.md](guard.md)).
+- 2026-12-15: Each sealed bundle has a recipients file of its own. The human bundle lists a primary for each owner (the two owners each
+  hold their own YubiKeys) plus one offline recovery key; the agent bundle holds agent keys only. Steps:
+  [keys-runbook.md](keys-runbook.md).
+- 2026-12-15: A tracked `<bundle>.sealed-to` holds the hash of the recipients the ciphertext was sealed to, so a key swap is caught and
+  re-wrapped. It is a consistency check, not authentication. The unlock stamp binds the ciphertext too.
+- 2026-12-15: The scan of a spec refuses explicit YAML tags and keys that are not ASCII, finds sealed words inside compound keys,
+  and reads every plain YAML file of a house, whatever the case of its extension. Branch protection requires CI to pass.
+- 2026-12-15: Sealing fails closed: `seal` refuses an unmerged `.age`, a run takes a lock per house, writes are atomic, and the
+  check for agent programs refuses when it cannot tell, agents started by node included. Approval shows only changed keys, with
+  fingerprints. `token`, `secret` and `ssid` are sealed words.
+- 2026-12-16: `schemas/kinds.toml` is a closed schema and is validated itself. An unknown field is an error with the closest valid
+  name, and so is a reference to what is not there. A reference is a single id unless its field says `many = true`.
+- 2026-12-16: A kind may be `sealed = true`: plain files may not hold it and plain elements may not refer to it, while sealed ones may
+  refer to plain. The sealed words of `policy.toml` guard undeclared and `x-` keys and the field names of plain kinds. Names such as
+  `code_section`, `street_facing`, `pin_height` and `local_coordinates` stay refused: write `code_ref`, `faces`, `mount_height`, `at`.
+- 2026-12-16: Every kind has a display `name`, separate from the id, which may go stale, and a `status`. An id in `retired.yml` is
+  never used again. The kind for fixtures is called `equipment` (prefix `eq`). Angles count in degrees, not radians.
+- 2026-12-16: Geometry is lists of lengths in the level's local frame, with exact arithmetic and simple polygons only. An opening is
+  placed by its `offset` along its wall. The rotation of a frame and north are sealed.
+- 2026-12-16: A reading is an element of its own (`measurements`), and the newest must agree with the adopted value within its
+  `tol`. There is no inline `±` syntax: one shape only. Its `by` is a fixed role (owner, family, contractor, inspector, surveyor,
+  other), never a name; the list of roles is a reversible choice, to extend in `schemas/kinds.toml`.
+- 2026-12-16: One `media` kind, whose `form` says which, not separate ones for photos and documents. Paths, names and metadata stay out
+  of the plain spec.
+- 2026-12-16: A system only groups its members; loads stay on devices and circuits. `export` prints deterministic JSON of the
+  plain spec and refuses one that fails its checks. Derived values, such as the utilisation of a circuit, are shown, not enforced.
+- 2026-12-16: Agents never unlock (the agent bundle has no working agent path yet, since unlocked files are denied to agents); a
+  sealed fact told in chat goes nowhere; reviewers and side agents get the fixture house only; the gate is described as field-name
+  checks plus a value-shape warning, not a classifier.
 - 2026-12-16: Private-word screening covers tracked file content, file names and history (`tools/house/words.py`,
   `make words-init|words-check`), on top of the shared scan of commit messages and web requests. The list stays untracked.
 - 2026-12-16: A change to who can read the data needs an owner hardware-key signature, checked from the base branch
   ([trust.md](trust.md)). It does not need a second GitHub account, so it works before owner decisions 2 and 3.
 - 2026-12-16: The open owner decisions are switches in `policy.toml [decisions]`; `open` is the careful or unchecked state, not an
-  answer and the fictional house runs with the recommended ones. `alarms`, `safes` and `locks` are sealed kinds (decision 1
+  answer, and the fictional house runs with the recommended ones. `alarms`, `safes` and `locks` are sealed kinds (decision 1
   option B; sealing more is safe to do early).
-- 2026-12-16: `docs/foundation.md` keeps the house design; template mechanics point to `repo-foundation`; tier names follow security.md (T0 public, T1 agent bundle, T2 human bundle, password manager outside the tiers).
-- 2026-12-16: Done (plans and future states): `plan` draws one level as deterministic SVG; `states/<id>/` holds ordered change sets (`add`, `set`, `remove`, compare-and-swap against the value as written; `remove` expects the whole element) that must yield a spec passing the as-built checks. `state-diff` compares with as-built. Not yet: `move`, git tag bases, `checks:`.
+- 2026-12-16: `docs/foundation.md` keeps the house design; template mechanics point to `repo-foundation`; tier names follow
+  [security.md](security.md) (T0 public, T1 agent bundle, T2 human bundle, password manager outside the tiers).
+- 2026-12-16: A future state is ordered change sets, not a copy of the spec. Each operation is compared with the value as written
+  before it is applied, and `remove` expects the whole element, so a change that no longer fits fails. The result passes the
+  as-built checks.
 - 2026-12-16: Agents get no access to the inventory, neither reading nor changing it, everyday items included: `make inv`
   refuses a real house under an agent session and the bundle holds the owners' keys only. A tier agents may open is not
   built; asking for one means an owner loosening a deny rule, so it is the owners' call.
-- 2026-12-22: PRs 18 to 22 touched protected paths (AGENTS.md rule 7). The repository owner told the house agent to merge them, so the second owner's approval was not obtained; this records it and does not change the rule. A real house (the planned beach house, label 'Beach house', renameable) cannot pass `make check` until owner decision 1 (layout) is answered, so `make new-house` waits for that.
-- 2026-12-22: The glTF output of the example house and of its kitchen-reno state passes the Khronos glTF validator (gltf-validator from npm, run from a scratch folder: 0 errors, 0 warnings, 0 infos, 0 hints). A viewer render waits: no Blender here. The Trust check moved from pull_request_target (blocked by GitHub in public repositories since 2026-12-02) to workflow_run after CI (docs/trust.md).
-- 2026-12-22: Done (state checks): a change set may end with `checks:` (`id`, `field`, `is` lt|le|eq|ge|gt, `value`) on stored fields after its operations; quantities compare in SI, messages name ids and fields only (docs/spec-format.md). Not yet: checks on derived values.
-- 2026-12-22: Done (state checks on derived values): `state.yml` may carry `checks:` on the derived values of the finished state (`id`, `derived`, `is`, `value`; ratios are plain numbers, others carry a unit). Messages name ids and the derived name only.
-- 2026-12-22: Done (curved walls, part 1): a wall may carry `bulges`, one signed length per segment of its `path` (the arc's sagitta; `0 m` is straight, at most half the chord, at most 8 curved segments, positive bows to the left on the page). Derived length, opening fit and the bend rule follow the arc; the flattened arc may not cross itself. Plans, furniture boxes and glTF still draw the chords (parts 2 and 3). Holes in room outlines (PRs 29 to 31) are done: area net of holes, even-odd plan, glTF floor with holes, no furniture centre in a hole.
-- 2026-12-23: Done (curved walls, part 2): the plan draws a curved wall as its arc in short pieces, places openings along it, and the furniture-against-wall check uses the same drawn wall. glTF follows in part 3.
-- 2026-12-23: Done (curved walls, part 3): the glTF wall is a prism along the arc in short pieces, its openings are cut at their offsets counted along the arc, and an opening node sits on the arc facing along the chord between its jambs. Curved walls are complete.
-- 2026-12-24: Done (curved walls, spikes): a wall segment that leaves an arc straight back along the way it came is refused like a folded straight path (the `bulges` message says an arc crosses, touches or folds back on another segment).
-- 2026-12-25: Done (drawings and exports): `dxf` is ASCII DXF release 12 in millimetres (no unit field, but nearly every CAD program opens it), text heights are capital heights; `ifc` is IFC4 STEP text from the standard library, so nothing new is pinned (IfcOpenShell only checked it, outside the repo); `quantities` prints CSV tables. Each refuses a spec that fails its checks.
-- 2026-12-25: Done (new elements): `stairs`, `roofs` (planes of one pitch over an outline; heights are of the underside; derived pitch, ridge and area are shown, not enforced), `panels`, and water as `pipes` and `valves` in one `branch_of` tree toward the street. Doors may carry `hinge` and `swing`. Checks refuse contradictions only, never a breach of a building code. Not yet: slabs, ceilings, gable walls, vents.
-- 2026-12-25: Done (status): an unmarked element takes the status of its wall, level or building. What stays or is new is measured against the house as it will stand, what is to be demolished against the house until then. The glTF is the house as it will stand, its walls sharing no space where they meet; the plan, DXF (own layers) and IFC (`Status`) show both.
-- 2026-12-26: Done (the shell of the house): `up_to` on a wall, `slabs` and `ceilings`. A wall rises only to the roof it names; nothing is guessed from what is above it. In the 3D model a slab stays whole and the walls and stairs of its building give way; a stair that lacks a hole in it is shown, not refused. A ceiling is the underside of a roof over its room, the lower of two counts, and the room's volume and the check on furniture follow it. Not yet: vents, beams, footings.
+- 2026-12-22: PRs 18 to 22 touched protected paths. The repository owner told the house agent to merge them, so the second owner's
+  approval was not obtained; this records it and does not change the rule.
+- 2026-12-22: The Trust check runs in `workflow_run` after CI, not in `pull_request_target`, which GitHub has blocked in public
+  repositories since 2026-12-02 ([trust.md](trust.md)).
+- 2026-12-22: A change set checks fields as written, right after its operations; `state.yml` checks derived values, of the
+  finished state. Quantities compare in SI. Messages name ids and fields, never values.
+- 2026-12-22: A curved wall is its `path` with `bulges`, one signed length per segment: how far the arc bows from the chord, `0 m` for a
+  straight one. Lengths, checks, drawings and models all follow the same arc, drawn in short pieces.
+- 2026-12-25: `dxf` is ASCII DXF release 12 in millimetres: it has no field for the unit, but nearly every CAD program opens it.
+  `ifc` is IFC4 text written with the standard library, so nothing new is pinned.
+- 2026-12-25: Roofs are planes of one pitch over an outline, and their heights are of the underside. Pipes are one `branch_of` tree
+  toward the street. Checks refuse contradictions only, never a breach of a building code.
+- 2026-12-25: An unmarked element takes the status of its wall, level or building. What stays or is new is measured against the
+  house as it will stand, what is to be demolished against the house until then. The glTF is the house as it will stand; the plan,
+  DXF (own layers) and IFC (`Status`) show both.
+- 2026-12-26: A wall rises only to the roof it names in `up_to`; nothing is guessed from what is above it. In the 3D model a slab
+  stays whole and the walls and stairs of its building give way. A stair that lacks a hole in a slab is shown, not refused. A
+  ceiling is the underside of a roof over its room, the lower of two counts, and the room's volume and the check on furniture
+  follow it.
 - 2026-12-26: Agents merge reviewed, green pull requests themselves, `tools/house/`, `schemas/` and most docs included, and the
   Trust approval check no longer asks for a signature there. Keys, sealing, the `Makefile`, the guard, hooks, CI, pins, the policy
   and the trust check stay with the owners ([trust.md](trust.md)). The repository owner decided
