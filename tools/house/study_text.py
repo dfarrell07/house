@@ -5,7 +5,7 @@ import re
 
 from . import solve, studies
 
-MORE = ("All of it, with the figures of every part and case, the numbers that were used and the method: --json. "
+MORE = ("All of it, with the figures of every part and case, the numbers that were used and the method: --json (make: ARGS=--json). "
         'What the words mean: docs/spec-studies.md "The answer".')
 NONE = "No share that is counted goes above 1 in these runs. That says little: only bending and buckling are counted, on assumed numbers."
 # why a figure is what it is, not how good a state is: in --json alone

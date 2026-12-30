@@ -257,7 +257,7 @@ def run_new_house(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="tools.house", epilog=f"{', '.join(OUTPUTS)} refuse a spec that fails its checks")
+    ap = argparse.ArgumentParser(prog="tools.house", epilog=f"{', '.join(OUTPUTS)}, study and wind refuse a spec that fails its checks")
     ap.set_defaults(run=run_query)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
