@@ -6,7 +6,7 @@ which also reads a spec that fails its checks. A field with a problem of its own
 
 from fractions import Fraction
 
-from . import units
+from . import panels, units
 from .links import reach, turned
 
 FITTED = ("devices", "equipment")  # the kinds with `supply` and `drain`
@@ -112,8 +112,9 @@ def lines(eid, items):
         if start in links and (kind not in FITTED or start in back):
             out.append(f"{word}: {', '.join(e for e in reach(back, start) if e != eid) or 'nothing'}")
 
-    if kind == "circuits":
-        pumps = [e for e, (_, item, _) in items.items() if item.get("circuit") == eid and _pumped(items, e)]
+    if kind == "circuits":  # what something else feeds too may run on
+        alone = {e: near for e, near in panels.toward_street(items).items() if not items[e][1].get("also_fed_by")}
+        pumps = [e for e in reach(turned(alone), eid) if _pumped(items, e)]
         stuck = reach({**turned(drains), eid: pumps}, eid)[1:]
         return [f"without it nothing runs out of: {', '.join(stuck)}"] if stuck else []
     for own, supply in supplies.items():

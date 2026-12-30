@@ -158,6 +158,16 @@ class Checks(WaterCase):
                 self.basement(t=low)
                 self.one(*words)
 
+    def test_the_feeder_of_a_panel_stops_the_pumps_on_it_unless_something_else_feeds_that(self):
+        self.basement()
+        self.edit("circuits-more.yml", "panel: pnl-main", "panel: pnl-office")
+        said = "without it nothing runs out of: dev-ejector, pipe-low, eq-sink-low, pipe-floor"
+        for eid in ("cir-32", "cir-office"):
+            self.assertIn(said, query.show(self.house, KINDS, eid).splitlines(), eid)
+        self.water("fed_from: cir-office", "fed_from: cir-office, also_fed_by: [eq-septic]")
+        self.assertIn(said, query.show(self.house, KINDS, "cir-32").splitlines())
+        self.assertNotIn("without it", query.show(self.house, KINDS, "cir-office"))
+
     def test_a_loop_through_a_pump_is_reported_once(self):
         self.basement(lift="carries: drain, branch_of: pipe-low")
         self.one("dev-ejector.drain loops back through dev-ejector -> pipe-lift -> pipe-low -> dev-ejector")
