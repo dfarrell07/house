@@ -111,7 +111,9 @@ both levels it joins, and an arrow the way one walks, with "up" or "down". Holes
 marker. Roofs, slabs, ceilings, posts, beams and braces are left out.
 
 A name is kept on its piece: turned a quarter or drawn a little smaller when that makes it fit, else left out (the shape and its
-id stay). A room always keeps its name, clear of stairs and furniture where it can be.
+id stay). A room always keeps its name, clear of stairs and furniture where it can be. Under it is the area of its outline less
+the holes, in ft2 when that is written in feet or inches, else in m2; it is left out where it would be too small to read or run over a
+piece, and of a room to be demolished.
 
 A level that holds anything `new` or to be demolished shows it, with a legend:
 
@@ -132,7 +134,7 @@ for the unit, so when a program asks on import, answer millimetres. y runs up, s
 - `DOORS`: one line in the gap, and the open leaf with its quarter circle. `WINDOWS`: three lines in the gap. `PASSAGES`: two
   dashed ones.
 - `STAIRS`: the outline, a line at every riser and the arrow. `FURNITURE`: footprints; a point when the size is unknown.
-- `ROOMS`: outlines and holes as written, usually along the middle of the walls. `TEXT`: the names, each room with its net area;
+- `ROOMS`: outlines and holes as written, usually along the middle of the walls. `TEXT`: the names, each room with its net area, in the units of the plan;
   that of a piece only where it is to be demolished and would run over one that stays.
 - `IDS`: the id beside each element. The layer is off and frozen; thaw it and switch it on in the layer list.
 - `NEW` (dark green) and `DEMOLISH` (dashed red) hold all of what is new or to be demolished instead of the layers above; only the

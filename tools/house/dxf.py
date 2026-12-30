@@ -159,7 +159,7 @@ def _furnishing(eid, item, view):
 
 def _room_name(eid, area, view):
     """The name of a room with its area on the line below and its id above, as large as the room can hold all three."""
-    x, y, size, up, spans = drawing.room_label(eid, view, below=1.4)
+    x, y, size, up, spans, _ = drawing.room_label(eid, view, below=1.4)
     along, across = (span - min(view.font, span) / 2 for span in (spans[::-1] if up else spans))  # half the walls lie in the outline
     size, out, name = min(size * CAPITALS, across / 3), [], drawing.name(eid, view)
     dx, dy, angle = (1, 0, 90.0) if up else (0, 1, 0.0)  # what is below a name that reads up the page is to its right
@@ -185,9 +185,9 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     for eid in sorted(view.rooms, key=view.stays):
         room = view.elements[eid][1]
         drawn = [_polyline("ROOMS", ring) for ring in view.rooms[eid]]
-        out += _marked([*drawn, *_room_name(eid, f"{float(geometry.net_area(geometry.room_rings(room))):.2f} m2", view)], status[eid])
+        out += _marked([*drawn, *_room_name(eid, drawing.area(room), view)], status[eid])
         if not view.stays(eid):  # the name of the room that takes its place keeps off this one, its area and its id
-            x, y, size, up, _ = drawing.room_label(eid, view, below=1.4)
+            x, y, size, up, *_ = drawing.room_label(eid, view, below=1.4)
             a, b, c, d = drawing.label_box(drawing.name(eid, view), x, y, size, up)
             view.boxes.append((a - (c - a) / 2, b, c + (c - a) / 2, max(d, y + 1.4 * size)))
     for eid, item in view.flights:

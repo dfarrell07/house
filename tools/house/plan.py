@@ -195,6 +195,22 @@ def _furnishing(eid, item, view):
     return out + ["</g>"]
 
 
+def _room_name(eid, view):
+    """The name of a room and, where there is room for both clear of what stands there, its floor area below. A name that reads up the page
+    has it on its right."""
+    text, area, status = drawing.name(eid, view), drawing.area(view.elements[eid][1])[:-1] + "\u00b2", view.status[eid]
+    x, y, size, up, spans, clear = drawing.room_label(eid, view, below=1.3)
+    small, look = 0.7 * size, {"fill": NEW} if status == "new" else {}
+    fits = small >= drawing.LEAST * view.font and drawing.text_width(area) * small < spans[up] - view.font / 2
+    if status != "demolish" and clear and fits:
+        return [_label(text, x, y, size, up, **look), _label(area, x + size * up, y + size * (not up), small, up, **look)]
+    x, y, size, up, *_ = drawing.room_label(eid, view)
+    if status == "demolish":  # the name of the room that takes its place keeps off this one
+        look = STRUCK
+        view.boxes.append(drawing.label_box(text, x, y, size, up))
+    return [_label(text, x, y, size, up, **look)]
+
+
 def _bar_length(extent_mm):
     """The longest 1, 2 or 5 times a power of ten (mm) that is at most a third of the plan."""
     best = 100
@@ -280,11 +296,7 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     for e, d in sorted(view.pieces, key=lambda piece: not stays(piece[0])):
         out += _furnishing(e, d, view)
     for e in sorted(view.rooms, key=stays):
-        text = drawing.name(e, view)
-        x, y, size, up, _ = drawing.room_label(e, view)
-        out.append(_label(text, x, y, size, up, **{"new": {"fill": NEW}, "demolish": STRUCK}.get(status[e], {})))
-        if not stays(e):  # the name of the room that takes its place keeps off this one
-            view.boxes.append(drawing.label_box(text, x, y, size, up))
+        out += _room_name(e, view)
     y = bottom + 2 * font
     out.append(f"<g{_attrs(class_='scale-bar', stroke='#222', stroke_width=font / 8)}>")
     out.append(_tag("line", x1=left, y1=y, x2=left + bar, y2=y))
