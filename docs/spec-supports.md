@@ -61,9 +61,7 @@ braces:
   rod or a cable (`shape: round`, with `width` and `depth` its thickness). Two diagonals make a cross. It carries nothing, so
   nothing is `on` it; `ties` lists the beams, posts, slabs or walls it is fastened to, and other braces: the two of a cross that is
   bolted in the middle name each other. `pulls_only: true` is for one that gives way when pushed: a rod, a cable, a thin board.
-- To measure a brace, mark the middle of the piece at each end. Measure where each mark is on the plan, from the post beside it, and
-  how high it is. From below, take heights from one level line, such as the underside of the beam, whose height you know. A board on
-  the outside of the posts has its `path` there, half its thickness off their faces, not between the middles of the posts.
+- A board on the outside of the posts has its `path` there, half its thickness off their faces, not between the middles of the posts.
   For a rod that runs straight down, write its two ends 2 mm apart on the plan.
 - `make check` refuses a link to what carries nothing, one that loops back, one to what is more than 5 cm away on the plan (30 cm
   while a width is missing), and one between heights more than 15 cm apart, but for a wall above its footing: walls begin at the
@@ -95,10 +93,9 @@ It also names a post or a beam right under a beam whose `on` leaves it out, most
 The links say what lies right on what. Further up or down it is a maybe: a wall over a row of joists comes down on some of the posts,
 and the links do not say on which.
 
-It ends with what is still to be measured. None of this says that a support or a brace is strong enough or may be taken away, least
-of all against wind, water or ground that gives way: that is for a structural engineer. They start from these sizes, and also need
-the kind and grade of the wood, its condition, how the parts are fastened, the soil and the loads. For their programs there is the
-[frame](study-methods.md#frame), and a [study](spec-studies.md) compares states under assumed numbers.
+It ends with what is still to be [measured](measuring-supports.md). None of this says that a support or a brace is strong enough or may be
+taken away, least of all against wind, water or ground that gives way: that is for a structural engineer, who will also need the kind and
+grade of the wood, its condition, how the parts are fastened, the soil and the loads.
 
 ## Ways to make it stronger
 
@@ -125,7 +122,6 @@ derived	beam-deck	clear_span 2.01 m -> 0.96 m
 - A shorter clear span bends and sags less under the same load. How much less, and whether that is enough, these figures do not say.
 - A new support moves load: `post-deck-3` needs ground that holds it, and over it the beam now bends the other way. Fitted snugly, it
   takes little of the weight that is there already and mostly shares what comes later. How to fit it is for the engineer.
-- A brace keeps posts from leaning and swaying, which no figure here shows. A state with braces taken out, moved or replaced by rods
-  gives the engineer something to compare; whether the house can do without them, or what advice for floods and storms asks for, is
-  not judged here.
+- A brace keeps posts from leaning and swaying, which no figure here shows: write a state with braces taken out, moved or replaced by rods,
+  and compare them in a [study](spec-studies.md).
 - Put up nothing, and take nothing away, on these figures alone: they are what to discuss with a structural engineer.

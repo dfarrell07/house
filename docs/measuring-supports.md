@@ -1,17 +1,25 @@
 # Measuring what holds the house up
 
-What to read off under a house on posts or pilings, so that ways of bracing it can be compared. The fields are in
-[spec-supports.md](spec-supports.md); a size nobody has read stays out, and `make show` lists it as not measured. Look and measure
-only: take nothing apart and dig nothing out beside a piling.
+What to read off under a house on posts or pilings, so that ways of bracing it can be compared. The names in brackets are the
+[fields](spec-supports.md) that take it. Leave out what you could not read. Look and measure only: take nothing apart and dig nothing out
+beside a piling.
 
 Look from outside first. Stay out if the house leans, a support is broken, cracked across or rotted, or there is standing water or a
 loose wire. Tell someone before you go under. Long cracks along the grain are common; photograph them.
 
 ## What matters most
 
-On an invented house on 12 pilings, each unknown was moved between a low and a high guess, one at a time, and the
-[frame](study-methods.md#frame) of it solved again in OpenSees, with no braces and with three ways of bracing it. This is how far the sway in
-the wind, and the bending of the pilings, moved:
+Take most care with these:
+
+- Pilings to the nearest 3 mm (1/8 in). Positions, heights and brace ends need 25 mm (1 in).
+- Every part, for one rod that nobody counted moved the sway by a third or more.
+- Every joint: where joints give three times as much as assumed or more, another way of bracing may come out best.
+- The thin side of a brace board decides when it buckles: 3 mm there change that by a fifth. Write down its standard size once you have
+  checked it.
+
+This is from an invented house on 12 pilings. Each unknown was moved between a low and a high guess, one at a time, and its
+[frame](study-methods.md#frame) solved again, with no braces and with three ways of bracing it. So far moved the sway in the wind and the
+bending of the pilings:
 
 | Unknown, and the guesses | Sway | Bending |
 | --- | --- | --- |
@@ -22,12 +30,7 @@ the wind, and the bending of the pilings, moved:
 | Clear height, 2.45 m or 3 m, not 2.7 | 6 to 24% | 3 to 9% |
 | Size of the brace boards, 20% less or more; depth of the beams, 10% | up to 2% | up to 1% |
 
-So measure pilings to the nearest 3 mm (1/8 in). A brace board matters little for the sway, but its thin side decides when it buckles:
-3 mm there change that by a fifth, so write down its standard size once you have checked it. Positions, heights and brace ends need 25 mm
-(1 in). A part that nobody counted does more harm than any of this: one rod too few moved the sway of that house by a third or more. And
-with joints that give a lot, three times as much as assumed or more, knee braces no longer swayed least, so look at every joint. A real
-house may differ: try the same on its own numbers. The table says nothing about whether a brace or a bolt would break, or about waves or
-washed-out ground.
+A real house may differ. The table says nothing about whether a brace or a bolt would break, or about waves or washed-out ground.
 
 ## With a tape
 
@@ -43,8 +46,8 @@ washed-out ground.
 4. **Beams.** What lies on what, where each one ends, its thickness and its height, single or doubled, and where two pieces meet.
    (`beams`, `on`)
 5. **Joists.** Their thickness and height, how far from the middle of one to the next, how many, which way they run. (`spacing`, `count`)
-   Once written, `make show` says how many of the row rest on fewer than two places, and so do the `doubts` of the
-   [frame](study-methods.md#frame): there a wrong count or a beam that nobody wrote down shows.
+   Once written, `make show` says how many of the row rest on fewer than two places: there a wrong count or a beam that nobody wrote down
+   shows.
 6. **Braces.** For each, which pilings it joins, how far the middle of each end is from the piling beside it and how high, its
    thickness and width, and whether it is a board, a rod or a cable. (`path`, `heights`, `width`, `depth`, `ties`, `pulls_only`)
 7. **Porch and deck posts.** The same as for pilings, and what they stand on: a footing, a slab or the ground.
@@ -57,8 +60,8 @@ washed-out ground.
 - Every joint, close, with a tape in the picture: how many bolts, how thick, washers, rust, wood split or worn round the hole, a gap
   between the two parts. No field holds this yet, so put it in `notes` and add the photo as `media`. A pencil line drawn across brace and
   piling shows after a storm whether the joint slipped. Take no bolt out.
-- The foot of every piling at the ground, and any place that is soft, hollow, chewed or dark. An awl that sinks in easily means rot; one that
-  does not is no proof of sound wood inside.
+- The foot of every piling at the ground, and any place that is soft, hollow, chewed or dark. An awl that sinks in easily means rot; one
+  that does not is no proof of sound wood inside.
 - Each side of the underside from the same spots, so that a later visit shows what moved.
 
 Photos go under [the evidence rules](spec-format.md#evidence-and-measurements), and nothing that says where the house is goes into plain
