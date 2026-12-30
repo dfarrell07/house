@@ -241,9 +241,9 @@ class State:
         if unknown := [eid for eid, (low, _) in found.items() if low is None and elements[eid][0] in ("beams", "slabs")]:
             self.why += [f"{eid}: how high its underside is, which water needs, is not known" for eid in unknown]
             return
-        # a beam that is buried is no part of the house, but one that crosses the ground is in the water from the first
+        # a beam or floor that is buried is no part of the house, but one that crosses the ground is in the water from the first
         lows = [(max(low, self.bed), eid) for eid, (low, top) in found.items() if low is not None and (
-            low > self.bed or elements[eid][0] == "beams" and top is not None and top > self.bed + geometry.NOISE_M)]
+            low > self.bed or elements[eid][0] in ("beams", "slabs") and top is not None and top > self.bed + geometry.NOISE_M)]
         if not lows:
             self.why.append("how high the lowest beam or floor is, which water needs, is not known")
             return
