@@ -153,6 +153,14 @@ class Changing(InventoryCase):
         inventory.save(self.house, before)
         self.assertEqual(inventory.load(self.house), before)
 
+    def test_a_value_that_would_read_as_another_after_saving_is_not_saved(self):
+        path = self.house / "inventory" / "inventory.yml"
+        good = path.read_text()
+        for odd in ("x-gap: 0.00001", 'notes: "a\\Nb"'):  # which the writer would put as 1.0e-05, a text to us, and with a space
+            with self.subTest(odd=odd):
+                path.write_text(good.replace("  name: HDMI cable\n", f"  name: HDMI cable\n  {odd}\n"))
+                self.assertIn("not saved: a number or a text of it-h3m9 would read as another", self.refused("count", "it-u5c2", "5"))
+
     def test_a_hand_edit_that_breaks_the_schema_is_reported(self):
         path = self.house / "inventory" / "inventory.yml"
         good = path.read_text()

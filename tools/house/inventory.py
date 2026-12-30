@@ -93,6 +93,9 @@ def save(house, data):
     where.mkdir(mode=0o700, parents=True, exist_ok=True)
     text = yaml.safe_dump({"schema_version": 1, **{k: data[k] for k in (*KINDS, "retired") if data[k]}},
                           sort_keys=False, allow_unicode=True, width=120)
+    again = yaml.load(text, Loader=spec.Loader)  # noqa: S506 - Loader subclasses SafeLoader
+    if odd := [e["id"] for kind in KINDS for e, read in zip(data[kind], again.get(kind, []), strict=True) if e != read]:
+        raise InventoryError(f"not saved: a number or a text of {', '.join(odd)} would read as another one: correct it by hand")
     temp = where / f".{FILE}.new"
     temp.unlink(missing_ok=True)
     with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
