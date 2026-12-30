@@ -1015,7 +1015,7 @@ class Runs(unittest.TestCase):
 
     def test_a_stress_is_held_against_the_limit_of_its_material(self):
         given = {f"bending_limit of {m}": {"low": low, "best": low * 2, "high": low * 4} for m, low in (("oak", 10.0), ("pine", 5.0))}
-        found = {("beam", "oak", "beam-a"): (20.0, ("beam-a", "x")), ("beam", "pine", "beam-b"): (12.0, ("beam-b", "x"))}
+        found = {studies._Stress("beam", m, eid): (value, (eid, "x")) for m, eid, value in (("oak", "beam-a", 20.0), ("pine", "beam-b", 12.0))}
         shares = [studies._shares(found, given, run) for run in studies._runs(list(given), True)]
         row = studies._row("largest bending stress in a beam", [share["largest bending stress in a beam"] for share in shares])
         self.assertEqual(row, {"figure": "largest bending stress in a beam", "unit": "share of the assumed limit", "low": 0.6, "best": 1.2, "high": 2.4,

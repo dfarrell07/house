@@ -44,7 +44,7 @@ def text(a):
     units = {figure: row["unit"] for some in found.values() for figure, row in some.items()}
     floors = [figure for figure in units if figure.startswith(studies.SWAY.format(""))]
     names = {figure: figure.removeprefix("largest ") for figure in units
-             if figure not in LEFT and not studies._single(figure) and not (floors and figure == studies.SIDEWAYS)}
+             if figure not in LEFT and not studies.of_one_part(figure) and not (floors and figure == studies.SIDEWAYS)}
 
     def part(title, lines):
         if lines:
@@ -63,7 +63,7 @@ def text(a):
              [f"  {names[row['figure']]}: {row['order']}" for row in a["ranking"] if row["figure"] in names])
         part("Past an assumed limit, while the figures count on it as if it held:", [f"  {line}" for line in a.get("past_a_limit", [NONE])])
         for figure in names if "by_case" in a else ():
-            if figure in floors or figure in map(studies.BENDING.format, ("a pile", "a post")):
+            if figure in floors or figure in (studies.BENDING["pile"], studies.BENDING["post"]):
                 part(f"Case by case, the worst first, at the best numbers: {names[figure]}, {units[figure]}",
                      _table([*found], _cases(a["by_case"][figure], found)))
     part("Warnings:", [f"  {line}" for line in a.get("warnings", [])])
