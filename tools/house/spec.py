@@ -341,15 +341,20 @@ def _sealed_key(key, sealed):
     return False
 
 
+def _comma(value):
+    """A hint for a key that came without a value: the end of a text, as `on the left` is in {name: Drain, on the left}."""
+    return "" if value is not None else "; a text with a comma needs quotes inside { }"
+
+
 def _sealed_keys(node, sealed, where, problems):
     """Every key at any depth. Keys are plain ASCII words (`[a-z_][a-z0-9_-]*` after lower-casing): look-alike Unicode and
     padding are refused, so they cannot slip a sealed word past the match."""
     if isinstance(node, dict):
         for k, v in node.items():
             if not KEY.fullmatch(k.lower()):
-                problems.append(f"{where}: key {shown_name(k)} must be ASCII letters, digits, _ or -")
+                problems.append(f"{at(where, node, k)}: a key must be ASCII letters, digits, _ or -, not {shown_value(k)}{_comma(v)}")
             elif _is_sealed_key(k, sealed):
-                problems.append(f"{where}: key {shown_name(k.lower())} belongs in sealed data only")
+                problems.append(f"{at(where, node, k)}: key {shown_name(k.lower())} belongs in sealed data only")
             _sealed_keys(v, sealed, where, problems)
     elif isinstance(node, list):
         for v in node:
@@ -384,8 +389,9 @@ class Check:
                     sound[key] = None
             elif key not in implicit and not key.startswith("x-"):
                 near = difflib.get_close_matches(key, list(fields), n=1)
-                hint = f"; did you mean {near[0]!r}?" if near else ""
-                self.err(at(self.path, item, key), label, f"unknown field {shown_name(key)}{hint}")
+                hint = f"; did you mean {near[0]!r}?" if near else _comma(value)
+                if KEY.fullmatch(key.lower()):  # else reported as no key at all
+                    self.err(at(self.path, item, key), label, f"unknown field {shown_name(key)}{hint}")
                 del sound[key]
         for key in schema.get("required", []):
             if key not in item:
@@ -563,7 +569,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
     docs = [(f, document(f, problems)) for f in yaml_files(house_dir / "spec")]
     rows, gone = list(_elements(docs, kinds, sealed, problems)), retired(house_dir, kinds, sealed, problems)
     check_elements(rows, gone, kinds, sealed, problems, unread=any(doc is None for _, doc in docs))
-    return sorted(problems)
+    return sorted({*problems})  # the keys of an element are looked at twice
 
 
 def check_elements(rows, gone, kinds, sealed, problems, unread=False):

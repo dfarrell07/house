@@ -214,6 +214,14 @@ class SealedWords(HouseCase):
         self.edit("structure.yml", "    elevation: 0 m\n", "    elevation: 0 m\n    ａddress: x\n")
         self.has("must be ASCII letters, digits, _ or -")
 
+    def test_a_text_cut_at_its_comma_is_one_mistake_with_a_line_and_a_hint(self):
+        for name, words in (("Drain, on the left", "a key must be ASCII letters, digits, _ or -, not a text of 11 characters"),
+                            ("Drain, left", "slab-c: unknown field 'left'")):
+            self.more("slabs", f"id: slab-c, level: lv-1, name: {name}")
+            self.one(f"slabs-more.yml:3: {words}; a text with a comma needs quotes inside {{ }}")
+        self.more("slabs", "id: slab-c, level: lv-1, name: 'Drain, on the left'")
+        self.fine()
+
     def test_every_plain_yaml_file_of_the_house_is_scanned(self):
         (self.house / "notes.yml").write_text("owner:\n  - door_code: 1\n")
         self.one("notes.yml", "'door_code'")
