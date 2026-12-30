@@ -720,22 +720,23 @@ class Answer(StudyCase):
     def test_the_command(self):
         self.study(*self.NARROW)
         with mock.patch.object(solve, "opensees", lambda: solve.OWN):
-            for given in ({}, {"members": True}, {"verify": True}):
-                code, out, err = self.command("study", **{"study": "deck-post", "members": False, "verify": False, **given})
+            for given in ({}, {"members": True}, {"verify": True}, {"cases": True}):
+                code, out, err = self.command("study", **{"study": "deck-post", "members": False, "verify": False, "cases": False, **given})
                 self.assertEqual((code, err), (0, ""))
                 self.assertEqual(json.loads(out)["study"], "deck-post")
+                self.assertEqual("by_case" in out, "cases" in given)
         with mock.patch.object(importlib.metadata, "version", return_value="0"):
-            code, out, err = self.command("study", study="deck-post", members=False, verify=True)
+            code, out, err = self.command("study", study="deck-post", members=False, verify=True, cases=False)
             self.assertEqual((code, out), (1, ""))
             self.assertRegex(err, r"^error: .*pip install openseespy==3\.8\.0\.0\n$")
         change = self.house / "states" / "deck-post" / "changes" / "cs-deck-post.yml"
         change.write_text(change.read_text().replace("id: beam-deck\n", "id: beam-dock\n"))
-        code, out, err = self.command("study", study="deck-post", members=False, verify=False)
+        code, out, err = self.command("study", study="deck-post", members=False, verify=False, cases=False)
         self.assertEqual((code, out), (1, ""))
         self.assertIn("beam-dock", err)
         self.assertNotIn("there is no state", err)
         self.edit("slabs.yml", "    width: 90 mm\n", "    width: 90\n")
-        self.assertEqual(self.command("study", study="deck-post", members=False, verify=False)[:2], (1, ""))
+        self.assertEqual(self.command("study", study="deck-post", members=False, verify=False, cases=False)[:2], (1, ""))
 
     def test_the_example_in_the_docs(self):
         answer = studies.build(ROOT / "fixtures" / "example", KINDS, SEALED, "deck-post")

@@ -109,7 +109,7 @@ north, and name no real storm, for its path would tell.
 ```yaml
 loads:
   - {kind: weight}
-  - {kind: wind, name: first, case: first, toward: [45 deg], low: 40 m/s, high: 40 m/s, terrain: sea, source: "guess: ahead of it"}
+  - {kind: wind, name: first, case: first, toward: [45 deg], low: 40 m/s, high: 40 m/s, terrain: sea, source: "guess: before it"}
   - {kind: wind, name: worst, case: worst, toward: [90 deg], low: 55 m/s, high: 55 m/s, terrain: sea, source: "guess: beside the eye"}
   - {kind: wind, name: last, case: last, toward: [135 deg], low: 45 m/s, high: 45 m/s, terrain: sea, source: "guess: behind it"}
 ```
@@ -220,6 +220,10 @@ It then says for each state between which numbers each figure lies, and at `best
   have forgotten a link.
 - `--verify` solves the first run and the two at the ends with OpenSees too, and refuses if the two differ by more than 0.1%. It needs
   `.venv/bin/pip install openseespy==3.8.0.0`, once. `solved_with` and `checked_with` name the programs and their versions.
+- `--cases` adds `by_case`: for each figure but those of single parts, and for each of `cases`, the low, best and high number of every
+  state side by side, in the unit that `figures` has. So you see which bracing does best while the wind blows one way, and what happens
+  when it turns: `"by_case": {"largest bending stress in a pile": {"wind toward 45 deg": {"as-built": [0.42, 0.98, 2.24], "knees": [0.3,
+  0.73, 1.92]}, ...`. The answer is one long line then.
 - `--members` gives each part at the `best` numbers instead, for a 3D viewer: `parts` with their two ends in metres (z up, as in the
   frame), and for each of `cases` how far each end `moved`, to a ten-thousandth of a millimetre, its stress from `bending` and `along` the
   part in Pa, and which rods are `slack`.
