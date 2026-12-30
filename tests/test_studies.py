@@ -92,6 +92,17 @@ class Formulas(unittest.TestCase):
         for now, _, forces in self.solved(model, Loads({"beam-a/1@4": (0, FORCE, 0, 0, 0, 0)}, {})):  # P L / 4, on the flat
             self.near(max(solve.bend(bar, now.at, forces[bar.name])[1] for bar in now.bars), FORCE * 4 / 4 / (0.2 * 0.05**2 / 6))
 
+    def test_bending_about_both_axes_peaks_between_the_peaks_of_each(self):
+        """A bar of 0.5 m with a section of 0.1 m, and moments about both axes that are 0.875 N m at its middle, where their sum peaks."""
+        at, force, spread = {"a": (0, 0, 0), "b": (0.5, 0, 0)}, (0, 2, -6, 0, 0.125, -0.875, 0, 6, -2, 0, 0.875, -0.125), (0, -16, 16)
+        for shape in ("rect", "round"):
+            bar = solve.Bar("p", "post-a", 1, "pile", "wood", False, "a", "b", (shape, 0.1, 0.1), (0, 0, 1))
+            one = 0.05 / (0.1**4 * (math.pi / 64 if shape == "round" else 1 / 12))
+            sampled = max((lambda m, n: math.hypot(*(one * v for v in (m, n))) if shape == "round" else one * (abs(m) + abs(n)))(
+                -force[5] + force[1] * x - 8 * x * x, -force[4] - force[2] * x - 8 * x * x) for x in (k * 0.5 / 5000 for k in range(5001)))
+            self.assertAlmostEqual(solve.bend(bar, at, force, spread)[1] / sampled, 1, delta=1e-6, msg=shape)
+            self.assertAlmostEqual(sampled, 10500 if shape == "rect" else 12604, delta=1)
+
     def portal(self, pulls=True, braces=2):
         """Two posts 4 m apart and 3 m high that stand loose on a slab, a beam on them, and rods from the foot of each to the top of the other."""
         feet, tops = [(0, 0, 0), (4, 0, 0)], [(0, 0, 3), (4, 0, 3)]
