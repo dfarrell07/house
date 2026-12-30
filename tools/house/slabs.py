@@ -41,16 +41,18 @@ def _blocked(slab, stair, elements):
                              for tread, _, high in stairs.steps(stair, elements))
 
 
-def lines(item, elements):
-    """What `show` adds for a slab: its figures, and the stairs that lack a hole in it."""
-    try:
-        found = derived(item)
-        figures = [", ".join([f"{found['area']:.1f} m2", *([f"{found['volume']:.2f} m3"] if "volume" in found else [])])] if found else []
-        if "volume" not in found or item.get("form") == "footing":
-            return figures
-        return [*figures,
-                *(f"no hole over {eid}, which has a tread less than {NEAR_M} m under the slab"
-                  for eid, (kind, stair, *_) in sorted(elements.items()) if kind == "stairs"
-                  and phase.meets(phase.status(item, elements), phase.status(stair, elements)) and _blocked(item, stair, elements))]
-    except (LookupError, TypeError, ValueError, ArithmeticError):  # `check` reports it
+def lines(eid, elements):
+    """What `show` adds for a slab: its figures."""
+    found = derived(elements[eid][1])
+    return [", ".join([f"{found['area']:.1f} m2", *([f"{found['volume']:.2f} m3"] if "volume" in found else [])])] if found else []
+
+
+def uncut(eid, elements):
+    """What `show` adds about the stairs that lack a hole in a slab."""
+    slab = elements[eid][1]
+    if slab.get("form") == "footing" or "outline" not in slab or slab.get("thickness") is None:
         return []
+    met = [(at, stair) for at, (kind, stair, *_) in sorted(elements.items())
+           if kind == "stairs" and phase.meets(phase.status(slab, elements), phase.status(stair, elements))]
+    return [f"no hole over {at}, which has a tread less than {NEAR_M} m under the slab"
+            for at, stair in met if _blocked(slab, stair, elements)]

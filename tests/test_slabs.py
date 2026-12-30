@@ -82,7 +82,8 @@ class Figures(SlabCase):
             self.assertEqual(export.build(self.house, KINDS)["derived"].get("slab-test", {}),
                              {name: {"si": value, "unit": unit} for name, (value, unit) in derived.items()})
         self.slab(thickness="thick")  # `check` reports it
-        self.assertEqual(self.last(), "referenced by: nothing")
+        self.assertEqual(query.show(self.house, KINDS, "slab-test").splitlines()[-2:],
+                         ["slab-test.thickness cannot be read: run `make check`", "48.0 m2"])
 
     def test_show_names_a_stair_that_comes_up_where_there_is_no_hole(self):
         self.edit("structure.yml", "elevation: 0 m", "elevation: -2.7 m")
@@ -98,6 +99,14 @@ class Figures(SlabCase):
             self.more("stairs", f"{STAIR}{path}, status: {status}")
             self.built(**{"level": "lv-2", **fields})
             self.assertEqual(self.last() == lacks, named, (path, status, fields))
+
+    def test_a_stair_that_cannot_be_read_is_named_and_the_figures_stay(self):
+        path = "[[21 m, 1.5 m], [25 m, 1.5 m]]"
+        for stair, said in (((path, "flights: x"), "st-test.flights cannot be read: run `make check`"),
+                            ((path, "flights: [3]"), "the figures cannot be worked out: run `make check`")):
+            self.more("stairs", STAIR + ", ".join(stair))
+            self.slab(level="lv-2")
+            self.assertEqual({*query.show(self.house, KINDS, "slab-test").splitlines()[-2:]}, {said, "48.0 m2, 12.00 m3"})
 
     def test_a_slab_keeps_to_its_own_building(self):
         self.more("buildings", "id: bld-shed, name: Shed")

@@ -2,7 +2,7 @@
 
 Every pipe names the next one toward the street (`branch_of`), or the device or equipment it comes out of (`source`) or, for a drain,
 empties into (`into`). Only contradictions are refused; no plumbing code is checked. The answers are for `show`,
-which also reads a spec that fails its checks, so a value of the wrong shape is a missing link here, never a traceback."""
+which also reads a spec that fails its checks. A field with a problem of its own is None here."""
 
 from fractions import Fraction
 
@@ -15,8 +15,7 @@ FALL_SLACK = Fraction(105, 100)  # a vertical pipe falls its whole length, and b
 
 
 def _carries(items, pid):
-    found = items[pid][1].get("carries")
-    return found if isinstance(found, str) else None
+    return items[pid][1].get("carries")
 
 
 def _network(items, pid):
@@ -26,8 +25,7 @@ def _network(items, pid):
 
 def _supply(items, eid):
     """The pipes that `eid` names in its `supply`."""
-    listed = items[eid][1].get("supply")
-    return [p for p in listed if target(items, p, "pipes")] if isinstance(listed, list) else []
+    return items[eid][1].get("supply") or []
 
 
 def _pumped(items, eid):
@@ -73,7 +71,7 @@ def shut_offs(items, supply, pid):
     origins = _origins(supply, pid)[0]
     at = {p: [] for p in reach(supply, pid) if items[p][0] == "pipes"}
     for vid, (kind, data, _) in sorted(items.items()):
-        if kind == "valves" and isinstance(data.get("pipe"), str) and data["pipe"] in at:
+        if kind == "valves" and data.get("pipe") in at:
             at[data["pipe"]].append(vid)
     return [v for p, valves in at.items() if valves and origins.isdisjoint(reach(supply, pid, p)) for v in valves]
 
@@ -87,12 +85,10 @@ def slope(data, key="fall"):
         return None
 
 
-def lines(items, eid):
+def lines(eid, items):
     """What `show` says about the pipes at `eid` (`items` is an index): its valves, what it feeds, where it drains, its vents. For a
     circuit, what can no longer drain without it."""
     kind, data, _ = items[eid]
-    if kind not in ("pipes", "valves", "circuits", *FITTED):
-        return []
     networks, out = _toward_street(items), []
     supplies, drains = {own: networks[own] for own in ("water", "gas")}, networks["drain"]
 
@@ -155,7 +151,7 @@ def check(items, err):
         if kind == "pipes":
             _pipe(eid, item, items, say)
         elif kind in FITTED:
-            for pid in item.get("supply") or []:
+            for pid in _supply(items, eid):
                 if (wrong := _carries(items, pid)) in ("drain", "vent"):
                     say("supply", f"{eid}.supply: {pid} is a {wrong}: "
                                   f"{'name it in `drain`' if wrong == 'drain' else 'leave it out'}, or correct what it `carries`")

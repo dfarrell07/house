@@ -187,12 +187,13 @@ def blocks(item, thin):
     return thick(underside(item, holes=geometry.room_holes(item)), item, thin)
 
 
-def lines(item, figures=derived):
-    """What `show` adds for a roof, or for a ceiling with the `figures` of one."""
-    try:
-        found = figures(item)
-    except (LookupError, TypeError, ValueError, ArithmeticError):  # `check` reports it
-        return []
+def lines(eid, elements):
+    """What `show` adds for a roof."""
+    return said(derived(elements[eid][1]))
+
+
+def said(found):
+    """The `derived` figures of a roof or a ceiling in words."""
     if not found:
         return []
     top = found.get("ridge", found.get("highest"))

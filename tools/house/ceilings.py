@@ -50,6 +50,12 @@ def derived(item, room):
     return {k: round(v, 9) + 0.0 for k, v in (out | ({"lowest": min(heights), "highest": max(heights)} if heights else {})).items()}
 
 
+def lines(eid, elements):
+    """What `show` adds for a ceiling."""
+    item = elements[eid][1]
+    return roofs.said(derived(item, elements[item["room"]][1]))
+
+
 def of(rid, elements, own):
     """The ceilings of a room that are in the house together with something of status `own`."""
     return [item for kind, item, *_ in elements.values()

@@ -39,7 +39,7 @@ def _on(eid, elements, key="on"):
     """What carries an element, or with `ties` what a brace is fastened to, as far as that is there and can."""
     kind, item, *_ = elements[eid]
     named, able = item.get(key) if LINKS.get(kind) == key else None, (*CARRIERS, "braces") if key == "ties" else CARRIERS
-    return [to for to in named if isinstance(to, str) and elements.get(to, (None,))[0] in able] if isinstance(named, list) else []
+    return [to for to in named or [] if elements.get(to, (None,))[0] in able]
 
 
 def _floor(item, elements):
@@ -418,35 +418,30 @@ def _ends(eid, elements):
 def lines(eid, elements):
     """What `show` adds about the way down from an element, what it carries, the braces tied to it, and what is not measured."""
     kind, item, *_ = elements[eid]
-    if kind not in LINKS:
-        return []
-    try:
-        down = {e: _on(e, elements) for e in elements}
-        up, known, out, count = turned(down), derived(eid, elements), [], len(_members(item)) if kind == "beams" else 1
-        figures = [f"{f'{count} of them, each ' if count > 1 else ''}{known['length']:.2f} m long"] if "length" in known else []
-        figures += [f"longest {words} {known[k]:.2f} m" for k, words in WORDS.items() if k in known]
-        figures += [f"{known['free']:.2f} m above the ground"] if "free" in known else []
-        figures += [f"rises at {known['angle']:.0f} deg"] if "angle" in known else []
-        figures += [f"{known['clear_height']:.2f} m clear under its middle"] if "clear_height" in known else []
-        out += [", ".join(figures)] if figures else []
-        if kind == "beams" and down[eid] and (rests := _rests(eid, elements, down[eid])):
-            out += _loose(count, sum(not _held(known["length"], one) for one in rests))
-        out += [f"{abs(apart):.2f} m {'above' if apart > 0 else 'below'} {on}, which carries it" for on in down[eid]
-                if abs(apart := gap(eid, on, elements)) > GAP_M]
-        way = reach(down, eid)[1:]
-        out += [f"comes down through: {', '.join(way)}"] if way else []
-        loose = [e for e in (eid, *way) if not down[e] and not _ends(e, elements)]
-        if loose and (way or up.get(eid) or kind in SIZES):
-            out.append(f"nothing says what carries {', '.join(loose)}")
-        if up.get(eid):
-            out.append(f"carries: {', '.join(reach(up, eid)[1:])}")
-        out += [f"without it {_without(e, eid, elements)}" for e in up.get(eid, [])]
-        tied = sorted(e for e in elements if eid in _on(e, elements, "ties"))
-        out += [f"braces tied to it: {', '.join(tied)}"] if tied else []
-        missing = unmeasured(kind, item)
-        return out + ([f"not measured: {', '.join(missing)}"] if missing else [])
-    except (LookupError, TypeError, ValueError, ArithmeticError):  # `check` reports it
-        return []
+    down = {e: _on(e, elements) for e in elements}
+    up, known, out, count = turned(down), derived(eid, elements), [], len(_members(item)) if kind == "beams" else 1
+    figures = [f"{f'{count} of them, each ' if count > 1 else ''}{known['length']:.2f} m long"] if "length" in known else []
+    figures += [f"longest {words} {known[k]:.2f} m" for k, words in WORDS.items() if k in known]
+    figures += [f"{known['free']:.2f} m above the ground"] if "free" in known else []
+    figures += [f"rises at {known['angle']:.0f} deg"] if "angle" in known else []
+    figures += [f"{known['clear_height']:.2f} m clear under its middle"] if "clear_height" in known else []
+    out += [", ".join(figures)] if figures else []
+    if kind == "beams" and down[eid] and (rests := _rests(eid, elements, down[eid])):
+        out += _loose(count, sum(not _held(known["length"], one) for one in rests))
+    out += [f"{abs(apart):.2f} m {'above' if apart > 0 else 'below'} {on}, which carries it" for on in down[eid]
+            if abs(apart := gap(eid, on, elements)) > GAP_M]
+    way = reach(down, eid)[1:]
+    out += [f"comes down through: {', '.join(way)}"] if way else []
+    loose = [e for e in (eid, *way) if not down[e] and not _ends(e, elements)]
+    if loose and (way or up.get(eid) or kind in SIZES):
+        out.append(f"nothing says what carries {', '.join(loose)}")
+    if up.get(eid):
+        out.append(f"carries: {', '.join(reach(up, eid)[1:])}")
+    out += [f"without it {_without(e, eid, elements)}" for e in up.get(eid, [])]
+    tied = sorted(e for e in elements if eid in _on(e, elements, "ties"))
+    out += [f"braces tied to it: {', '.join(tied)}"] if tied else []
+    missing = unmeasured(kind, item)
+    return out + ([f"not measured: {', '.join(missing)}"] if missing else [])
 
 
 def unheld(eid, elements):
