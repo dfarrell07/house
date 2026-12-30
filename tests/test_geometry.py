@@ -1,5 +1,6 @@
 """Plan geometry: point, polyline and polygon fields, openings placed on walls, and the checks across elements."""
 
+import math
 import unittest
 from fractions import Fraction as F
 from unittest import mock
@@ -135,6 +136,18 @@ class Fields(HouseCase):
         self.edit("structure.yml", "levels:\n", "levels:\n  - {id: lv-2, building: bld-main, elevation: 3 m}\n")
         self.edit("structure.yml", "    level: lv-1\n    status: existing", "    level: lv-2\n    status: existing")
         self.has("wall-n-01.bounds", "'rm-kitchen' is on level 'lv-1', the wall is on 'lv-2'")
+
+
+class Pieces(unittest.TestCase):
+    def test_a_piece_is_cut_across_then_turned_and_put_in_its_place(self):
+        side = geometry.section(0.4, 0.2)
+        self.assertEqual(side, [(-0.2, -0.1), (0.2, -0.1), (0.2, 0.1), (-0.2, 0.1)])
+        self.assertEqual(geometry.placed(side, {"at": ["1 m", "2 m"]}), [(0.8, 1.9), (1.2, 1.9), (1.2, 2.1), (0.8, 2.1)])
+        turned = geometry.placed(side, {"at": ["1 m", "2 m"], "rotation": "90 deg"})
+        for got, wanted in zip(turned, [(1.1, 1.8), (1.1, 2.2), (0.9, 2.2), (0.9, 1.8)], strict=True):
+            self.assertAlmostEqual(math.dist(got, wanted), 0, places=9)
+        ellipse = geometry.section(0.4, 0.2, "round")
+        self.assertEqual((len(ellipse), ellipse[0], max(y for _, y in ellipse)), (32, (0.2, 0.0), 0.1))
 
 
 class Openings(HouseCase):

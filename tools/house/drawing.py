@@ -140,7 +140,7 @@ def piece_label(item, view):
         return text, view.font * 0.6, False
     w, d = (1000 * (max(v) - min(v)) for v in zip(*shape, strict=True))
     round_ = "outline" not in item and item.get("shape") == "round"
-    return text, *_fit(text, view.font * 0.6, w, d, furnishings.degrees(item), round_)
+    return text, *_fit(text, view.font * 0.6, w, d, geometry.rotation(item), round_)
 
 
 def hidden(item, view):

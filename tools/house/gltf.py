@@ -154,7 +154,7 @@ def _furnishing_node(item, elements):
     shape = furnishings.local_shape(item, elements)
     high = furnishings.size(item, elements, "height")
     missing = furnishings.unmeasured(item, elements) + (["base"] if base is None else [])
-    node = {"translation": [x, micro(base or 0.0), y], "rotation": _yaw(furnishings.degrees(item)),
+    node = {"translation": [x, micro(base or 0.0), y], "rotation": _yaw(geometry.rotation(item)),
             "extras": {"form": item["form"], **({"unmeasured": missing} if missing else {})}}
     if shape is None or base is None:
         return node, None

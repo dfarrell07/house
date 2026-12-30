@@ -5,7 +5,7 @@ refused, and nothing here says whether a support is strong enough. `show` also r
 
 import math
 
-from . import furnishings, geometry, phase, roofs, slabs, units, walls
+from . import geometry, phase, roofs, slabs, units, walls
 from .links import reach, turned
 from .redact import shown_id
 
@@ -28,6 +28,11 @@ WORDS = {"clear_span": "clear span", "overhang": "overhang"}
 def _size(item, key):
     found = units.size(item, key)
     return None if found is None else float(found)
+
+
+def section(item):
+    """A post or a brace cut across, about its middle; a side that nobody measured is POINT_M."""
+    return geometry.section(_size(item, "width") or POINT_M, _size(item, "depth") or POINT_M, item.get("shape"))
 
 
 def _on(eid, elements, key="on"):
@@ -148,8 +153,7 @@ def _ground(eid, elements):
         half, past = (_size(item, "width") or POINT_M) / 2, _lean(item) if kind == "braces" else 0.0
         return [] if "spacing" in item and "count" not in item else [_strip(a, b, half, past) for a, b in _members(item)]
     if kind == "posts" and item.get("at") is not None:
-        known = {k: item[k] for k in ("at", "width", "depth", "shape", "rotation") if item.get(k) is not None}
-        return [geometry.positive(furnishings.footprint({"width": f"{POINT_M} m", "depth": f"{POINT_M} m", **known}, elements))]
+        return [geometry.positive(geometry.placed(section(item), item))]
     if kind == "walls" and None not in (item.get("path"), thick := _size(item, "thickness"), item.get("bulges", [])):
         return [ring for ring, *_ in walls.blocks(item, thick / 2, 1.0)]
     if kind == "roofs" and (under := roofs.underside(item)):
@@ -198,7 +202,7 @@ def faces(eid, elements):
     flat, long = math.dist((ax, ay), (bx, by)), math.dist(*ends)
     dx, dy, cos, sin = (bx - ax) / flat, (by - ay) / flat, flat / long, (high - low) / long
     return geometry.shell(*([(x - dy * across - dx * sin * up, y + dx * across - dy * sin * up, z + cos * up)
-                             for across, up in furnishings.local_shape(item, elements)] for x, y, z in ends))
+                             for across, up in section(item)] for x, y, z in ends))
 
 
 def _crossed(a, b, half, boxes, past):
