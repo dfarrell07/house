@@ -371,6 +371,31 @@ It ends with what is still to be measured. None of this says that a support is s
 wind, water or ground that gives way: that is for a structural engineer. They start from these sizes, and also need the kind and grade
 of the wood, its condition, how the parts are fastened, the soil and the loads.
 
+### Ways to make it stronger
+
+Write each way as a [future state](#future-states), such as `deck-post` in the example, which puts a third post under the middle of the
+deck's beam. `make state-diff` then says what it adds and which spans change:
+
+```text
+$ make state-diff STATE=deck-post HOUSE=example
+added	post-deck-3	posts
+added	slab-footing-3	slabs
+changed	beam-deck	on
+touched	beam-deck-joists	on -> beam-deck
+touched	post-deck-1	beam-deck.on
+touched	post-deck-2	beam-deck.on
+derived	beam-deck	clear_span 2.01 m -> 0.96 m
+```
+
+- Ways that shorten a span: a post under the longest one, or a second beam under the middle of the joists. `make quantities
+  TABLE=beams STATE=deck-post` lists every span of one way.
+- Ways that leave the spans as they are, so that only `added` and `changed` lines show them: a deeper beam, more joists between the old
+  ones (a row of their own), joists doubled, a larger footing.
+- A shorter clear span bends and sags less under the same load. How much less, and whether that is enough, these figures do not say.
+- A new support moves load: `post-deck-3` needs ground that holds it, and over it the beam now bends the other way. Fitted snugly, it
+  takes little of the weight that is there already and mostly shares what comes later. How to fit it is for the engineer.
+- Put up nothing, and take nothing away, on these figures alone: they are what to discuss with a structural engineer.
+
 ## Ceilings
 
 A room is as high as its `height` all over, unless a ceiling says what is above it. Then its `height` is that of its highest point,
@@ -534,7 +559,7 @@ in a safe goes in a container you name for it.
 
 ## Future states
 
-A future is a set of changes to the as-built spec, never a copy of it. `fixtures/example/states/kitchen-reno` is an example.
+A future is a set of changes to the as-built spec, never a copy of it. `kitchen-reno` in `fixtures/example/states` is an example.
 
 `states/<state-id>/state.yml` (the id is a slug; `as-built` is reserved):
 
@@ -581,6 +606,11 @@ touched	op-n-window	wall -> wall-n-01      # had the wall changed: this opening'
 A reference counts whether it held before the change, after it or both, so a device moved to another circuit touches both. Direct
 ties only: a changed opening touches its wall, not the room behind it. Levels and buildings are left out on both sides, since
 everything stands in them, except that a changed level touches the stairs that meet it, whose rise it may change.
+
+Last comes one `derived` line per element whose [derived values](outputs.md#derived-values) differ, near a changed one or not: `load 700 W
+-> 1900 W, utilisation 0.0292 -> 0.0792` of a panel. `not worked out` is one for which the spec does not say enough, or a span of a
+beam that has lost its support. Those of an added element are in the export and the tables of the state. After them an `open` line says
+what is newly in doubt about a [post or a beam](#supports): it rests on too little, nothing carries it, or a size is missing.
 
 ### Checks of a state
 

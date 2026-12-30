@@ -1,0 +1,7 @@
+# A fictional future: a third post under the middle of the deck beam. Nothing here changes the as-built spec.
+schema_version: 1
+name: Third deck post
+base: as-built
+changes: [cs-deck-post]
+checks:
+  - {id: beam-deck, derived: clear_span, is: le, value: 1 m}

@@ -255,6 +255,18 @@ def lines(eid, elements):
         return []
 
 
+def doubts(eid, elements):
+    """What leaves it open whether a post or a beam stands: too little under it, nothing that carries it, or a size nobody measured."""
+    kind, item, *_ = elements[eid]
+    if kind not in SIZES:
+        return []
+    on, missing = _on(eid, elements), unmeasured(kind, item)
+    rests = _rests(eid, elements, on) if kind == "beams" and on else None
+    out = _loose(len(rests), sum(not _held(_long(eid, elements), one) for one in rests)) if rests else []
+    out += [] if on or _ends(eid, elements) else [f"nothing says what carries {eid}"]
+    return out + ([f"not measured: {', '.join(missing)}"] if missing else [])
+
+
 def _loose(count, loose):
     return [f"{f'{loose} of {count} rest' if count > 1 else 'rests'} on fewer than two places of what it is on"] if loose else []
 

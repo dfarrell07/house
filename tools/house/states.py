@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 
-from . import export, query, spec, units
+from . import export, query, spec, supports, units
 from .redact import known_prefixes, shown_id, shown_name, shown_value
 
 AS_BUILT = "as-built"
@@ -330,8 +330,34 @@ def _touched(before, after, moved, kinds):
     return [f"touched\t{e}\t{', '.join(sorted(why))}" for e, why in sorted(through.items())]
 
 
-def diff(house_dir, kinds, sid):
-    """Lines `added|changed|removed<TAB>id<TAB>kind or changed fields`, comparing the state with as-built, then `_touched`."""
+def _figure(value):
+    if value is None or value["si"] is None:
+        return "not worked out"
+    ratio = value["unit"] == "1"
+    return f"{value['si']:.{4 if ratio else 3}f}".rstrip("0").rstrip(".") + ("" if ratio else f" {value['unit']}")
+
+
+def _worked_out_anew(house_dir, view, kinds):
+    """Lines `derived<TAB>id<TAB>name before -> after` for each derived value of an element that stays, where the two read differently, then
+    `open<TAB>id<TAB>what` for what is newly in doubt about a post or a beam."""
+    before, after = (export.build(folder, kinds) for folder in (house_dir, view))
+    ids = [{item["id"] for items in found["elements"].values() for item in items} for found in (before, after)]
+    out = []
+    for eid in sorted(set.intersection(*ids)):
+        old, new = (found["derived"].get(eid, {}) for found in (before, after))
+        said = [(name, _figure(old.get(name)), _figure(new.get(name))) for name in sorted({**old, **new})]
+        if said := [f"{name} {one} -> {other}" for name, one, other in said if one != other]:
+            out.append(f"derived\t{eid}\t{', '.join(said)}")
+    old, new = (query.index(folder) for folder in (house_dir, view))
+    for eid in sorted(new):
+        known = supports.doubts(eid, old) if eid in old else []
+        out += [f"open\t{eid}\t{doubt}" for doubt in supports.doubts(eid, new) if doubt not in known]
+    return out
+
+
+def diff(house_dir, kinds, sid, view=None):
+    """Lines `added|changed|removed<TAB>id<TAB>kind or changed fields`, comparing the state with as-built, then `_touched`, and with `view`,
+    the folder that holds the state, what comes of it."""
     if sid in (None, AS_BUILT):
         return []
     before, after = as_built(house_dir, kinds), apply(house_dir, kinds, sid)[0]
@@ -340,4 +366,5 @@ def diff(house_dir, kinds, sid):
         if fields := _differ(before[e][1], after[e][1]):
             out.append(f"changed\t{e}\t{', '.join(fields)}")
     out += [f"removed\t{e}\t{before[e][0]}" for e in sorted(before.keys() - after.keys())]
-    return out + _touched(before, after, {line.split("\t")[1] for line in out}, kinds)
+    out += _touched(before, after, {line.split("\t")[1] for line in out}, kinds)
+    return out + (_worked_out_anew(house_dir, view, kinds) if view else [])
