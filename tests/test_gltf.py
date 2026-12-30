@@ -212,32 +212,24 @@ class Gltf(Built):
             self.assertEqual(m.hits("wall-n-01", (1.435, 1.5, 0.035), (0.0, 0.0, 1.0)), 1, width)
             self.assertEqual(m.hits("wall-n-01", (1.3, 1.5, 1.0), (0.0, 0.0, -1.0)), 0, width)
 
+    def of_each_form(self, fields):
+        """The boxes of a piece of each form in the middle of the kitchen."""
+        self.more("furnishings", *(f"id: fur-t-{form}, room: rm-kitchen, form: {form}, at: [2 m, 1.5 m], {fields}" for form in FORMS))
+        m = self.model()
+        return {form: m.box(f"fur-t-{form}") for form in FORMS}
+
     def test_bounding_boxes_follow_size_place_and_turn(self):
-        self.piece("other", "    width: 1.2 m\n    depth: 0.4 m\n    height: 0.9 m\n    base: 0.25 m\n    rotation: 0 deg\n")
-        for form in FORMS:
-            last = "0 deg"
-            self.edit("structure.yml", "form: other\n    at: [2 m, 1.5 m]", f"form: {form}\n    at: [2 m, 1.5 m]")
-            for turn in (0, 37, 90, 180, 270, 360):
-                self.edit("structure.yml", f"rotation: {last}\nproducts", f"rotation: {turn} deg\nproducts")
-                last = f"{turn} deg"
-                c, s = abs(math.cos(math.radians(turn))), abs(math.sin(math.radians(turn)))
-                x, z = 0.6 * c + 0.2 * s, 0.6 * s + 0.2 * c
-                low, high = self.model().box("fur-test")
+        for turn in (0, 37, 90, 180, 270, 360):
+            c, s = abs(math.cos(math.radians(turn))), abs(math.sin(math.radians(turn)))
+            x, z = 0.6 * c + 0.2 * s, 0.6 * s + 0.2 * c
+            for form, (low, high) in self.of_each_form(f"width: 1.2 m, depth: 0.4 m, height: 0.9 m, base: 0.25 m, rotation: {turn} deg").items():
                 with self.subTest(form=form, turn=turn):
-                    self.close(low, (2 - x, 0.25, 1.5 - z))
-                    self.close(high, (2 + x, 1.15, 1.5 + z))
-            self.edit("structure.yml", f"form: {form}\n    at: [2 m, 1.5 m]", "form: other\n    at: [2 m, 1.5 m]")
-            self.edit("structure.yml", f"rotation: {last}\nproducts", "rotation: 0 deg\nproducts")
+                    self.close(low + high, (2 - x, 0.25, 1.5 - z, 2 + x, 1.15, 1.5 + z))
 
     def test_round_and_outlined_pieces_keep_their_size(self):
-        self.piece("other", "    width: 1 m\n    depth: 0.6 m\n    height: 0.7 m\n    shape: round\n")
-        for form in FORMS:
-            self.edit("structure.yml", "form: other\n    at: [2 m, 1.5 m]", f"form: {form}\n    at: [2 m, 1.5 m]")
-            low, high = self.model().box("fur-test")
+        for form, (low, high) in self.of_each_form("width: 1 m, depth: 0.6 m, height: 0.7 m, shape: round").items():
             with self.subTest(form=form):
-                self.close(low, (1.5, 0, 1.2))
-                self.close(high, (2.5, 0.7, 1.8))
-            self.edit("structure.yml", f"form: {form}\n    at: [2 m, 1.5 m]", "form: other\n    at: [2 m, 1.5 m]")
+                self.close(low + high, (1.5, 0, 1.2, 2.5, 0.7, 1.8))
 
     def test_the_model_is_not_mirrored(self):
         # an L whose notch is at the front left as drawn (low x, high y), and a chair whose back is away from the front
