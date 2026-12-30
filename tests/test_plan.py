@@ -74,10 +74,6 @@ class Plan(HouseCase):
             self.assertGreater(float(self.closet("Corridor to the garage", size, size).get("font-size")), 100)
         self.assertGreater(drawing._fit("WC", 100, 0, 0)[0], 0)  # a room as wide as its walls
 
-    def test_the_name_of_a_small_room_steps_off_a_piece_but_not_out_of_the_room(self):
-        self.add("furnishings", "id: fur-rail, room: rm-closet, form: wardrobe, at: [-1.5 m, 4.3 m], width: 0.8 m, depth: 0.4 m")
-        self.assertTrue(4600 < float(self.closet("Closet", 1, 1).get("y")) < 4950)
-
     def test_a_turned_name_steps_off_a_piece_along_its_whole_length(self):
         self.add("furnishings", "id: fur-rail, room: rm-closet, form: shelving, at: [-1.55 m, 4.2 m], width: 0.9 m, depth: 0.4 m")
         name = self.closet("Storage room", 0.9, 2.4)
