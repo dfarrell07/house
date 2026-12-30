@@ -290,13 +290,21 @@ def diagonal(square, toward):
 
 def blow(here, ground, square, toward):
     """The forces of a wind that goes toward one of these eight ways, as (number of the part in `here`, which of `RANGES`, the force at the
-    least of it, at the most)."""
+    least of it, at the most, number of the square wind that it is of). Along a diagonal each part is there once for each of the two winds
+    beside it, with the sideways forces shared out and the lift whole: `stronger` says which one's lift is to count."""
     turned = diagonal(square, toward)
     winds = [forces(here, ground, way) for way in ((toward - 45, toward + 45) if turned else (toward,))]
-    lifts = [round(sum(ends[1][2] for *_, ends in wind), 6) for wind in winds]  # a diagonal has all of that of the one that lifts more
-    most, share = lifts.index(max(lifts)), DIAGONAL if turned else 1.0
-    return [(n, which, *([share * x, share * y, up if wind is winds[most] else 0.0] for x, y, up in ends))
-            for wind in winds for n, (_, _, which, _, ends) in enumerate(wind)]
+    share = DIAGONAL if turned else 1.0
+    return [(n, which, *([share * x, share * y, up] for x, y, up in ends), w)
+            for w, wind in enumerate(winds) for n, (_, _, which, _, ends) in enumerate(wind)]
+
+
+def stronger(blown, fraction):
+    """The number of the wind of a diagonal whose lift is the greater, with each of `RANGES` so far (0 to 1) from its least to its most."""
+    lift = {}
+    for _, which, least, most, w in blown:
+        lift[w] = lift.get(w, 0.0) + least[2] + (most[2] - least[2]) * fraction[which]
+    return max(sorted(lift), key=lambda w: round(lift[w], 6), default=0)
 
 
 def pressure(high, terrain, speed):

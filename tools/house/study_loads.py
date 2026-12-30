@@ -408,8 +408,11 @@ class State:
                 self._shove(loads, row["on"], size * math.cos(math.radians(toward)), -size * math.sin(math.radians(toward)))
             elif row["kind"] == "wind":
                 pressure = wind.pressure(self.high, row["terrain"], size)
-                for n, which, least, most in self.blown[toward]:
-                    x, y, up = (pressure * (a + (b - a) * number(which)) for a, b in zip(least, most, strict=True))
+                fraction = {which: number(which) for which in wind.RANGES}
+                lifting = wind.stronger(self.blown[toward], fraction)  # of the winds beside a diagonal, by the coefficients of this run
+                for n, which, least, most, way in self.blown[toward]:
+                    x, y, up = (pressure * (a + (b - a) * fraction[which]) for a, b in zip(least, most, strict=True))
+                    up = up if way == lifting else 0.0
                     if n in self.push:
                         self._shove(loads, n, x, -y, up)
                     elif n in self.down:
