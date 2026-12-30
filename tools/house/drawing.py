@@ -75,6 +75,12 @@ def name(eid, view):
     return str(view.elements[eid][1].get("name", eid))
 
 
+def area(item):
+    """The net floor area of a room, in the units that its outline is written in."""
+    found, feet = float(geometry.net_area(geometry.room_rings(item))), [v.split()[-1] in ("ft", "in") for p in item["outline"] for v in p]
+    return f"{found / float(units.UNITS['ft2'][1]):.1f} ft2" if sum(feet) > len(feet) / 2 else f"{found:.2f} m2"
+
+
 def door(item, line):
     """(hinge, end of the shut leaf, its end when open at 90 degrees, leaf length, 1 when it opens clockwise as drawn or else -1); None
     when the spec does not say how the door hangs. `line` is what `walls.line` gives."""
@@ -184,22 +190,25 @@ def _label_at(rings):
 
 
 def _clear_of(x, y, font, boxes, floor, above, below, across):
-    """Where a room's name goes: the centre, or the nearest step up or down where pieces cover less of it, best none. The name reaches
-    `above` and `below` that point and `across` to either side, and a step keeps it between the top and bottom of the `floor`."""
+    """Where a room's name goes, the centre or the nearest step up or down where pieces cover less of it, best none; and whether that is
+    none. The name reaches `above` and `below` that point and `across` to either side, and a step keeps it between the top and bottom of the
+    `floor`."""
     def covered(at):
         return round(sum(max(min(at + below, bottom) - max(at - above, top), 0) for left, top, right, bottom in boxes
                          if left - across < x < right + across))
 
     first, last = floor[0] + above, floor[1] - below
     if first > last:  # it fits nowhere
-        return y
+        return y, False
     steps = [0, *(step for k in range(2, int((last - first) / font) + 2) for step in (k, -k))]
-    return min((min(max(y + step * font, first), last) for step in steps), key=covered)
+    best = min((min(max(y + step * font, first), last) for step in steps), key=covered)
+    return best, not covered(best)
 
 
 def room_label(eid, view, below=0.5):
-    """(x, y, size, up, (width, depth) of the floor there): where the name of a room goes and how large, on its floor and clear of the
-    furniture when it can be. `below` is how far what is written there reaches under that point when it reads across, in font heights."""
+    """(x, y, size, up, (width, depth) of the floor there, whether nothing covers it): where the name of a room goes and how large, on its
+    floor and clear of the furniture when it can be. `below` is how far what is written there reaches under that point when it reads
+    across, in font heights."""
     text, rings = name(eid, view), view.rooms[eid]
     y, (left, right), (top, bottom) = _label_at(rings)
     x, font = (left + right) / 2, view.font
@@ -211,4 +220,5 @@ def room_label(eid, view, below=0.5):
     # a step past a corner could take half the name into the next room, so the room's edges that are upright, or nearly, count as pieces
     edges = [(min(a, c), min(b, d), max(a, c), max(b, d)) for ring in rings
              for (a, b), (c, d) in geometry.sides(ring) if abs(a - c) < font / 4]
-    return x, _clear_of(x, y, font, view.boxes + edges, (top, bottom), above, below, across), size, up, (right - left, bottom - top)
+    y, clear = _clear_of(x, y, font, view.boxes + edges, (top, bottom), above, below, across)
+    return x, y, size, up, (right - left, bottom - top), clear

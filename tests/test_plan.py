@@ -89,6 +89,32 @@ class Plan(HouseCase):
                      for t in self.parsed().iter(f"{SVG}text") if t.text == name)
         self.assertTrue(room[0] + room[1] / 4 <= rug[0] - rug[1] or rug[0] + rug[1] / 4 <= room[0] - room[1], (room, rug))
 
+    def under(self, name):
+        """What is written right after the name of a room when it is a floor area: (its text, how far below, its size beside the name's)."""
+        texts = list(self.parsed().iter(f"{SVG}text"))
+        at = next(i for i, t in enumerate(texts) if t.text == name)
+        (y, size), (down, small) = ((float(t.get("y")), float(t.get("font-size"))) for t in texts[at:at + 2])
+        return (texts[at + 1].text, round((down - y) / size, 2), round(small / size, 2)) if texts[at + 1].text.endswith("\u00b2") else None
+
+    def test_the_floor_area_is_under_the_name_of_a_room_in_the_units_of_its_outline(self):
+        self.assertEqual(self.under("Kitchen"), ("12.00 m\u00b2", 1, 0.7))
+        self.edit("structure.yml", "\nrooms:\n", "\nrooms:\n  - {id: rm-den, level: lv-1, name: Den, height: 2.4 m, "
+                                                "outline: [[0 ft, 20 ft], [120 in, 20 ft], [120 in, 31 ft], [0 m, 31 ft]]}\n")
+        self.fine()
+        self.assertEqual(self.under("Den"), ("110.0 ft\u00b2", 1, 0.7))
+        self.assertIn("110.0 ft2", self.command("dxf")[1].splitlines())
+
+    def test_a_floor_area_that_has_no_room_is_left_out(self):
+        self.piece("table", "    width: 3.6 m\n    depth: 1.8 m\n")
+        self.assertEqual(self.under("Kitchen"), ("12.00 m\u00b2", 1, 0.7))
+        self.edit("structure.yml", "    depth: 1.8 m\n", "    depth: 2.3 m\n")
+        self.fine()
+        self.assertIsNone(self.under("Kitchen"))
+        for name, width, depth, there in (("WC", 1, 1, True), ("WC", 1, 0.5, False), ("Corridor to the garage", 1, 1, False)):
+            ring = ", ".join(f"[{x} m, {y} m]" for x, y in ((-2, 4), (width - 2, 4), (width - 2, 4 + depth), (-2, 4 + depth)))
+            with self.edited("structure.yml", "\nrooms:\n", f"\nrooms:\n  - {{id: rm-closet, level: lv-1, name: {name}, outline: [{ring}]}}\n"):
+                self.assertEqual(bool(self.under(name)), there, (name, width, depth))
+
     def test_wide_letters_count_as_wide(self):
         self.assertEqual([drawing.text_width(c * 4) for c in "MWmw"], [4] * 4)
         self.assertLessEqual(float(self.closet("WWW MMM", 1, 1).get("font-size")) * 6, 1000)
@@ -289,6 +315,7 @@ class Status(HouseCase):
         old, new = (next(t for t in root.iter(f"{SVG}text") if t.text == name) for name in ("Kitchen", "Great room"))
         self.assertEqual((old.get("text-decoration"), old.get("fill"), new.get("fill")), ("line-through", plan.GONE, plan.NEW))
         self.assertGreaterEqual(abs(float(old.get("y")) - float(new.get("y"))), float(old.get("font-size")))
+        self.assertEqual([t.get("fill") for t in root.iter(f"{SVG}text") if t.text == "12.00 m\u00b2"], [plan.NEW])  # once
         self.assertEqual(by_id["rm-kitchen"].get("fill"), "none")
         self.assertLess(list(root).index(by_id["rm-great"]), list(root).index(by_id["rm-kitchen"]))  # else its floor would hide it
 
