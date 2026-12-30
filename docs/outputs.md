@@ -6,19 +6,19 @@ What the tools make of the [spec](spec-format.md) of a house: drawings, models, 
 | --- | --- |
 | `make export` | the whole plain spec as JSON on stdout |
 | `make quantities TABLE=rooms` | one CSV table on stdout ([which](#quantities)) |
-| `.venv/bin/python -m tools.house unmeasured --house <id>` | [what nobody has measured yet](#unmeasured), on stdout |
+| `make unmeasured` | [what nobody has measured yet](#unmeasured), on stdout |
 | `make plan [LEVEL=lv-1]` | one level as an SVG floor plan on stdout |
 | `make dxf [LEVEL=lv-1]` | the same level as a CAD drawing (DXF) on stdout |
 | `make gltf [OUT=file.glb]` | a 3D model, in `build/` when `OUT` is left out |
 | `make ifc [OUT=file.ifc]` | a building model for architects' programs, likewise |
 | `.venv/bin/python -m tools.house frame --house <id>` | the posts, beams and braces as a [frame](study-methods.md#frame) to work out forces with |
-| `.venv/bin/python -m tools.house study --house <id> --study <name>` | how states compare under assumed loads, in words: a [study](spec-studies.md) |
-| `.venv/bin/python -m tools.house wind --house <id> --speed "50 m/s" --terrain sea` | what a study makes of a [wind](study-methods.md#wind) on a house on posts |
+| `make study STUDY=<name>` | how states compare under assumed loads, in words: a [study](spec-studies.md) |
+| `make wind LOW="50 m/s" TERRAIN=sea` | what a study makes of a [wind](study-methods.md#wind) on a house on posts |
 
 They have this in common:
 
-- Each takes `HOUSE=<id>` and `STATE=<id>`, a [future state](spec-states.md), and refuses a spec that fails its checks. Those without a
-  `make` target take `--house` and `--state` (a study names its states itself). `LEVEL` may be left out when there is one level.
+- Each takes `HOUSE=<id>` and `STATE=<id>`, a [future state](spec-states.md), and refuses a spec that fails its checks. `frame` takes them
+  as `--house` and `--state`; a study names its states itself. `LEVEL` may be left out when there is one level.
 - To keep what goes to stdout: `mkdir -p build && make plan HOUSE=example > build/plan.svg`. Git ignores `build/`.
 - Sealed kinds and the inventory never appear, and nothing unmeasured is invented.
 - The same spec gives the same bytes, with no date or path in them, so a diff shows only real changes.

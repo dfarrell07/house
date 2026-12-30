@@ -69,7 +69,9 @@ class Pages(unittest.TestCase):
 
     def test_make_passes_on_what_it_is_given(self):
         for given, passed in ((["show", "ID=office lights", "STATE=plan"], 'show --state plan "office lights"'), (["refs", "ID=a"], 'refs "a"'),
-                              (["list", "KIND=rooms", "STATE=plan"], 'list --state plan "rooms"')):
+                              (["list", "KIND=rooms", "STATE=plan"], 'list --state plan "rooms"'),
+                              (["unmeasured", "STATE=plan"], "unmeasured --state plan"), (["study", "STUDY=a", "ARGS=--json"], 'study --study "a" --json'),
+                              (["wind", "LOW=45 m/s", "HIGH=60 m/s", "TERRAIN=sea"], 'wind --speed "45 m/s" "60 m/s" --terrain "sea"')):
             env = {key: value for key, value in os.environ.items() if key not in ("MAKEFLAGS", "HOUSE")}
             told = subprocess.run(["make", "-n", *given], cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout
             self.assertIn(f"-m tools.house {passed}", re.sub(" +", " ", told))

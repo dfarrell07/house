@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: help install check test houses show refs list new new-house export plan dxf gltf ifc quantities state-diff inv words-init words-check trust-check approve-trust codeowners
+.PHONY: help install check test houses show refs list new new-house export plan dxf gltf ifc quantities unmeasured wind state-diff study inv words-init words-check trust-check approve-trust codeowners
 
 help: ## list the targets
 	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey remove-key remove-owner recovery-key agent-key approve-trust foundation-update",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-17s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
@@ -52,7 +52,7 @@ refs: ## ID=cir-07  what refers to an element
 list: ## [KIND=rooms]  the elements, all or of one kind
 	@$(TOOL) list $(AS) $(if $(KIND),"$(KIND)")
 
-export: ## the plain spec as JSON on stdout (this and the next six refuse a spec that fails check)
+export: ## the plain spec as JSON on stdout (this and all down to study refuse a spec that fails check)
 	@$(TOOL) export $(AS)
 
 plan: ## [LEVEL=lv-1]  one level as an SVG floor plan on stdout
@@ -67,11 +67,20 @@ gltf: ## [OUT=file.glb]  a 3D model, in build/ by default
 ifc: ## [OUT=file.ifc]  a building model for architects' programs, in build/ by default
 	@$(TOOL) ifc $(AS) $(if $(OUT),--out "$(OUT)")
 
-quantities: ## TABLE=rooms|walls|openings|materials|roofs|slabs|ceilings  one CSV table on stdout
+quantities: ## TABLE=<name>  one CSV table on stdout, of rooms, walls and more: without TABLE it lists them
 	@$(TOOL) quantities $(AS) --table "$(TABLE)"
+
+unmeasured: ## what nobody has measured yet, by place
+	@$(TOOL) unmeasured $(AS)
+
+wind: ## LOW="45 m/s" [HIGH="60 m/s"] TERRAIN=sea|open|suburban  what a study makes of a wind on each part of a house on posts
+	@$(TOOL) wind $(AS) --speed "$(LOW)" $(if $(HIGH),"$(HIGH)") --terrain "$(TERRAIN)"
 
 state-diff: ## the ids that the future state STATE adds, changes, removes and touches
 	@$(TOOL) state-diff $(AS)
+
+study: ## STUDY=<name> [ARGS=--json]  how states compare under assumed loads (also --members, --verify); no proof that a support is safe
+	@$(TOOL) study $(IN) --study "$(STUDY)" $(ARGS)
 
 new-house: ## ID=<label> [NAME="Plain words"]  the empty skeleton of a house, no data and no keys
 	$(TOOL) new-house $(if $(NAME),--name '$(subst ','\'',$(NAME))') '$(subst ','\'',$(ID))'
