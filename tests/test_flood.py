@@ -202,6 +202,13 @@ class Study(BoxCase):
                     self.assertEqual(bool(said["no_figures_because"]), refused, said["no_figures_because"])
                     self.assertEqual(said["figures"] is None, refused)
 
+    def test_a_floor_whose_underside_is_not_known_gets_no_figures(self):
+        house = self.house(WATER.format("2.4 m", "none"))  # 0.1 m over the underside of the floor, 0.1 m under the top of it
+        edit(house, "form: floor, thickness: 0.2 m, ", "form: floor, ")
+        said = studies.build(house, KINDS, SEALED, "flood")["states"]["as-built"]
+        self.assertEqual(said["no_figures_because"], ["slab-1: how high its underside is, which water needs, is not known"])
+        self.assertIsNone(said["figures"])
+
     def test_a_post_on_a_slab_on_the_ground_begins_there(self):
         house = self.house(WATER.format("1.2 m", "none"))
         plain = self.answer(house)[1]["water toward 0 deg", "high"][0][0]

@@ -236,7 +236,11 @@ class State:
 
     def _wade(self, elements, doc, given, above):
         """Find the ground beside each post, and refuse water that reaches the lowest of what the posts carry."""
-        lows = [(low, eid) for eid in sorted(above) if (low := supports.covers(eid, elements)[1]) is not None and low > self.bed]
+        found = {eid: supports.covers(eid, elements)[1] for eid in sorted(above)}
+        if unknown := [eid for eid, low in found.items() if low is None and elements[eid][0] in ("beams", "slabs")]:
+            self.why += [f"{eid}: how high its underside is, which water needs, is not known" for eid in unknown]
+            return
+        lows = [(low, eid) for eid, low in found.items() if low is not None and low > self.bed]
         if not lows:
             self.why.append("how high the lowest beam or floor is, which water needs, is not known")
             return
