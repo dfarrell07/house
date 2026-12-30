@@ -43,6 +43,8 @@ def forces(bars, at, grounds, surface, top, fast, way, most=1.0):
             share = most
         up = b[2] - a[2]
         reach = top if bar.kind == "brace" else surface
+        if reach <= ground:  # water that does not reach the ground beside it is not on it
+            continue
         ends = sorted(min(max((z - a[2]) / up, 0.0), 1.0) for z in (ground, reach)) if up else (0.0, float(ground < a[2] < reach))
         if share and ends[1] > ends[0]:
             run, mid = [(ends[1] - ends[0]) * v for v in less(b, a)], sum(ends) / 2

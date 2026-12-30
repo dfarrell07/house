@@ -50,6 +50,14 @@ class Formulas(unittest.TestCase):
         self.assertEqual((bar, place), (brace, [0, 0, 0.5]))
         self.assertAlmostEqual(force, 2.0 / 2 * SALT * 2.0**2 * 0.1)
 
+    def test_water_below_the_ground_beside_a_pile_does_not_push_it(self):
+        """A piece of 0.3 m from 1.0 to 1.5 m, with the water at 1.0 m: it is in the ground where that is 2 m, and in the water where 0.5 m."""
+        bar = solve.Bar("p", "post-a", 1, "pile", "wood", False, "a", "b", ("rect", 0.3, 0.3), (1, 0, 0))
+        for ground, surface, pushed in ((2.0, 1.0, False), (2.0, 3.0, False), (0.5, 1.2, True), (1.2, 1.4, True)):
+            with self.subTest(ground=ground, surface=surface):
+                found = list(flood.forces([bar], {"a": (0, 0, 1.0), "b": (0, 0, 1.5)}, {"post-a": ground}, surface, surface, 1.0, (1, 0, 0)))
+                self.assertEqual(bool(found), pushed, found)
+
     def test_a_published_example(self):
         """FEMA 55, a square pile of 8 in in 4.6 ft of water: 909 lb of current at the whole sqrt(g d) of 12.2 ft/s, twice ours, and a wave of
         625 lb in the edition of 2000 (example in chapter 11), the least. That of 2011 (example 8.4) takes a square pile as 1.4 times as wide:
