@@ -193,7 +193,7 @@ class States(StateCase):
                           ("  - {id: cir-99, field: breaker, is: lt, value: 15 A}\n", "no element"),
                           ("  - {id: cir-08, field: nothing, is: lt, value: 15 A}\n", "has no field"),
                           ("  - {id: cir-08, field: breaker, is: lt, value: 3 m}\n", "is a current"),
-                          ("  - {id: cir-08, field: status, is: lt, value: 15 A}\n", "compares quantities"),
+                          ("  - {id: cir-08, field: panel, is: lt, value: 15 A}\n", "compares quantities"),
                           ("  - {id: cir-08, field: id, is: eq, value: cir-08}\n", "other than `id`")):
             with self.subTest(bad=bad):
                 shutil.rmtree(self.house / "states" / "chk", ignore_errors=True)
@@ -201,7 +201,7 @@ class States(StateCase):
                 self.refused(word)
 
     def test_a_check_may_compare_plain_text_for_equality(self):
-        self.check("  - {id: cir-08, field: status, is: eq, value: new}\n")
+        self.check("  - {id: cir-08, field: panel, is: eq, value: pnl-main}\n")
         self.assertEqual(self.found(), [])
 
     def test_an_empty_checks_list_is_refused(self):
