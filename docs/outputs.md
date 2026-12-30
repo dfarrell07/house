@@ -12,11 +12,13 @@ What the tools make of the spec of a house ([spec-format.md](spec-format.md)): d
 | `make gltf [OUT=file.glb]` | a 3D model, in `build/` when `OUT` is left out |
 | `make ifc [OUT=file.ifc]` | a building model for architects' programs, likewise |
 | `.venv/bin/python -m tools.house frame --house <id>` | the posts, beams and braces as a [frame](#frame) to work out forces with |
+| `.venv/bin/python -m tools.house study --house <id> --study <name>` | how states compare under assumed loads: a [study](spec-studies.md) |
 
 They have this in common:
 
 - Each takes `HOUSE=<id>` and `STATE=<id>`, a [future state](spec-states.md) (`frame` has no `make` target yet: it
-  takes `--house` and `--state`), and refuses a spec that fails its checks. `LEVEL` may be left out when there is one level.
+  takes `--house` and `--state`; a study names its states itself), and refuses a spec that fails its checks. `LEVEL` may be left out
+  when there is one level.
 - To keep what goes to stdout: `mkdir -p build && make plan HOUSE=example > build/plan.svg`. Git ignores `build/`.
 - Sealed kinds and the inventory never appear, and nothing unmeasured is invented.
 - The same spec gives the same bytes, with no date or path in them, so a diff shows only real changes.
@@ -252,3 +254,5 @@ not meet, and a joint says how far they are apart.
 To solve it: give each material a stiffness, and each `joint` a stiff link from `to_node` to `node`, with a hinge or a spring at the end
 that stands for the fastening; where the `offset` is 0, tie the two nodes to each other. Hold the frame at the `supports`; for a pile
 also let the soil along it give. Then add the loads. Solve it for a range of what is not known, not once, and with a second program too.
+A [study](spec-studies.md) does all this, except that the soil along a pile does not give: it holds the pile as if cast in, at a depth that
+the study assumes.

@@ -1,0 +1,93 @@
+# Studies
+
+A study asks how states of a house compare under the same loads when much is only guessed: does a third post help, and does it help
+whatever the wood is like? The answer is an estimate to discuss with a structural engineer, never proof that a support is safe: it cannot
+say whether anything is strong enough or what may be taken away, and its `not_covered` and `method` list what it leaves out and simplifies.
+This is `fixtures/example/studies/deck-post.yml`. All its numbers are invented:
+
+```yaml
+schema_version: 1
+name: Third deck post
+states: [as-built, deck-post]
+assumptions:
+  - {name: stiffness, materials: [treated pine], low: 6 GPa, best: 8 GPa, high: 11 GPa, source: guess}
+  - {name: bending_limit, materials: [treated pine], low: 8 MPa, best: 12 MPa, high: 16 MPa, source: guess}
+  - {name: joint_stiffness, low: 1 kN/mm, best: 5 kN/mm, high: 10 kN/mm, source: guess}
+  - {name: fixed_depth, low: 1 m, high: 2 m, source: guess}   # the deck stands on footings, so nothing uses it yet
+loads:
+  - {kind: down, on: slab-deck, low: 0.5 kPa, best: 2 kPa, high: 4 kPa, source: "guess: the boards alone, up to a deck full of people"}
+  - {kind: push, on: slab-deck, toward: [0 deg, 90 deg, 180 deg, 270 deg], low: 1 kN, high: 3 kN, source: "guess: people who lean and sway"}
+stiff_floors:
+  - {on: slab-deck, source: "guess: boards screwed to every joist"}
+```
+
+One file for each, `studies/<slug>.yml`, which `make check` reads. It is as public as the rest: it holds no address and no compass
+direction.
+
+- `states` are [future states](spec-states.md), or `as-built`.
+- Every number is a range from `low` to `high` with a `source`: a stamp on the wood, a book, an engineer, or `guess`. `best` is
+  optional. Write the same number twice for one that is known. Nothing has a default: a state that needs an assumption the file
+  does not give gets no figures.
+- Its units, beside those of the [spec](spec-format.md#units): `Pa`, `kPa`, `MPa`, `GPa`, `psi` and `psf`; `N`, `kN` and `lbf`; `kN/m`,
+  `kN/mm` and `lbf/in`.
+- `stiffness` and `bending_limit` are of the wood or the steel, for the `materials` listed, as `material` has them in the spec.
+  `joint_stiffness` is the force that shifts the two parts of a bolted joint a certain way against each other. `fixed_depth` is how far
+  below the ground a pile is held as if cast in, which stands for the soil. A pile known to end above that depth gets no figures.
+- A load `down` is so much on each square metre of a slab (`kPa`, `psf`), or a force in all (`kN`, `lbf`) on a slab, a wall or a roof. A
+  `push` is a force in all, at half the height of what it is `on`, `toward` each direction in turn: 0 deg to the right on the plan, 90 deg
+  down the page. All loads down act together, and with them all pushes toward one direction. What a load is `on` must rest, by way of
+  its `on`, on posts and beams alone.
+- Two loads of a kind on the same element each need a `name`, such as `boards` and `people`, or a push from the left and a larger one from
+  the right.
+- `stiff_floors` keep the places where their beams rest together, as a sheet of plywood would. Without one, each beam gets its share of
+  a push and hands on none, so that braces under one side of the house help the other side too little. If in doubt, make a study
+  with and one without.
+
+```text
+.venv/bin/python -m tools.house study --house example --study deck-post
+```
+
+The answer is JSON. Look at `touches_without_a_link` first. A post put right under a beam whose `on` does not name it counts for nothing,
+so that it seems to be of no use, and for each state this lists all such parts with what in the model they touch, within the distances that
+a [link](spec-supports.md) allows:
+
+```text
+"touches_without_a_link": {"as-built": {}, "deck-post": {"post-deck-3": ["beam-deck"]}}
+```
+
+If the first does carry the second, add it to the `on` of the second; a brace names what it is fastened to in its own `ties`. If it only
+passes by, leave it. What just lies on a part is not listed, nor what only stands beside a wall, the ground beside a post or a wall
+without a `thickness`.
+
+It then says for each state between which numbers each figure lies, and at `best` (or the middle where none is given):
+
+```text
+{"figure": "largest bending stress in beam-deck", "unit": "share of the assumed limit",
+ "low": 0.0153, "best": 0.0829, "high": 0.255, "element": "beam-deck", "case": "down and push toward 0 deg"}
+```
+
+- With up to twelve ranges all combinations of their ends are solved, unless that takes too long. Otherwise it is one range at a time,
+  all low, all high, and the two that are likely the worst and the mildest: high loads with low assumptions, but a high `fixed_depth`, for a
+  pile held deeper bends more, and the reverse. The ends of a figure may then lie further out than it says. `runs` tells which it was. In
+  rare cases a figure goes below its `low` between the ends of the ranges: a load on an overhang lifts the span behind it, which bends
+  least under one of middling size.
+- The figures are the largest movement sideways and down, the largest bending stress for each kind of part and each element as a share of
+  `bending_limit` (above 1 the assumed load goes past the assumed limit), the largest force along a brace, the largest push along a post,
+  and the largest pull on a support. The largest pull and the largest sideways force where a part only rests say how hard something must be
+  held down or kept from sliding there: the model holds it, and the house may not. Each is for one place, the
+  worst, and not the sum: a beam rests on each of its posts, and along a wall about every half metre.
+- `ranking` has the order of the states for each figure, smallest first, `=` for less than 1% apart, and in how many runs. More than
+  one order means that the guesses decide it: `when`, where all combinations were solved, names the ends that go with each. That is what to
+  measure first.
+- `no_figures_because` says why a state has none: all that is `missing` or in `doubts` in its [frame](outputs.md#frame) first, but for the
+  `base` of a pile. A state that a small push, a twist or a load down would move far at the `best` numbers has none either, whatever its
+  loads: nothing holds it.
+- `not_connected` lists the posts, beams and braces that are not in the model, because no `on` or `ties` leads to them from what the loads
+  and the stiff floors are on; the ground and the footings link nothing. One that is not finished, such as a lamp post of an unknown
+  material, is no reason to refuse then, unless it is within 30 cm of what is linked, on the plan, or nobody knows where it is: somebody may
+  have forgotten a link.
+- `--verify` solves the first run and the two at the ends with OpenSees too, and refuses if the two differ by more than 0.1%. It needs
+  `.venv/bin/pip install openseespy==3.8.0.0`, once. `solved_with` and `checked_with` name the programs and their versions.
+- `--members` gives each part at the `best` numbers instead, for a 3D viewer: `parts` with their two ends in metres (z up, as in the
+  frame), and for each of `cases` how far each end `moved`, to a ten-thousandth of a millimetre, its stress from `bending` and `along` the
+  part in Pa, and which rods are `slack`.

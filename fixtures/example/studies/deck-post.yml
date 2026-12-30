@@ -1,0 +1,14 @@
+# What the third post under the deck beam does to the deck. Every number here is invented, as is the house.
+schema_version: 1
+name: Third deck post
+states: [as-built, deck-post]
+assumptions:
+  - {name: stiffness, materials: [treated pine], low: 6 GPa, best: 8 GPa, high: 11 GPa, source: guess}
+  - {name: bending_limit, materials: [treated pine], low: 8 MPa, best: 12 MPa, high: 16 MPa, source: guess}
+  - {name: joint_stiffness, low: 1 kN/mm, best: 5 kN/mm, high: 10 kN/mm, source: guess}
+  - {name: fixed_depth, low: 1 m, high: 2 m, source: guess}   # the deck stands on footings, so nothing uses it yet
+loads:
+  - {kind: down, on: slab-deck, low: 0.5 kPa, best: 2 kPa, high: 4 kPa, source: "guess: the boards alone, up to a deck full of people"}
+  - {kind: push, on: slab-deck, toward: [0 deg, 90 deg, 180 deg, 270 deg], low: 1 kN, high: 3 kN, source: "guess: people who lean and sway"}
+stiff_floors:
+  - {on: slab-deck, source: "guess: boards screwed to every joist"}
