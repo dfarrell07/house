@@ -124,6 +124,13 @@ def problems(path, kinds, sealed, present):
             check.err(spec.at(path, row), "study", f"{row['name']} is given twice for the same thing" if "kind" not in row else
                       "there is another such load on the same element: give each a `name` of its own")
         seen.add(label)
+    for name, rows in together(doc).items() if not found else ():
+        for kind in OWN:  # a wind that names no way goes all of them
+            ways = [way for row in rows if row["kind"] == kind for way in directions(row) or [None]]
+            if len(ways) > len({*ways}) or None in ways and len(ways) > 1:
+                check.err(spec.at(path, doc, "loads"), "study.loads", f"two loads of the kind {kind} go the same way "
+                          f"{f'in the case {shown_name(name)}' if name else 'without a `case`'}, where they would add up: give each a "
+                          "`case` of its own, or other ways")
     return found
 
 
