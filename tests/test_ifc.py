@@ -466,13 +466,12 @@ class Shape(Built):
                            ("[[0 m, -3 m], [4 m, -3 m], [4 m, -5 m], [2 m, -5 m], [2 m, -3.1 m]]", ""),  # it runs into itself
                            ("[[0 m, -3 m], [3 m, -3 m], [3.1 m, -3 m]]", "    bulges: [0 m, 0.05 m]\n")):  # a tight arc
             self.setUp()
-            b, wall, _ = self.north(path, more=more)
-            with mock.patch.object(walls, "apart", list):  # blocks that overlap at the bends
-                blocks, m = b.solids(wall), Model(gltf.render(self.house, KINDS))
+            b, wall, _ = self.north(path, WINDOW + "\n    status: demolish", more)  # so the model has the wall whole too
+            blocks, m = b.solids(wall), Model(gltf.render(self.house, KINDS))
             self.assertGreater(len(blocks), 1)
             low, high = m.box("wall-n-01")
             self.close(sum(b.box(wall), []), [low[0], -high[2], low[1], high[0], -low[2], high[1]])
-            self.assertAlmostEqual(b.volume(wall) - 1.2 * 1.2 * 0.14, m.volume("wall-n-01"), places=5)
+            self.assertAlmostEqual(b.volume(wall), m.volume("wall-n-01"), places=5)  # no two blocks in one place, at a bend either
 
     def test_an_opening_in_an_arc_tighter_than_the_wall_is_cut_to_the_centre(self):
         tight = "    bulges: [0.05 m]\n"

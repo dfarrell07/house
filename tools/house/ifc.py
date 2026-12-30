@@ -317,8 +317,7 @@ def _solids(wall, pieces, half, high, cover):
     tops = list(dict.fromkeys(top for _, _, top in blocks))
     if ring and (tops == [high] or high not in tops):
         return [(ring, 0.0, tops)]
-    if tops != [high]:
-        blocks = [block for _, *block in walls.apart([(None, *block) for block in blocks])]
+    blocks = [block for _, *block in walls.apart([(None, *block) for block in blocks])]  # they overlap at the bends
     if ring:
         blocks = [part for ground, low, top in blocks for part in geometry.filled(ground, [low, high], [top])]
     return [(ring, 0.0, [high])] * bool(ring) + [(polygon, 0.0 if isinstance(low, tuple) else low, [top])  # under a slope is wall too
