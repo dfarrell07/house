@@ -223,7 +223,7 @@ field with `many = true` holds a list. Add a kind or field to `schemas/kinds.tom
 | `zones` | `zn` | rooms that belong together for a `purpose`: heating, fire, a Home Assistant area (`ha_area`), a work area |
 | [`panels`](spec-panels.md) | `pnl` | a breaker panel |
 | [`circuits`](spec-panels.md) | `cir` | what one `breaker` of a panel protects |
-| [`devices`](spec-panels.md) | `dev` | what draws power: its `load` and `circuit`; [water](spec-water.md) or gas too, if it has a `supply` or `drain` |
+| [`devices`](spec-panels.md#an-appliance) | `dev` | what draws power: its `load` and `circuit`; [water](spec-water.md) or gas too, if it has a `supply` or `drain` |
 | [`equipment`](spec-water.md) | `eq` | what water or gas runs through: its `flow`, `supply` and `drain` |
 | [`pipes`](spec-water.md) | `pipe` | a stretch of pipe with one kind of water, or with gas or air |
 | [`valves`](spec-water.md) | `vlv` | what shuts a pipe off |
