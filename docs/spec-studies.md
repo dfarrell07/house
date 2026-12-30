@@ -102,7 +102,8 @@ loads:
   names it. A state that lacks what another does not gets no figures, for it would seem better than it is: `no_figures_because` says
   what to measure or to link.
 
-A storm that goes by turns the wind: one line for each step says how fast it blows then and which way. Every step is a `case` of its own.
+A storm that goes by turns the wind: one line for each step says how fast it blows then and which way. Every step is a `case` of its own:
+two winds that go the same way in one case would add up, and are refused, as are two waters.
 When the eye itself passes over, the wind comes back from the other side: `45 deg`, then `225 deg`. One speed for each step will do, for
 with more than twelve ranges a study no longer tries all combinations. The ways are those of the plan: say nowhere in the file which one is
 north, and name no real storm, for its path would tell.

@@ -15,6 +15,7 @@ class File(StudyCase):
 
     def test_what_is_wrong_is_said_at_its_line(self):
         limit = "low: 8 MPa, best: 12 MPa, high: 16 MPa, source: guess"
+        gust, flood = "kind: wind, low: 40 m/s, high: 40 m/s, terrain: sea, source: guess", "kind: water, low: 1 m, high: 1 m, waves: none, source: guess"
         for old, new, words in (
                 ("states: [as-built, deck-post]", "states: [as-built, deck-pots]", "there is no state 'deck-pots'"),
                 ("states: [as-built, deck-post]", "states: [as-built, as-built]", "'as-built' is there twice"),
@@ -59,6 +60,10 @@ class File(StudyCase):
                 ("loads:\n", "loads:\n  - {kind: down, on: slab-deck, low: 1 kPa, high: 1 kPa, source: guess}\n",
                  ":12: study: there is another such load on the same element: give each a `name`"),
                 ("kind: down,", "name: stiffness of treated pine, kind: down,", "has the `name` of an assumption"),
+                ("loads:\n", f"loads:\n  - {{name: one, {gust}}}\n  - {{name: two, toward: [0 deg], {gust}}}\n",
+                 "two loads of the kind wind go the same way without a `case`, where they would add up"),
+                ("loads:\n", f"loads:\n  - {{name: one, case: storm, toward: [0 deg], {flood}}}\n  - {{name: two, toward: [90 deg, 0 deg], {flood}}}\n",
+                 "two loads of the kind water go the same way in the case 'storm'"),
                 ("kind: down,", "kind: down, toward: [0 deg],", "a push goes `toward`"),
                 ("toward: [0 deg, 90 deg, 180 deg, 270 deg], ", "", "a push goes `toward`"),
                 ("[0 deg, 90 deg, 180 deg, 270 deg]", "[north]", "not a quantity"),
