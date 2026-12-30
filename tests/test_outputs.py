@@ -72,6 +72,13 @@ class Outputs(HouseCase):
         self.assertEqual((code, out), (1, ""))
         self.assertIn("structure.yml", err)  # what is wrong now, and not what comes of it in the state
 
+    def test_a_look_into_a_future_state_says_what_is_new_and_what_it_removes(self):
+        root = self.checkout()
+        self.assertIn("kitchen-reno (devices, new)\n", self.command("show", root, id="dev-dishwasher", state="kitchen-reno")[1])
+        self.assertIn("kitchen-reno (devices)\n", self.command("show", root, id="dev-fridge", state="kitchen-reno")[1])
+        for cmd in ("show", "refs"):
+            self.assertIn("this state removes eq-sink-kitchen", self.command(cmd, root, id="eq-sink-kitchen", state="kitchen-reno")[2])
+
     def test_the_options_reach_the_command(self):
         for cmd, (_, own) in cli.OUTPUTS.items():
             given_as = "rooms" if own == "--table" else "x"

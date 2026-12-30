@@ -42,8 +42,8 @@ Nothing is marked as new or to be demolished, in the spec or in a state: it foll
 What the state adds is `new`, what it removes is `demolish`, and all else is there and stays, also what it only changes. A state built on
 another is held against the house as built too, so what its base adds and it removes is in neither.
 
-- The checks run on what the state leaves. What goes is no longer there: what replaces it may take its place, and nothing that stays may
-  still name it.
+- The checks run on what the state leaves. What goes is no longer there: what replaces it may take its place, and nothing that
+  stays may still name it. So a wall goes with its openings, each a `remove` of its own; `make check` lists them.
 - `make plan` and `make dxf` with `STATE=id` draw what is new and, as it was, what goes, each [marked](outputs.md#floor-plans). An
   opening that goes is drawn in its wall as built, also when the state moves that wall. What a `set` resizes, moves or gives
   another form is drawn as it will be, and as new; a new name, new layers or another room marks nothing. To show the old one as
