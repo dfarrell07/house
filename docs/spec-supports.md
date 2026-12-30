@@ -109,7 +109,7 @@ deck's beam. `make state-diff` then says what it adds and which spans change:
 $ make state-diff STATE=deck-post HOUSE=example
 added	post-deck-3	posts
 added	slab-footing-3	slabs
-changed	beam-deck	on
+changed	beam-deck	on [post-deck-1, post-deck-2] -> [post-deck-1, post-deck-3, post-deck-2]
 touched	beam-deck-joists	on -> beam-deck
 touched	brace-deck-1	ties -> beam-deck
 touched	brace-deck-2	ties -> beam-deck

@@ -24,6 +24,7 @@ CHANGE_REQUIRED = CHANGE_KEYS - {"checks"}
 COMPARE = {"lt": operator.lt, "le": operator.le, "eq": operator.eq, "ge": operator.ge, "gt": operator.gt}
 OP_KEYS = {"add": {"op", "kind", "element"}, "set": {"op", "id", "expect", "to"}, "remove": {"op", "id", "expect"}}
 CONTAINERS = {"buildings", "levels"}  # everything stands in them, so `diff` never counts them as touched or touching
+SHORT = 60  # characters of a value that `diff` repeats
 LIST_INDEX = re.compile(r"\[[0-9]+\]")
 
 
@@ -316,16 +317,37 @@ def _worked_out_anew(house_dir, view, kinds):
     return out
 
 
+def _short(value):
+    """A value in a few words, or None: an outline, layers and a long text are only named."""
+    if isinstance(value, dict):
+        return None
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, list):
+        words = [_short(v) for v in value]
+        text = None if None in words else f"[{', '.join(words)}]"
+    else:
+        text = "not given" if value is None else " ".join(str(value).split())
+    return text if text is not None and len(text) <= SHORT else None
+
+
+def _change(key, *values):
+    """`field old -> new`, or only the field of what is long, or free text that may say anything."""
+    old, new = (None if key == "notes" or key.startswith("x-") else _short(v) for v in values)
+    return key if None in (old, new) else f"{key} {old} -> {new}"
+
+
 def diff(house_dir, kinds, sid, view=None):
-    """Lines `added|changed|removed<TAB>id<TAB>kind or changed fields`, comparing the state with as-built, then `_touched`, and with `view`,
+    """Lines `added|changed|removed<TAB>id<TAB>kind or what changed`, comparing the state with as-built, then `_touched`, and with `view`,
     which holds the state, what comes of it."""
     if sid in (None, AS_BUILT):
         return []
     before, after = as_built(house_dir, kinds), apply(house_dir, kinds, sid)[0]
     out = [f"added\t{e}\t{after[e][0]}" for e in sorted(after.keys() - before.keys())]
     for e in sorted(after.keys() & before.keys()):
-        if fields := _differ(before[e][1], after[e][1]):
-            out.append(f"changed\t{e}\t{', '.join(fields)}")
+        old, new = before[e][1], after[e][1]
+        if fields := _differ(old, new):
+            out.append(f"changed\t{e}\t{', '.join(_change(key, old.get(key), new.get(key)) for key in fields)}")
     out += [f"removed\t{e}\t{before[e][0]}" for e in sorted(before.keys() - after.keys())]
     out += _touched(before, after, {line.split("\t")[1] for line in out}, kinds)
     return out + (_worked_out_anew(house_dir, view, kinds) if view else [])
