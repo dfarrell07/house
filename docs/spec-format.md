@@ -91,11 +91,11 @@ A negative value is refused unless the schema allows one. The units are `mm`, `c
 
 ## Free keys
 
-A key that starts with `x-` is allowed anywhere, for what the schema does not model (`x-supplier: ...`). It is not typed, only
-scanned for sealed words, so it is no place for a private fact. Any other undeclared key is an error. A key made of a sealed word
-(`code`, `key`, `address`, `pin`: the list is `sealed_fields` in `policy.toml`), in its singular or its plural, is refused, free or
-declared: name the field for what it is (`lock_ref`, `faces`, `mount_height`, `at`). Keys are read in YAML only, so a TOML file in the
-folder of a house is refused.
+A key that starts with `x-` is allowed in any element and in `house.yml`, for what the schema does not model (`x-supplier: ...`). It
+is not typed, only scanned for sealed words, so it is no place for a private fact. Any other undeclared key is an error. A key made of
+a sealed word (`code`, `key`, `address`, `pin`: the list is `sealed_fields` in `policy.toml`), in its singular or its plural, also as in
+`x-gateCode` or `x-code2`, is refused, free or declared: name the field for what it is (`lock_ref`, `faces`, `mount_height`, `at`). Keys
+are read in YAML only, so a TOML file in the folder of a house is refused.
 
 ## Sealed kinds
 

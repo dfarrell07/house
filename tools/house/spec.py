@@ -324,14 +324,16 @@ def _singular(word):
 
 def _is_sealed_key(key, sealed):
     """A key is sealed-only when it is, or is made of, a sealed word: `address`, `street_address`, `homeaddress`. Short
-    words (lat, lon, safe) match as a whole `_`/`-` part only. A word counts in its singular and its plural, whichever is listed."""
+    words (lat, lon, safe) match as a whole part only, one that `_`, `-`, a digit or a capital ends. A word counts in its singular and its
+    plural, whichever is listed."""
     return _sealed_key(key, frozenset(sealed))
 
 
 @functools.lru_cache(maxsize=4096)
 def _sealed_key(key, sealed):
     """A house has a few dozen keys, and each stands on every element."""
-    parts = {_singular(part) for part in re.split(r"[_-]", key.lower())}
+    parts = [*re.split(r"[_-]", key), *re.findall(r"[A-Z]?[a-z]+|[A-Z]+", key)]  # safeCode and code2 hold the word too
+    parts = {_singular(part.lower()) for part in parts}
     squashed = re.sub(r"[_-]", "", key.lower())  # door-code, doorcode and door_code are one key
     for word in sealed:
         one = _singular(word)
