@@ -95,7 +95,7 @@ class Checks(WaterCase):
         self.one("pipe-drain-main.source: a drain has none")
         self.water("    source: eq-sink-kitchen\n", "")
         self.water("source: eq-water-heater", "source: rm-kitchen")
-        self.one("pipe-hot-main.source: 'rm-kitchen' must be a device or equipment")
+        self.one("pipe-hot-main.source: 'rm-kitchen' is not a dev- or eq- id")
 
     def test_a_drain_may_be_level_but_not_run_uphill(self):
         self.water("fall: 50 mm", "fall: 0 mm")
@@ -150,8 +150,8 @@ class Checks(WaterCase):
         for low, *words in (("carries: cold, into: eq-septic", "pipe-t.into: only a drain empties into something, and pipe-t carries cold"),
                             ("carries: vent, into: eq-septic", "only a drain empties into something"),
                             ("carries: drain, into: eq-septic, branch_of: pipe-sewer", "pipe-t has both `branch_of` and `into`"),
-                            ("carries: drain, into: rm-kitchen", "pipe-t.into: 'rm-kitchen' must be a device or equipment"),
-                            ("carries: drain, into: pipe-low", "pipe-t.into: 'pipe-low' must be a device or equipment"),
+                            ("carries: drain, into: rm-kitchen", "pipe-t.into: 'rm-kitchen' is not a dev- or eq- id"),
+                            ("carries: drain, into: pipe-low", "pipe-t.into: 'pipe-low' is not a dev- or eq- id"),
                             ("carries: drain, into: eq-none", "pipe-t.into: no element 'eq-none'"),
                             ("carries: gone, into: eq-septic", "pipe-t.carries")):
             with self.subTest(low):

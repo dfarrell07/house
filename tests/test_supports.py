@@ -53,7 +53,7 @@ class Links(SupportCase):
     def test_a_link_to_what_carries_nothing_is_refused(self):
         for wrong in ("rm-living", "roof-main", "fur-desk", "lv-1"):
             self.build(on=f"[post-a, {wrong}]")
-            self.one(f"beam-t.on: '{wrong}' carries nothing")
+            self.one(f"beam-t.on[1]: '{wrong}' is not a beam-, post-, slab- or wall- id")
 
     def test_a_link_elsewhere_is_refused(self):
         self.build(posts={"b": {"at": "[20.19 m, 3 m]"}})  # 4 cm from the face of the beam
@@ -414,11 +414,11 @@ class Braces(SupportCase):
     def test_a_tie_elsewhere_or_to_no_structure_is_refused(self):
         self.more("slabs", "id: slab-t, level: lv-1, form: footing, top: -1.4 m, outline: [[19 m, 0 m], [21 m, 0 m], [21 m, 1 m], [19 m, 1 m]]")
         self.more("walls", "id: wall-t, level: lv-1, path: [[19 m, 0 m], [21 m, 0 m]], thickness: 0.2 m, height: 1 m")  # down to a footing
-        for ties, words in (("[post-a, post-c]", "post-c is nowhere near it on the plan"), ("[brace-t, post-a]", "'brace-t' holds no brace: name another brace"),
-                            ("[rm-living]", "'rm-living' holds no brace"), ("[slab-t]", "slab-t is 0.35 m below it"), ("[wall-t, beam-t]", None)):
+        for ties, words in (("[post-a, post-c]", "post-c is nowhere near it on the plan"), ("[brace-t, post-a]", "names itself"),
+                            ("[rm-living]", "[0]: 'rm-living' is not a beam-, brace-, post-, slab- or wall- id"), ("[slab-t]", "slab-t is 0.35 m below it"), ("[wall-t, beam-t]", None)):
             with self.subTest(ties):
                 self.tie(ties=ties)
-                self.one(f"brace-t.ties: {words}") if words else self.fine()
+                self.one("brace-t.ties", words) if words else self.fine()
         # over the ground of post-a, but higher than its head there, though the other end is as low as its foot
         self.tie(ties="[post-a]", heights="[0.5 m, -1 m]", posts={"a": {"width": "0.1 m", "depth": "0.1 m"}})
         self.one("brace-t.ties: post-a is 0.62 m below it")
@@ -506,7 +506,7 @@ class Braces(SupportCase):
         self.one("brace-u: unknown field 'on'")
         self.tie()
         self.build(on="[post-a, post-b, brace-t]")
-        self.one("beam-t.on: 'brace-t' carries nothing")
+        self.one("beam-t.on[2]: 'brace-t' is not a beam-, post-, slab- or wall- id")
 
     def test_what_stays_is_not_tied_to_what_goes(self):
         self.tie(posts={"b": {"status": "demolish"}})

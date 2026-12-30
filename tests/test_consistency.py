@@ -495,7 +495,7 @@ class DeviceRoom(HouseCase):
 
     def test_a_device_with_its_own_problem_is_reported_once(self):
         self.fridge(device="cir-07")
-        self.one("fur-fridge.device: 'cir-07' is not a dev- or eq- element")
+        self.one("fur-fridge.device: 'cir-07' is not a dev- or eq- id")
         self.edit("structure.yml", "device: cir-07", "device: dev-fridge")
         for room in ("rm-none", "lv-1", "[rm-kitchen]"):
             with self.subTest(room=room):

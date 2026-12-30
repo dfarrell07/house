@@ -8,9 +8,9 @@ from collections import Counter, defaultdict
 from itertools import groupby
 
 from . import phase
-from .links import reach, target, turned
+from .links import reach, turned
 
-FED = {"devices": ("circuit", "circuits"), "circuits": ("panel", "panels"), "panels": ("fed_from", "circuits", "panels")}
+FED = {"devices": "circuit", "circuits": "panel", "panels": "fed_from"}  # kind -> the field that names what feeds it
 WIRED = ("circuits", "panels")  # what feeds only as long as it is fed; any other thing that feeds a panel makes its own power
 NOWHERE = {"devices": "no breaker known",
            "panels": "no breaker known further up; the main breaker of the panel itself leaves the wires that come in live"}
@@ -20,12 +20,7 @@ TRACED = {"all": "all traced", "some": "partly traced", "none": "not traced", "s
 
 def toward_street(items):
     """id -> the one next to it toward the street, in a list, for every device, circuit and panel: its load counts there."""
-    links = {}
-    for eid, (kind, data, *_) in items.items():
-        if kind in FED:
-            key, *kinds = FED[kind]
-            links[eid] = [near] if (near := target(items, data.get(key), *kinds)) else []
-    return links
+    return {eid: [near] if (near := data.get(FED[kind])) in items else [] for eid, (kind, data, *_) in items.items() if kind in FED}
 
 
 def _others(item):
@@ -46,9 +41,7 @@ def check(elements, err):
     for eid, (kind, item, f) in known.items():
         for other in _others(item):
             if other in up[eid]:
-                err(f, item, "also_fed_by", f"{eid}.also_fed_by names {other}, which `{FED[kind][0]}` names already")
-            elif elements[other][0] not in (*WIRED, "devices", "equipment"):
-                err(f, item, "also_fed_by", f"{eid}.also_fed_by: {other} must be a circuit, a panel, a device or equipment")
+                err(f, item, "also_fed_by", f"{eid}.also_fed_by names {other}, which `{FED[kind]}` names already")
             elif elements[other][0] in WIRED and eid in reach(up, other):
                 err(f, item, "also_fed_by", f"{eid}.also_fed_by: {other} is itself fed by {eid}: name the generator or battery behind it")
         if kind != "circuits":
@@ -64,8 +57,6 @@ def check(elements, err):
     for eid, (kind, item, f) in elements.items():
         if kind != "panels":
             continue
-        if item.get("fed_from") and not target(elements, item["fed_from"], *FED[kind][1:]):
-            err(f, item, "fed_from", f"{eid}.fed_from must name a panel, or the circuit of another panel that feeds it")
         spaces = item.get("spaces")
         if spaces is not None and spaces < taken[eid]:
             err(f, item, "spaces", f"{eid} has {spaces} spaces but its circuits take {taken[eid]} (a tandem slot counts as two)")

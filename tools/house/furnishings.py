@@ -166,10 +166,7 @@ def check(eid, item, f, elements, err):
                               "correct one, or name another product")
     if item.get("on") is not None:
         _check_stack(eid, item, f, elements, err)
-    linked, linked_to = elements[item["device"]][:2] if item.get("device") is not None else (None, {})
-    if linked not in (None, "devices", "equipment"):
-        err(f, item, "device", f"{eid}.device: {shown_id(item['device'])} is not a dev- or eq- element")
-        linked_to = {}
+    linked_to = elements[item["device"]][1] if item.get("device") is not None else {}
     for key, values in zip(("width", "depth"), zip(*own_outline(item) or [], strict=True), strict=False):
         stated = size(item, elements, key)
         if abs(max(values) + min(values)) > PRODUCT_SLACK_M:

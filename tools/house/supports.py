@@ -7,10 +7,8 @@ import math
 
 from . import geometry, phase, roofs, slabs, units, walls
 from .links import reach, turned
-from .redact import shown_id
 
-CARRIERS = ("beams", "posts", "slabs", "walls")
-CARRIED = (*CARRIERS, "roofs")
+CARRIED = ("beams", "posts", "slabs", "walls", "roofs")
 LINKS = {**dict.fromkeys(CARRIED, "on"), "braces": "ties"}  # the field that names what an element rests on or, a brace, is fastened to
 MOST = 200  # beams in a row
 NEAR_M = 0.05  # a joist in a hanger ends at the face of its beam, and both are read off a tape
@@ -36,10 +34,9 @@ def section(item):
 
 
 def _on(eid, elements, key="on"):
-    """What carries an element, or with `ties` what a brace is fastened to, as far as that is there and can."""
+    """What carries an element, or with `ties` what a brace is fastened to, as far as that is there."""
     kind, item, *_ = elements[eid]
-    named, able = item.get(key) if LINKS.get(kind) == key else None, (*CARRIERS, "braces") if key == "ties" else CARRIERS
-    return [to for to in named or [] if elements.get(to, (None,))[0] in able]
+    return [to for to in item.get(key) or [] if to in elements] if LINKS.get(kind) == key else []
 
 
 def _floor(item, elements):
@@ -519,16 +516,15 @@ def _post(eid, item, f, elements, err):
 
 
 def check(elements, err):
-    """What a link names can carry something or hold a brace and is where the element is, and the sizes of a post, a beam or a brace do not
-    exclude each other. Links that loop back are reported by the caller."""
+    """What a link names is where the element is, and the sizes of a post, a beam or a brace do not exclude each other. Links that
+    loop back are reported by the caller."""
     for eid, (kind, item, f) in elements.items():
         key = LINKS.get(kind)
         for to in item.get(key) or []:
-            if to in _on(eid, elements, key) and (key, to) != ("ties", eid):
+            if to != eid:
                 _touches(eid, to, key, elements, err)
-            else:
-                cannot = "holds no brace: name another brace," if key == "ties" else "carries nothing: name"
-                err(f, item, key, f"{eid}.{key}: {shown_id(to)} {cannot} a beam, a post, a slab or a wall")
+            elif key == "ties":  # an `on` that loops back is reported by the caller
+                err(f, item, key, f"{eid}.{key} names itself: name what it is fastened to")
         if kind in ("beams", "braces"):
             _straight(eid, kind, item, f, err)
         if kind == "braces" and item.get("heights") is not None and len(item["heights"]) != 2:
