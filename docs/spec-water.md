@@ -75,7 +75,8 @@ valves:
   `make show` of anything that drains through it then says which circuit it needs, and of that circuit what cannot drain while it is
   off. Without a `rise` it does not say so, since a waste disposal has a circuit too and drains without it.
 - A vent lets air into the drains. Its `branch_of` is the drain or the other vent it branches off, or its `source` the pit or tank it
-  comes out of.
+  comes out of. Vents that are tied together further up each name the drain they rise from, not the vent they join, or `make show`
+  misses the vent of that drain.
 - Gas pipes have valves of their own. What burns gas names its gas pipe in `supply`, beside its water pipes, and `make show` gives the
   valves of each apart.
 - `make check` refuses an `into` that is not on a drain, stands beside a `branch_of` or names something else than a device or
