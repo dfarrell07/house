@@ -938,6 +938,22 @@ class Cases(StudyCase):
             with mock.patch.object(studies, "ALL", -1):
                 self.assertNotIn("also tried", self.pair_with(*loads)["runs"]["how"])
 
+    def test_a_beam_on_the_ground_gets_the_pull_of_a_support_and_of_what_only_rests(self):
+        """A beam of 2 m on a footing, held down at its two ends and resting on them: the pull is that of both."""
+        self.more("slabs", "id: slab-pad, level: lv-1, form: footing, top: 0 m, thickness: 0.3 m, outline: [[19 m, -1 m], [23 m, -1 m], [23 m, 3 m], [19 m, 3 m]]",
+                  "id: slab-t, level: lv-1, form: floor, top: 0.3 m, thickness: 0.1 m, on: [beam-t], outline: [[20 m, 0 m], [22 m, 0 m], [22 m, 2 m], [20 m, 2 m]]")
+        self.more("beams", "id: beam-t, level: lv-1, path: [[20 m, 1 m], [22 m, 1 m]], width: 0.1 m, height: 0.2 m, top: 0.2 m, on: [slab-pad], "
+                           "material: treated pine")
+        self.fine()
+        self.study(*self.NARROW[:2], ("low: 8 MPa, best: 12 MPa, high: 16 MPa", "low: 12 MPa, high: 12 MPa"), ("low: 1 m, high: 2 m", "low: 1 m, high: 1 m"),
+                   ("on: slab-deck, source", "on: slab-t, source"), ("states: [as-built, deck-post]", "states: [as-built]"))
+        text = self.file.read_text()
+        self.file.write_text(text[:text.index("loads:")] + f"loads:\n  - {{{self.SUCTION.replace('30 kN', '4 kN')}, source: guess}}\n"
+                             + text[text.index("stiff_floors:"):])
+        found = self.found(self.answer())
+        self.assertGreater(found[self.PULL]["best"], 0.5)
+        self.assertAlmostEqual(found[self.HELD]["best"], found[self.PULL]["best"], 6)
+
     PINE, BLOCK = "name: density, materials: [treated pine], low: 500 kg/m3, high: 500 kg/m3", "name: density, of: [slab-t], low: 2400 kg/m3, high: 2400 kg/m3"
 
     def test_the_weight_of_a_block_against_a_load_up(self):
