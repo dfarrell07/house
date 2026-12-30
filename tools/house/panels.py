@@ -58,8 +58,14 @@ def check(elements, err):
         if kind != "panels":
             continue
         spaces = item.get("spaces")
-        if spaces is not None and spaces < taken[eid]:
+        if spaces is None:
+            continue
+        if spaces < taken[eid]:
             err(f, item, "spaces", f"{eid} has {spaces} spaces but its circuits take {taken[eid]} (a tandem slot counts as two)")
+        for cid in on.get(eid, []):
+            if (last := max((n for n, _ in _halves(*known[cid][1].get("slots") or [])), default=0)) > spaces:
+                err(known[cid][2], known[cid][1], "slots", f"{cid}.slots names slot {last}, but {eid} has {spaces} spaces: correct one, "
+                                                           "or leave `spaces` out if its numbers do not begin at 1")
 
 
 def _halves(*slots):
