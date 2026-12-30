@@ -17,6 +17,7 @@ You need Python 3.12 or newer and git; the sealed part also needs `brew install 
 make install                               # the environment and the git hooks
 make help                                  # every target; "(owner)" marks those that agents never run
 make gate                                  # every check: run it before each commit
+.venv/bin/python -m unittest discover -s tests -p test_roofs.py   # one test module; `make test` runs them all
 make show ID=rm-kitchen HOUSE=example      # one element of the fictional house
 mkdir -p build && make plan HOUSE=example > build/plan.svg   # and its floor plan
 ```
