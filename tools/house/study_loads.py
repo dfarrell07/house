@@ -245,7 +245,7 @@ class State:
                            key=lambda one: flood.crest(*one))
         top, high = flood.crest(depth, waves), low - self.bed
         self.clear = {"lowest": eid, "unit": "m", "above_the_ground": short(high, 4), "above_the_water": short(high - top, 4)}
-        if top >= high:
+        if top >= high - geometry.NOISE_M:  # as high as the underside, whatever the floats make of the datum
             self.why.append(f"water {depth:.2f} m deep reaches {top:.2f} m above the ground{' with its waves' * (waves == 'breaking')}, "
                             f"and {eid} is only {high:.2f} m above it: it hits the house itself, which is far worse than anything counted "
                             f"here. That begins at a depth of {high / flood.crest(1.0, waves):.2f} m")
