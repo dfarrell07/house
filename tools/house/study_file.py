@@ -151,7 +151,8 @@ def _entry(check, row, label):
     if [eid for eid in row.get("of", []) if check.elements[eid][0] not in SOLID]:
         check.err(where, label, "is `of` slabs, walls and roofs; all else has a `material`")
     if "kind" in row:
-        if row["kind"] != "wind" and (row["kind"] in ("push", "water")) != bool(row.get("toward")):
+        goes = row["kind"] in ("push", "water")
+        if row["kind"] != "wind" and goes != (bool(row.get("toward")) if goes else "toward" in row):  # even an empty list is none
             check.err(where, label, f"{'water' if row['kind'] == 'water' else 'a push'} goes `toward` some directions, 0 deg to the right "
                                     "on the plan and 90 deg down it; a load down or up does not")
         elif len(directions(row)) < len(row.get("toward", [])):
