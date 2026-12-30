@@ -10,7 +10,7 @@ from bisect import bisect
 from itertools import accumulate, pairwise, product
 from pathlib import Path
 
-from . import flood, frame, geometry, quantities, query, solve, spec, states, supports, units, wind
+from . import flood, frame, gaps, geometry, quantities, query, solve, spec, states, supports, units, wind
 from .frame import dot, less
 from .links import reach
 from .redact import shown_id, shown_name
@@ -417,6 +417,7 @@ class _State:
         view = states.derived_house(house_dir, kinds, sealed, sid)
         whole, elements = frame.build(view, kinds), query.plain_index(view, kinds)
         self.frame, apart, self.touching = _cut(whole, lying, elements)
+        self.gaps = gaps.braced(elements, _buildings(doc, elements))
         self.about = {k: whole[k] for k in ("missing", "doubts", "left_out", "demolish")} | {"not_connected": apart}
         self.why = [f"{eid}: {what}" for eid, what in _unfinished(self.frame)]
         self.weighs, self.solids, self.look = any(row["kind"] == "weight" for row in doc["loads"]), {}, []
@@ -1025,6 +1026,7 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
            **({"measure_first": _measure_first(results, runs, [one for one, row in _labels(doc) if one in wide and "kind" not in row])}
               if results and not every and not members else {}),
            "touches_without_a_link": {s: state.touching for s, state in held.items()},
+           **({"gaps_with_braces": {s: state.gaps for s, state in held.items()}} if any(state.gaps for state in held.values()) else {}),
            **dict(zip(("not_covered", "method"), _said(doc), strict=True)), "solved_with": solve.OWN.name,
            "checked_with": second.name if second and results else None, **_listed(doc, given, used), "cases": list(_cases(doc)),
            "states": {}}

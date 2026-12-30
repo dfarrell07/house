@@ -154,6 +154,12 @@ If the first does carry the second, add it to the `on` of the second; a brace na
 passes by, leave it. What just lies on a part is not listed, nor what only stands beside a wall, the ground beside a post or a wall
 without a `thickness`.
 
+`gaps_with_braces` is the room that each state leaves: every gap between two neighbouring posts with a brace in it, how wide it is, the
+`least_height_m` anywhere on the way (near 0 where a brace starts at the ground, whatever the room under its middle), and the
+`walkable_width_m`, the widest stretch with 2 m to walk upright under braces and beams. A gap that a state does not list has no brace in
+it. It counts posts, beams, braces and the ground; walls, stairs and what is stored there are not looked at. A brace up to 0.3 m beside
+the posts is in their gap.
+
 It then says for each state between which numbers each figure lies, and at `best` (or the middle where none is given):
 
 ```text
