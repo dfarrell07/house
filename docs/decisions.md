@@ -82,3 +82,7 @@ Owner choices a future agent should not undo without a new request, oldest first
   this and told the house agent to merge PRs 48 to 52; the second owner was not asked.
 - 2026-12-29: The repository owner's approval alone is enough for a protected change (owner decision 2: B); it no longer waits for
   the second owner. Agents still never approve one. The keys, who can open the sealed data, and decisions 3 and 5 are unchanged.
+- 2026-12-30: Studies compare states under loads and assumptions written as ranges with a source. A small solver of our own works them out,
+  so that everyone gets the same bytes and CI tests what is used; `--verify` holds it against OpenSees, which is installed by hand. No
+  number has a default, a state whose frame is incomplete or that nothing holds gets no figures, and an answer is an estimate to discuss
+  with a structural engineer, never proof that a support is safe.

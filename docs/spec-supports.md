@@ -92,7 +92,7 @@ braces tied to it: brace-deck-1
 It ends with what is still to be measured. None of this says that a support or a brace is strong enough or may be taken away, least
 of all against wind, water or ground that gives way: that is for a structural engineer. They start from these sizes, and also need
 the kind and grade of the wood, its condition, how the parts are fastened, the soil and the loads. For their programs there is the
-[frame](outputs.md#frame).
+[frame](outputs.md#frame), and a [study](spec-studies.md) compares states under assumed numbers.
 
 ## Ways to make it stronger
 

@@ -11,6 +11,7 @@ from fractions import Fraction
 
 from .redact import shown_value
 
+LBF = Fraction(44482216152605, 10**13)  # the weight of a pound, in N
 # unit -> (dimension, factor to the SI base unit as an exact fraction); temperature also has an offset (_OFFSET)
 UNITS = {
     "mm": ("length", Fraction(1, 1000)),
@@ -31,7 +32,16 @@ UNITS = {
     "Pa": ("pressure", Fraction(1)),
     "kPa": ("pressure", Fraction(1000)),
     "bar": ("pressure", Fraction(100000)),
-    "psi": ("pressure", Fraction(44482216152605, 10**13) / Fraction(254, 10000) ** 2),
+    "MPa": ("pressure", Fraction(10**6)),
+    "GPa": ("pressure", Fraction(10**9)),
+    "psi": ("pressure", LBF / Fraction(254, 10000) ** 2),
+    "psf": ("pressure", LBF / Fraction(3048, 10000) ** 2),
+    "N": ("force", Fraction(1)),
+    "kN": ("force", Fraction(1000)),
+    "lbf": ("force", LBF),
+    "kN/m": ("stiffness", Fraction(1000)),  # force for each length that something gives
+    "kN/mm": ("stiffness", Fraction(10**6)),
+    "lbf/in": ("stiffness", LBF / Fraction(254, 10000)),
     "L": ("volume", Fraction(1, 1000)),
     "m3": ("volume", Fraction(1)),
     "gal": ("volume", Fraction(3785411784, 10**12)),

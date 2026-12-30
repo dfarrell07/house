@@ -24,6 +24,7 @@ from . import (
     query,
     spec,
     states,
+    studies,
     unmeasured,
     words,
 )
@@ -95,7 +96,8 @@ def check(root, only=None, git_root=None):
         problems.append("check --house: no such house")
     for h in chosen:
         found = spec.validate_house(h, kinds, sealed)
-        problems += found or states.validate_states(h, kinds, sealed)  # states apply to a valid as-built spec only
+        # states apply to a valid as-built spec only, and studies to valid states
+        problems += found or states.validate_states(h, kinds, sealed) or studies.validate_studies(h, kinds, sealed)
         if h.parent.name == "fixtures" and (h / "inventory").is_dir() and not found:  # the one plain inventory there may be
             try:
                 problems += inventory.problems(h, kinds, inventory.load(h))
@@ -150,6 +152,16 @@ def _write(house, kinds, args, root):
     return 0
 
 
+def _study(house, kinds, args, root):
+    """The answer of a study, on a house whose spec and states pass their checks."""
+    sealed = _sealed_fields(policy.load(root / "policy.toml"))
+    if problems := spec.validate_house(house, kinds, sealed) or states.validate_states(house, kinds, sealed):
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    sys.stdout.write(studies.render(house, kinds, sealed, args.study, args.members, args.verify))
+    return 0
+
+
 def _refused(e):
     print(f"error: {e}", file=sys.stderr)
     return 1
@@ -161,6 +173,8 @@ def run_query(args, root=ROOT):
         house, kinds, code = query.find_house(root, args.house), _kinds(root), 0
         if args.cmd in OUTPUTS:
             return _write(house, kinds, args, root)
+        if args.cmd == "study":
+            return _study(house, kinds, args, root)
         if args.cmd == "show":
             lines = [query.show(house, kinds, args.id)]
         elif args.cmd == "refs":
@@ -249,6 +263,10 @@ def main(argv=None):
         c.add_argument("--state", required=name == "state-diff")
         if option:
             c.add_argument(option, **({"required": True, "choices": quantities.TABLES} if option == "--table" else {}))
+    c = command("study", "compare states of a house under the same loads, as JSON on stdout (never proof that a support is safe)")
+    c.add_argument("--study", required=True, help="the name of a file in studies/, without .yml")
+    c.add_argument("--members", action="store_true", help="how each part moves and bends under the best numbers, for a 3D viewer")
+    c.add_argument("--verify", action="store_true", help="solve a part of the runs with OpenSees too, and refuse if the two differ")
     inventory.add_parser(sub)
     command("words", "the untracked private-word list: create it, or screen files and history", run=run_words).add_argument(
         "action", choices=("init", "check"))

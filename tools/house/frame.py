@@ -29,12 +29,12 @@ class _Line:
 
     def nearest(self, p):
         """How far along it is nearest to a point."""
-        return min(max(_dot(_less(p, self.start), _less(self.end, self.start)) / self.long, 0.0), self.long)
+        return min(max(dot(less(p, self.start), less(self.end, self.start)) / self.long, 0.0), self.long)
 
     def passes(self, other):
         """How far along it is nearest to another line; None where the two run side by side, less than 1 cm out of line."""
-        u, v, w = _less(self.end, self.start), _less(other.end, other.start), _less(self.start, other.start)
-        a, b, c, d, e = _dot(u, u), _dot(u, v), _dot(v, v), _dot(u, w), _dot(v, w)
+        u, v, w = less(self.end, self.start), less(other.end, other.start), less(self.start, other.start)
+        a, b, c, d, e = dot(u, u), dot(u, v), dot(v, v), dot(u, w), dot(v, w)
         if (slant := a * c - b * b) < supports.GAP_M**2 * max(a, c):
             return None
         there = (b * min(max((b * e - c * d) / slant, 0.0), 1.0) + e) / c
@@ -61,11 +61,11 @@ class _Line:
         return kept, which
 
 
-def _less(p, q):
+def less(p, q):
     return [a - b for a, b in zip(p, q, strict=True)]
 
 
-def _dot(p, q):
+def dot(p, q):
     return sum(a * b for a, b in zip(p, q, strict=True))
 
 
@@ -123,7 +123,7 @@ def _size(item, key):
 def _section(kind, item, line):
     """The width lies along `across`, the depth square to it and to the length: of a beam that is its height."""
     if kind != "posts":
-        dx, dy, _ = _less(line.end, line.start)
+        dx, dy, _ = less(line.end, line.start)
         across = -dy / math.hypot(dx, dy), dx / math.hypot(dx, dy), 0.0
     else:
         turn = math.radians(geometry.rotation(item))
@@ -234,7 +234,7 @@ def _drawn(lines, joints, ends, elements):
     out = []
     for eid, line, at, to, other, there, how in joints:
         a, b = node[line, at], node[other, there]
-        out.append({"of": eid, "node": a, "to": to, "to_node": b, "offset": list(map(geometry.micro, _less(where[a], where[b]))), **how})
+        out.append({"of": eid, "node": a, "to": to, "to_node": b, "offset": list(map(geometry.micro, less(where[a], where[b]))), **how})
     return {"nodes": nodes, "members": members, "joints": out,
             "supports": [{"node": node[line, at], **_end(eid, to, line.point(at), elements), **how} for eid, line, at, to, how in ends]}
 

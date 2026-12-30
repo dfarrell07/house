@@ -32,7 +32,10 @@ class Units(unittest.TestCase):
             "volume": {"m3": 1, "L": Fraction(1, 1000), "gal": 231 * si("1 in") ** 3},
             "flow": {"L/min": si("1 L") / 60, "gpm": si("1 gal") / 60},
             "mass": {"kg": 1, "lb": Fraction("0.45359237")},
-            "pressure": {"Pa": 1, "kPa": 1000, "bar": 100000, "psi": si("1 lb") * Fraction("9.80665") / si("1 in") ** 2},
+            "pressure": {"Pa": 1, "kPa": 1000, "MPa": 10**6, "GPa": 10**9, "bar": 100000, "psi": si("1 lbf") / si("1 in") ** 2,
+                         "psf": si("1 lbf") / si("1 ft") ** 2},
+            "force": {"N": 1, "kN": 1000, "lbf": si("1 lb") * Fraction("9.80665")},
+            "stiffness": {"kN/m": 1000, "kN/mm": 10**6, "lbf/in": si("1 lbf") / si("1 in")},
             "current": {"A": 1}, "voltage": {"V": 1}, "power": {"W": 1, "kW": 1000}, "apparent_power": {"VA": 1, "kVA": 1000}, "angle": {"deg": 1},
             "temperature": {"K": 1, "degC": 1 + Fraction("273.15"), "degF": (1 + Fraction("459.67")) / Fraction("1.8")}}
         self.assertEqual({dim: {unit: si(f"1 {unit}") for unit, (its, _) in units.UNITS.items() if its == dim} for dim in units.DIMENSIONS}, defined)
@@ -231,6 +234,7 @@ class WholeCheck(HouseCase):
     def setUp(self):
         super().setUp()
         shutil.rmtree(self.house / "states")  # they take the longest
+        shutil.rmtree(self.house / "studies")  # of those states
         self.root = self.checkout()
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
 

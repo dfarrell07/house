@@ -13,6 +13,7 @@ read when you write that:
 - [spec-panels.md](spec-panels.md): breaker panels and circuits, and what to turn off
 - [spec-water.md](spec-water.md): pipes, valves, drains, vents and gas
 - [spec-states.md](spec-states.md): plans for later, as changes to the spec
+- [spec-studies.md](spec-studies.md): how states compare under assumed loads
 - [spec-inventory.md](spec-inventory.md): what is stored where
 
 What the tools make of a spec, from drawings and models to tables, is in [outputs.md](outputs.md).
@@ -86,7 +87,7 @@ invent a key.
 A size is text, `<number> <unit>`, of the dimension its field has: `height: 8 ft`, `breaker: 20 A`, `diameter: 1 1/2 in`. It is
 one number and one unit: 6 ft 8 in is `80 in`, and a decimal has a point (`2.4 m`). It stays as written and is converted exactly.
 A negative value is refused unless the schema allows one. The units are `mm`, `cm`, `m`, `in` and `ft`; `m2` and `ft2`; `deg`;
-`A`; `V`; `W` and `kW`; `L/min` and `gpm`.
+`A`; `V`; `W` and `kW`; `L/min` and `gpm`. A [study](spec-studies.md) has units of force and pressure too.
 
 ## Free keys
 

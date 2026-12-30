@@ -1,0 +1,484 @@
+"""The frame of a house (tools/house/frame.py) with numbers put in, as bars and links, and what works out how it moves.
+
+Metres, newtons and radians. `assemble` makes the model and `settled` solves it with a `Solver`, whose `solve` is a function (model, loads)
+that gives the six movements of every node and the twelve forces at the ends of every bar, in the bar's own directions: `OWN`, which needs
+nothing but Python, or `opensees()`, a program of others to hold it against. Bars bend as in the textbook, without shear or buckling, and
+movements are taken to be small."""
+
+import atexit
+import importlib
+import math
+import os
+from functools import lru_cache, partial
+from heapq import heapify, heappop, heappush
+from importlib import metadata
+from itertools import pairwise
+from typing import Any, NamedTuple
+
+from .frame import dot, less
+
+BAR_M = 0.5  # no bar is longer, so that a sag shows between two joints
+FIRM = 1e11, 1e10  # N/m and N m/rad of what does not give: a hundred times a thick pile, and no more, or the digits run out
+TWIST = 16  # wood is about this much softer in shear than along the grain
+SLACK = 1e-8  # what is left of the resistance of a rod that is pushed, along its length; it stays as stiff as it was against bending
+FAR_M = 0.5  # a frame that moves farther has nothing that holds it, or is past what sums on small movements can say
+AWAY = f"it would move more than {FAR_M} m, so nothing in the model holds it that way, or far too little"
+PUSH_N = 10.0  # on every node, to see whether anything holds the frame
+SOFT = 1.0  # N/m at every node then: next to nothing, but what nothing else holds runs away against it instead of having no solution
+ROUNDS = 30
+BARS = 20_000
+OPENSEES = "3.8.0.0"
+
+
+class Unsolved(ValueError):
+    """Why a frame gets no figures."""
+
+
+class NotInstalled(ValueError):
+    """OpenSees is not there."""
+
+
+class Solver(NamedTuple):
+    name: str  # and its version
+    solve: Any
+
+
+class Bar(NamedTuple):
+    name: str
+    of: str
+    line: int
+    kind: str
+    material: str
+    pulls_only: bool
+    a: str  # its two nodes
+    b: str
+    section: tuple  # shape, the width along `across`, the depth square to it
+    across: tuple
+    stiff: float = 0.0
+    slack: bool = False
+
+
+class Link(NamedTuple):
+    """Holds node `b` to node `a`, by a rigid arm where they are apart and a spring at `b`; it is alike all round its `axis`."""
+    a: str
+    b: str
+    axis: tuple
+    shift: tuple  # N/m along the axis and across it
+    turn: tuple  # N m/rad about the axis and across it
+    of: str = ""
+    ends: bool = False  # the frame ends there, on something that does not move
+    rests: bool = False  # `b` lies on it and is not fastened
+
+
+class Model(NamedTuple):
+    at: dict  # node -> place
+    held: dict  # node -> which of its six movements are 0
+    bars: list
+    links: list
+
+
+class Loads(NamedTuple):
+    nodes: dict  # node -> force and moment
+    bars: dict  # name of a bar -> force on each metre of it
+
+
+def cross(p, q):
+    return p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]
+
+
+def unit(p):
+    long = math.hypot(*p)
+    return tuple(v / long for v in p)
+
+
+def axes(bar, at):
+    """The three directions of a bar: along it, the way its depth goes, and across."""
+    along = unit(less(at[bar.b], at[bar.a]))
+    return along, cross(bar.across, along), bar.across
+
+
+def grip(bar):
+    """The force along a bar for each unit of strain."""
+    return bar.stiff * area(bar.section)[0] * (SLACK if bar.slack else 1.0)
+
+
+def area(section):
+    """(area, resistance to twisting, to bending about `across` and about the depth) of a rectangle or an ellipse."""
+    shape, wide, deep = section
+    small, large = sorted((wide, deep))
+    if shape == "round":
+        return math.pi * wide * deep / 4, math.pi * (wide * deep) ** 3 / 16 / (wide**2 + deep**2), *(
+            math.pi * a * b**3 / 64 for a, b in ((wide, deep), (deep, wide)))
+    twist = large * small**3 * (1 / 3 - 0.21 * small / large * (1 - small**4 / large**4 / 12))
+    return wide * deep, twist, wide * deep**3 / 12, deep * wide**3 / 12
+
+
+def needs(frame):
+    """The assumptions a frame cannot do without, as (name, material or None)."""
+    found = {("stiffness", m["material"]) for m in frame["members"]}
+    found |= {("bending_limit", m["material"]) for m in frame["members"] if not m["pulls_only"]}
+    found |= {("joint_stiffness", None) for j in frame["joints"] + frame["supports"] if j["how"] in ("tied", "beside")}
+    return found | {("fixed_depth", None) for s in frame["supports"] if _driven(s)}
+
+
+def _driven(support):
+    """Whether it is the ground around a pile."""
+    return support["on"] is None and support["form"] == "pile"
+
+
+def _loose(support, paths):
+    """Why the place where a frame ends is no fixed point, or None. `paths` is what each slab and wall is on, and its form."""
+    todo, known = [support["on"]], {eid: (p["on"], p["form"]) for eid, p in paths.items()}
+    if support["on"] is None:
+        return None if _driven(support) else f"nothing says what carries {support['of']}"
+    for eid in todo:
+        on, form = known.get(eid, ((), "part"))
+        if form == "part":
+            return f"{support['of']} is on {support['on']}, which {eid} carries: the frame does not go on below that"
+        if not on and form not in ("ground", "footing") and not eid.startswith("wall-"):  # a wall on nothing begins at the ground
+            return f"nothing says what carries {eid}"
+        todo += [e for e in on if e not in todo]
+    return None if support["how"] else f"how {support['of']} meets {support['on']} is not known: a height is missing"
+
+
+def _planted(frame, at, depth):
+    """The members of the frame with each pile ending `depth` below the ground, whether it is known to go farther down or not."""
+    members = {m["id"]: m for m in frame["members"]}
+    for s in filter(_driven, frame["supports"]):
+        eid, foot, ground = s["of"], s["node"], s["ground"]
+        end = f"{eid}:held"
+        own = [m for m in frame["members"] if m["of"] == eid]
+        at[end] = *at[foot][:2], ground - depth
+        if s["base"] is None:
+            members = {f"{eid}/0": {**own[0], "id": f"{eid}/0", "from": end, "to": foot}, **members}  # from the foot up
+            continue
+        if s["in_ground"] < depth:
+            raise Unsolved(f"{eid} goes {s['in_ground']:.2f} m into the ground, less than the fixed_depth of {depth:.2f} m")
+        if at[own[0]["to"]][2] <= at[end][2] or any(foot in (j["node"], j["to_node"]) for j in frame["joints"]):
+            raise Unsolved(f"something is fastened to {eid} deeper in the ground than the fixed_depth of {depth:.2f} m")
+        members[own[0]["id"]] = {**own[0], "from": end}
+        del at[foot]
+    return members.values()
+
+
+def _bars(members, at, stiffness):
+    """Each stretch of the frame, cut where it is longer than `BAR_M`."""
+    out = []
+    for m in members:
+        a, b, s = at[m["from"]], at[m["to"]], m["section"]
+        parts = math.ceil(math.dist(a, b) / BAR_M - 1e-9)
+        if len(out) + parts > BARS:
+            raise Unsolved(f"it has more than {BARS} pieces of {BAR_M} m")
+        names = [m["from"], *(f"{m['id']}@{k}" for k in range(1, parts)), m["to"]]
+        at |= {name: tuple(p + (q - p) * k / parts for p, q in zip(a, b, strict=True)) for k, name in enumerate(names[1:-1], 1)}
+        # square to the bar to the last digit, which the micrometres of the frame are not
+        along = unit(less(b, a))
+        across = unit(less(s["across"], [v * dot(s["across"], along) for v in along]))
+        out += [Bar(m["id"] if parts == 1 else f"{m['id']}.{k}", m["of"], m["line"], m["kind"], m["material"], m["pulls_only"], one, two,
+                    (s["shape"], s["width"], s["depth"]), across, stiffness.get(m["material"], 0.0))
+                for k, (one, two) in enumerate(pairwise(names), 1)]
+    return out
+
+
+def assemble(frame, stiffness, joint=0.0, depth=0.0, floors=()):
+    """The model of a frame. `stiffness` is by material; `joint` how much a fastening gives, in N/m; `depth` how far below the ground a
+    pile is held as if cast in; `floors` the nodes that each stiff floor holds together, by its id.
+
+    A part that rests on another keeps its place on it, and one beside it, or a brace, gives by its fastening. All may tip there as on a
+    pin and none can roll over its own length. A part that rests is held down too, so that `hold` can say where that is asked of it."""
+    paths = {p["element"]: p for p in frame["load_paths"]}
+    for why in filter(None, (_loose(s, paths) for s in frame["supports"])):
+        raise Unsolved(why)
+    for x in frame["joints"]:
+        if x["how"] is None:
+            raise Unsolved(f"how {x['of']} meets {x['to']} is not known: a height is missing")
+    at = {n["id"]: (n["x"], n["y"], n["z"]) for n in frame["nodes"]}
+    ends = {(m["of"], n): (at[m["from"]], at[m["to"]]) for m in frame["members"] for n in (m["from"], m["to"])}
+    bars, held, links = _bars(_planted(frame, at, depth), at, stiffness), {}, []
+
+    def link(x, a, b, last):
+        give = joint if x["how"] in ("tied", "beside") else FIRM[0]
+        links.append(Link(a, b, unit(less(*ends[x["of"], b][::-1])), (give, give), (FIRM[1], 0.0), x["of"], last, x["how"] == "rests"))
+
+    for x in frame["joints"]:
+        link(x, x["to_node"], x["node"], False)
+    for x in frame["supports"]:
+        node = f"{x['of']}:held" if _driven(x) else x["node"]
+        ground = f"{node}|ground"
+        at[ground], held[ground] = at[node], (1,) * 6
+        if _driven(x):
+            links.append(Link(ground, node, (0.0, 0.0, 1.0), (FIRM[0],) * 2, (FIRM[1],) * 2, x["of"], ends=True))
+        else:
+            link(x, ground, node, True)
+    for floor, nodes in floors:
+        if len({at[n][:2] for n in nodes}) < 2:
+            raise Unsolved(f"{floor} rests on one place only, so it cannot be taken as stiff")
+        plate = f"{floor}|plate"
+        at[plate], held[plate] = tuple(sum(at[n][k] for n in nodes) / len(nodes) for k in range(3)), (0, 0, 1, 1, 1, 0)
+        links += [Link(plate, n, (0.0, 0.0, 1.0), (0.0, FIRM[0]), (0.0, 0.0), floor) for n in nodes]
+    return Model(at, held, bars, links)
+
+
+def _square(axis):
+    """Two directions square to an axis and to each other."""
+    one = unit(cross((0.0, 0.0, 1.0) if abs(axis[2]) < 0.9 else (1.0, 0.0, 0.0), axis))
+    return one, cross(axis, one)
+
+
+def _springs(a, b, there, ways, shift, turn):
+    """Six springs between nodes at `a` and `b` that meet `there`, on a rigid arm from each: (stiffness, how far it stretches for each of
+    the twelve movements), three that shift along `ways` and three that turn about them."""
+    out, (p, q) = [], (less(there, a), less(there, b))
+    for way, k in zip(ways, shift, strict=True):
+        out.append((k, (*(-v for v in way), *cross(way, p), *way, *cross(q, way))))
+    return out + [(k, (0.0, 0.0, 0.0, *(-v for v in way), 0.0, 0.0, 0.0, *way)) for way, k in zip(ways, turn, strict=True)]
+
+
+def _of_link(link, at):
+    (along, side), (roll, tip) = link.shift, link.turn
+    return _springs(at[link.a], at[link.b], at[link.b], (link.axis, *_square(link.axis)), (along, side, side), (roll, tip, tip))
+
+
+def _of_bar(bar, at):
+    """A bar bends as if it were stiff but for six springs in its middle."""
+    _, twist, deep, wide = area(bar.section)
+    a, b = at[bar.a], at[bar.b]
+    long, middle = math.dist(a, b), [(p + q) / 2 for p, q in zip(a, b, strict=True)]
+    shift = grip(bar), *(12 * bar.stiff * v / long**2 for v in (deep, wide))
+    turn = [bar.stiff * v for v in (twist / TWIST, wide, deep)]
+    return _springs(a, b, middle, axes(bar, at), [k / long for k in shift], [k / long for k in turn])
+
+
+def _matrix(springs):
+    """Their 12 x 12 stiffness."""
+    return [[sum(k * (row[i] * row[j]) for k, row in springs) for j in range(12)] for i in range(12)]
+
+
+def _held_back(springs, moved):
+    """The twelve forces with which they answer twelve movements."""
+    pulls = [(k * dot(row, moved), row) for k, row in springs]
+    return [sum(pull * row[i] for pull, row in pulls) for i in range(12)]
+
+
+def hold(link, at, moved):
+    """The force and the moment with which `b` pulls at its link: up where the link holds it down."""
+    return _held_back(_of_link(link, at), [*moved[link.a], *moved[link.b]])[6:]
+
+
+@lru_cache(maxsize=8)
+def _factored(at, held, bars, links):
+    """The parts of a model with their stiffness taken apart, for any load: (node -> its first row, bar -> its springs, and in the order in
+    which they are solved (row, what is left on its diagonal, what it has in the later rows))."""
+    at = dict(at)
+    first = {name: 6 * n for n, name in enumerate(at)}
+    fixed, rows = {first[name] + k for name, flags in held for k in range(6) if flags[k]}, [{} for _ in range(6 * len(at))]
+    parts = [(bar, _of_bar(bar, at)) for bar in bars]
+    for part, springs in parts + [(link, _of_link(link, at)) for link in links]:
+        where = [first[name] + k for name in (part.a, part.b) for k in range(6)]
+        for i, line in zip(where, _matrix(springs), strict=True):
+            for j, v in zip(where, line, strict=True):
+                if v and i not in fixed and j not in fixed:
+                    rows[i][j] = rows[i].get(j, 0.0) + v
+    heap, order, done = [(len(row), i) for i, row in enumerate(rows) if i not in fixed], [], set()
+    heapify(heap)
+    while heap:  # the row with the fewest others next, so that few are filled in
+        size, i = heappop(heap)
+        if i in done or size != len(rows[i]):
+            continue
+        done.add(i)
+        row = rows[i]
+        left = row.pop(i, 0.0)
+        if not left > 0:
+            raise Unsolved("nothing in the model holds it")
+        order.append((i, left, tuple(row.items())))
+        for j, v in row.items():
+            other, share = rows[j], v / left
+            del other[i]
+            for m, w in row.items():
+                other[m] = other.get(m, 0.0) - share * w
+            heappush(heap, (len(other), j))
+    return first, {bar.name: springs for bar, springs in parts}, order
+
+
+def _own(model, loads):
+    """The stiffness method, with nothing but Python."""
+    at = model.at
+    first, springs, order = _factored(tuple(at.items()), tuple(model.held.items()), tuple(model.bars), tuple(model.links))
+    load, ends = [0.0] * (6 * len(at)), {}
+
+    def put(name, six):
+        for k, v in enumerate(six, first[name]):
+            load[k] += v
+
+    for name, six in loads.nodes.items():
+        put(name, six)
+    for bar in model.bars:
+        if bar.name in loads.bars:
+            force, long = loads.bars[bar.name], math.dist(at[bar.a], at[bar.b])
+            half, turn = [f * long / 2 for f in force], [v * long**2 / 12 for v in cross(axes(bar, at)[0], force)]
+            ends[bar.name] = [*half, *turn, *half, *(-v for v in turn)]
+            put(bar.a, ends[bar.name][:6]), put(bar.b, ends[bar.name][6:])
+    for i, left, row in order:
+        load[i] /= left
+        for j, v in row:
+            load[j] -= v * load[i]
+    moved = [0.0] * len(load)
+    for i, left, row in reversed(order):
+        moved[i] = load[i] - sum(v * moved[j] for j, v in row) / left
+    six, forces = {name: moved[n:n + 6] for name, n in first.items()}, {}
+    for bar in model.bars:
+        found = _held_back(springs[bar.name], [*six[bar.a], *six[bar.b]])
+        found = less(found, ends[bar.name]) if bar.name in ends else found
+        forces[bar.name] = [dot(found[n:n + 3], way) for n in range(0, 12, 3) for way in axes(bar, at)]
+    return six, forces
+
+
+OWN = Solver("tools/house/solve.py, version 1", _own)  # the number goes up when it gives other figures
+
+
+def _pressed(bar, at, force):
+    """A force on each metre of a bar in the bar's own directions."""
+    return [dot(force, way) for way in axes(bar, at)]
+
+
+def opensees():
+    """OpenSees, in the one version that this was tried with."""
+    try:
+        if (found := metadata.version("openseespy")) != OPENSEES:
+            raise ImportError(f"version {found} is there")
+        ops = importlib.import_module("openseespy.opensees")
+    except (ImportError, RuntimeError, OSError) as e:  # a wheel for another system fails in its own ways
+        raise NotInstalled(f"a study is checked with OpenSees {OPENSEES}, which is not installed here ({e}): "
+                           f".venv/bin/pip install openseespy=={OPENSEES}") from e
+    ops.logFile(os.devnull, "-noEcho")
+    atexit.register(os.dup2, os.open(os.devnull, os.O_WRONLY), 2)  # it says there that it ends, after all else
+    return Solver(f"OpenSees {OPENSEES}", partial(_opensees, ops))
+
+
+def _opensees(ops, model, loads):
+    at, held, bars, links = model
+    ops.wipe()
+    ops.model("basic", "-ndm", 3, "-ndf", 6)
+    tag = {name: n for n, name in enumerate(at, 1)}
+    for name, place in at.items():
+        ops.node(tag[name], *place)
+    for name, flags in held.items():
+        ops.fix(tag[name], *flags)
+    for n, bar in enumerate(bars, 1):
+        _, twist, deep, wide = area(bar.section)
+        ops.geomTransf("Linear", n, *bar.across)
+        size = grip(bar) / bar.stiff
+        ops.element("elasticBeamColumn", n, tag[bar.a], tag[bar.b], size, bar.stiff, bar.stiff / TWIST, twist, wide, deep, n)
+    springs = {}
+    for n, link in enumerate(links, 1):
+        start = tag[link.a]
+        if at[link.a] != at[link.b]:
+            ops.node(len(at) + n, *at[link.b])
+            ops.rigidLink("beam", start, len(at) + n)
+            start = len(at) + n
+        (along, side), (roll, tip) = link.shift, link.turn
+        given = {way: k for way, k in enumerate((along, side, side, roll, tip, tip), 1) if k}
+        for k in given.values():
+            if k not in springs:
+                springs[k] = len(springs) + 1
+                ops.uniaxialMaterial("Elastic", springs[k], k)
+        ops.element("zeroLength", len(bars) + n, start, tag[link.b], "-mat", *map(springs.get, given.values()), "-dir", *given,
+                    "-orient", *link.axis, *_square(link.axis)[0])
+    ops.timeSeries("Linear", 1)
+    ops.pattern("Plain", 1, 1)
+    for name, six in loads.nodes.items():
+        ops.load(tag[name], *six)
+    for n, bar in enumerate(bars, 1):
+        if bar.name in loads.bars:
+            along, down, side = _pressed(bar, at, loads.bars[bar.name])
+            ops.eleLoad("-ele", n, "-type", "-beamUniform", down, side, along)
+    ops.constraints("Transformation")
+    ops.numberer("RCM")
+    ops.system("UmfPack")
+    ops.algorithm("Linear")
+    ops.integrator("LoadControl", 1.0)
+    ops.analysis("Static")
+    if ops.analyze(1) != 0:
+        raise Unsolved("nothing in the model holds it")
+    return {name: ops.nodeDisp(n) for name, n in tag.items()}, {bar.name: ops.eleResponse(n, "localForce") for n, bar in enumerate(bars, 1)}
+
+
+def settled(model, loads, solver, far=FAR_M):
+    """Solve again until no rod is pushed: (the model with those that are slack, movements, forces at the ends of the bars)."""
+    slack, seen = frozenset(), set()
+    while slack not in seen and len(seen) < ROUNDS:
+        seen.add(slack)
+        now = model._replace(bars=[bar._replace(slack=bar.name in slack) for bar in model.bars])
+        moved, forces = solver.solve(now, loads)
+        pushed = frozenset(bar.name for bar in now.bars if bar.pulls_only and forces[bar.name][6] < -1e-9 * grip(bar))  # no rounding
+        if pushed == slack:  # only now does it say how far it moves: on the way there a rod that has to pull may still be slack
+            if not all(abs(v) <= far for six in moved.values() for v in six[:3]):  # nan is not either
+                raise Unsolved(AWAY)
+            return now, moved, forces
+        slack = pushed
+    raise Unsolved("its rods go slack and tight in turn, and no state of rest was found")
+
+
+def steady(model, solver):
+    """Refuse a frame that a small push, twist or tip would move far, whatever the loads it is asked about: one that nothing holds may well
+    stand under an even load. The push is not even, so that parts that would sway against each other show too; and as it may by chance
+    balance a part that is free to tip, a second one goes the way the first has moved it. It names what moves the frame farthest, for one
+    that is free in one direction is held in another."""
+    nodes = dict.fromkeys(name for bar in model.bars if not bar.pulls_only for name in (bar.a, bar.b))
+    middle = tuple(sum(model.at[name][k] for name in nodes) / len(nodes) for k in range(3))
+    arms = {name: less(model.at[name], middle) for name in nodes}
+    long = max(math.hypot(x, y) for x, y, _ in arms.values()) or 1.0
+    soft = [Link("still", name, (0.0, 0.0, 1.0), (SOFT, SOFT), (0.0, 0.0)) for name in nodes]
+    model, far = model._replace(at=model.at | {"still": middle}, held=model.held | {"still": (1,) * 6}, links=model.links + soft), {}
+
+    def most(moved):
+        return max(abs(v) for six in moved.values() for v in six[:3])
+
+    for what, (x, y, turn, up) in {
+            "push toward 0 deg": (1, 0, 0, 0), "push toward 90 deg": (0, -1, 0, 0), "push toward 180 deg": (-1, 0, 0, 0),
+            "push toward 270 deg": (0, 1, 0, 0), "twist": (0, 0, 1, 0), "twist back": (0, 0, -1, 0), "load down": (0, 0, 0, -1)}.items():
+        push = {name: (*(PUSH_N * (1 + n * 0.618 % 1) * v for v in (x - turn * r[1] / long, y + turn * r[0] / long, up)), 0.0, 0.0, 0.0)
+                for n, (name, r) in enumerate(arms.items())}
+        try:
+            moved = settled(model, Loads(push, {}), solver, math.inf)[1]
+            once = most(moved)
+            push = {name: (*(PUSH_N * v / (once or 1.0) for v in moved[name][:3]), 0.0, 0.0, 0.0) for name in nodes}
+            twice = most(settled(model, Loads(push, {}), solver, math.inf)[1])
+        except Unsolved as e:
+            raise Unsolved(f"under a small {what}: {e}") from None
+        far[what] = float(f"{max(once, twice):.3g}")  # of two alike the first
+    if far[worst := max(far, key=far.get)] > FAR_M:
+        raise Unsolved(f"under a small {worst}: {AWAY}")
+
+
+def bend(bar, at, force, spread=(0.0, 0.0, 0.0)):
+    """Stress in Pa: (from bending at the two ends, the largest from bending anywhere on the bar, and along it at the two ends, a pull
+    positive). `force` is that at the ends, `spread` the load on each metre."""
+    _, down, side = _pressed(bar, at, spread)
+    size, _, deep, wide = area(bar.section)
+    long = math.dist(at[bar.a], at[bar.b])
+
+    def stress(x):
+        one = abs(-force[5] + force[1] * x + down * x * x / 2) * bar.section[2] / 2 / deep
+        two = abs(-force[4] - force[2] * x - side * x * x / 2) * bar.section[1] / 2 / wide
+        return math.hypot(one, two) if bar.section[0] == "round" else one + two
+
+    ends = stress(0.0), stress(long)
+    peaks = [-shear / load for shear, load in ((force[1], down), (force[2], side)) if load]
+    return ends, max(*ends, *(stress(x) for x in peaks if 0 < x < long)), (-force[0] / size, force[6] / size)
+
+
+def apart(one, two):
+    """The largest difference between two solutions, (movements, forces) each, as a share of the largest movement, turn, force or moment."""
+    out = []
+    for first, second in zip(one, two, strict=True):
+        kinds = [[], []]  # the first three of six are along the axes, the others about them
+        for name, row in first.items():
+            for n, pair in enumerate(zip(row, second[name], strict=True)):
+                kinds[n % 6 // 3].append(pair)
+        if not all(math.isfinite(q) for pairs in kinds for _, q in pairs):
+            return math.inf
+        sizes = [max(abs(p) for p, _ in pairs) for pairs in kinds]
+        for size, pairs in zip(sizes, kinds, strict=True):  # moments that are next to nothing beside the forces are noise
+            out.append(max(abs(p - q) for p, q in pairs) / (max(size, 1e-3 * max(sizes)) or 1.0))
+    return max(out)

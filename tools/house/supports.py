@@ -164,6 +164,12 @@ def _ground(eid, elements):
     return []
 
 
+def covers(eid, elements):
+    """The same for whoever lays a load on it, and its underside and top as elevations, None where they are not known."""
+    rings = _ground(eid, elements)
+    return rings, *_heights(eid, elements, rings)
+
+
 def _wide(eid, elements):
     """Whether it is known how wide an element is seen from above."""
     kind, item, *_ = elements[eid]
@@ -267,6 +273,22 @@ def _close(one, two, past):
     return any(geometry.near([*a, a[0]], b, past) for a, b in ((one, two), (two, one)))
 
 
+def _near(eid, to, elements, past):
+    """Whether two elements are at most `past` metres apart on the plan; None while the place of one of them is not known."""
+    own, other = _ground(eid, elements), _boxes(_ground(to, elements))
+    return any(_close(one, two, past) for one in own for two in _meeting(one, other, past)) if own and other else None
+
+
+def _one_building(eid, to, elements):
+    """Each building may be drawn in a frame of its own."""
+    return len({elements[elements[e][1]["level"]][1].get("building") for e in (eid, to)}) == 1
+
+
+def may_meet(eid, to, elements):
+    """Whether two elements of one building are near enough on the plan for a link, or the place of one of them is not known."""
+    return _one_building(eid, to, elements) and _near(eid, to, elements, LOOSE_M) is not False
+
+
 def met(eid, to, elements):
     """Which beams of a row, counted from 0, a post stands on or a brace comes near on the plan: of a post those under it, or, when none is,
     those as near as a link may be. All else is number 0."""
@@ -365,10 +387,26 @@ def gap(eid, on, elements, number=None):
     return high - under if None not in (high, under) and high < under else 0.0
 
 
+def _off(eid, on, elements):
+    """The `gap` where it is too large for a link, else 0."""
+    apart, kind = gap(eid, on, elements), elements[eid][0]
+    # a wall may go down farther than the floor of its level, to its footing or past the foot of a brace
+    deeper = elements[on][0] == "walls" if kind == "braces" else kind == "walls" and elements[on][1].get("form") == "footing"
+    return 0.0 if abs(apart) <= OFF_M or deeper and (apart < 0) == (kind == "braces") else apart
+
+
 def lies_on(eid, on, elements):
     """Whether a post or a beam begins at the top of what carries it or above, and not beside it; None while a height is not known."""
     low, top = _heights(eid, elements)[0], top_of(on, elements)
     return None if None in (low, top) else low > top - GAP_M
+
+
+def may_hold(eid, part, elements):
+    """Whether an element is where it can carry or tie a part of its building, on the plan and in height, and does not just lie on it."""
+    if lies_on(eid, part, elements) or not _one_building(eid, part, elements):
+        return False
+    one, two = sorted((eid, part), key=lambda e: elements[e][0] not in ("braces", "roofs"))  # it is as high as where it meets the other
+    return not _off(one, two, elements) and bool(_near(one, two, elements, _reach(one, two, elements)))
 
 
 def _ends(eid, elements):
@@ -455,16 +493,11 @@ def _without(eid, gone, elements):
 def _touches(eid, on, key, elements, err):
     """What carries an element, or is tied by a brace, is under it or beside it: near it on the plan, and at its height."""
     kind, item, f = elements[eid]
-    levels = [elements[e][1].get("level") for e in (eid, on)]
-    if None in levels or len({elements[level][1].get("building") for level in levels}) > 1:  # each may be drawn in a frame of its own
+    if None in (elements[e][1].get("level") for e in (eid, on)) or not _one_building(eid, on, elements):
         return
-    past = _reach(eid, on, elements)
-    # a wall may go down farther than the floor of its level, to its footing or past the foot of a brace
-    deeper = elements[on][0] == "walls" if kind == "braces" else kind == "walls" and elements[on][1].get("form") == "footing"
-    own, other = _ground(eid, elements), _boxes(_ground(on, elements))
-    if own and other and not any(_close(one, two, past) for one in own for two in _meeting(one, other, past)):
+    if _near(eid, on, elements, _reach(eid, on, elements)) is False:
         err(f, item, key, f"{eid}.{key}: {on} is nowhere near it on the plan: correct where one of them is, or name what is there")
-    elif abs(apart := gap(eid, on, elements)) > OFF_M and not (deeper and (apart < 0) == (kind == "braces")):
+    elif apart := _off(eid, on, elements):
         where = "below" if apart > 0 else "above"
         err(f, item, key, f"{eid}.{key}: {on} is {abs(apart):.2f} m {where} it: correct a height, or name what is between them")
 
