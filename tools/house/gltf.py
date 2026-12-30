@@ -33,48 +33,6 @@ def _si(text):
     return float(units.to_si(text, "length"))
 
 
-def _meets(a, b, c, d):
-    """True when the segments ab and cd share any point (touching counts)."""
-    d1, d2, d3, d4 = geometry.cross(c, d, a), geometry.cross(c, d, b), geometry.cross(a, b, c), geometry.cross(a, b, d)
-    if ((d1 > 1e-12 and d2 < -1e-12) or (d1 < -1e-12 and d2 > 1e-12)) and ((d3 > 1e-12 and d4 < -1e-12) or (d3 < -1e-12 and d4 > 1e-12)):
-        return True
-    return any(abs(near) <= 1e-12 and min(p[0], q[0]) - 1e-12 <= r[0] <= max(p[0], q[0]) + 1e-12
-               and min(p[1], q[1]) - 1e-12 <= r[1] <= max(p[1], q[1]) + 1e-12
-               for p, q, r, near in ((c, d, a, d1), (c, d, b, d2), (a, b, c, d3), (a, b, d, d4)))
-
-
-def _opens_onto(before, at, after, toward):
-    """True when `toward` lies strictly inside the room's side (the left) of the corner before -> at -> after."""
-    left_of_in, left_of_out = geometry.cross(before, at, toward), geometry.cross(at, after, toward)
-    if geometry.cross(before, at, after) > 1e-12:  # a convex corner: both
-        return left_of_in > 1e-12 and left_of_out > 1e-12
-    return left_of_in > 1e-12 or left_of_out > 1e-12  # a reflex or straight one: either
-
-
-def _bridged(outline, holes):
-    """A positive outline cut open along a bridge to each hole (the two bridge vertices repeat), or None when no bridge is clear.
-
-    Each hole, the rightmost first, is joined to the polygon so far at its nearest pair of vertices whose bridge crosses no
-    edge and runs through the room itself."""
-    ring = list(outline)
-    rest = sorted((geometry.positive(h)[::-1] for h in holes), key=lambda h: -max(x for x, _ in h))
-    while rest:
-        hole = rest.pop(0)
-        edges = [e for shape in (ring, hole, *rest) for e in geometry.sides(shape)]
-        for _, i, j in sorted((math.dist(p, q), i, j) for i, p in enumerate(hole) for j, q in enumerate(ring)):
-            p, q = hole[i], ring[j]
-            mid = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
-            if (_opens_onto(ring[j - 1], q, ring[(j + 1) % len(ring)], p)  # this copy of q, not another one of it
-                    and _opens_onto(hole[i - 1], p, hole[(i + 1) % len(hole)], q)
-                    and not any(_meets(p, q, a, b) for a, b in edges if p not in (a, b) and q not in (a, b))
-                    and geometry.within(mid, ring) and not any(geometry.within(mid, h) for h in (hole, *rest))):
-                ring = ring[:j + 1] + hole[i:] + hole[:i + 1] + ring[j:]
-                break
-        else:
-            return None
-    return ring
-
-
 class _Mesh:
     """Triangles with one normal per face; points are (x, height, y), so a positive plan polygon faces down as listed."""
 
@@ -89,11 +47,7 @@ class _Mesh:
             self.positions += [a, b, c]
             self.normals += [tuple(micro(n / size) for n in normal)] * 3
 
-    def cap(self, poly, height, up, holes=()):
-        if holes:
-            poly = _bridged(poly, holes)
-            if poly is None:
-                raise GltfError(f"{self.name}: its holes cannot be joined to its outline to model it")
+    def cap(self, poly, height, up):
         found = geometry.triangles(poly)
         if found is None:
             raise GltfError(f"{self.name}: its outline is too fine to model")
@@ -218,9 +172,9 @@ def _anchored(item, key, mesh, **extras):
 def _room_node(eid, room, lift):
     if "outline" not in room:
         return {}, None
-    outline, *holes = [[(micro(x), micro(y)) for x, y in ring] for ring in geometry.room_rings(room)]
     mesh = _Mesh(eid)
-    mesh.cap(geometry.positive(outline), lift, up=True, holes=holes)
+    for piece in geometry.convex(geometry.room_rings(room)):  # as a slab, a roof and a ceiling are open at their holes
+        mesh.cap(piece, lift, up=True)
     return _anchored(room, "outline", mesh)
 
 
