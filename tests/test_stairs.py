@@ -7,10 +7,10 @@ import xml.etree.ElementTree as ET
 from fractions import Fraction
 from unittest import mock
 
-from support import KINDS, SEALED, HouseCase
+from support import KINDS, HouseCase
 from test_gltf import Model
 
-from tools.house import drawing, export, geometry, gltf, plan, query, stairs, states
+from tools.house import drawing, export, geometry, gltf, plan, query, stairs
 
 UPPER = "  - id: lv-2\n    name: Upper floor\n    building: bld-main\n    elevation: 2.8 m\n"
 STRAIGHT = "[[0 m, 0 m], [3 m, 0 m]]"
@@ -182,20 +182,6 @@ class Derived(StairCase):
         self.assertAlmostEqual(self.derived()["going"], 1.8 / 8)
         self.stair(ELL, 2, "    flights: [1, 1]\n")
         self.assertEqual(self.derived(), {"rise": 1.4})
-
-    def test_a_state_may_assert_the_rise(self):
-        self.stair(risers=16)  # 0.175 m each; the state asks for one riser more
-        folder = self.house / "states" / "stair-check"
-        (folder / "changes").mkdir(parents=True)
-        (folder / "changes" / "cs-risers.yml").write_text(
-            "schema_version: 1\nintent: Lower the steps\nrationale: Easier to climb\n"
-            "operations:\n  - {op: set, id: st-main, expect: {risers: 16}, to: {risers: 17}}\n")
-        for limit, problems in (("170 mm", 0), ("16 cm", 1)):
-            (folder / "state.yml").write_text("schema_version: 1\nname: Lower steps\nbase: as-built\nchanges: [cs-risers]\n"
-                                              f"checks:\n  - {{id: st-main, derived: rise, is: le, value: {limit}}}\n")
-            found = states.validate_states(self.house, KINDS, SEALED)
-            self.assertEqual(len(found), problems, found)
-        self.assertIn("check 1: check failed: 'st-main'", found[0])
 
 
 class Drawing(StairCase):

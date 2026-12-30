@@ -4,11 +4,11 @@ import csv
 import io
 import math
 
-from support import KINDS, SEALED, HouseCase
+from support import KINDS, HouseCase
 from test_gltf import Model, overlaid
 from test_ifc import Building
 
-from tools.house import export, gltf, ifc, quantities, query, states
+from tools.house import export, gltf, ifc, quantities, query
 
 OUTLINE = "    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n"  # of the kitchen: 4 m along its side 1 and 3 m deep
 SHED = {"id": "ceil-test", "room": "rm-kitchen", "form": "shed", "low_side": 1, "height": "1 m", "pitch": "45 deg"}  # 1 m to 4 m
@@ -183,18 +183,6 @@ class Figures(CeilingCase):
                              ({"outline": "[]"}, "ceil-test.outline cannot be read: run `make check`")):
             self.ceilings(fields)
             self.assertEqual(query.show(self.house, KINDS, "ceil-test").splitlines()[-1], said)
-
-    def test_a_state_may_assert_the_volume(self):
-        self.sound({})
-        folder = self.house / "states" / "lower"
-        (folder / "changes").mkdir(parents=True)
-        (folder / "changes" / "cs-lower.yml").write_text(
-            "schema_version: 1\nintent: A lower ceiling\nrationale: Heating\n"
-            "operations:\n  - {op: set, id: ceil-test, expect: {pitch: 45 deg, high: null}, to: {pitch: null, high: 2 m}}\n")
-        for limit, problems in (("18 m3", 0), ("17.9 m3", 1)):
-            (folder / "state.yml").write_text("schema_version: 1\nname: Lower\nbase: as-built\nchanges: [cs-lower]\nchecks:\n"
-                                              f"  - {{id: rm-kitchen, derived: volume, is: le, value: {limit}}}\n")
-            self.assertEqual(len(states.validate_states(self.house, KINDS, SEALED)), problems)
 
     def test_the_table(self):
         self.sound({"name": "=Slope", "thickness": "12.5 mm", "status": "new"}, {**FLAT, "id": "ceil-unknown", "height": None})

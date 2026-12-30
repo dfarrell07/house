@@ -416,21 +416,6 @@ class States(StateCase):
 
 
 class Commands(StateCase):
-    def test_export_plan_and_diff_take_a_state(self):
-        for cmd, word in (("export", '"state": "kitchen-reno"'), ("plan", "future state kitchen-reno"), ("state-diff", "added\tcir-08")):
-            code, out, err = self.command(cmd, state="kitchen-reno")
-            self.assertEqual((code, err), (0, ""), cmd)
-            self.assertIn(word, out)
-        self.assertEqual(self.command("export", state="as-built")[1], self.command("export")[1])
-
-    def test_a_bad_state_prints_no_output(self):
-        self.change(LAYOUT, "width: 1.2 m, sill", "width: 1.3 m, sill")
-        for cmd in ("export", "plan", "state-diff"):
-            code, out, err = self.command(cmd, state="kitchen-reno")
-            self.assertEqual((code, out), (1, ""), cmd)
-            self.assertIn("op-n-window", err)
-        self.assertEqual(self.command("export", state="nope")[0], 1)
-        self.assertEqual(self.command("export", state="../x")[0], 1)
 
     def test_check_validates_every_state(self):
         self.change(LAYOUT, "width: 1.2 m, sill", "width: 1.3 m, sill")

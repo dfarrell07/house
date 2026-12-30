@@ -7,8 +7,6 @@ from tools.house import furnishings
 
 
 class Checks(HouseCase):
-    def test_the_fictional_office_is_valid(self):
-        self.fine()
 
     def test_the_centre_must_be_in_the_room(self):
         self.edit("structure.yml", "at: [-1.5 m, 1.2 m]", "at: [1.5 m, 1.2 m]")

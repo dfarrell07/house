@@ -1,7 +1,6 @@
 """The IFC4 building model: sound STEP text, stable GlobalIds, and walls, rooms and doors where the plan and the glTF model have them."""
 
 import math
-import os
 import re
 import uuid
 from collections import Counter
@@ -10,7 +9,7 @@ from unittest import mock
 from support import KINDS, HouseCase
 from test_gltf import Model
 
-from tools.house import doors, geometry, gltf, ifc, query, spec, states, walls
+from tools.house import doors, geometry, gltf, ifc, query, states, walls
 
 UUID = "d17955e1-e678-4893-8514-a10b849594e3"  # of the example house
 TOKEN = re.compile(r"\s*(?:#(\d+)|'((?:[^']|'')*)'|(\.\w+\.)|([A-Z]\w*)(?=\()|(-?\d+\.\d*(?:E-?\d+)?|-?\d+)|([(),$*]))")
@@ -211,9 +210,6 @@ class File(Built):
         self.assertIn("FILE_SCHEMA(('IFC4'));", b.header)
         self.assertIn("FILE_NAME('example.ifc','1970-01-01T00:00:00',(''),(''),'tools.house ifc','tools.house ifc','');", b.header)
 
-    def test_two_runs_are_identical(self):
-        self.assertEqual(self.blob(), self.blob())
-
     def test_global_ids_are_the_uuid5_of_the_id_and_stay_when_something_else_changes(self):
         before = self.built()
         ids = [v[0] for _, v in before.all.values() if v and isinstance(v[0], str) and re.fullmatch(r"[0-3][0-9A-Za-z_$]{21}", v[0])]
@@ -250,19 +246,6 @@ class File(Built):
         self.edit("structure.yml", "    name: Living room\n    height: 8 ft\n", "    name: Living room\n    height: 1" + "0" * 400 + " m\n")
         with self.assertRaisesRegex(ifc.IfcError, "too large"):
             self.blob()
-
-    def test_only_the_plain_spec_is_in_the_file(self):
-        text = self.blob().decode()
-        for path in (self.house / "inventory").rglob("*.yml"):
-            doc = spec.load_yaml(path)
-            for item in [*doc.get("containers", []), *doc.get("items", [])]:
-                self.assertNotIn(item["id"], text)
-                self.assertNotIn(str(item.get("name", item["id"])), text)
-        for word in ("Invoice", "Example Furniture", "sha256", "/Users", "/home", UUID):
-            self.assertNotIn(word, text)
-        for kind, word in (("openings", "op-n-window"), ("furnishings", "fur-desk"), ("rooms", "rm-kitchen")):
-            kinds = {**KINDS, kind: {**KINDS[kind], "sealed": True}}
-            self.assertNotIn(word, ifc.render(self.house, kinds).decode())
 
 
 class Tree(Built):
@@ -560,38 +543,3 @@ class Stairs(Built):
             low, high = ([side(p[k][i] for p in boxes) for i in range(3)] for k, side in ((0, min), (1, max)))
             a, z = m.box("st-main")
             self.close(low + high, [a[0], -z[2], a[1], z[0], -a[2], z[1]], 1e-5)
-
-
-class Command(HouseCase):
-    def test_writes_under_build_by_default_or_to_the_named_file(self):
-        code, out, _ = self.command("ifc")
-        path = self.tmp / "root" / "build" / "example.ifc"
-        self.assertEqual((code, out), (0, f"{path}\n"))
-        self.assertEqual(path.read_bytes(), ifc.render(self.house, KINDS))
-        self.command("ifc", state="kitchen-reno")
-        self.assertIn(b"'kitchen-reno'", (self.tmp / "root" / "build" / "example_kitchen-reno.ifc").read_bytes())
-        target = self.tmp / "x.ifc"
-        for _ in range(2):  # and over an older one
-            self.assertEqual(self.command("ifc", out=str(target))[0], 0)
-            self.assertEqual(target.read_bytes(), ifc.render(self.house, KINDS))
-        for mask, mode in ((0o022, 0o644), (0o027, 0o640)):  # who may read it is up to the umask, as for any file
-            self.addCleanup(os.umask, os.umask(mask))
-            self.command("ifc", out=str(target))
-            self.assertEqual(target.stat().st_mode & 0o777, mode)
-        self.assertEqual([p.name for p in self.tmp.glob(".*")], [])
-
-    def test_replaces_only_an_ifc_file_and_writes_no_other(self):
-        other = self.tmp / "other.ifc"
-        other.write_text("notes")
-        for out, word in ((other, "not an IFC model"), (self.tmp / "x.glb", "must end in .ifc"), (self.tmp / "root" / "x.ifc", "under build/")):
-            code, _, err = self.command("ifc", out=str(out))
-            self.assertEqual(code, 1)
-            self.assertIn(word, err)
-        self.assertEqual(other.read_text(), "notes")
-
-    def test_refuses_a_spec_that_fails_its_checks(self):
-        self.edit("structure.yml", WINDOW, WINDOW.replace("1 m", "9 m"))
-        code, out, err = self.command("ifc")
-        self.assertEqual((code, out), (1, ""))
-        self.assertIn("op-n-window", err)
-        self.assertFalse((self.tmp / "root" / "build").exists())

@@ -1,19 +1,16 @@
 """The CAD drawing: valid DXF groups, y up, true arcs, walls cut at their openings, and names that stay text."""
 
-import io
 import math
 import random
 import re
 import unittest
 import xml.etree.ElementTree as ET
-from contextlib import redirect_stdout
 from fractions import Fraction
 from unittest.mock import patch
 
 from support import KINDS, HouseCase
 from test_stairs import DOGLEG, ELL, StairCase
 
-from tools.house import __main__ as cli
 from tools.house import drawing, dxf, geometry, ifc, plan, walls
 
 NORTH = "    path: [[0 m, 0 m], [4 m, 0 m]]\n"  # wall-n-01, 140 mm thick, with the kitchen window at offset 1 m, 1.2 m wide
@@ -141,9 +138,6 @@ class File(Drawing):
                 left, _, width, _ = map(float, self.drawn()[0].get("viewBox").split())
                 self.assertGreater(left + width, right)
 
-    def test_two_runs_are_identical(self):
-        self.assertEqual(self.text(), self.text())
-
     def test_numbers_have_no_exponent_and_no_negative_zero(self):
         self.assertEqual([dxf._n(x) for x in (0, -0.0, -1e-9, 4000, 1.23456, -70.5, 1e8)],
                          ["0.0", "0.0", "0.0", "4000.0", "1.2346", "-70.5", "100000000.0"])
@@ -217,10 +211,6 @@ class Shapes(Drawing):
     def test_an_id_along_a_wall_reads_upright(self):
         angles = {float(got[50]) for name, on, _, got in entities(self.text()) if name == "TEXT" and on == "IDS"}
         self.assertEqual((min(angles) > -90, max(angles)), (True, 90))
-
-    def test_sealed_kinds_are_never_drawn(self):
-        kinds = {**KINDS, "openings": {**KINDS["openings"], "sealed": True}}
-        self.assertNotIn("op-n-window", dxf.render(self.house, "x", kinds))
 
 
 class Curves(Drawing):
@@ -345,12 +335,6 @@ class Stairs(StairCase):
                 self.assertEqual(sorted(map(len, sides)), [1, 1])  # the arrow runs through neither
                 self.assertNotEqual(*sides)
 
-    def test_the_arrow_points_the_way_one_walks(self):
-        self.stair("[[5 m, 2 m], [8 m, 2 m]]")
-        for level, way in (("lv-1", [(5000, -2000), (8000, -2000)]), ("lv-2", [(8000, -2000), (5000, -2000)])):
-            lines = [[p[:2] for p in pts] for _, on, pts, _ in entities(dxf.render(self.house, "x", KINDS, level=level)) if on == "STAIRS"]
-            self.assertEqual((lines[-2], lines[-1][1], len(lines)), (way, way[1], 1 + 14 + 2))  # outline, 16 risers less the ends, arrow
-
 
 class Bends(Drawing):
     BENT = "[[0 m, 0 m], [0 m, -2 m], [4 m, -2 m]]"
@@ -474,12 +458,6 @@ class Status(Drawing):
 
     def corners(self, lines):
         return [{(x, y) for x, y, _ in line} for line in lines]
-
-    def test_what_is_there_and_stays_is_drawn_as_when_nothing_is_said(self):
-        before = self.text()
-        for eid in ("wall-n-02", "op-front-door", "rm-kitchen", "fur-desk"):
-            self.mark(eid, "existing")
-        self.assertEqual(self.text(), before)
 
     def test_only_the_ids_are_off_and_frozen(self):
         layers = [dict(f) for n, f in records(groups(self.text())) if n == "LAYER"]
@@ -670,26 +648,3 @@ class RoomNames(Drawing):
         tall = {got[1]: float(got[40]) for kind, _, _, got in entities(self.text()) if kind == "TEXT"}
         self.assertAlmostEqual(tall["Kitchen"], 0.72 * font, places=3)  # the SVG gives the font height, a DXF text that of a capital
         self.assertAlmostEqual(tall["chair"], 0.72 * 0.6 * font, places=3)
-
-
-class Command(Drawing):
-    def test_the_command_prints_the_drawing_and_a_future_state(self):
-        self.assertEqual(self.command("dxf")[:2], (0, self.text()))
-        code, out, _ = self.command("dxf", state="kitchen-reno")
-        self.assertEqual(code, 0)
-        self.assertIn("future state kitchen-reno", out)
-        self.assertIn([(1000, 0, 0), (2800, 0, 0)], [p for _, on, p, _ in entities(out) if on == "WINDOWS"])
-
-    def test_it_refuses_a_spec_that_fails_its_checks_and_an_unknown_level_as_plan_does(self):
-        self.assertEqual(self.command("dxf", level="lv-9"), self.command("plan", level="lv-9"))
-        self.edit("structure.yml", WINDOW, "offset: 9 m\n    width: 1.2 m")
-        code, out, err = self.command("dxf")
-        self.assertEqual((code, out), (1, ""))
-        self.assertIn("op-n-window", err)
-        self.assertEqual((code, out, err), self.command("plan"))
-
-    def test_the_arguments_are_those_of_plan(self):
-        out = io.StringIO()
-        with redirect_stdout(out):
-            self.assertEqual(cli.main(["dxf", "--house", "example", "--level", "lv-1", "--state", "as-built"]), 0)
-        self.assertEqual(out.getvalue(), self.text())

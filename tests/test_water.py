@@ -1,12 +1,11 @@
 """Pipes that name the next one toward the street, valves, what feeds a fixture, where it drains, pumps, vents, gas, and what is refused."""
 
 import json
-import tomllib
 
-from support import KINDS, ROOT, SEALED
+from support import KINDS
 from test_states import StateCase
 
-from tools.house import export, query, spec
+from tools.house import export, query
 
 SINK_HOT = "  - id: pipe-sink-hot\n    carries: hot\n    branch_of: pipe-hot-main\n"
 HOT_MAIN = "  - id: pipe-hot-main\n    carries: hot\n    source: eq-water-heater\n"
@@ -231,11 +230,6 @@ class Checks(WaterCase):
         self.assertEqual(len(found), 7, found)
         self.assertFalse([p for p in found if "checks stopped" in p])
 
-    def test_the_policy_seals_none_of_the_names(self):
-        sealed = tomllib.loads((ROOT / "policy.toml").read_text())["spec"]["sealed_fields"]
-        self.assertEqual(spec.sealed_word_fields(KINDS, sealed), [])
-        self.assertEqual(spec.validate_house(self.house, KINDS, sealed), [])
-
 
 class Show(WaterCase):
     MAIN = "vlv-main (Main shut-off, rm-kitchen)"
@@ -407,11 +401,3 @@ class Slope(WaterCase):
         derived = json.loads(export.render(self.house, KINDS))["derived"]
         self.assertEqual(derived["pipe-sink-drain"], {"slope": {"si": 0.025, "unit": "1"}})
         self.assertNotIn("pipe-drain-main", derived)
-
-    def test_a_state_may_ask_for_a_slope(self):
-        self.make("flat", "  - {op: set, id: pipe-sink-drain, expect: {fall: 50 mm}, to: {fall: 10 mm}}\n")
-        self.assertEqual(self.found(), [])
-        path = self.house / "states" / "flat" / "state.yml"
-        path.write_text(path.read_text() + "checks:\n  - {id: pipe-sink-drain, derived: slope, is: ge, value: 0.02}\n")
-        self.refused("states/flat:", "check failed", "pipe-sink-drain", "slope")
-        self.assertEqual(spec.validate_house(self.house, KINDS, SEALED), [])

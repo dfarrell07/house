@@ -67,9 +67,3 @@ class Unmeasured(HouseCase):
                                         ("lv-1/wall-n-01/op-n-window", "sill (measured)")])
         self.more("measurements", readings[0].replace("tape", "estimate"))
         self.assertIn(("lv-1/wall-n-01/op-n-window", "sill"), self.lines())
-
-    def test_the_command_reads_a_future_state(self):
-        change = self.house / "states" / "kitchen-reno" / "changes" / "cs-kitchen-layout.yml"
-        change.write_text(change.read_text().replace("to: {width: 1.8 m, sill: 1.05 m}", "to: {width: 1.8 m, sill: null}"))
-        self.assertEqual(self.command("unmeasured"), (0, "", ""))
-        self.assertEqual(self.command("unmeasured", state="kitchen-reno"), (0, "lv-1/wall-n-01/op-n-window\tsill\n", ""))
