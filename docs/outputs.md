@@ -251,6 +251,9 @@ not meet, and a joint says how far they are apart.
   not in it for want of a place.
 - `doubts`: in words, what may not be held up: beams that rest on fewer than two places, a post that nothing carries, a brace tied at one
   end only. A model with anything in `missing`, `left_out` or `doubts` is not complete.
+- `touches_without_a_link`: each post or beam right under a beam to which no `on` links it, not even through others, with all such beams.
+  Its top is within 5 cm of the underside, and it is under the beam by more than 1 cm on the plan. There is no joint there, so that it
+  carries nothing of the beam: most likely a link was forgotten.
 
 To solve it: give each material a stiffness, and each `joint` a stiff link from `to_node` to `node`, with a hinge or a spring at the end
 that stands for the fastening; where the `offset` is 0, tie the two nodes to each other. Hold the frame at the `supports`; for a pile

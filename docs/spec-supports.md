@@ -90,6 +90,8 @@ without it beam-deck rests on fewer than two places
 braces tied to it: brace-deck-1
 ```
 
+It also names a post or a beam right under a beam whose `on` leaves it out, most likely a link that was forgotten.
+
 The links say what lies right on what. Further up or down it is a maybe: a wall over a row of joists comes down on some of the posts,
 and the links do not say on which.
 

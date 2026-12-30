@@ -78,7 +78,8 @@ class States(StateCase):
         self.assertEqual(self.figures("fewer"), [
             "beam-deck\tclear_span 2.01 m -> not worked out, overhang 0.355 m -> not worked out",
             "beam-deck\trests on fewer than two places of what it is on", "beam-mid\tnothing says what carries beam-mid",
-            "beam-mid\tnot measured: on"])
+            "beam-mid\tright under beam-deck-joists, whose `on` does not name it: add it there if it carries that", "beam-mid\tnot measured: on",
+            "post-deck-1\tright under beam-deck, whose `on` does not name it: add it there if it carries that"])
         self.make("slope", "  - {op: set, id: pipe-sink-drain, expect: {fall: 50 mm}, to: {fall: 49 mm}}\n")
         self.assertEqual(self.figures("slope"), ["pipe-sink-drain\tslope 0.025 -> 0.0245"])
         self.make("notes", "  - {op: set, id: post-deck-1, expect: {notes: null}, to: {notes: x}}\n")

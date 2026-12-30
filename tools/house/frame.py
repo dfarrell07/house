@@ -215,6 +215,7 @@ def build(house_dir, kinds, state=None):
             "missing": missing,
             "doubts": [{"element": eid, "doubt": doubt} for eid, own in lines.items() for doubt in _doubts(eid, own, elements)],
             "left_out": [eid for eid, own in lines.items() if not own],
+            "touches_without_a_link": {eid: beams for eid in lines if (beams := supports.unlinked(eid, elements))},
             "demolish": [eid for eid in every if eid in gone and every[eid][0] in KIND]}
 
 

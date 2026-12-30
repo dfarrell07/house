@@ -405,6 +405,30 @@ def may_hold(eid, part, elements):
     return not _off(one, two, elements) and bool(_near(one, two, elements, _reach(one, two, elements)))
 
 
+def _right_under(lower, upper, elements):
+    """Whether a post or a beam ends at the underside of a beam of its building, and is under more than 1 cm of it on the plan."""
+    item, (low, high), top = elements[upper][1], _heights(upper, elements), top_of(lower, elements)
+    # one that reaches past the middle of a thin beam is beside it
+    if None in (low, top) or not -NEAR_M <= top - low <= min(NEAR_M, (high - low) / 2) or not _one_building(lower, upper, elements):
+        return False
+    half, boxes = max((_size(item, "width") or 0.0) / 2, GAP_M + POINT_M), _boxes(_ground(lower, elements))
+    return phase.meets(phase.status(item, elements), phase.status(elements[lower][1], elements)) and any(
+        _crossed(a, b, half, boxes, -GAP_M) for a, b in _members(item))
+
+
+def unlinked(eid, elements, below=False):
+    """The beams right over a post or a beam, or the posts and beams right `below` a beam, where no `on` leads from the one to the other."""
+    own, other = (("beams",), ("posts", "beams")) if below else (("posts", "beams"), ("beams",))
+    near = [to for to, (kind, *_) in elements.items() if elements[eid][0] in own and kind in other and to != eid
+            and _right_under(*((to, eid) if below else (eid, to)), elements)]
+    down = {e: _on(e, elements) for e in elements} if near else {}
+    return [to for to in near if to not in reach(down, eid) and eid not in reach(down, to)]  # what hangs from a beam is `on` it
+
+
+def _forgotten(eid, elements):
+    return [f"right under {to}, whose `on` does not name it: add it there if it carries that" for to in unlinked(eid, elements)]
+
+
 def may_lie_on(eid, part, elements):
     """Whether a slab, a wall or a roof is over a part of its building and near enough in height to lie on it."""
     boxes = _boxes(_ground(part, elements)) if _one_building(eid, part, elements) else []
@@ -425,7 +449,9 @@ def lines(eid, elements):
     up, known, out, count = turned(down), derived(eid, elements), [], len(_members(item)) if kind == "beams" else 1
     figures = ", ".join(words.format(known[k]) for k, words in SAID.items() if k in known)
     out += [f"{count} of them, each {figures}" if count > 1 else figures] if figures else []
-    out += _loose(eid, elements)
+    out += _loose(eid, elements) + _forgotten(eid, elements)
+    out += [f"right over {', '.join(below)}, which its `on` does not name: add each that carries this"] if (
+        below := unlinked(eid, elements, below=True)) else []
     out += [f"{abs(apart):.2f} m {'above' if apart > 0 else 'below'} {on}, which carries it" for on in down[eid]
             if abs(apart := gap(eid, on, elements)) > GAP_M]
     way = reach(down, eid)[1:]
@@ -455,12 +481,12 @@ def unheld(eid, elements):
 
 
 def doubts(eid, elements):
-    """The same, and what nobody measured of a post, a beam or a brace."""
+    """The same, a beam right over it that does not name it, and what nobody measured of a post, a beam or a brace."""
     kind, item, *_ = elements[eid]
     if kind not in SIZES:
         return []
     missing = unmeasured(kind, item)
-    return unheld(eid, elements) + ([f"not measured: {', '.join(missing)}"] if missing else [])
+    return unheld(eid, elements) + _forgotten(eid, elements) + ([f"not measured: {', '.join(missing)}"] if missing else [])
 
 
 def _loose(eid, elements):
