@@ -99,9 +99,42 @@ loads:
   names it. A state that lacks what another does not gets no figures, for it would seem better than it is: `no_figures_because` says
   what to measure or to link.
 
-It leaves out much that an engineer has to add, such as a wind along a diagonal, which can bend square piles about a third more, water, and what tears off at the edges: see where its
-numbers come from and what they do not cover in [outputs.md](outputs.md#wind), and check them with
+It leaves out much that an engineer has to add, such as a wind along a diagonal, which can bend square piles about a third more, and what
+tears off at the edges: see where its numbers come from and what they do not cover in [outputs.md](outputs.md#wind), and check them with
 `.venv/bin/python -m tools.house wind`, which prints the force on each part.
+
+## Water around the piles
+
+One more line is a flood that runs under a house on open piles or posts. Braces low between the piles stand in it, and catch it:
+
+```yaml
+loads:
+  - {kind: weight}
+  - {kind: wind, case: storm, low: 45 m/s, high: 60 m/s, terrain: sea, source: "guess: a hurricane"}
+  - {kind: water, case: storm, low: 0.5 m, high: 1.5 m, waves: breaking, toward: [0 deg, 90 deg, 180 deg, 270 deg], source: "guess: a surge"}
+```
+
+- The numbers are how deep the still water is above the ground, not a height above the sea, which would say where the house is: keep
+  that, and any flood level of the place, out of the file. It counts from the lowest `ground` beside a post of the house in the first
+  state, and is level. `waves` are `breaking` or `none`.
+- Look at `above_the_water` first. It gives the lowest beam or floor of each state (a beam in the ground is left out), how high it is
+  above that ground, and how high above the deepest water, with its waves if they break; `warnings` says when that is less than 0.3 m. A
+  state in which water gets there has no figures, and `no_figures_because` says from which depth on: water that hits the house itself is
+  far worse than anything counted here.
+- It goes `toward` the ways that you list, and acts together with a wind or a push that goes the same way: `cases` names them. For a
+  house askew on the plan these are not 0 and 90 deg; `warnings` tells when a wind and the water never meet.
+- A study with water needs one more assumption where there are piles, `scour`: how far the water washes out the ground around them, from
+  0 m if you like. The piles are then held at `fixed_depth` below that, in every case, and one known to end above it gets no figures.
+  FEMA's rule of thumb is twice as deep as a pile is wide (corner to corner), but some of its authors advise three to four times,
+  and more where the whole beach goes.
+- Its speed is one more range, `water_speed`, from the least to the most that goes with the depth. Older guides ask for twice the most
+  near the shore: see [outputs.md](outputs.md#water-around-the-piles) before you trust braces that stand low in the water.
+- `largest push of the water on all braces` shows what the braces catch, beside that `on all posts`: with breaking waves up to the crests.
+  `warnings` names a brace that bends past its limit, for that would break while the figures count on it.
+- Below the still water there is no wind, to the nearest piece of up to half a metre. Between that and the crests a brace gets both, which
+  reads high.
+
+It leaves out more than it counts, such as a log that hits a pile: see [outputs.md](outputs.md#water-around-the-piles).
 
 ## The answer
 

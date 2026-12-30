@@ -80,6 +80,7 @@ class Model(NamedTuple):
 class Loads(NamedTuple):
     nodes: dict  # node -> force and moment
     bars: dict  # name of a bar -> force on each metre of it
+    water: dict = {}  # which of the nodes' forces is moving water: "post" or "brace" -> N on all of these
 
 
 def cross(p, q):
@@ -141,8 +142,11 @@ def _loose(support, paths):
     return None if support["how"] else f"how {support['of']} meets {support['on']} is not known: a height is missing"
 
 
-def _planted(frame, at, depth):
-    """The members of the frame with each pile ending `depth` below the ground, whether it is known to go farther down or not."""
+def _planted(frame, at, depth, scour):
+    """The members of the frame with each pile ending `depth` below the ground, whether it is known to go farther down or not. The
+    first `scour` of that is washed out."""
+    asked = f"the fixed_depth of {depth:.2f} m{f' under {scour:.2f} m of scour' if scour else ''}"
+    depth += scour
     members = {m["id"]: m for m in frame["members"]}
     for s in filter(_driven, frame["supports"]):
         eid, foot, ground = s["of"], s["node"], s["ground"]
@@ -153,9 +157,9 @@ def _planted(frame, at, depth):
             members = {f"{eid}/0": {**own[0], "id": f"{eid}/0", "from": end, "to": foot}, **members}  # from the foot up
             continue
         if s["in_ground"] < depth:
-            raise Unsolved(f"{eid} goes {s['in_ground']:.2f} m into the ground, less than the fixed_depth of {depth:.2f} m")
+            raise Unsolved(f"{eid} goes {s['in_ground']:.2f} m into the ground, less than {asked}")
         if at[own[0]["to"]][2] <= at[end][2] or any(foot in (j["node"], j["to_node"]) for j in frame["joints"]):
-            raise Unsolved(f"something is fastened to {eid} deeper in the ground than the fixed_depth of {depth:.2f} m")
+            raise Unsolved(f"something is fastened to {eid} deeper in the ground than {asked}")
         members[own[0]["id"]] = {**own[0], "from": end}
         del at[foot]
     return members.values()
@@ -180,9 +184,10 @@ def _bars(members, at, stiffness):
     return out
 
 
-def assemble(frame, stiffness, joint=0.0, depth=0.0, floors=()):
+def assemble(frame, stiffness, joint=0.0, depth=0.0, floors=(), scour=0.0):
     """The model of a frame. `stiffness` is by material; `joint` how much a fastening gives, in N/m; `depth` how far below the ground a
-    pile is held as if cast in; `floors` the nodes that each stiff floor holds together, by its id.
+    pile is held as if cast in, once `scour` of that ground is washed out; `floors` the nodes that each stiff floor holds together, by
+    its id.
 
     A part that rests on another keeps its place on it, and one beside it, or a brace, gives by its fastening. All may tip there as on a
     pin and none can roll over its own length. A part that rests is held down too, so that `hold` can say where that is asked of it."""
@@ -194,7 +199,7 @@ def assemble(frame, stiffness, joint=0.0, depth=0.0, floors=()):
             raise Unsolved(f"how {x['of']} meets {x['to']} is not known: a height is missing")
     at = {n["id"]: (n["x"], n["y"], n["z"]) for n in frame["nodes"]}
     ends = {(m["of"], n): (at[m["from"]], at[m["to"]]) for m in frame["members"] for n in (m["from"], m["to"])}
-    bars, held, links = _bars(_planted(frame, at, depth), at, stiffness), {}, []
+    bars, held, links = _bars(_planted(frame, at, depth, scour), at, stiffness), {}, []
 
     def link(x, a, b, last):
         give = joint if x["how"] in ("tied", "beside") else FIRM[0]
