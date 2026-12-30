@@ -116,7 +116,8 @@ What stays or is new may not hang on what goes, nor what goes on what is new. Th
 furniture and what it stands `on`, a circuit and its `panel`, a panel and what it is `fed_from`, a device or equipment and its
 `circuit`, `supply` and `drain`, a panel or device and what it is `also_fed_by`, a pipe and its `branch_of`, `source` or `into`, a
 valve and its `pipe`, a part of the structure and what it is `on`, and a brace and its `ties`. When a circuit goes and the fridge on
-it stays, name the fridge's new circuit, or leave `circuit` out until there is one.
+it stays, name the fridge's new circuit, or leave `circuit` out until there is one. In `schemas/kinds.toml` such a field has
+`hangs = true`.
 
 ## A new house
 

@@ -10,7 +10,9 @@
 #   type = "text"       or "int" (with `min` and `max`), "bool", "date" (YYYY-MM-DD), "sha256" (64 lowercase hex digits),
 #                       "slot" (a breaker slot, or half of one: 7, 7a), "point2", "polyline2", "polygon2" (lists of lengths in the frame of the level)
 #   items = {fields = {...}, required = [...]}   a mapping with a schema of its own
-# `many = true` makes the value a list of these; references in one may not repeat. `python3 -m tools.house check` checks this file first.
+# `many = true` makes the value a list of these; references in one may not repeat. `hangs = true` on a reference of a kind says that
+# its element is there only as long as what it names: what stays may not hang on what goes
+# (docs/spec-format.md "What goes and what comes"). `python3 -m tools.house check` checks this file first.
 
 kinds_version = 1
 
@@ -49,7 +51,7 @@ level = { ref = "lv" }
 bounds = { ref = "rm", many = true }
 thickness = { dim = "length", min = "1 mm", max = "100 m" }
 height = { dim = "length", min = "1 mm", max = "1000 m" }
-on = { ref = "*", many = true }  # what carries it: beams, posts, slabs or walls
+on = { ref = "*", many = true, hangs = true }  # what carries it: beams, posts, slabs or walls
 up_to = { ref = "roof" }  # above `height` the wall goes on to the underside of this roof
 path = { type = "polyline2" }
 bulges = { dim = "length", min = "-1000 m", max = "1000 m", many = true }  # a curved wall: one per segment of `path`
@@ -59,7 +61,7 @@ layers = { many = true, items = { required = ["material", "thickness"], fields =
 prefix = "op"
 required = ["wall", "form", "offset", "width", "head"]
 [openings.fields]
-wall = { ref = "wall" }
+wall = { ref = "wall", hangs = true }
 form = { enum = ["door", "window", "passage"] }
 offset = { dim = "length", min = "0 mm" }
 width = { dim = "length", min = "1 mm" }
@@ -84,7 +86,7 @@ prefix = "roof"
 required = ["level", "form"]
 [roofs.fields]
 level = { ref = "lv" }
-on = { ref = "*", many = true }  # as for a wall
+on = { ref = "*", many = true, hangs = true }  # as for a wall
 form = { enum = ["gable", "hip", "shed", "flat"] }
 outline = { type = "polygon2" }
 holes = { type = "polygon2", many = true }  # a skylight, a chimney, as seen from above
@@ -101,7 +103,7 @@ required = ["level"]
 [slabs.fields]
 level = { ref = "lv" }
 form = { enum = ["ground", "floor", "footing"] }  # lies on the ground, is carried, or lies in the ground under a post or a wall
-on = { ref = "*", many = true }  # as for a wall
+on = { ref = "*", many = true, hangs = true }  # as for a wall
 outline = { type = "polygon2" }
 holes = { type = "polygon2", many = true }
 top = { dim = "length", min = "-100 m", max = "100 m" }  # the upper face above the level's floor: 0 when left out
@@ -120,7 +122,7 @@ width = { dim = "length", min = "1 mm", max = "100 m" }
 depth = { dim = "length", min = "1 mm", max = "100 m" }
 shape = { enum = ["rect", "round"] }
 top = { dim = "length", min = "-100 m", max = "1000 m" }  # heights above the level's floor
-on = { ref = "*", many = true }  # as for a wall
+on = { ref = "*", many = true, hangs = true }  # as for a wall
 base = { dim = "length", min = "-100 m", max = "1000 m" }  # instead of `on`, its lower end
 ground = { dim = "length", min = "-100 m", max = "1000 m" }  # the surface of the ground beside it
 material = { type = "text" }
@@ -134,7 +136,7 @@ path = { type = "polyline2" }  # the centreline, from one end to the other
 width = { dim = "length", min = "1 mm", max = "100 m" }
 height = { dim = "length", min = "1 mm", max = "100 m" }  # its own, from its underside to its top
 top = { dim = "length", min = "-100 m", max = "1000 m" }  # of the upper side, above the level's floor
-on = { ref = "*", many = true }  # as for a wall
+on = { ref = "*", many = true, hangs = true }  # as for a wall
 spacing = { dim = "length", min = "1 mm", max = "100 m" }  # joists: `count` equal beams, each this far to the left of the one before
 count = { type = "int", min = 2, max = 200 }
 material = { type = "text" }
@@ -146,7 +148,7 @@ required = ["level"]
 level = { ref = "lv" }
 path = { type = "polyline2" }  # the middle of the piece at its two ends, as seen from above
 heights = { dim = "length", min = "-100 m", max = "1000 m", many = true }  # of these two points above the level's floor, in this order
-ties = { ref = "*", many = true }  # what it is fastened to: beams, posts, slabs, walls or other braces
+ties = { ref = "*", many = true, hangs = true }  # what it is fastened to: beams, posts, slabs, walls or other braces
 width = { dim = "length", min = "1 mm", max = "100 m" }  # as seen from above
 depth = { dim = "length", min = "1 mm", max = "100 m" }  # the other way, square to its length
 shape = { enum = ["rect", "round"] }  # round for a rod
@@ -201,7 +203,7 @@ width = { dim = "length", min = "1 mm" }
 depth = { dim = "length", min = "1 mm" }
 height = { dim = "length", min = "1 mm" }
 base = { dim = "length", min = "0 mm" }
-on = { ref = "fur" }
+on = { ref = "fur", hangs = true }
 hand = { enum = ["left", "right"] }
 shape = { enum = ["rect", "round"] }
 outline = { type = "polygon2" }
@@ -231,8 +233,8 @@ main = { dim = "current", min = "1 A" }
 voltage = { dim = "voltage", min = "1 V" }
 room = { ref = "rm" }
 spaces = { type = "int", min = 1 }
-fed_from = { ref = "*" }  # another panel, or the circuit there that feeds it
-also_fed_by = { ref = "*", many = true }  # more that does: a circuit, a panel, or a generator or battery (`dev`, `eq`)
+fed_from = { ref = "*", hangs = true }  # another panel, or the circuit there that feeds it
+also_fed_by = { ref = "*", many = true, hangs = true }  # more that does: a circuit, a panel, or a generator or battery (`dev`, `eq`)
 
 [circuits]
 prefix = "cir"
@@ -240,7 +242,7 @@ required = ["breaker", "voltage"]
 [circuits.fields]
 breaker = { dim = "current", min = "1 A" }
 voltage = { dim = "voltage", min = "1 V" }
-panel = { ref = "pnl" }
+panel = { ref = "pnl", hangs = true }
 poles = { type = "int", min = 1, max = 4 }  # panel spaces its breaker takes; when left out as many as `slots`, else 1
 slots = { type = "slot", many = true }  # the numbers printed beside its breaker
 traced = { enum = ["all", "some", "none", "spare"] }  # how much of what it feeds is known; a spare feeds nothing
@@ -251,9 +253,9 @@ prefix = "pipe"
 required = ["carries"]
 [pipes.fields]
 carries = { enum = ["cold", "hot", "drain", "vent", "gas"] }
-branch_of = { ref = "pipe" }  # the next pipe toward the street; for a vent the pipe it branches off
-source = { ref = "*" }  # instead of it, the device or equipment the water or gas comes out of
-into = { ref = "*" }  # instead of it, the device or equipment a drain empties into
+branch_of = { ref = "pipe", hangs = true }  # the next pipe toward the street; for a vent the pipe it branches off
+source = { ref = "*", hangs = true }  # instead of it, the device or equipment the water or gas comes out of
+into = { ref = "*", hangs = true }  # instead of it, the device or equipment a drain empties into
 diameter = { dim = "length", min = "1 mm" }
 material = { type = "text" }
 length = { dim = "length", min = "1 mm" }
@@ -264,7 +266,7 @@ rise = { dim = "length", min = "0 mm", max = "100 m" }  # instead of it, how far
 prefix = "vlv"
 required = ["pipe"]
 [valves.fields]
-pipe = { ref = "pipe" }
+pipe = { ref = "pipe", hangs = true }
 room = { ref = "rm" }
 
 [devices]
@@ -272,11 +274,11 @@ prefix = "dev"
 required = ["room"]
 [devices.fields]
 load = { dim = "power", min = "0 W" }
-circuit = { ref = "cir" }  # its load counts there
-also_fed_by = { ref = "cir", many = true }  # other circuits that are live in it
+circuit = { ref = "cir", hangs = true }  # its load counts there
+also_fed_by = { ref = "cir", many = true, hangs = true }  # other circuits that are live in it
 room = { ref = "rm" }
-supply = { ref = "pipe", many = true }
-drain = { ref = "pipe" }
+supply = { ref = "pipe", many = true, hangs = true }
+drain = { ref = "pipe", hangs = true }
 
 [equipment]
 prefix = "eq"
@@ -284,8 +286,8 @@ required = ["room"]
 [equipment.fields]
 flow = { dim = "flow", min = "0 L/min" }
 room = { ref = "rm" }
-supply = { ref = "pipe", many = true }
-drain = { ref = "pipe" }
+supply = { ref = "pipe", many = true, hangs = true }
+drain = { ref = "pipe", hangs = true }
 
 [systems]
 prefix = "sys"

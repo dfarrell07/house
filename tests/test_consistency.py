@@ -567,6 +567,13 @@ class OpeningStatus(HouseCase):
         self.edit("structure.yml", "window\n    status: existing", "window\n    status: new")
         self.one("op-n-window.wall: 'wall-n-01' is to be demolished")
 
+    def test_the_schema_says_which_field_an_element_hangs_on(self):
+        self.mark("rm-kitchen", "demolish")
+        self.fine()  # what is in a room does not go with it
+        room = {**KINDS["devices"]["fields"]["room"], "hangs": True}
+        found = self.problems({**KINDS, "devices": {**KINDS["devices"], "fields": {**KINDS["devices"]["fields"], "room": room}}})
+        self.assertEqual([p.split(": ", 1)[1].split(" is ")[0] for p in found], ["dev-fridge.room: 'rm-kitchen'", "dev-pan-pump.room: 'rm-kitchen'"])
+
     def test_a_wall_goes_with_its_level(self):
         self.edit("structure.yml", "    status: existing\n", "")
         self.edit("structure.yml", "  - id: lv-1\n", "  - id: lv-1\n    status: demolish\n")

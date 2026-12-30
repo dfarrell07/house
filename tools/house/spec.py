@@ -137,7 +137,7 @@ SCALARS = {  # type -> (whether a value is one, how a message calls it)
 }
 TYPES = {*SCALARS, "point2", "polyline2", "polygon2"}
 SHAPES = {"type", "dim", "ref", "enum", "items"}
-FIELD_KEYS = SHAPES | {"min", "max", "many"}
+FIELD_KEYS = SHAPES | {"min", "max", "many", "hangs"}
 KIND_KEYS = {"prefix", "required", "fields", "sealed"}
 
 
@@ -188,6 +188,8 @@ def _field_problem(fs, prefixes):
         return f"a field is a table with only {', '.join(sorted(FIELD_KEYS))}"
     if type(fs.get("many", False)) is not bool:
         return "many must be true or false"
+    if fs.get("hangs", True) is not True or "hangs" in fs and "ref" not in fs:
+        return "hangs is true, on a ref only"
     if len(SHAPES & set(fs)) != 1:
         return f"needs exactly one of {', '.join(sorted(SHAPES))}"
     if "type" in fs and fs["type"] not in TYPES:
@@ -202,6 +204,9 @@ def _field_problem(fs, prefixes):
         return "items must be a table"
     if "items" in fs and (stray := _stray(fs["items"], {"fields", "required"})):
         return f"items takes only fields and required, not {stray}"
+    nested = fs.get("items", {}).get("fields")
+    if isinstance(nested, dict) and any(isinstance(inner, dict) and "hangs" in inner for inner in nested.values()):
+        return "hangs is for a field of the kind itself, not for one inside items"
     return _bounds_problem(fs)
 
 
