@@ -40,8 +40,11 @@ METHOD = (
     "the sideways force and the pull where a part only rests say how much is asked of that",
     "a pile is held as if cast in at fixed_depth below the ground, and free of the ground above that",
     "a rod or cable (pulls_only) that is pushed counts for nothing",
-    "what buckles a post or a brace is Euler's load, pi^2 E I / L^2, about its weaker axis, as if on pins at each place where it meets "
-    "another part or is held, L apart. A post whose top can sway buckles at a quarter of that or less",
+    "what buckles a brace is Euler's load, pi^2 E I / L^2, about its weaker axis, as if on pins at each place where it meets another "
+    "part, L apart. That is an upper bound: a bowed board that is bolted off its axis gives way sooner",
+    "what buckles a post is that load with twice its whole length as L, from where it is held to its top, as if cast in there and free "
+    "to sway at the top. Braces or a stiff floor that hold the top both ways let it carry four to eight times as much; a post that "
+    "stands loose on a footing has these alone to keep it upright",
     "a load down goes to the nearest beam or post that carries the floor, a push to the nearest place where that rests on something",
     "a push acts at half the height of what it is on; how it would tip that over goes into forces up and down on all places where what "
     "carries it rests, as if the floor there did not bend",
@@ -54,6 +57,8 @@ UNWEIGHED = ("the weight of all but posts, beams, braces, slabs, walls and roofs
 WEIGHED = ("the weight of a post, a beam or a brace lies along it, of a pile down to fixed_depth; that of a rod or cable (pulls_only) at "
            "the places where it is fastened; that of a floor, a wall or a roof evenly over what it covers on the plan, though walls would "
            "hand a roof on in lines")
+SWAYS = 2  # times its length: what a post buckles over that is held at its foot and free to sway at its top
+SWAYING = ", taken as free to sway at its top: where braces or a stiff floor hold that both ways it carries four to eight times as much"
 SLENDER = (": if it is bolted to the other of a cross where they meet, tie the two there; else try braces that slender as `pulls_only`")
 UNBLOWN = ("a wind along a diagonal of the house, which can bend square posts about a third more than those tried, and what a wind does "
            "across its way",
@@ -135,7 +140,7 @@ def _warnings(doc, held, results):
         for kind, figure in BUCKLING.items():
             if figure in found[0] and (row := _row(figure, [run[figure] for run in found]))["high"] > 1:
                 out.append(f"{s}: {row['element']} is pushed with up to {row['high']:.2g} times what buckles it, and the figures of this "
-                           f"state count on it as if it held{SLENDER if kind == 'brace' else ''}")
+                           f"state count on it as if it held{SLENDER if kind == 'brace' else SWAYING}")
         if WATER[0] in found[0] and (row := _row(broken, [run.get(broken, (0.0, None)) for run in found]))["high"] > 1:
             out.append(f"{s}: {row['element']} bends up to {row['high']:.2g} times the assumed limit, so it would break, and the figures "
                        "of this state count on it as if it held")
@@ -183,13 +188,15 @@ def _more(value, than):
 
 
 def _buckles(model):
-    """bar of a post or a brace that may be pushed -> the push that buckles it between the places where it meets others."""
+    """bar of a post or a brace that may be pushed -> the push that buckles it: a brace between the places where it meets others, a post
+    over `SWAYS` times its whole length from where it is held to its top."""
     meets, passed, stretches = {name for link in model.links for name in (link.a, link.b)}, {}, {}
     for bar in model.bars:
         if bar.kind != "beam" and not bar.pulls_only:
-            passed[bar.of] = passed.get(bar.of, 0) + (bar.a in meets)
+            passed[bar.of] = passed.get(bar.of, 0) + (bar.kind == "brace" and bar.a in meets)
             stretches.setdefault((bar.of, bar.line, passed[bar.of]), []).append(bar)
-    return {bar.name: math.pi**2 * bar.stiff * min(solve.area(bar.section)[2:]) / math.dist(model.at[bars[0].a], model.at[bars[-1].b]) ** 2
+    return {bar.name: math.pi**2 * bar.stiff * min(solve.area(bar.section)[2:])
+            / ((1 if bar.kind == "brace" else SWAYS) * math.dist(model.at[bars[0].a], model.at[bars[-1].b])) ** 2
             for bars in stretches.values() for bar in bars}
 
 

@@ -197,12 +197,17 @@ It then says for each state between which numbers each figure lies, and at `best
   largest pull on a support and, where the study has a weight, that of all parts. The largest pull and the largest sideways force where a
   part only rests say how hard something must be held down or kept from sliding there: the model holds it, and the house may not. Each is
   for one place, the worst, and not the sum: a beam rests on each of its posts, and along a wall about every half metre.
-- What buckles a post or a brace is Euler's load, pi^2 E I / L^2, about its weaker axis, with the `stiffness` of the run as E and, as L,
-  what is free between two places where it meets other parts or is held, with its ends taken as pinned. That reads high for a post whose
-  top can sway: a quarter or less may do. Past 1 `warnings` names the worst part, for the model lets it carry on. Two diagonals
-  that are bolted where they cross hold up to four times as much while the other one pulls, as in a wind, so let one tie the other, or a
-  short brace, the block between them, tie both. Where both are pushed, as under a weight alone, the bolt holds neither, and the figure
-  then reads up to four times too low. Try any other slender diagonal as `pulls_only`, which counts for nothing when pushed.
+- What buckles a brace is Euler's load, pi^2 E I / L^2, about its weaker axis, with the `stiffness` of the run as E and, as L, what is
+  free between two places where it meets other parts, with its ends taken as pinned. That is an upper bound: a bowed board that is bolted
+  off its axis gives way sooner. Two diagonals that are bolted where they cross hold up to four times as much while the other one pulls,
+  as in a wind, so let one tie the other, or a short brace, the block between them, tie both. Where both are pushed, as under a weight
+  alone, the bolt holds neither, and the figure then reads up to four times too low. Try any other slender diagonal as `pulls_only`,
+  which counts for nothing when pushed.
+- What buckles a post is the same load with twice its whole length as L, from where it is held (a pile at `fixed_depth`) to its top, as
+  if it were cast in there and its top free to sway. A brace on one side does not keep it from buckling the other way, so no brace
+  shortens L. Where braces or a stiff floor do hold the top both ways the post carries four to eight times as much, and a post that
+  stands loose on a footing has these alone to keep it upright. Past 1 `warnings` names the worst post or brace, for the model lets it
+  carry on.
 - `ranking` has the order of the states for each figure, smallest first, `=` for less than 1% apart, and in how many runs. More than
   one order means that the guesses decide it: `when`, where all combinations were solved, names the ends that go with each. That is what to
   measure first.
