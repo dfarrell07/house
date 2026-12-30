@@ -37,6 +37,8 @@ devices:
 - `shares_neutral` lists other circuits that use the same neutral wire. Say it on one of them; it shows on all, so of three circuits on
   one neutral, one may name both others, or each the next. In an old house one may be on another panel.
 - Write a US two-pole circuit as 240 V also when it feeds two 120 V halves, else its utilisation is doubled.
+- Not described: GFCI and AFCI breakers and outlets and what they protect, the size and metal of the wires, grounding, and that a
+  transfer switch lets in only one source. Write what you see in `notes`. A disconnect outside is a panel with one circuit.
 - `make check` refuses circuits that take more than `spaces`, two breakers in one slot at the same time, `slots` that do not match the
   `poles`, a `spare` with something on it, and a panel that in the end feeds itself. It knows no electrical code: whether a breaker
   fits its wire is for an electrician.
