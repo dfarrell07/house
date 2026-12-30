@@ -132,8 +132,8 @@ share a number.
   higher than its `height`. This fits a gable end (`height` is that of the eaves), an inner wall up to a slope and one under a flat
   roof. The roof may be on another level. Under two sheds that meet (a saltbox) write a wall under each, both ending half the
   thickness short of the ridge.
-- A wall rises to no roof whose `outline`, `eaves` or slope is not known yet. `make check` refuses a roof more than 3 m away from the wall, and one whose underside is
-  everywhere more than 1 m below its `height`.
+- A wall rises to no roof whose `outline`, `eaves` or slope is not known yet. `make check` refuses a roof more than 3 m away from
+  the wall, and one whose underside is everywhere more than 1 m below its `height`.
 - Two walls of a level with the same `thickness`, `height` and line, from either end (1 mm slack), are refused as one wall
   entered twice: its materials would count twice.
 - `bounds` lists the rooms it bounds, all on its own level. The wall passes within half its thickness and 75 cm of each, or runs
