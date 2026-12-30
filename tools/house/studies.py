@@ -8,6 +8,7 @@ tools/house/study_text.py puts the answer in words."""
 import math
 from itertools import product
 from pathlib import Path
+from typing import NamedTuple
 
 from . import flood, query, solve, spec, states, study_file, study_loads, units, wind
 from .study_file import StudyError
@@ -149,7 +150,7 @@ def _warnings(doc, held, results):
             if figure in found[0] and (row := _row(figure, [run[figure] for run in found]))["high"] > 1:
                 past.append(f"{s}: {row['element']} is pushed with {row['best']:.2g} times what buckles it at the best numbers and "
                             f"{row['high']:.2g} at most{SLENDER if kind == 'brace' else SWAYING}")
-        bent = [_row(figure, [run[figure] for run in found]) for figure in filter(_single, found[0])]
+        bent = [_row(figure, [run[figure] for run in found]) for figure in filter(of_one_part, found[0])]
         for end, when in (("best", "at the best numbers"), ("high", "in some run")):
             if over := sorted((row for row in bent if row[end] > 1), key=lambda row: -row[end]):
                 past.append(f"{s}: {over[0]['element']} bends to {over[0][end]:.2g} times its limit {when}"
@@ -190,7 +191,8 @@ SIDEWAYS, SAG, FORCE_IN, PRESSED, PULL, HELD, SLIDE, OFF, WEIGHT, ASIDE, *WATER 
     "largest sum of the loads sideways",
     "largest push of the water on all posts", "largest push of the water on all braces")
 SWAY = "largest sideways movement of {}"  # a stiff floor
-BENDING = "largest bending stress in {}"  # an element, or `a` with a kind
+BENDING_IN = "largest bending stress in {}"  # one element
+BENDING = {kind: BENDING_IN.format(f"a {kind}") for kind in ("pile", "post", "beam", "brace")}
 BUCKLING = {kind: f"largest push along a {kind} against what buckles it" for kind in ("post", "brace")}
 UNIT = {SIDEWAYS: ("mm", 1e3), SAG: ("mm", 1e3),
         **dict.fromkeys((FORCE_IN, PRESSED, PULL, HELD, SLIDE, OFF, WEIGHT, ASIDE, *WATER), ("kN", 1e-3)),
@@ -198,9 +200,17 @@ UNIT = {SIDEWAYS: ("mm", 1e3), SAG: ("mm", 1e3),
 SHARE = "share of the assumed limit"
 
 
-def _single(figure):
-    """Whether a figure is that of one part, not of all of a kind."""
-    return figure.startswith(BENDING.format("")) and not figure.startswith(BENDING.format("a "))
+class _Stress(NamedTuple):
+    """What a solution calls a bending stress. Each run makes a figure of it: its share of the limit that is assumed for the material."""
+
+    kind: str
+    material: str
+    element: str
+
+
+def of_one_part(figure):
+    """Whether a figure is the bending of one part, not of all of a kind."""
+    return figure.startswith(BENDING_IN.format("")) and figure not in BENDING.values()
 
 
 def _more(value, than):
@@ -222,7 +232,7 @@ def _buckles(model):
 
 
 def _figures(solved, loads):
-    """figure -> (value, element) of one solution; for the bending it is (kind, material, element) -> (stress, element)."""
+    """figure or `_Stress` -> (value, element) of one solution."""
     model, moved, forces = solved
     found, buckles = {SIDEWAYS: (0.0, None), SAG: (0.0, None)}, _buckles(model)
 
@@ -236,7 +246,7 @@ def _figures(solved, loads):
             seen(SAG, -moved[node][2], bar.of)
         _, most, along = solve.bend(bar, model.at, forces[bar.name], loads.bars.get(bar.name, (0.0, 0.0, 0.0)))
         if not bar.pulls_only:
-            seen((bar.kind, bar.material, bar.of), most, bar.of)
+            seen(_Stress(bar.kind, bar.material, bar.of), most, bar.of)
         push = max(0.0, -min(along)) * solve.area(bar.section)[0]
         if bar.kind == "brace":
             seen(FORCE_IN, max(map(abs, along)) * solve.area(bar.section)[0], bar.of)
@@ -269,10 +279,9 @@ def _shares(found, given, run):
     out = {}
     for key, (value, of) in found.items():
         names = [key]
-        if not isinstance(key, str):
-            kind, material, eid = key
-            label = f"bending_limit of {material}"
-            value, names = value / given[label][run.get(label, "best")], [BENDING.format(eid), BENDING.format(f"a {kind}")]
+        if isinstance(key, _Stress):
+            label = f"bending_limit of {key.material}"
+            value, names = value / given[label][run.get(label, "best")], [BENDING_IN.format(key.element), BENDING[key.kind]]
         for name in names:
             if _more(value, out.get(name)):
                 out[name] = value, of
@@ -287,7 +296,7 @@ def _measure_first(results, runs, labels, floors):
     for label in labels:
         low, high = (runs.index({**runs[0], label: end}) for end in ("low", "high"))
         shares, appears = {}, []
-        for figure in (SIDEWAYS, *map(SWAY.format, floors), BENDING.format("a pile"), BENDING.format("a post"), HELD):
+        for figure in (SIDEWAYS, *map(SWAY.format, floors), BENDING["pile"], BENDING["post"], HELD):
             moves = [(abs(found[high][figure][0] - found[low][figure][0]), found[0][figure][0])
                      for found in results.values() if figure in found[0]]
             if len(moves) == len(results) and all(best > 0 for _, best in moves):
@@ -368,7 +377,7 @@ def _by_case(alone, left):
     out = {}
     for case in next(iter(alone.values()), {}):
         for s, cases in alone.items():
-            for figure in sorted(figure for figure in cases[case][0].keys() - left if not _single(figure)):
+            for figure in sorted(figure for figure in cases[case][0].keys() - left if not of_one_part(figure)):
                 row = _row(figure, [run[figure] for run in cases[case]])
                 out.setdefault(figure, {}).setdefault(case, {})[s] = [row[end] for end in ("low", "best", "high")]
     return dict(sorted(out.items()))
@@ -472,8 +481,8 @@ def _says_nothing(rows):
     out = set()
     for figure in {figure for found in rows.values() for figure in found}:
         found = [some for some in rows.values() if figure in some]
-        repeats = _single(figure) and all(any({**some[figure], "figure": kind} == row for kind, row in some.items() if not _single(kind))
-                                          for some in found)
+        repeats = of_one_part(figure) and all(any({**some[figure], "figure": kind} == some.get(kind) for kind in BENDING.values())
+                                              for some in found)
         if repeats or not any(some[figure]["high"] for some in found):
             out.add(figure)
     return out
