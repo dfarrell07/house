@@ -13,7 +13,7 @@ from pathlib import Path
 from support import git
 
 from tools.foundation import guard
-from tools.house import decisions, trust
+from tools.house import trust
 
 READERS = "houses/x/sealed/human.recipients"
 HARD = b"sk-ssh-ed25519@openssh.com"
@@ -127,18 +127,13 @@ class Guard(Repo):
                      ".copier-answers.yml", "AGENTS.md", "tools/__init__.py", "tools/house/x.RECIPIENTS", "tools/house/.gitattributes", "docs/.gitattributes",
                      "requirements-dev.txt", "ruff.toml", "sitecustomize.py", "docs/Trust.md",
                      "tools/house/Trust.py", "tools/house/tru\u017ft.py", "docs/foundation.md",
+                     "trust/x", ".gitignore", "foundation.manifest", ".foundation-managed", "CLAUDE.md", "SECURITY.md", "docs/security.md", "docs/guard.md",
+                     "docs/keys-runbook.md", "docs/owner-decisions.md", "docs/trust.md", "docs/owners-guide.md", "docs/restore-drill.md",
                      "extra.recipients", "docs/a.recipients", "new-file.py", "tools/house/CLAUDE.md", "tests/CLAUDE.local.md", "docs/AGENTS.override.md", "tests/GEMINI.md", "docs/.codex/x.toml", "docs/agents.md",
                      "houses/x/.claude/settings.json", "tests/a/.Claude/hooks/x.py"):
             self.assertTrue(trust.protected(path), path)
         self.branch("b", {"foundation.mk": "x\n", "docs/Trust.md": "x\n", "docs/x.md": "x\n"})
         self.assertEqual(self.verdict(), (False, "protected files change (docs/Trust.md, foundation.mk): an owner must sign (make approve-trust)"))
-
-    def test_the_reviewed_list_is_protected(self):
-        # option A of decision 2 would ask for a second owner's review of more than what needs a signature
-        unsigned = {"*.sealed-to", "/schemas/kinds.toml", "/docs/decisions.md"}
-        for pattern in set(decisions.REVIEWED) - unsigned:
-            name = pattern.lstrip("/").replace("*", "x")
-            self.assertTrue(trust.protected(name + "x" if name.endswith(("/", "requirements")) else name), pattern)
 
     def test_what_the_guard_keeps_from_agents_is_protected(self):
         for own in guard.SELF_PROTECTED:
