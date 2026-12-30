@@ -173,16 +173,18 @@ def _said(doc, cornered):
 BRACED = "which braces come out best may hang on the `stiff_floors`, which hand a push on to all of them: run the study without these too"
 
 
-SIDEWAYS, SAG, FORCE_IN, PRESSED, PULL, HELD, SLIDE, WEIGHT, ASIDE, *WATER = (
+SIDEWAYS, SAG, FORCE_IN, PRESSED, PULL, HELD, SLIDE, OFF, WEIGHT, ASIDE, *WATER = (
     "largest sideways movement", "largest movement down", "largest force along a brace", "largest push along a post",
     "largest pull at one place on a support", "largest pull at one place where a part only rests",
-    "largest sideways force at one place where a part only rests", "weight of all parts", "largest sum of the loads sideways",
+    "largest sideways force at one place where a part only rests",
+    "largest sideways force at one place where a part is fastened beside its support", "weight of all parts",
+    "largest sum of the loads sideways",
     "largest push of the water on all posts", "largest push of the water on all braces")
 SWAY = "largest sideways movement of {}"  # a stiff floor
 BENDING = "largest bending stress in {}"  # an element, or `a` with a kind
 BUCKLING = {kind: f"largest push along a {kind} against what buckles it" for kind in ("post", "brace")}
 UNIT = {SIDEWAYS: ("mm", 1e3), SAG: ("mm", 1e3),
-        **dict.fromkeys((FORCE_IN, PRESSED, PULL, HELD, SLIDE, WEIGHT, ASIDE, *WATER), ("kN", 1e-3)),
+        **dict.fromkeys((FORCE_IN, PRESSED, PULL, HELD, SLIDE, OFF, WEIGHT, ASIDE, *WATER), ("kN", 1e-3)),
         **dict.fromkeys(BUCKLING.values(), ("share of the push that buckles it", 1.0))}
 SHARE = "share of the assumed limit"
 
@@ -232,8 +234,8 @@ def _figures(solved, loads):
         if link.ends or link.rests:
             x, y, up, *_ = solve.hold(link, model.at, moved)
             seen(PULL if link.ends else HELD, max(up, 0.0), link.of)
-            if link.rests:
-                seen(SLIDE, math.hypot(x, y), link.of)
+            if link.rests or link.beside:  # a ledger on a wall, which the wind pulls off it
+                seen(SLIDE if link.rests else OFF, math.hypot(x, y), link.of)
         elif model.held.get(link.a) == solve.PLATE:
             seen(SWAY.format(link.of), math.hypot(*moved[link.b][:2]), link.of)
     return found
