@@ -86,10 +86,12 @@ loads:
 
 - The speed is a 3 second gust 10 m above open flat ground; that of a forecast or a hurricane category is a mean of a minute, and lower.
   `terrain` is what the wind comes over: `sea`, `open` or `suburban`. A `case` goes with it as with any load.
-- It blows from the four ways that the house faces, each solved by itself: `wind toward 0 deg` in `cases`. For each state the forces are
-  worked out from the state's own outer walls, roofs, raised floors, posts and braces, so that a brace brings its own:
-  `largest sum of the loads sideways` shows how much. A state that takes out an outer wall, or two that face each other, gets no figures,
-  for what the wind does inside such a house is not counted.
+- It blows toward eight ways, each solved by itself: the four that the house faces, `wind toward 0 deg` in `cases`, and its diagonals,
+  `wind toward 45 deg`. A diagonal bends square piles both ways at once, which can change what bracing comes out best. `toward` names some
+  of the eight instead, on the plan as for a push: the four square ones alone take less time. For each state the forces are worked out from
+  the state's own outer walls, roofs, raised floors, posts and braces, so that a brace brings its own: `largest sum of the loads sideways`
+  shows how much. A state that takes out an outer wall, or two that face each other, gets no figures, for what the wind does inside such a
+  house is not counted.
 - Like a weight it is that of the parts linked to what other loads or the `stiff_floors` are on, so name the raised floor there.
 - Its coefficients are two more ranges, so that a study has nine others before it no longer tries all combinations. `wind_sideways` goes
   from the least to the most push for all walls, posts, braces and the slopes that the wind blows up, and `wind_lift` from the least to
@@ -99,9 +101,22 @@ loads:
   names it. A state that lacks what another does not gets no figures, for it would seem better than it is: `no_figures_because` says
   what to measure or to link.
 
-It leaves out much that an engineer has to add, such as a wind along a diagonal, which can bend square piles about a third more, and what
-tears off at the edges: see where its numbers come from and what they do not cover in [study-methods.md](study-methods.md#wind), and
-check them with `.venv/bin/python -m tools.house wind`, which prints the force on each part.
+A storm that goes by turns the wind: one line for each step says how fast it blows then and which way. Every step is a `case` of its own.
+When the eye itself passes over, the wind comes back from the other side: `45 deg`, then `225 deg`. One speed for each step will do, for
+with more than twelve ranges a study no longer tries all combinations. The ways are those of the plan: say nowhere in the file which one is
+north, and name no real storm, for its path would tell.
+
+```yaml
+loads:
+  - {kind: weight}
+  - {kind: wind, name: first, case: first, toward: [45 deg], low: 40 m/s, high: 40 m/s, terrain: sea, source: "guess: ahead of it"}
+  - {kind: wind, name: worst, case: worst, toward: [90 deg], low: 55 m/s, high: 55 m/s, terrain: sea, source: "guess: beside the eye"}
+  - {kind: wind, name: last, case: last, toward: [135 deg], low: 45 m/s, high: 45 m/s, terrain: sea, source: "guess: behind it"}
+```
+
+It leaves out much that an engineer has to add, such as what tears off at the edges: see where its numbers come from and what they do not
+cover in [study-methods.md](study-methods.md#wind), and check them with `.venv/bin/python -m tools.house wind`, which prints the force on
+each part.
 
 ## Water around the piles
 
@@ -121,8 +136,9 @@ loads:
   above that ground, and how high above the deepest water, with its waves if they break; `warnings` says when that is less than 0.3 m. A
   state in which water gets there has no figures, and `no_figures_because` says from which depth on: water that hits the house itself is
   far worse than anything counted here.
-- It goes `toward` the ways that you list, and acts together with a wind or a push that goes the same way: `cases` names them. For a
-  house askew on the plan these are not 0 and 90 deg; `warnings` tells when a wind and the water never meet.
+- It goes `toward` the ways that you list, and acts together with a wind or a push that goes the same way: `cases` names them. List the
+  diagonals too, or the wind along these comes without water. For a house askew on the plan these are not 0 and 90 deg; `warnings` tells
+  which ways of the wind have no water.
 - A study with water needs one more assumption where there are piles, `scour`: how far the water washes out the ground around them, from
   0 m if you like. The piles are then held at `fixed_depth` below that, in every case, and one known to end above it gets no figures.
   FEMA's rule of thumb is twice as deep as a pile is wide (corner to corner), but some of its authors advise three to four times,

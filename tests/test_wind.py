@@ -125,6 +125,15 @@ class Pressure(unittest.TestCase):
         for found, there in ((up_low, -361.86), (up_high, 94.28), (down_low, -691.84), (down_high, 73.48)):
             self.assertAlmostEqual(found * q, there, delta=0.05)
 
+    def test_a_wind_along_a_diagonal_of_published_examples(self):
+        # mdpi.com/2075-5309/11/8/342, table 2, by the directional procedure of ASCE 7: a house 3.7 and 12.2 m high at the eaves gets 273 and
+        # 513 kN square to its ridge, 128 and 281 kN along it, and in a wind at 45 deg 205 and 385 kN with 96.1 and 211 kN
+        for alone, there in ((273, 205), (513, 385), (128, 96.1), (281, 211)):
+            self.assertAlmostEqual(wind.DIAGONAL * alone, there, delta=0.3)
+        # am-old.ippt.pan.pl/am/article/download/v70p457/pdf, tables 1 and 2: a square post on a wall has a drag of 1.40 on its side, and of
+        # 1.06 on its diagonal, which is sqrt(2) as wide
+        self.assertAlmostEqual(wind.DIAGONAL * math.sqrt(2), 1.06 * math.sqrt(2) / 1.40, delta=0.02)
+
     def test_between_the_rows_and_beyond_them(self):
         self.assertEqual(wind.between(wind.WALLS, 0.1), [0.7, -0.3])
         self.assertEqual(wind.between(wind.WALLS, 9), [0.8, -0.7])
@@ -187,6 +196,23 @@ class Box(BoxCase):
         self.assertAlmostEqual(found["along"][1], both + drag + 24 * tan * (1.0 + 0.2), 6)
         self.assertAlmostEqual(found["lift"][1], 24 * (0.3 + 1.0) + 0.8 * 48, 6)
         self.assertAlmostEqual(found["tips"][1], both * 4 + drag * 1.15 + 24 * (tan * up - 1.5) * (1.0 + 0.2), 6)
+
+    def test_a_wind_along_a_diagonal_by_hand(self):
+        house, tan = self.house("askew", GABLE.format(15), up_to=(1, 3)), math.tan(math.radians(15))
+        (*_, ground), angle = place(house)
+        self.assertEqual(wind.ways(angle), [36.87, 81.87, 126.87, 171.87, 216.87, 261.87, 306.87, 351.87])
+        here, high = parts(house)[0], 5.5 + 3 * tan
+        (front, back), sides = square(high, 8.2), 0.8 + 0.5 + 0.2 * (high / 6.2 - 1) / 4
+        for toward in (81.87, 351.87):  # to the right and down as the house is drawn, and to the right and up
+            most, up = [0.0, 0.0], 0.0
+            for _, _, _, (x, y, z) in wind.blow(here, ground, angle, toward):
+                most, up = [most[0] + 0.8 * x + 0.6 * y, most[1] - 0.6 * x + 0.8 * y], up + z
+            # as in the two tests above: the gable walls with 9 tan(15 deg) more each, the slopes, and the piles and the brace
+            self.assertAlmostEqual(most[0], 0.75 * ((18 + 9 * tan) * (front - back) + 2 * (4 * 0.69 + 0.23)), 3)
+            self.assertAlmostEqual(abs(most[1]), 0.75 * (24 * sides + 2 * (4 * 0.69 + 0.1 * math.hypot(4, 2.3)) + 24 * tan * 1.2), 3)
+            # along the ridge both slopes are lifted with 0.6; across it the one in front is pressed with 0.2 and the other lifted with 1.0,
+            # which is less; the floor is the same
+            self.assertAlmostEqual(up, 48 * 0.6 + 0.8 * 48, 3)
 
     def test_every_row_of_the_slopes(self):
         rows = {GABLE: {5: ((-0.6, 0.0), (-0.6, 0.2), (-0.7, -0.6)), 15: ((-0.3, 0.2), (-1.0, 0.0), (-0.6, -0.5)),
@@ -363,14 +389,14 @@ class Study(BoxCase):
     def told(self, house):
         return [line.split(": ", 1)[1] for line in study_file.validate_studies(house, KINDS, SEALED)]
 
-    def reactions(self, house, at=(4.0, -3.0, 0.0)):
-        """The answer, and state -> (speed, sideways, lift) -> what the frame does to the ground in the wind toward 0 deg: the force, and its
-        moment about a point."""
+    def reactions(self, house, at=(4.0, -3.0, 0.0), toward=0):
+        """The answer, and state -> (speed, sideways, lift) -> what the frame does to the ground in the wind toward 0 deg, or another way: the
+        force, and its moment about a point."""
         out, solved = {}, studies._solve
 
         def spy(state, doc, given, run):
             found = solved(state, doc, given, run)
-            (model, moved, _), _ = found[0]["wind toward 0 deg"]
+            (model, moved, _), _ = found[0][f"wind toward {toward} deg"]
             force, turn = [0.0] * 3, [0.0] * 3
             for link in (link for link in model.links if link.ends):
                 six = solve.hold(link, model.at, moved)
@@ -387,7 +413,7 @@ class Study(BoxCase):
         """As worked out by hand above, at each end of the three ranges; the box tips about the axis across the wind."""
         answer, found = self.reactions(self.house())
         found = found["as-built"]
-        self.assertEqual((answer["cases"], len(found), answer["runs"]["count"]), ([f"wind toward {way} deg" for way in (0, 90, 180, 270)], 9, 9))
+        self.assertEqual((answer["cases"], len(found), answer["runs"]["count"]), ([f"wind toward {way} deg" for way in range(0, 360, 45)], 9, 9))
         drag, both = 2 * (4 * 0.69 + 0.23), 18 * (BOX[0] - BOX[1])
         for (speed, sideways, lift), (force, turn) in found.items():
             if speed != "best":
@@ -404,10 +430,46 @@ class Study(BoxCase):
         self.assertEqual((row["case"], row["unit"], "element" in row), ("wind toward 90 deg", "kN", False))
         self.assertAlmostEqual(row["high"], q * 2500 * most, delta=0.05)
         turned = self.answer(self.house(way="askew"))
-        self.assertEqual(turned["cases"], [f"wind toward {way:g} deg" for way in (36.87, 126.87, 216.87, 306.87)])
+        self.assertEqual(turned["cases"], [f"wind toward {way:g} deg" for way in (36.87, 81.87, 126.87, 171.87, 216.87, 261.87, 306.87, 351.87)])
         self.assertIn({**row, "case": "wind toward 126.87 deg"}, turned["states"]["as-built"]["figures"])
         self.assertEqual([(a["of"], a["low"], a["best"], a["high"]) for a in answer["assumptions"][-2:]],
                          [("wind_sideways", 0, 0.5, 1), ("wind_lift", 0, 0.5, 1)])
+
+    def test_the_ground_holds_what_a_wind_along_a_diagonal_does_to_the_box(self):
+        """Toward 45 deg: 0.75 of what the winds to the right and down the page do sideways, at the same heights, and the same lift, for all
+        that the wind lifts is flat."""
+        _, found = self.reactions(self.house(), toward=45)
+        ways = 18 * (BOX[0] - BOX[1]), 24 * (square(5.5, 6.2)[0] - square(5.5, 6.2)[1])
+        drags = [2 * (4 * 0.69 + 0.1 * long) for long in (2.3, math.hypot(4, 2.3))]
+        for (speed, sideways, lift), (force, turn) in found["as-built"].items():
+            if speed != "best":
+                q = 0.613 * wind.exposure(5.5, "open") * {"low": 40, "high": 50}[speed] ** 2
+                (x, tips), (y, rolls) = ((0.75 * (wall + drag), 0.75 * (wall * 4 + drag * 1.15)) for wall, drag in zip(
+                    (way * {"low": 0.85, "high": 1.0}[sideways] for way in ways), drags, strict=True))
+                for a, b in zip((*force, *turn[:2]), (x, -y, 48 * {"low": -1.3, "high": 1.5}[lift], rolls, tips), strict=False):
+                    self.assertAlmostEqual(a / q, b, 3, (speed, sideways, lift))
+
+    def test_a_wind_that_names_its_ways(self):
+        """The four square to the house alone, and a storm that turns while its eye goes by."""
+        row = "{kind: wind, low: 40 m/s, high: 50 m/s, terrain: open, source: guess}"
+        told = {}
+        for ways in ("0 deg, 90 deg, 180 deg, 270 deg", "0 deg, 45 deg"):
+            answer = self.answer(self.house(load=row.replace("wind,", f"wind, toward: [{ways}],")))
+            self.assertEqual(answer["cases"], [f"wind toward {way}" for way in ways.split(", ")])
+            told[len(ways)] = answer
+        square, turned = told.values()
+        self.assertIn("a wind along a diagonal of the house, which can bend square posts about a third more", " ".join(square["not_covered"]))
+        self.assertNotIn("diagonal", " ".join(turned["not_covered"]) + " ".join(square["method"]))
+        self.assertIn("a wind along a diagonal is that of the two ways beside it", " ".join(turned["method"]))
+        storm = "\n  - ".join(f"{{name: {name}, kind: wind, case: {name}, toward: [{way} deg], low: {low} m/s, high: {low + 5} m/s, terrain: open, source: guess}}"
+                             for name, way, low in (("first", 45, 30), ("worst", 90, 45), ("behind the eye", 270, 40)))
+        answer = self.answer(self.house(load=storm))
+        self.assertEqual(answer["cases"], ["first: wind toward 45 deg", "worst: wind toward 90 deg", "behind the eye: wind toward 270 deg"])
+        for way, ways, why in (("as drawn", "30 deg", "a wind toward 30 deg: it goes square to the house or along a diagonal, toward 0, 45, 90, 135, 180, "
+                                                      "225, 270, 315 deg"),
+                               ("askew", "36.87 deg, 80 deg", "a wind toward 80 deg: .* toward 36.87, 81.87, ")):
+            with self.assertRaisesRegex(study_file.StudyError, why):
+                self.answer(self.house(way=way, load=row.replace("wind,", f"wind, toward: [{ways}],")))
 
     def test_each_state_gets_its_own_wind(self):
         """Toward 0 deg: a brace across the wind brings its own."""
@@ -433,7 +495,6 @@ class Study(BoxCase):
         self.assertRegex(said[1], "^braced: brace-[12] is pushed with up to [0-9.]+ times what buckles it, .*`pulls_only`$")
         self.assertEqual(rows["rod"][share]["element"], "brace-1")
         self.assertTrue([text for text in answer["warnings"] if "`stiff_floors`" in text])
-        self.assertIn("about a third more", " ".join(answer["not_covered"]))
         edit(house, "- {id: brace-1,", "- {id: brace-1, status: demolish,")
         study = house / "studies" / "storm.yml"
         study.write_text(study.read_text().replace(", braced, rod", ""))
@@ -460,12 +521,11 @@ class Study(BoxCase):
         for old, new, why in ((", terrain: open", "", "missing required field 'terrain'"), ("open", "hills", "not one of sea, open, suburban"), ("40 m/s", "40 kN", "expected speed"),
                               ("kind: wind", "kind: wind, on: slab-1", "'on' does not go with this kind of load"),
                               ("kind: wind", "kind: down, on: slab-1", "'terrain' does not go with this kind of load"),
-                              ("kind: wind", "kind: wind, toward: [0 deg]", "'toward' does not go"),
                               ("kind: wind", "kind: wind, name: wind_lift", "has the `name` of an assumption")):
             told = self.told(self.house(load=good.replace(old, new)))
             self.assertTrue(told and why in told[0], (new, told))
         house = self.house(load=good.replace("wind,", "wind, case: storm,") + "\n  - {kind: down, on: slab-1, low: 1 kPa, high: 1 kPa, source: guess}")
-        self.assertEqual(self.answer(house)["cases"], ["down", "storm: down", *(f"storm: down and wind toward {way} deg" for way in (0, 90, 180, 270))])
+        self.assertEqual(self.answer(house)["cases"], ["down", "storm: down", *(f"storm: down and wind toward {way} deg" for way in range(0, 360, 45))])
         self.assertIn("the weight of the house", self.answer(house)["warnings"][0])
         edit(house, ", ground: -2.5 m", ", base: -5 m")
         with self.assertRaisesRegex(study_file.StudyError, "a wind needs a measured outer wall of bld-1, and a post with the `ground` beside it"):

@@ -26,6 +26,14 @@ Where the numbers come from. Those marked as read at a second place were not che
   below a third of the height is clause 5.4.1 of AS/NZS 1170.2 for its own two numbers, read only as quoted at
   <https://www.eng-tips.com/threads/wind-load-underside-of-elevated-buildings-bs-en-1991-1-4.515613>; for the -1.10 it is a guess.
 - Posts and braces: 2.0 for sharp-edged sections (that Eurocode, 7.7, note 1); for a round one from 0.7 to 2.0, a guess.
+- Along a diagonal: 0.75 of the force sideways of both ways beside it at once, as in case 3 of the directional procedure of ASCE 7, read
+  only in a paper that uses it (<https://www.mdpi.com/2075-5309/11/8/342>, table 2: 205 kN for 273 kN square to the ridge). It fits a square
+  post, for which it makes 1.06 times the force on its side: 1.07 measured
+  (<https://am-old.ippt.pan.pl/am/article/download/v70p457/pdf>, tables 1 and 2), and 1.11 in a NIST example for chimneys
+  (<https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1415.pdf>, A.19). The Eurocode has no such case: its coefficients are the
+  worst of any wind up to 45 deg to either side of a square one (7.2.1).
+- The lift along a diagonal is all of that of the way beside it that lifts the house more, a choice of our own, on the careful side of
+  their mean: what ASCE 7 asks of roofs there was not read.
 - In the US an engineer will use ASCE 7-22, whose section 27.3.1.1 is for elevated buildings within limits of shape and otherwise has the
   house counted as closed below. Nothing here follows it. Its changes in short:
   <https://www.floridabuilding.org/fbc/thecode/2023_Code_Development/2023_Code_Resources/ASCE-7-22_Wind_Loads_Fact_Sheet.pdf>
@@ -40,12 +48,20 @@ What it simplifies:
   roof. A post or a brace is as wide as its wider side.
 - A slope that the wind blows up goes from its least to its most push together with the walls, all other roofs and the floors from their
   least to their most lift. So it is pressed while the one behind it is sucked at, but not sucked at while the walls get the most.
+- The 0.75 may read low. In that paper's wind tunnel a wind at 45 deg pushed as hard square to the ridge as one at 90 deg, on average, but
+  all came to about half of what the procedure asks, or less. The lift may too: a house on stilts had the most suction on its roof at 60
+  deg, and under its floor at 90 deg (Abdelfatah et al., above).
 - The tipping reads low: a roof or a floor has one number all over, though its windward edge is sucked at hardest.
 
 What it does not cover:
 
-- A wind along a diagonal of the house. It loads the piles at one corner more than any wind square to it, and bends square piles both ways
-  at once: by about a third more in a trial on an invented house without braces, with two winds square to it at 0.75 each, as in ASCE 7.
+- A twist: a gust that is stronger on one side of the house. ASCE 7 adds cases with 0.75 of the wind set off by 0.15 of the width (0.563 of
+  both along a diagonal), read only in what others say of it
+  (<https://www.dlubal.com/en/support-and-learning/support/knowledge-base/002021>). Flat-roofed blocks of 61 x 39 m had their largest twist,
+  14% of the length, at 30 deg with two thirds of the largest push (<https://core.ac.uk/download/211519206.pdf>, 6 m high). On an invented
+  house on twelve piles such cases bent piles without braces 7 to 9% more than the eight ways do, and no pile more where there are braces,
+  on all sides or on two alone: a house with braces on one side turns in an even wind already, if its floor is in `stiff_floors`, and that
+  is counted.
 - The edges and corners of walls, roofs and raised floors, where suction is several times stronger on a small area and tears off
   cladding first (for floors: Kim et al., Engineering Structures 221 (2020), <https://par.nsf.gov/servlets/purl/10206042>).
 - The underside of eaves, porch roofs and decks, the edge of the floor, railings, stairs, beams and joists.

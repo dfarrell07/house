@@ -58,6 +58,9 @@ UNBLOWN = ("a wind along a diagonal of the house, which can bend square posts ab
            "across its way",
            "the edges and corners of walls, roofs and floors, where a wind sucks hardest; open decks, eaves, stairs, beams and joists; and "
            "gusts that shake the house")
+UNTWISTED = "what a wind does across its way, and the twist of one that blows harder on one half of the house than on the other"
+CORNERED = ("a wind along a diagonal is that of the two ways beside it at once, each with 0.75 of its force sideways, as the US standard "
+            "ASCE 7 takes it, and with all that the one of them that lifts the house more does up and down")
 BLOWN = ("the wind has one pressure for the whole house and a coefficient for each outer wall, roof, raised floor, post and brace of a "
          "state (docs/study-methods.md, Wind); wind_sideways takes walls, posts, braces and the slopes that the wind blows up from the "
          "least to the most push together, wind_lift all other roofs and the floors from the least to the most lift",
@@ -112,9 +115,12 @@ def _warnings(doc, held, results):
         if "weight" not in kinds and (kinds & {"up", "wind", "water"} or rest and "down" not in kinds):
             out.append(f"{f'{name}: ' if name else rest}the weight of the house (`kind: weight`) is not in it, so the pulls it gives are "
                        "too large, unless a load down stands for it")
-        ways = [{*study_file.directions(row)} for row in rows if row["kind"] in study_file.OWN]
-        if {*study_file.OWN} <= kinds and not set.intersection(*ways):
+        blows, flows = ({way for row in rows if row["kind"] == kind for way in study_file.directions(row)} for kind in study_file.OWN)
+        if blows and flows and not blows & flows:
             out.append("the wind and the water never go the same way, so that no case has both: give the water ways of the wind (`cases`)")
+        elif flows and (dry := sorted(blows - flows)):
+            out.append(f"{f'{name}: ' if name else ''}the wind toward {', '.join(f'{way:g}' for way in dry)} deg comes without the water, "
+                       "and with it may be the worst: give the water these ways too")
     for eid, high in dict.fromkeys((state.clear["lowest"], state.clear["above_the_water"]) for state in held.values() if state.clear):
         if 0 < high < CLOSE_M:
             out.append(f"{eid} is only {high:.2f} m above the deepest water and its waves, and the US code for houses asks for "
@@ -139,17 +145,17 @@ def _warnings(doc, held, results):
     return out + [f"{s}: {text}" for s, state in held.items() for text in state.look]
 
 
-def _said(doc):
-    """`NOT_COVERED` and `METHOD` as they are true of a study."""
+def _said(doc, cornered):
+    """`NOT_COVERED` and `METHOD` as they are true of a study, `cornered` if a wind goes along a diagonal in it."""
     kinds = {row["kind"] for row in doc["loads"]}
     left = [line.replace(", its suction and uplift", "") if "up" in kinds else line for line in NOT_COVERED]
     if "wind" in kinds:
-        left[2:3] = UNBLOWN
+        left[2:3] = UNTWISTED if cornered else UNBLOWN[0], UNBLOWN[1]
     if "water" in kinds:
         left[:2] = UNWADED
     if "weight" in kinds:
         left[-1] = UNWEIGHED
-    more = ("weight", [WEIGHED]), ("wind", BLOWN), ("water", WADED)
+    more = ("weight", [WEIGHED]), ("wind", (*BLOWN, *[CORNERED] * cornered)), ("water", WADED)
     return left, [*METHOD, *(line for kind, lines in more if kind in kinds for line in lines)]
 
 
@@ -382,6 +388,7 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
     blows, bed = study_loads.blowing(doc, first), study_loads.bed(doc, first)
     ours = [*(wind.RANGES if blows else ()), *([flood.RANGE] if bed is not None else [])]
     given |= dict.fromkeys(ours, {"low": 0.0, "best": 0.5, "high": 1.0})
+    cornered = blows is not None and any(wind.diagonal(blows[2], way) for way in blows[3])
     held = {s: study_loads.State(house_dir, kinds, sealed, s, doc, given, blows, bed) for s in doc["states"]}
     lacks = [state.lacks.items() for state in held.values() if not state.why]
     for state in (state for state in held.values() if not state.why):  # only where all lack the same are they fair to compare
@@ -420,7 +427,7 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
                [row["on"] for row in doc.get("stiff_floors", [])])} if results and not every and not members else {}),
            "touches_without_a_link": {s: state.touching for s, state in held.items()},
            **({"gaps_with_braces": {s: state.gaps for s, state in held.items()}} if any(state.gaps for state in held.values()) else {}),
-           **dict(zip(("not_covered", "method"), _said(doc), strict=True)), "solved_with": solve.OWN.name,
+           **dict(zip(("not_covered", "method"), _said(doc, cornered), strict=True)), "solved_with": solve.OWN.name,
            "checked_with": second.name if second and results else None, **_listed(doc, given, used), "cases": list(study_file.cases(doc)),
            "states": {}}
     for s, state in held.items():
