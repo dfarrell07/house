@@ -455,8 +455,7 @@ class _State:
                     self._lay(eid, eid, rings[eid], covers[eid][1:], model)
                 if blows:
                     self._blow(elements, model, blows, {*carried, *parts}, loose)
-                self.floors = [(row["on"], sorted({n for one in self._carriers(row["on"], model) for n in one.rests}))
-                               for row in doc.get("stiff_floors", [])]
+                self.floors = [self._stiff(row["on"], model) for row in doc.get("stiff_floors", [])]
             except (solve.Unsolved, wind.WindError) as e:
                 self.why.append(str(e))
 
@@ -579,11 +578,31 @@ class _State:
             middle = *geometry.middle(rings), sum(heights) / 2
             self.push[what] = nodes, (less(middle, pushed), less(middle, sunk)), {n: model.at[n] for one in lines for n in one.rests}
 
-    def model(self, given, run):
+    def _stiff(self, eid, model):
+        """A floor with the places that it holds together."""
+        return eid, sorted({n for one in self._carriers(eid, model) for n in one.rests})
+
+    def steady(self, given, run):
+        """Refuse a state that nothing holds, and name the floors that would hold it if the study took them as stiff."""
+        model = self.model(given, run)
+        try:
+            solve.steady(model, solve.OWN)
+        except solve.Unsolved as e:
+            parts, taken = {bar.of for bar in model.bars}, {eid for eid, _ in self.floors}
+            on = {p["element"]: p["on"] for p in self.frame["load_paths"]}
+            loose = [p["element"] for p in self.frame["load_paths"]
+                     if p["form"] == "floor" and p["element"] not in taken and not parts.isdisjoint(reach(on, p["element"]))]
+            try:
+                solve.steady(self.model(given, run, [self._stiff(eid, model) for eid in loose]), solve.OWN)
+            except solve.Unsolved:
+                raise e from None
+            raise solve.Unsolved(f"{e}. With {' and '.join(loose)} in `stiff_floors` it is held") from None
+
+    def model(self, given, run, more=()):
         """The model with the numbers of a run; a range that is not in `run` has one number only."""
         now = {label: given[label][run.get(label, "best")] for label in self.needs}
         by = {label.split(" of ", 1)[1]: v for label, v in now.items() if label.startswith("stiffness of ")}
-        return solve.assemble(self.frame, by, now.get("joint_stiffness", 0.0), now.get("fixed_depth", 0.0), self.floors,
+        return solve.assemble(self.frame, by, now.get("joint_stiffness", 0.0), now.get("fixed_depth", 0.0), [*self.floors, *more],
                               now.get("scour", 0.0))
 
     def loads(self, doc, given, run, toward, case=None, weight=({}, {}), model=None):
@@ -896,9 +915,9 @@ def _solve(state, doc, given, run):
         try:
             out[case] = found = solve.settled(model, loads, solve.OWN, math.inf if loads.water else LOST_M), loads
             # a brace that water bends as far as this is what the study is to show; without one of the others nothing stands
-            stands = {node for bar in model.bars if loads.water and bar.kind != "brace" for node in (bar.a, bar.b)}
-            if not all(abs(v) <= LOST_M for node in stands for v in found[0][1][node][:3]):
-                raise solve.Unsolved(solve.AWAY.format(LOST_M))
+            far, part = solve.farthest([bar for bar in model.bars if loads.water and bar.kind != "brace"], found[0][1])
+            if far > LOST_M:
+                raise solve.Unsolved(solve.AWAY.format(part, LOST_M))
         except solve.Unsolved as e:
             ends = ", ".join(f"{label} at {end}" for label, end in run.items() if end != "best")
             raise solve.Unsolved(f"under {case}{f' with {ends}' if ends else ''}: {e}") from None
@@ -914,7 +933,7 @@ def _verify(solved, second):
 
 def _worked_out(state, doc, given, runs, second):
     """(what `_shares` gives in each run, the solution of the first) of one state."""
-    solve.steady(state.model(given, runs[0]), solve.OWN)
+    state.steady(given, runs[0])
     found, first = {}, None
     for run in runs:
         if _solution(run) in found:

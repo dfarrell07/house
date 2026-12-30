@@ -22,7 +22,7 @@ FIRM = 1e11, 1e10  # N/m and N m/rad of what does not give: a hundred times a th
 TWIST = 16  # wood is about this much softer in shear than along the grain
 SLACK = 1e-8  # what is left of the resistance of a rod that is pushed, along its length; it stays as stiff as it was against bending
 FAR_M = 0.5  # a frame that moves farther has nothing that holds it, or is past what sums on small movements can say
-AWAY = "it would move more than {} m, so nothing in the model holds it that way, or far too little"
+AWAY = "{} would move more than {} m, so nothing in the model holds it that way, or far too little"
 PUSH_N = 10.0  # on every node, to see whether anything holds the frame
 SOFT = 1.0  # N/m at every node then: next to nothing, but what nothing else holds runs away against it instead of having no solution
 ROUNDS = 30
@@ -429,6 +429,16 @@ def _opensees(ops, model, loads):
     return {name: ops.nodeDisp(n) for name, n in tag.items()}, {bar.name: ops.eleResponse(n, "localForce") for n, bar in enumerate(bars, 1)}
 
 
+def farthest(bars, moved):
+    """(how far what moves farthest goes along an axis, the part that it is of), of two alike the first."""
+    most, part = 0.0, None
+    for bar in bars:
+        for name in (bar.a, bar.b):
+            if (far := max(abs(v) if math.isfinite(v) else math.inf for v in moved[name][:3])) > most * (1 + 1e-6):
+                most, part = far, bar.of
+    return most, part
+
+
 def settled(model, loads, solver, far=FAR_M):
     """Solve again until no rod is pushed: (the model with those that are slack, movements, forces at the ends of the bars). All are tight
     at first, not as the last loads left them: with next to nothing in a rod, both may be a state of rest."""
@@ -439,8 +449,9 @@ def settled(model, loads, solver, far=FAR_M):
         moved, forces = solver.solve(now, loads)
         pushed = frozenset(bar.name for bar in now.bars if bar.pulls_only and forces[bar.name][6] < -1e-9 * grip(bar))  # no rounding
         if pushed == slack:  # only now does it say how far it moves: on the way there a rod that has to pull may still be slack
-            if not all(abs(v) <= far for six in moved.values() for v in six[:3]):  # nan is not either
-                raise Unsolved(AWAY.format(far))
+            most, part = farthest(now.bars, moved)
+            if most > far or most == math.inf:
+                raise Unsolved(AWAY.format(part, far))
             return now, moved, forces
         slack = pushed
     raise Unsolved("its rods go slack and tight in turn, and no state of rest was found")
@@ -450,16 +461,13 @@ def steady(model, solver):
     """Refuse a frame that a small push, twist or tip would move far, whatever the loads it is asked about: one that nothing holds may well
     stand under an even load. The push is not even, so that parts that would sway against each other show too; and as it may by chance
     balance a part that is free to tip, a second one goes the way the first has moved it. It names what moves the frame farthest, for one
-    that is free in one direction is held in another."""
+    that is free in one direction is held in another, and the part that goes farthest then."""
     nodes = dict.fromkeys(name for bar in model.bars if not bar.pulls_only for name in (bar.a, bar.b))
     middle = tuple(sum(model.at[name][k] for name in nodes) / len(nodes) for k in range(3))
     arms = {name: less(model.at[name], middle) for name in nodes}
     long = max(math.hypot(x, y) for x, y, _ in arms.values()) or 1.0
     soft = [Link("still", name, (0.0, 0.0, 1.0), (SOFT, SOFT), (0.0, 0.0)) for name in nodes]
     model, far = model._replace(at=model.at | {"still": middle}, held=model.held | {"still": (1,) * 6}, links=model.links + soft), {}
-
-    def most(moved):
-        return max(abs(v) for six in moved.values() for v in six[:3])
 
     for what, (x, y, turn, up) in {
             "push toward 0 deg": (1, 0, 0, 0), "push toward 90 deg": (0, -1, 0, 0), "push toward 180 deg": (-1, 0, 0, 0),
@@ -468,14 +476,15 @@ def steady(model, solver):
                 for n, (name, r) in enumerate(arms.items())}
         try:
             moved = settled(model, Loads(push, {}), solver, math.inf)[1]
-            once = most(moved)
-            push = {name: (*(PUSH_N * v / (once or 1.0) for v in moved[name][:3]), 0.0, 0.0, 0.0) for name in nodes}
-            twice = most(settled(model, Loads(push, {}), solver, math.inf)[1])
+            once = farthest(model.bars, moved)
+            push = {name: (*(PUSH_N * v / (once[0] or 1.0) for v in moved[name][:3]), 0.0, 0.0, 0.0) for name in nodes}
+            twice = farthest(model.bars, settled(model, Loads(push, {}), solver, math.inf)[1])
         except Unsolved as e:
             raise Unsolved(f"under a small {what}: {e}") from None
-        far[what] = float(f"{max(once, twice):.3g}")  # of two alike the first
-    if far[worst := max(far, key=far.get)] > FAR_M:
-        raise Unsolved(f"under a small {worst}: {AWAY.format(FAR_M)}")
+        most, part = max(once, twice, key=lambda one: one[0])
+        far[what] = float(f"{most:.3g}"), part
+    if (one := far[worst := max(far, key=lambda what: far[what][0])])[0] > FAR_M:  # of two alike the first
+        raise Unsolved(f"under a small {worst}: {AWAY.format(one[1], FAR_M)}")
 
 
 def bend(bar, at, force, spread=(0.0, 0.0, 0.0)):
