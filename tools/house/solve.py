@@ -503,21 +503,58 @@ def steady(model, solver):
         raise Unsolved(f"under a small {worst}: {AWAY.format(one[1], FAR_M)}")
 
 
+def _at(poly, x):
+    """A polynomial, its coefficients from the constant up, at x."""
+    return sum(c * x**k for k, c in enumerate(poly))
+
+
+def _slope(poly):
+    return [k * c for k, c in enumerate(poly)][1:]
+
+
+def _zeros(poly, low, high):
+    """The places between `low` and `high` where a polynomial of at most the third degree is 0."""
+    while poly and poly[-1] == 0.0:
+        poly = poly[:-1]
+    if len(poly) < 2:
+        return []
+    cuts, out = [low, *sorted(_zeros(_slope(poly), low, high)), high], []
+    for one, two in pairwise(cuts):
+        if _at(poly, one) * _at(poly, two) < 0:
+            for _ in range(60):
+                mid = (one + two) / 2
+                one, two = (mid, two) if _at(poly, mid) * _at(poly, one) > 0 else (one, mid)
+            out.append((one + two) / 2)
+    return out
+
+
 def bend(bar, at, force, spread=(0.0, 0.0, 0.0)):
     """Stress in Pa: (from bending at the two ends, the largest from bending anywhere on the bar, and along it at the two ends, a pull
-    positive). `force` is that at the ends, `spread` the load on each metre."""
+    positive). `force` is that at the ends, `spread` the load on each metre. The moments about the two axes are of the second degree and
+    may peak in turn, so the largest of the two together is where the stress has no slope: for a rectangle the sum of two absolute values
+    is the larger of a sum and a difference, for an ellipse the square of the stress is of the fourth degree."""
     _, down, side = _pressed(bar, at, spread)
     size, _, deep, wide = area(bar.section)
-    long = math.dist(at[bar.a], at[bar.b])
+    long, round_ = math.dist(at[bar.a], at[bar.b]), bar.section[0] == "round"
+    k = bar.section[2] / 2 / deep, bar.section[1] / 2 / wide
+    moments = [-force[5], force[1], down / 2], [-force[4], -force[2], -side / 2]  # at x from the first end, about the depth and across
+    slopes = _slope(moments[0]), _slope(moments[1])
 
     def stress(x):
-        one = abs(-force[5] + force[1] * x + down * x * x / 2) * bar.section[2] / 2 / deep
-        two = abs(-force[4] - force[2] * x - side * x * x / 2) * bar.section[1] / 2 / wide
-        return math.hypot(one, two) if bar.section[0] == "round" else one + two
+        one, two = (abs(_at(m, x)) * c for m, c in zip(moments, k, strict=True))
+        return math.hypot(one, two) if round_ else one + two
 
+    if round_:
+        zero = [0.0] * 4
+        for m, d, c in zip(moments, slopes, k, strict=True):
+            for i, a in enumerate(m):
+                for j, b in enumerate(d):
+                    zero[i + j] += c * c * a * b
+        peaks = _zeros(zero, 0.0, long)
+    else:
+        peaks = [x for sign in (1, -1) for x in _zeros([k[0] * a + sign * k[1] * b for a, b in zip(*slopes, strict=True)], 0.0, long)]
     ends = stress(0.0), stress(long)
-    peaks = [-shear / load for shear, load in ((force[1], down), (force[2], side)) if load]
-    return ends, max(*ends, *(stress(x) for x in peaks if 0 < x < long)), (-force[0] / size, force[6] / size)
+    return ends, max(*ends, *(stress(x) for x in peaks)), (-force[0] / size, force[6] / size)
 
 
 def apart(one, two):
