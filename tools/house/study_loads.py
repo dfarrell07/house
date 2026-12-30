@@ -262,7 +262,7 @@ class State:
 
     def _blow(self, elements, model, blows, linked, loose):
         """Find what the wind does to the outside of this state from each way, where that comes down on the model as shares of 1, and in
-        `lacks` what is outside and has no figures."""
+        `lacks` what is outside and not counted in full."""
         here, lacks = wind.parts(elements)[blows.building]
         self.high = wind.height(here, blows.ground)
         self.blown = {way: wind.blow(here, blows.ground, blows.square, way) for way in blows.ways}
