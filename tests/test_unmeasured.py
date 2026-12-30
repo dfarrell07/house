@@ -11,8 +11,13 @@ class Unmeasured(HouseCase):
         self.fine()
         return [tuple(line.split("\t")) for line in unmeasured.render(self.house, KINDS).splitlines()]
 
-    def test_a_house_that_is_all_measured_has_none(self):
+    def test_a_house_that_is_all_measured_has_none_and_the_command_says_so(self):
         self.assertEqual(self.lines(), [])
+        code, out, err = self.command("unmeasured")
+        self.assertEqual((code, out), (0, ""))
+        self.assertIn("nothing is missing from what is written", err)
+        self.edit("structure.yml", "    sill: 0.9 m\n", "")
+        self.assertEqual(self.command("unmeasured")[::2], (0, ""))
 
     def test_each_kind_names_what_it_lacks_and_where_it_is(self):
         self.more("rooms", "id: rm-den, level: lv-1", "id: rm-hall, level: lv-1, height: 8 ft, area: 4 m2")
