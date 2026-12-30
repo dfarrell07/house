@@ -47,7 +47,7 @@ class Links(SupportCase):
         self.more("roofs", f"id: roof-t, level: lv-1, form: flat, outline: {FLOOR}, eaves: 2.4 m, thickness: 0.2 m, on: [wall-t]")
         self.fine()
         self.assertEqual(self.shown("roof-t")[-2:],
-                         ["comes down through: wall-t, slab-t, beam-over, beam-t, post-a, post-b, post-c",
+                         ["rests on: wall-t; and through that maybe: slab-t, beam-over, beam-t, post-a, post-b, post-c",
                           "nothing says what carries post-a, post-b, post-c"])
 
     def test_a_link_to_what_carries_nothing_is_refused(self):
@@ -131,7 +131,7 @@ class Links(SupportCase):
         self.build(posts={"b": {"form": "pile", "base": None, "ground": "0 m"}})
         self.more("slabs", f"id: slab-t, level: lv-1, form: footing, outline: {FLOOR}, top: 0.1 m, thickness: 0.3 m, on: [post-b]")
         self.fine()
-        self.assertEqual(self.shown("slab-t"), ["48.0 m2, 14.40 m3", "comes down through: post-b"])
+        self.assertEqual(self.shown("slab-t"), ["48.0 m2, 14.40 m3", "rests on: post-b"])
 
     def test_a_roof_is_held_against_what_is_under_it_there(self):
         roof = f"id: roof-t, level: lv-1, form: gable, low_side: 4, outline: {FLOOR}, eaves: 2.4 m, ridge: 4 m, overhang: 1 m, on: [beam-t]"
@@ -204,7 +204,7 @@ class Sizes(SupportCase):
         self.more("slabs", f"id: slab-pad, level: lv-1, form: footing, outline: {PAD.format(y0=2.8, y1=3.2)}, top: -0.9 m, thickness: 0.3 m")
         self.build(posts={"b": {"on": "[slab-pad]", "base": None, "ground": "-0.5 m"}, "c": {"ground": "-0.6 m", "form": "pile"}})
         self.close(self.derived("post-b").values(), (0.7, 0.3))
-        self.assertEqual(self.shown("post-b"), ["0.70 m long, 0.30 m above the ground", "comes down through: slab-pad", "carries: beam-t",
+        self.assertEqual(self.shown("post-b"), ["0.70 m long, 0.30 m above the ground", "rests on: slab-pad", "carries: beam-t",
                                                 "without it beam-t has a clear span of 5.60 m there"])
         self.assertEqual(self.shown("post-c")[0], "0.80 m long, 0.40 m above the ground")
         self.assertNotIn("nothing says what carries post-c", self.shown("post-c"))  # a pile

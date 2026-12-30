@@ -83,11 +83,14 @@ braces:
 ```text
 $ make show ID=post-deck-1 HOUSE=example
 0.51 m long, 0.21 m above the ground
-comes down through: slab-footing-1
-carries: beam-deck, beam-deck-joists, slab-deck
+rests on: slab-footing-1
+carries: beam-deck; and through that maybe: beam-deck-joists, slab-deck
 without it beam-deck rests on fewer than two places
 braces tied to it: brace-deck-1
 ```
+
+The links say what lies right on what. Further up or down it is a maybe: a wall over a row of joists comes down on some of the posts,
+and the links do not say on which.
 
 It ends with what is still to be measured. None of this says that a support or a brace is strong enough or may be taken away, least
 of all against wind, water or ground that gives way: that is for a structural engineer. They start from these sizes, and also need
