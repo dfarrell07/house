@@ -166,8 +166,8 @@ class Changing(InventoryCase):
         good = path.read_text()
         for old, new, *words in (("count: 3", "count: three", "it-h3m9.count"), ("fixed: true", "fixed: maybe", "box-s2h4.fixed"),
                                  ("id: it-h3m9", "id: box-h3m9", "items element 0 needs an id starting it-"),
-                                 ("id: it-h3m9", "id: it-u5c2", "duplicate id"), ("in: fur-shelving", "in: wall-n-01", "box-s2h4.in", "a container"),
-                                 ("items:\n", "retired: [it-h3m9]\nitems:\n", "is retired and cannot be used again"),
+                                 ("id: it-h3m9", "id: it-u5c2", "duplicate id it-u5c2"), ("in: fur-shelving", "in: wall-n-01", "box-s2h4.in", "a container"),
+                                 ("items:\n", "retired: [it-h3m9]\nitems:\n", "id it-h3m9 is retired and cannot be used again"),
                                  ("items:\n", "retired: [it-a2b3, {id: it-a2b4}]\nitems:\n", "retired element 1 must be")):
             with self.subTest(new=new):
                 path.write_text(good.replace(old, new, 1))

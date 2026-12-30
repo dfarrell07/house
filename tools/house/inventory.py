@@ -145,10 +145,10 @@ def problems(house, kinds, data):
                 out.append(f"{where}: {kind} element {i} needs an id starting {prefix}-, got {shown_id(eid)}")
                 continue
             if eid in seen:
-                out.append(f"{where}: duplicate id {shown_id(eid)}")
+                out.append(f"{where}: duplicate id {eid}")
             seen.add(eid)
             if eid in retired:
-                out.append(f"{where}: id {shown_id(eid)} is retired and cannot be used again")
+                out.append(f"{where}: id {eid} is retired and cannot be used again")
             sound = check.element(item, kinds[kind], eid)
             parent = sound.get("in")
             if kind == "containers":
