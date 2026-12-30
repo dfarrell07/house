@@ -289,7 +289,8 @@ class State:
                 self.why.append(f"{eid}: its {'area' if area is None else 'thickness'}, which its weight needs, is not known")
             elif (own := f"density of {eid}") in given:
                 self.solids[eid] = [(own, float(area * thick))]
-            elif (left := thick - sum(size for _, size in made_of)) > UNNAMED_M:
+            elif not made_of or thick - sum(size for _, size in made_of) > UNNAMED_M:  # rounding is of layers, not of a part without
+                left = thick - sum(size for _, size in made_of)
                 self.why.append(f"{eid}: no layer says what {float(left) * 1000:g} mm of it is, so the study must give the density `of` it")
             else:
                 self.solids[eid] = [(label, float(area * size)) for label, size in made_of]

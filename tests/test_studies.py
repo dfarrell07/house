@@ -996,6 +996,17 @@ class Cases(StudyCase):
         self.edit("slabs-more.yml", "thickness: 0.1 m, ", "")
         self.assertEqual(self.answer()["states"]["as-built"]["no_figures_because"], ["slab-t: its thickness, which its weight needs, is not known"])
 
+    def test_a_thin_floor_without_layers_needs_a_density_too(self):
+        """The 5 mm that rounding may leave out of layers is not a floor that needs no density."""
+        for thin, mm in (("5 mm", 5), ("6 mm", 6), ("0.1 m", 100)):
+            with self.subTest(thin):
+                self.doCleanups(), self.setUp()
+                self.pair_with("kind: weight", self.SUCTION, densities=(self.PINE,))
+                self.edit("slabs-more.yml", "thickness: 0.1 m", f"thickness: {thin}")
+                state = self.answer()["states"]["as-built"]
+                self.assertIsNone(state["figures"])
+                self.assertIn(f"slab-t: no layer says what {mm} mm of it is", state["no_figures_because"][0])
+
 
 class Runs(unittest.TestCase):
     def test_every_combination_or_one_range_at_a_time(self):
