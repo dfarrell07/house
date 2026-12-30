@@ -29,7 +29,8 @@ NOT_COVERED = (
     "rot and other decay, splits, notches and worn wood",
     "compression, shear, and wood crushed where parts rest on each other: a share counts bending alone, so a post that is only pressed "
     "shows one near 0",
-    "what a post or a brace that buckles no longer carries, and weight that pushes a leaning frame farther over",
+    "what a part that buckles or breaks no longer carries, for the figures count on it as if it held, and weight that pushes a leaning "
+    "frame farther over",
     "what walls and floors do to hold the house together, but for the floors in stiff_floors",
     "the weight of the parts themselves, and any other load that is not in the study",
 )
@@ -146,12 +147,13 @@ def _warnings(doc, held, results):
                            f"{len(found)} runs: take that as far too much, not as a number, for these sums hold for small movements only")
         for kind, figure in BUCKLING.items():
             if figure in found[0] and (row := _row(figure, [run[figure] for run in found]))["high"] > 1:
-                past.append(f"{s}: {row['element']} is pushed with up to {row['high']:.2g} times what buckles it, and the figures of this "
-                            f"state count on it as if it held{SLENDER if kind == 'brace' else SWAYING}")
-        rows = sorted((_row(figure, [run[figure] for run in found]) for figure in filter(_single, found[0])), key=lambda row: -row["high"])
-        if bent := [f"{row['element']} (up to {row['high']:.2g} times)" for row in rows if row["high"] > 1]:
-            past.append(f"{s}: bent past the assumed limit, where it may break, while the figures of this state count on it as if it held: "
-                        + ", ".join(bent))
+                past.append(f"{s}: {row['element']} is pushed with {row['best']:.2g} times what buckles it at the best numbers and "
+                            f"{row['high']:.2g} at most{SLENDER if kind == 'brace' else SWAYING}")
+        bent = [_row(figure, [run[figure] for run in found]) for figure in filter(_single, found[0])]
+        for end, when in (("best", "at the best numbers"), ("high", "in some run")):
+            if over := sorted((row for row in bent if row[end] > 1), key=lambda row: -row[end]):
+                past.append(f"{s}: {over[0]['element']} bends to {over[0][end]:.2g} times its limit {when}"
+                            + f", and {len(over) - 1} more parts past theirs" * (len(over) > 1))
     if doc.get("stiff_floors") and any(m["kind"] == "brace" for state in held.values() for m in state.frame["members"]):
         out.append(BRACED)
     if deep := sorted({m["element"] for state in held.values() if not state.why for m in state.frame["missing"] if m["field"] == "base"}):
@@ -392,34 +394,29 @@ def _by_case(alone, left):
     return dict(sorted(out.items()))
 
 
-def _hidden(orders, own):
-    """Whether a case has an order that those of the whole hide: two states apart there that are alike in every order of the whole, or
-    the other way round from what they are in all of these."""
-    whole, case = ([{s: n for n, same in enumerate(row["order"].split(" < ")) for s in same.split(" = ")} for row in rows]
-                   for rows in (orders, own))
-    for a, b in ((a, b) for a in whole[0] for b in whole[0] if a < b):
-        signs = {(rank[a] > rank[b]) - (rank[a] < rank[b]) for rank in whole}
-        if len(signs) == 1 and any((rank[a] > rank[b]) - (rank[a] < rank[b]) not in (*signs, 0) for rank in case):
-            return True
-    return False
+def _order(columns):
+    """The states in a line, the smallest at the best numbers first: `<` where there it is smaller by more than 1% and in no run larger by
+    as much than any that comes later, a comma where the assumptions decide or nothing does."""
+    names = sorted(columns, key=lambda s: (short(columns[s][0][0]), s))
+    line = names[0]
+    for n, s in enumerate(names[1:], 1):
+        apart = columns[s][0][0] > columns[names[n - 1]][0][0] * 1.01
+        sure = apart and all(one[0] <= two[0] * 1.01 for a in names[:n] for b in names[n:]
+                             for one, two in zip(columns[a], columns[b], strict=True))
+        line += f"{' <' if sure else ','} {s}"
+    return line
 
 
-def _ranking(results, alone, runs, every, left):
-    """For each figure in which the states differ, their orders over the runs: on the whole, each state in its worst case, and in
-    `by_case` for every case whose order the whole hides. The worst case of all states may be one in which they are alike. What buckles
-    a post is no figure to compare by: braces push harder on it and hold its top, and only the first is counted."""
+def _ranking(results, runs, every, left):
+    """For each figure in which the states differ, their order, and which orders they have over the runs, each state in its worst case.
+    What buckles a post is no figure to compare by: braces push harder on it and hold its top, and only the first is counted."""
     out = []
     for figure in sorted({figure for found in results.values() for figure in found[0]} - left - {BUCKLING["post"]}):
-        if not all(figure in found[0] for found in results.values()):
-            continue
-        orders, apart = _orders({s: [run[figure] for run in found] for s, found in results.items()}, runs, every), {}
-        for case in () if _single(figure) else next(iter(alone.values())):
-            if all(figure in cases[case][0] for cases in alone.values()):
-                own = _orders({s: [run[figure] for run in cases[case]] for s, cases in alone.items()}, runs, every)
-                if _hidden(orders, own):
-                    apart[case] = own
-        if apart or len(orders) > 1 or "<" in orders[0]["order"]:
-            out.append({"figure": figure, "orders": orders, **({"by_case": apart} if apart else {})})
+        if all(figure in found[0] for found in results.values()):
+            columns = {s: [run[figure] for run in found] for s, found in results.items()}
+            orders = _orders(columns, runs, every)
+            if len(orders) > 1 or "<" in orders[0]["order"]:
+                out.append({"figure": figure, "order": _order(columns), "orders": orders})
     return out
 
 
@@ -531,5 +528,5 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
         told[s]["figures"] = [row for figure, row in rows[s].items() if figure not in left] if s in rows else None
     how = {"count": len(runs), "how": EVERY if every else NOT_EVERY + (AGAINST if against else ""),
            "best": "`best` where the study gives it, else the middle", **({"counts": COUNTED} if len(results) > 1 else {})}
-    return head | {"ranking": _ranking(results, alone, runs, every, left) if len(results) > 1 else [], "states": told,
+    return head | {"ranking": _ranking(results, runs, every, left) if len(results) > 1 else [], "states": told,
                    **({"by_case": _by_case(alone, left)} if len(notes["cases"]) > 1 else {}), "runs": how} | notes

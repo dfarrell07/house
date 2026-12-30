@@ -509,7 +509,7 @@ class Study(BoxCase):
         self.assertAlmostEqual(rows["braced"][share]["high"] / (rows["braced"][push]["high"] / holds), 1, delta=0.02)
         self.assertGreater(rows["braced"][share]["high"], 1)
         said = [text for text in answer["past_a_limit"] if "buckles" in text]
-        self.assertRegex(said[1], "^braced: brace-[12] is pushed with up to [0-9.]+ times what buckles it, .*tie the two there; .*`pulls_only`$")
+        self.assertRegex(said[1], "^braced: brace-[12] is pushed with [0-9.]+ times what buckles it at the best numbers and .*tie the two there; .*`pulls_only`$")
         self.assertEqual(rows["rod"][share]["element"], "brace-1")
         self.assertTrue([text for text in answer["warnings"] if "`stiff_floors`" in text])
         edit(house, "- {id: brace-1,", "- {id: brace-1, status: demolish,")

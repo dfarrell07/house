@@ -12,7 +12,7 @@ from unittest import mock
 
 from support import KINDS, ROOT, SEALED, HouseCase
 
-from tools.house import frame, solve, states, studies, study_file
+from tools.house import frame, solve, states, studies, study_file, study_text
 from tools.house.frame import less
 from tools.house.solve import Loads, Unsolved, cross
 
@@ -494,7 +494,7 @@ class Answer(StudyCase):
             self.tower(foot=foot, load="{kind: down, on: slab-t, low: 40 kN, high: 80 kN, source: guess}")
             answer = self.answer()
             said = "\n".join(answer["past_a_limit"] + answer.get("warnings", []))
-            self.assertRegex(said, r"as-built: bent past the assumed limit, .*: beam-j \(up to 1\.9 times\), beam-s \(up to 1\.5 times\), beam-t \(")
+            self.assertRegex(said, r"as-built: beam-j bends to 1\.9 times its limit in some run, and [1-9] more parts past theirs")
             self.assertEqual("nobody gave the `base` of post-a, post-b, post-c, post-d: " in said, deep)
 
     def test_a_thin_post_whose_top_may_sway_is_named(self):
@@ -505,7 +505,7 @@ class Answer(StudyCase):
         answer = self.answer()
         row = self.figures(answer, "as-built")["largest push along a post against what buckles it"]
         self.assertAlmostEqual(row["high"], 20e3 / (math.pi**2 * 8e9 * 0.1**4 / 12 / 6**2), delta=0.01)
-        self.assertRegex("\n".join(answer["past_a_limit"]), "as-built: post-[a-d] is pushed with up to 1.1 times what buckles it, .*free to sway at its top")
+        self.assertRegex("\n".join(answer["past_a_limit"]), "as-built: post-[a-d] is pushed with [0-9.]+ times what buckles it at the best numbers and 1.1 at most, .*free to sway at its top")
 
     def test_loose_posts_get_no_figures_though_the_load_is_even(self):
         self.tower(foot="on: [slab-pad], ground: 0 m", load="{kind: down, on: slab-t, low: 1 kPa, high: 1 kPa, source: guess}")
@@ -801,17 +801,17 @@ class Answer(StudyCase):
         self.assertEqual((code, err), (0, ""))
         self.assertLess(len(lines := out.splitlines()), 80)
         self.assertEqual(lines[1], studies.USE)
-        self.assertIn("largest bending stress in a post, share of the assumed limit: deck-post < as-built in all 5 runs", lines)
-        self.assertRegex(out, r"\n  beam-deck: deck-post < as-built in all 5 runs; as-built 0\.[0-9]+, deck-post 0\.[0-9]+\n")
-        self.assertRegex(out, r"\nIn all states alike, .*\n  largest bending stress in a beam: [\d.]+ / [\d.]+ / [\d.]+ share of the assumed limit \(beam-deck-joists, down\)\n")
-        self.assertNotRegex(out, "largest pull|largest bending stress in a brace|NO FIGURES")
+        self.assertRegex(out, r"\n +as-built +deck-post\n  bending stress in a beam, share +1\.31! \(0\.49-3\) +1\.31! \(0\.49-3\)\n")
+        self.assertIn("  bending stress in a post: deck-post < as-built", lines)
+        self.assertNotIn("  bending stress in a beam: deck-post < as-built", lines)  # they are alike
+        self.assertNotRegex(out, "  pull at|bending stress in a brace|weight of all parts|NO FIGURES")
         self.assertEqual(out.count("safe"), 1)  # in what it is for, and nowhere as a finding
         self.assertIn("\nNot covered:\n  - soil that yields", out)
         self.study(*self.NARROW, ("states: [as-built, deck-post]", "states: [as-built]"), ("low: 1 kPa, high: 3 kPa", "low: 0.1 kPa, high: 0.2 kPa"))
         out = self.command("study", study="deck-post", members=False, verify=False, json=False)[1]
-        self.assertIn("\nPast an assumed limit:\n  No share that is counted goes above 1 in these runs. That says little: ", out)
-        self.assertRegex(out, r"\nThe figures of as-built: .*\nThe runs: .*\n  largest bending stress in a beam: ")
-        self.assertNotIn("How the states compare", out)
+        self.assertIn(" as if it held:\n  No share that is counted goes above 1 in these runs. That says little: ", out)
+        self.assertRegex(out, r"\n +as-built\n  bending stress in a beam, share +[\d.]+ \(")
+        self.assertNotIn("Where they differ", out)
         self.study(("states: [as-built, deck-post]", "states: [as-built]"), ("name: stiffness, materials: [treated pine]", "name: stiffness, materials: [oak]"))
         for whole in (True, False):
             code, out, err = self.command("study", study="deck-post", members=False, verify=False, json=whole)
@@ -1001,15 +1001,20 @@ class Runs(unittest.TestCase):
         self.assertEqual(studies._orders(columns, runs, True), some)
         self.assertEqual(studies._orders(columns, runs, False), [{k: v for k, v in row.items() if k != "when"} for row in some])
 
-    def test_a_case_in_which_the_states_differ_is_ranked_though_their_worst_is_alike(self):
-        """Braces along x: toward 0 deg they cut the sway from 40.5 to 14, and toward 90 deg all states sway 50."""
-        sway = {"as-built": (40.5, 50.0), "knees": (14.0, 50.0), "rods": (14.1, 50.0)}
-        alone = {s: {case: [{"sway": (value, None), "pull": (1.0, None)}] for case, value in zip(("toward 0 deg", "toward 90 deg"), two, strict=True)}
-                 for s, two in sway.items()}
-        results = {s: [{"sway": (max(two), None), "pull": (1.0, None)}] for s, two in sway.items()}
-        self.assertEqual(studies._ranking(results, alone, [{}], True, set()), [{
-            "figure": "sway", "orders": [{"order": "as-built = knees = rods", "runs": 1}],
-            "by_case": {"toward 0 deg": [{"order": "knees = rods < as-built", "runs": 1}]}}])
+    def test_the_order_that_no_run_turns_round(self):
+        """Crosses and knees change places, and both are below the house without braces in each run, but for one in which all are alike."""
+        def order(**columns):
+            return studies._order({s.replace("_", "-"): [(value, None) for value in column] for s, column in columns.items()})
+
+        self.assertEqual(order(as_built=(9, 5, 20), knees=(4, 5, 8), crosses=(3, 5, 9)), "crosses, knees < as-built")
+        self.assertEqual(order(as_built=(9, 5, 20), knees=(4, 5, 21), crosses=(3, 5, 9)), "crosses < knees, as-built")
+        self.assertEqual(order(b=(1.005, 2), a=(1, 1)), "a, b")
+
+    def test_the_cases_that_are_told(self):
+        """The worst first, those that are alike in one line, and none of less than half the worst."""
+        cases = {"weight": (0.1, 0.2), "toward 0 deg": (2, 1), "toward 90 deg": (4, 3), "toward 180 deg": (2, 1)}
+        cases = {case: {s: [0, v, 0] for s, v in zip("ab", some, strict=True)} for case, some in cases.items()}
+        self.assertEqual(study_text._cases(cases, "ab"), [("toward 90 deg", ["4", "3"]), ("toward 0 deg / toward 180 deg", ["2", "1"])])
 
     def test_a_stress_is_held_against_the_limit_of_its_material(self):
         given = {f"bending_limit of {m}": {"low": low, "best": low * 2, "high": low * 4} for m, low in (("oak", 10.0), ("pine", 5.0))}
