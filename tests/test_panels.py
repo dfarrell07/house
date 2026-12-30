@@ -135,9 +135,9 @@ class Load(PanelCase):
 class Show(PanelCase):
     def test_a_device_names_its_breaker_those_further_up_and_the_neutral(self):
         self.assertEqual(self.shown("dev-printer"), [
-            "turn off at: cir-12 (slot 1 of pnl-office)", "  turn off cir-13 (slot 3 of pnl-office, not traced) too: it shares a neutral with cir-12",
-            "or further up: cir-office (slots 2, 4 of pnl-main)"])
-        self.assertEqual(self.shown("dev-fridge"), ["turn off at: cir-07 (slot 1 of pnl-main)"])
+            "turn off at: cir-12 (slot 1 of pnl-office, Office panel, rm-office)", "  turn off cir-13 (slot 3 of pnl-office, Office panel, rm-office, not traced) too: it shares a neutral with cir-12",
+            "or further up: cir-office (slots 2, 4 of pnl-main, Main panel)"])
+        self.assertEqual(self.shown("dev-fridge"), ["turn off at: cir-07 (slot 1 of pnl-main, Main panel)"])
 
     def test_a_neutral_said_once_shows_on_all_that_share_it(self):
         self.circuits("id: cir-20, shares_neutral: [cir-07]", "id: cir-21, shares_neutral: [cir-20], status: demolish", "id: cir-22, shares_neutral: [cir-20], status: new")
@@ -157,10 +157,10 @@ class Show(PanelCase):
         self.assertEqual(self.shown("dev-gen"), ["turn off at: no breaker known"])
 
     def test_a_breaker_further_up_that_nobody_wrote_down_is_named_unknown(self):
-        for feeder, known in (("pnl-main", "pnl-main"), ("cir-ofice", "an unknown panel"), ("[cir-office]", "an unknown panel"), ("dev-printer", "an unknown panel")):
+        for feeder, known in (("pnl-main", "pnl-main, Main panel"), ("cir-ofice", "an unknown panel"), ("[cir-office]", "an unknown panel"), ("dev-printer", "an unknown panel")):
             with self.subTest(feeder), self.edited("systems.yml", "fed_from: cir-office", f"fed_from: {feeder}"):
                 start = ["pnl-office.fed_from cannot be read: run `make check`"] if feeder != "pnl-main" else []
-                self.assertEqual(self.shown("cir-14"), [*start, "turn off at: cir-14 (slot 4 of pnl-office)", f"or further up: an unknown breaker of {known}"])
+                self.assertEqual(self.shown("cir-14"), [*start, "turn off at: cir-14 (slot 4 of pnl-office, Office panel, rm-office)", f"or further up: an unknown breaker of {known}"])
                 self.assertEqual(self.shown("pnl-office")[len(start)], f"turn off at: an unknown breaker of {known}")
         self.assertEqual(self.shown("pnl-main")[0], "turn off at: no breaker known further up; the main breaker of the panel itself leaves the wires that come in live")
 
@@ -168,12 +168,12 @@ class Show(PanelCase):
         self.circuits("id: cir-20, slots: [7]")
         self.more("devices", "id: dev-split, room: rm-kitchen, circuit: cir-12, also_fed_by: [cir-20], load: 1 kW")
         self.fine()
-        neutral = "  turn off cir-13 (slot 3 of pnl-office, not traced) too: it shares a neutral with cir-12"
-        other = "  turn off cir-20 (slot 7 of pnl-main) too: it also feeds dev-split"
+        neutral = "  turn off cir-13 (slot 3 of pnl-office, Office panel, rm-office, not traced) too: it shares a neutral with cir-12"
+        other = "  turn off cir-20 (slot 7 of pnl-main, Main panel) too: it also feeds dev-split"
         for eid in ("dev-split", "cir-12"):
-            self.assertEqual(self.shown(eid), ["turn off at: cir-12 (slot 1 of pnl-office)", other, neutral, "or further up: cir-office (slots 2, 4 of pnl-main)", other])
-        self.assertEqual(self.shown("cir-20"), ["turn off at: cir-20 (slot 7 of pnl-main)", "  turn off cir-12 (slot 1 of pnl-office) too: it also feeds dev-split", neutral])
-        self.assertEqual(self.shown("pnl-office")[:2], ["turn off at: cir-office (slots 2, 4 of pnl-main)", other])
+            self.assertEqual(self.shown(eid), ["turn off at: cir-12 (slot 1 of pnl-office, Office panel, rm-office)", other, neutral, "or further up: cir-office (slots 2, 4 of pnl-main, Main panel)", other])
+        self.assertEqual(self.shown("cir-20"), ["turn off at: cir-20 (slot 7 of pnl-main, Main panel)", "  turn off cir-12 (slot 1 of pnl-office, Office panel, rm-office) too: it also feeds dev-split", neutral])
+        self.assertEqual(self.shown("pnl-office")[:2], ["turn off at: cir-office (slots 2, 4 of pnl-main, Main panel)", other])
         self.assertIn("slot 7: 15 A, cir-20, feeds dev-split", self.shown("pnl-main"))
         self.more("devices", "id: dev-split, room: rm-kitchen, also_fed_by: [cir-20]")
         self.assertEqual(self.shown("dev-split"), ["turn off at: no breaker known", other])
@@ -186,30 +186,30 @@ class Show(PanelCase):
         battery = "  turn off dev-battery (Battery) too: it also feeds pnl-office"
         for eid in ("cir-office", "pnl-office", "dev-battery", "cir-14"):  # the wires on both sides of these are live from the battery
             self.assertEqual(self.shown(eid)[1], battery, eid)
-        self.assertEqual(self.shown("dev-printer")[-2:], ["or further up: cir-office (slots 2, 4 of pnl-main)", battery])
+        self.assertEqual(self.shown("dev-printer")[-2:], ["or further up: cir-office (slots 2, 4 of pnl-main, Main panel)", battery])
         self.office("    spaces: 20\n", "    spaces: 20\n    also_fed_by: [eq-water-heater]\n")
         self.assertEqual(self.shown("pnl-main")[1:3], ["  turn off eq-water-heater (Water heater) too: it also feeds pnl-main", battery])
-        self.assertEqual(self.shown("dev-fridge"), ["turn off at: cir-07 (slot 1 of pnl-main)"])
+        self.assertEqual(self.shown("dev-fridge"), ["turn off at: cir-07 (slot 1 of pnl-main, Main panel)"])
 
     def test_a_panel_on_two_feeders_or_on_one_and_the_street(self):
         self.office("fed_from: cir-office", "fed_from: cir-office, also_fed_by: [cir-07]")
-        self.assertEqual(self.shown("cir-07")[:2], ["turn off at: cir-07 (slot 1 of pnl-main)", "  turn off cir-office (slots 2, 4 of pnl-main) too: it also feeds pnl-office"])
-        self.assertEqual(self.shown("cir-office")[1], "  turn off cir-07 (slot 1 of pnl-main) too: it also feeds pnl-office")
+        self.assertEqual(self.shown("cir-07")[:2], ["turn off at: cir-07 (slot 1 of pnl-main, Main panel)", "  turn off cir-office (slots 2, 4 of pnl-main, Main panel) too: it also feeds pnl-office"])
+        self.assertEqual(self.shown("cir-office")[1], "  turn off cir-07 (slot 1 of pnl-main, Main panel) too: it also feeds pnl-office")
         self.office("fed_from: cir-office, ", "")
         self.assertEqual(self.shown("cir-07")[1:2], ["  what else feeds pnl-office is not known, so it may stay live"])
 
     def test_a_neutral_borrowed_from_another_panel_is_a_warning(self):
         self.circuits("id: cir-20, slots: [7], shares_neutral: [cir-12]")
         self.fine()
-        self.assertEqual(self.shown("cir-20"), ["turn off at: cir-20 (slot 7 of pnl-main)",
-                                                "  turn off cir-12 (slot 1 of pnl-office) too: it shares a neutral with cir-20, which is on another panel",
-                                                "  turn off cir-13 (slot 3 of pnl-office, not traced) too: it shares a neutral with cir-20, which is on another panel"])
-        self.assertEqual(self.shown("cir-14")[1:], ["or further up: cir-office (slots 2, 4 of pnl-main)",
-                                                    "  turn off cir-20 (slot 7 of pnl-main) too: it shares a neutral with cir-12, which is on another panel"])
+        self.assertEqual(self.shown("cir-20"), ["turn off at: cir-20 (slot 7 of pnl-main, Main panel)",
+                                                "  turn off cir-12 (slot 1 of pnl-office, Office panel, rm-office) too: it shares a neutral with cir-20, which is on another panel",
+                                                "  turn off cir-13 (slot 3 of pnl-office, Office panel, rm-office, not traced) too: it shares a neutral with cir-20, which is on another panel"])
+        self.assertEqual(self.shown("cir-14")[1:], ["or further up: cir-office (slots 2, 4 of pnl-main, Main panel)",
+                                                    "  turn off cir-20 (slot 7 of pnl-main, Main panel) too: it shares a neutral with cir-12, which is on another panel"])
 
     def test_a_panel_lists_its_slots(self):
         self.assertEqual(self.shown("pnl-office"), [
-            "turn off at: cir-office (slots 2, 4 of pnl-main)",
+            "turn off at: cir-office (slots 2, 4 of pnl-main, Main panel)",
             "slot 1: 15 A, cir-12 (Office outlets), feeds dev-printer, partly traced, shares a neutral with cir-13",
             "slot 3: 15 A, cir-13 (Office lights), not traced, shares a neutral with cir-12",
             "slot 4: 15 A, cir-14, spare",

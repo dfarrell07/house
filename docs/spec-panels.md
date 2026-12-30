@@ -47,9 +47,9 @@ devices:
 
 ```text
 $ make show ID=dev-printer HOUSE=example
-turn off at: cir-12 (slot 1 of pnl-office)
-  turn off cir-13 (slot 3 of pnl-office, not traced) too: it shares a neutral with cir-12
-or further up: cir-office (slots 2, 4 of pnl-main)
+turn off at: cir-12 (slot 1 of pnl-office, Office panel, rm-office)
+  turn off cir-13 (slot 3 of pnl-office, Office panel, rm-office, not traced) too: it shares a neutral with cir-12
+or further up: cir-office (slots 2, 4 of pnl-main, Main panel)
 ```
 
 Below each breaker stands what else must be off when you turn off that one: here `cir-office` turns off both circuits. Each other
@@ -57,7 +57,7 @@ circuit, generator or battery that feeds something behind the breaker is named t
 
 ```text
 $ make show ID=pnl-office HOUSE=example
-turn off at: cir-office (slots 2, 4 of pnl-main)
+turn off at: cir-office (slots 2, 4 of pnl-main, Main panel)
 slot 1: 15 A, cir-12 (Office outlets), feeds dev-printer, partly traced, shares a neutral with cir-13
 slot 3: 15 A, cir-13 (Office lights), not traced, shares a neutral with cir-12
 slot 4: 15 A, cir-14, spare
