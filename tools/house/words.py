@@ -16,12 +16,12 @@ from tools.foundation import scan
 HEADER = """\
 # Private words to keep out of this public repository, one per line: names, street, city, house nickname, device names.
 # This file is untracked and stays on this computer. Lines starting with # are ignored. Matching ignores case and
-# treats spaces, line breaks, "-" and "_" alike. After adding words run: make words-check
+# treats spaces, line breaks and the marks - _ . , / + alike. After adding words run: make words-check
 """
 PUBLIC_LISTS = "policy.toml"  # its two public word lists are not findings; the rest of it is screened
 WORD_ARRAY = re.compile(r"(?m)^(\[(?:scan|identifiers)\][ \t]*\n(?:(?:#.*)?\n)*words[ \t]*=[ \t]*)(\[[^\]]*\])")
 # between the words of a phrase: at most one line break, after which the line may start as a comment or a quote, but not as a list item
-GAP = r"(?:[-_.]|[^\S\n])*(?:\n(?:[#>]|[^\S\n])*)?"
+GAP = r"(?:[-_.,/+]|%20|[^\S\n])*(?:\n(?:[#>]|[^\S\n])*)?"
 SKIP_SUFFIXES = (".age",)  # ciphertext: a short word would match by chance
 
 
@@ -35,10 +35,10 @@ def _nfc(text):
 
 
 def patterns(words):
-    """One pattern per word, matching whole parts as the commit-message scan does (tools/foundation/scan.py)."""
+    """One pattern per word, matching whole parts as the commit-message scan does (tools/foundation/scan.py), with more separators."""
     out = []
     for word in sorted(words, key=len, reverse=True):  # longest first, so masking never leaves half of a phrase
-        parts = [re.escape(x) for x in re.split(r"[-_\s.]+", _nfc(word).strip()) if x]
+        parts = [re.escape(x) for x in re.split(r"[-_\s.,/+]+", _nfc(word).strip()) if x]
         if parts:
             out.append(re.compile(scan.WORD_LEFT + GAP.join(parts) + scan.WORD_RIGHT, re.I))
     return out
