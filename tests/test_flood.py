@@ -7,7 +7,8 @@ from unittest import mock
 from support import KINDS, SEALED
 from test_wind import BoxCase, edit
 
-from tools.house import flood, solve, spec, studies
+from tools.house import flood, solve, spec, studies, study_file
+from tools.house.wind import exposure
 
 FT, LBF = 0.3048, 4.4482216
 SALT, G = 1025, 9.80665
@@ -155,7 +156,7 @@ class Study(BoxCase):
         dry, wet, both = (self.answer(self.house(*loads))[1] for loads in ([wind], [WATER.format("1.2 m", "none")], [wind, WATER.format("1.2 m", "none")]))
         push = [found[case, end][0][0] for found, case, end in ((dry, "wind toward 0 deg", None), (wet, "water toward 0 deg", "high"),
                                                                  (both, "wind toward 0 deg and water toward 0 deg", "high"))]
-        q = 0.613 * studies.wind.exposure(5.5, "open") * 50**2
+        q = 0.613 * exposure(5.5, "open") * 50**2
         self.assertAlmostEqual(push[0] + push[1] - push[2], q * 2 * (4 * 0.3 * 1.38 + 0.1 * 1.15), delta=1)
         self.assertGreater(push[2], push[0])
 
@@ -215,7 +216,7 @@ class Study(BoxCase):
         study.write_text(study.read_text().replace("  - {name: scour, low: 0 m, high: 0 m, source: guess}\n", ""))
         self.assertEqual(studies.build(house, KINDS, SEALED, "flood")["states"]["as-built"]["no_figures_because"], ["the study gives no scour"])
         edit(house, ", ground: -2.5 m", ", base: -4 m")
-        with self.assertRaisesRegex(studies.StudyError, "water needs a post with the `ground` beside it"):
+        with self.assertRaisesRegex(study_file.StudyError, "water needs a post with the `ground` beside it"):
             studies.build(house, KINDS, SEALED, "flood")
         house = self.house("{kind: wind, low: 40 m/s, high: 50 m/s, terrain: open, source: guess}", WATER.format("1 m", "none").replace("[0 deg, 90 deg]", "[45 deg]"))
         self.assertIn("the wind and the water never go the same way", " ".join(self.answer(house)[0]["warnings"]))
@@ -226,10 +227,10 @@ class Study(BoxCase):
                               (", toward: [0 deg, 90 deg]", "", "water goes `toward`"), ("water", "water, on: slab-1", "'on' does not go with this kind of load"),
                               ("water", "water, terrain: sea", "'terrain' does not go with this"), ("kind: water", "kind: push, on: slab-1", "'waves' does not go with"),
                               ("water", "water, name: water_speed", "has the `name` of an assumption")):
-            told = studies.validate_studies(self.house(good.replace(old, new)), KINDS, SEALED)
+            told = study_file.validate_studies(self.house(good.replace(old, new)), KINDS, SEALED)
             self.assertTrue(told and any(why in line for line in told), (new, told))
         house = self.house(good.replace("water,", "water, case: storm,"), "{kind: down, on: slab-1, low: 1 kPa, high: 1 kPa, source: guess}")
-        self.assertEqual(spec.validate_house(house, KINDS, SEALED) + studies.validate_studies(house, KINDS, SEALED), [])
+        self.assertEqual(spec.validate_house(house, KINDS, SEALED) + study_file.validate_studies(house, KINDS, SEALED), [])
         answer, found = self.answer(house)
         self.assertEqual(answer["cases"], ["down", "storm: down", *(f"storm: down and water toward {way} deg" for way in (0, 90))])
         self.assertAlmostEqual(found["down", "best"][0][2], -48000, delta=1)

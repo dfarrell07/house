@@ -8,7 +8,7 @@ import yaml
 from support import KINDS, ROOT, SEALED, HouseCase
 
 from tools.foundation import policy
-from tools.house import export, query, spec, states, studies
+from tools.house import export, query, spec, states, study_file
 
 DOCS = {ROOT / name: (ROOT / name).read_text() for name in policy.tracked(ROOT) if re.fullmatch(r"(docs/)?[^/]+\.md", name)}
 SPEC = {page.name: text for page, text in DOCS.items() if page.name.startswith("spec-")}
@@ -103,7 +103,7 @@ class Examples(HouseCase):
         self.assertEqual(yaml.safe_load(shown), yaml.safe_load(path.read_text()))
         for more in (weighed.removeprefix("assumptions:\n"), *(text + shown[shown.index("stiff_floors:"):] for text in blocks("loads")[-2:])):
             path.write_text(shown[:shown.index("loads:")] + more)
-            self.assertEqual(studies.validate_studies(self.house, KINDS, SEALED), [])
+            self.assertEqual(study_file.validate_studies(self.house, KINDS, SEALED), [])
 
     def test_a_retired_id_is_written_as_shown(self):
         (self.house / "retired.yml").write_text(blocks("retired")[0])
