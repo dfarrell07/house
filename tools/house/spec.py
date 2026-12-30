@@ -182,6 +182,11 @@ def _bounds_problem(fs):
     return "min is above max" if bounds != sorted(bounds) else None
 
 
+def _wanted(ref):
+    """The prefixes that a reference may have."""
+    return ref if isinstance(ref, list) else [ref]
+
+
 def _field_problem(fs, prefixes):
     """What is wrong with the table of one field, else None (the fields of nested `items` aside)."""
     if not isinstance(fs, dict) or set(fs) - FIELD_KEYS:
@@ -196,8 +201,8 @@ def _field_problem(fs, prefixes):
         return f"type must be one of {', '.join(sorted(TYPES))}"
     if "dim" in fs and fs["dim"] not in units.DIMENSIONS:
         return f"unknown dimension {fs['dim']!r}"
-    if "ref" in fs and fs["ref"] not in (ANY, *prefixes):
-        return f"ref {fs['ref']!r} is not a kind prefix"
+    if "ref" in fs and (not (wanted := _wanted(fs["ref"])) or fs["ref"] != ANY and not {*map(str, wanted)} <= {*prefixes}):
+        return f"ref {fs['ref']!r} is not a kind prefix, nor a list of them"
     if "enum" in fs and not (isinstance(fs["enum"], list) and fs["enum"] and all(isinstance(v, str) for v in fs["enum"])):
         return "enum must be a non-empty list of text"
     if "items" in fs and not isinstance(fs["items"], dict):
@@ -436,8 +441,9 @@ class Check:
             else:
                 self.err(line, label, f"no element {shown_id(v)}")
                 self.missing.append(self.problems[-1])
-        elif want not in (ANY, v.split("-")[0]):
-            self.err(line, label, f"{shown_id(v)} is not a {want}- id")
+        elif want != ANY and v.split("-")[0] not in _wanted(want):
+            named = " or ".join(", ".join(f"{prefix}-" for prefix in _wanted(want)).rsplit(", ", 1))
+            self.err(line, label, f"{shown_id(v)} is not a {named} id")
 
     def quantity(self, line, label, v, fs):
         try:

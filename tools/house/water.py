@@ -7,8 +7,7 @@ which also reads a spec that fails its checks. A field with a problem of its own
 from fractions import Fraction
 
 from . import units
-from .links import reach, target, turned
-from .redact import shown_id
+from .links import reach, turned
 
 FITTED = ("devices", "equipment")  # the kinds with `supply` and `drain`
 FALL_SLACK = Fraction(105, 100)  # a vertical pipe falls its whole length, and both are read off a tape
@@ -31,7 +30,7 @@ def _supply(items, eid):
 def _pumped(items, eid):
     """Whether what runs out of the device `eid` is lifted: its own `drain` has a `rise`."""
     kind, data, _ = items[eid]
-    drain = target(items, data.get("drain"), "pipes")
+    drain = data.get("drain")
     return kind == "devices" and drain is not None and items[drain][1].get("rise") is not None
 
 
@@ -40,18 +39,18 @@ def _toward_street(items):
     `drain`. They are apart, since the gas that goes into a heater does not come out of its hot tap. All but gas is water to what it goes
     into: a drain may fill a cistern, and a pipe in a `supply` may be written as the wrong kind."""
     networks = {"water": {}, "gas": {}, "drain": {}, "vent": {}}
-    emptied = turned({p: [target(items, data.get("into"), *FITTED)] for p, (kind, data, _) in items.items() if kind == "pipes"})
+    emptied = turned({p: [data["into"]] for p, (kind, data, _) in items.items() if kind == "pipes" and data.get("into")})
     for eid, (kind, data, _) in items.items():
         if kind == "pipes":
             own = _network(items, eid)
             end = data.get("into" if own == "drain" else "source")
-            near = target(items, data.get("branch_of"), "pipes") or target(items, end, *FITTED)
+            near = data.get("branch_of") or end
             networks[own][eid] = [near] if near else []
         elif kind in FITTED:
             ways_in = _supply(items, eid) + emptied.get(eid, [])
             networks["water"][eid] = [p for p in ways_in if _network(items, p) != "gas"]
             networks["gas"][eid] = [p for p in ways_in if _network(items, p) == "gas"]
-            drain = target(items, data.get("drain"), "pipes")
+            drain = data.get("drain")
             networks["drain"][eid] = [drain] if drain else []
     return networks
 
@@ -102,7 +101,7 @@ def lines(eid, items):
     def leg(one):
         what, item, _ = items[one]
         if what != "pipes":
-            circuit = _pumped(items, one) and target(items, item.get("circuit"), "circuits")
+            circuit = _pumped(items, one) and item.get("circuit")
             return noted(one, *([f"needs {circuit}"] if circuit else []))
         known = slope(item)
         fall = f"{float(known):.1%}" if known is not None and 0 <= known <= FALL_SLACK else "unknown"
@@ -124,7 +123,7 @@ def lines(eid, items):
                        + (", or ".join(map(valve, found)) or "no valve known")
                        + ("" if _origins(supply, pid)[1] else
                           f"; {own} that goes round reaches it, and the spec does not say where that comes in"))
-    start = target(items, data.get("pipe"), "pipes") if kind == "valves" else eid
+    start = data.get("pipe") if kind == "valves" else eid
     for supply in supplies.values():
         upstream("feeds", supply, start)
     if start in drains and kind != "valves":
@@ -155,7 +154,7 @@ def check(items, err):
                 if (wrong := _carries(items, pid)) in ("drain", "vent"):
                     say("supply", f"{eid}.supply: {pid} is a {wrong}: "
                                   f"{'name it in `drain`' if wrong == 'drain' else 'leave it out'}, or correct what it `carries`")
-            drain = target(items, item.get("drain"), "pipes")
+            drain = item.get("drain")
             for pid in supply[eid] if drain else []:
                 if pid in fed or eid in reach(supply, pid):  # a boiler of a sealed loop may have a drain of its own
                     continue
@@ -174,7 +173,7 @@ def check(items, err):
 
 def _pipe(eid, item, items, say):
     own = _carries(items, eid)
-    main = target(items, item.get("branch_of"), "pipes")
+    main = item.get("branch_of")
     if own == "drain" and "source" in item:
         say("source", f"{eid}.source: a drain has none: what empties into it names it in `drain`")
     elif own not in (None, "drain") and item.get("into") is not None:
@@ -189,10 +188,6 @@ def _pipe(eid, item, items, say):
         say("branch_of", f"{eid} carries {own} but {main} carries {_carries(items, main)}: {hint}")
     elif own == "hot" and "branch_of" not in item and "source" not in item and item.get("status") != "demolish":
         say("carries", f"{eid} carries hot water from nowhere: name its heater (`source`) or the hot pipe it is a `branch_of`")
-    else:
-        for key in ("source", "into"):
-            if item.get(key) is not None and not target(items, item[key], *FITTED):
-                say(key, f"{eid}.{key}: {shown_id(item[key])} must be a device or equipment")
     if None not in (item.get("fall"), item.get("rise")):
         say("rise", f"{eid} has both `fall` and `rise`: a drain runs down by itself or is pumped up")
     for key, does in (("fall", "falls"), ("rise", "rises")):

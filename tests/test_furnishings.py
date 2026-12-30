@@ -120,7 +120,7 @@ class Checks(HouseCase):
 
     def test_device_is_a_dev_or_eq_element(self):
         self.edit("structure.yml", "    shelves: 4\n", "    shelves: 4\n    device: rm-office\n")
-        self.has("is not a dev- or eq- element")
+        self.has("'rm-office' is not a dev- or eq- id")
 
     def test_stacking(self):
         self.edit("structure.yml", "    on: fur-desk\n", "    on: fur-desk\n    base: 1 m\n")

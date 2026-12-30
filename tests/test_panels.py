@@ -85,7 +85,7 @@ class Checks(PanelCase):
         self.more("panels", "id: pnl-deep, main: 30 A, voltage: 240 V, fed_from: pnl-office")
         self.circuits("id: cir-20, panel: pnl-deep")
         for others, *words in (("cir-07",), ("pnl-main",), ("eq-water-heater",), ("dev-printer, cir-07",), ("cir-office", "names cir-office, which `fed_from` names already"),
-                               ("rm-office", "rm-office must be a circuit, a panel, a device or equipment"),
+                               ("rm-office", "'rm-office' is not a cir-, dev-, eq- or pnl- id"),
                                *((e, f"{e} is itself fed by pnl-office: name the generator or battery behind it") for e in ("cir-12", "cir-20", "pnl-deep", "pnl-office"))):
             with self.subTest(others):
                 with self.edited("systems.yml", "fed_from: cir-office", f"fed_from: cir-office, also_fed_by: [{others}]"):
@@ -99,7 +99,7 @@ class Checks(PanelCase):
         self.office("fed_from: cir-office", "fed_from: pnl-main")
         self.fine()
         self.office("room: rm-office, fed_from: pnl-main", "room: rm-office, fed_from: dev-printer")
-        self.one("pnl-office.fed_from must name a panel, or the circuit of another panel that feeds it")
+        self.one("pnl-office.fed_from: 'dev-printer' is not a cir- or pnl- id")
 
     def test_a_circle_through_circuits_and_panels_is_reported_once(self):
         self.office("fed_from: cir-office", "fed_from: cir-13")
@@ -174,7 +174,7 @@ class Show(PanelCase):
     def test_a_breaker_further_up_that_nobody_wrote_down_is_named_unknown(self):
         for feeder, known in (("pnl-main", "pnl-main"), ("cir-ofice", "an unknown panel"), ("[cir-office]", "an unknown panel"), ("dev-printer", "an unknown panel")):
             with self.subTest(feeder), self.edited("systems.yml", "fed_from: cir-office", f"fed_from: {feeder}"):
-                start = ["pnl-office.fed_from cannot be read: run `make check`"] if feeder[1] in "ci" else []
+                start = ["pnl-office.fed_from cannot be read: run `make check`"] if feeder != "pnl-main" else []
                 self.assertEqual(self.shown("cir-14"), [*start, "turn off at: cir-14 (slot 4 of pnl-office)", f"or further up: an unknown breaker of {known}"])
                 self.assertEqual(self.shown("pnl-office")[len(start)], f"turn off at: an unknown breaker of {known}")
         self.assertEqual(self.shown("pnl-main")[0], "turn off at: no breaker known further up; the main breaker of the panel itself leaves the wires that come in live")
