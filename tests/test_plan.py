@@ -262,6 +262,13 @@ class Status(HouseCase):
         root, by_id = self.drawn()
         self.assertEqual(self.corners(by_id["op-n-window"][0]), {(1000, -70), (2200, -70), (2200, 70), (1000, 70)})
         self.assertEqual([e for e in root if e.get("class") == "closed"], [])  # no wall closes where none is any more
+        self.assertEqual(by_id["wall-n-01"].get("class"), "wall new")
+
+    def test_what_a_state_resizes_or_moves_is_drawn_as_new_and_what_it_renames_is_not(self):
+        self.state({"op": "set", "id": "op-n-window", "expect": {"width": "1.2 m"}, "to": {"width": "1.8 m"}},
+                    {"op": "set", "id": "rm-kitchen", "expect": {"name": "Kitchen"}, "to": {"name": "Galley"}})
+        _, by_id = self.drawn()
+        self.assertEqual([by_id[e].get("class") for e in ("op-n-window", "rm-kitchen", "wall-n-01")], ["opening window new", "room", "wall"])
 
     def test_a_door_that_goes_keeps_its_dashed_swing(self):
         self.state("op-office-door")
