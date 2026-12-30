@@ -58,7 +58,8 @@ def parse(text, dimension=None):
         raise UnitError(f"a quantity must be text with a unit, not {type(text).__name__}")
     m = _QTY.fullmatch(text.strip())
     if not m:
-        raise UnitError(f"not a quantity: {shown_value(text)}")
+        raise UnitError(f"not a quantity: {shown_value(text)}; "
+                        "write one number, a space and one unit, such as `2.4 m`, or `80 in` for 6 ft 8 in")
     sign, number, unit = m.groups()
     try:
         parts = number.split()

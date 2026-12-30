@@ -517,7 +517,7 @@ def _elements(docs, kinds, sealed, problems):
             if kind == "schema_version":
                 continue
             if kind not in kinds:
-                problems.append(f"{at(f, doc, kind)}: unknown kind {shown_name(kind)}")
+                problems.append(f"{at(f, doc, kind)}: unknown kind {shown_name(kind)}; kinds: {', '.join(kinds)}")
                 _sealed_keys({kind: items}, sealed, str(f), problems)
             elif kinds[kind].get("sealed"):
                 problems.append(f"{at(f, doc, kind)}: kind {shown_name(kind)} is sealed: its elements belong in sealed bundles only")

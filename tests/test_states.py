@@ -292,7 +292,7 @@ class States(StateCase):
             "exists": ("{op: add, kind: circuits, element: {id: cir-07}}", "already exists"),
             "prefix": ("{op: add, kind: circuits, element: {id: dev-x}}", "needs an id starting cir-"),
             "bare": ("{op: add, kind: circuits, element: cir-9}", "needs an id starting cir-"),
-            "kind": ("{op: add, kind: nothing, element: {id: cir-9}}", "unknown kind"),
+            "kind": ("{op: add, kind: nothing, element: {id: cir-9}}", "unknown kind 'nothing'; kinds: buildings, "),
             "listed-kind": ("{op: add, kind: [circuits], element: {id: cir-9}}", "unknown kind"),
             "opname": ("{op: move, id: cir-07}", "add, set or remove"),
             "listed-op": ("{op: [remove], id: cir-07, expect: {}}", "add, set or remove"),
