@@ -337,19 +337,14 @@ class Gltf(Built):
         self.covered(self.floor(ell, [hole]), 20 - 5, [hole])
 
     def assert_tiled(self, outline, holes):
-        """`outline` less `holes` is tiled exactly by positive triangles that no hole edge crosses or sits inside."""
-        ring = gltf._bridged(outline if geometry.turn(outline) > 0 else outline[::-1], holes)
-        self.assertIsNotNone(ring, (outline, holes))
-        found = geometry.triangles(ring)
-        self.assertIsNotNone(found, (outline, holes))
+        """`outline` less `holes` is tiled exactly by the convex pieces of the floor, which no hole edge crosses or sits inside."""
         edges = [e for h in holes for e in zip(h, h[1:] + h[:1], strict=True)]
         total = 0.0
-        for a, b, c in found:
-            corners = ring[a], ring[b], ring[c]
-            size = geometry.cross(*corners) / 2
+        for corners in geometry.convex([outline, *holes]):
+            size = geometry.convex_area(corners)
             self.assertGreater(size, 0)
             total += size
-            centre = (sum(p[0] for p in corners) / 3, sum(p[1] for p in corners) / 3)
+            centre = (sum(p[0] for p in corners) / len(corners), sum(p[1] for p in corners) / len(corners))
             self.assertTrue(geometry.within(centre, outline) and not any(geometry.within(centre, h) for h in holes), (corners, centre))
             for (p, q), (r, s) in ((e, f) for e in zip(corners, corners[1:] + corners[:1], strict=True) for f in edges):
                 d = [geometry.cross(r, s, p), geometry.cross(r, s, q), geometry.cross(p, q, r), geometry.cross(p, q, s)]
@@ -357,11 +352,9 @@ class Gltf(Built):
         area = lambda poly: abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1], strict=True))) / 2  # noqa: E731
         self.assertAlmostEqual(total, area(outline) - sum(area(h) for h in holes), delta=1e-6)
 
-    def test_holes_either_side_of_a_shared_bridge_vertex(self):
-        outline = [(0, 0), (4, 0), (4, 4), (0, 4)]
-        self.assert_tiled(outline, [[(0.9, 1), (2.9, 1), (2.9, 1.5), (0.9, 1.5)], [(1.2, 0.5), (2.0, 0.5), (2.0, 0.8), (1.2, 0.8)]])
-
-    def test_two_holes_nearest_the_same_corner(self):
+    def test_holes_that_lie_close_together_or_near_one_corner(self):
+        self.assert_tiled([(0, 0), (4, 0), (4, 4), (0, 4)],
+                          [[(0.9, 1), (2.9, 1), (2.9, 1.5), (0.9, 1.5)], [(1.2, 0.5), (2.0, 0.5), (2.0, 0.8), (1.2, 0.8)]])
         for outline in ([(0, 0), (10, 0), (10, 10), (0, 10)], [(0, 0), (10, 0), (10, 10), (0, 10)][::-1]):
             self.assert_tiled(outline, [[(1.1, 0.7), (2.1, 0.7), (2.1, 0.5), (1.1, 0.5)], [(1.7, 4.4), (3.7, 2.4), (1.7, 2.4)]])
 
