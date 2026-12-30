@@ -1,6 +1,8 @@
 """What the outputs have in common: the command, a future state, the same bytes each time, nothing from a spec that fails its checks,
 nothing private, and a model file that is put only where it may go."""
 
+import contextlib
+import io
 import os
 import subprocess
 import sys
@@ -52,6 +54,23 @@ class Outputs(HouseCase):
                 self.assertEqual(said, cmd not in ("quantities", "unmeasured"))  # a plan says that it is one
                 self.assertEqual([self.made(root, cmd, state) for state in (None, "as-built", "kitchen-reno")], [now, now, then])
                 self.assertEqual(self.command(cmd, root, state="nope", table="openings")[:2], (1, ""))
+
+    def test_a_look_at_an_element_may_be_one_into_a_future_state(self):
+        root = self.checkout()
+        with mock.patch.object(cli, "ROOT", root):
+            for cmd, asked, now, then in (("show", "sys-kitchen-power", "- dev-fridge\n", "- dev-fridge\n- dev-dishwasher\n"), ("refs", "pnl-main", "", "cir-08\tpanel\n"),
+                                          ("list", "cir", "", "cir-08\tcircuits\t\n")):
+                for state, wanted in ((None, now), ("as-built", now), ("kitchen-reno", then)):
+                    with self.subTest(cmd, state=state), contextlib.redirect_stdout(io.StringIO()) as out:
+                        self.assertEqual(cli.main([cmd, "--house", "example", asked, *(["--state", state] if state else [])]), 0)
+                        self.assertIn(wanted, out.getvalue())
+                        self.assertEqual(state == "kitchen-reno", then in out.getvalue())
+        with self.edited("structure.yml", "offset: 1 m\n    width: 1.2 m", "offset: 9 m\n    width: 1.2 m"):
+            root = self.checkout()
+        self.assertEqual(self.command("show", root, id="rm-kitchen")[0], 0)
+        code, out, err = self.command("show", root, id="rm-kitchen", state="kitchen-reno")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("structure.yml", err)  # what is wrong now, and not what comes of it in the state
 
     def test_the_options_reach_the_command(self):
         for cmd, (_, own) in cli.OUTPUTS.items():

@@ -36,6 +36,10 @@ same checks as the as-built spec, so remove or update whatever refers to a remov
 planned change contradicts. `make check` tries every state of every house. A move is a `set` of the position; a git tag as base is
 not built.
 
+To look at one element of a state, with what refers to it and its figures there:
+`.venv/bin/python -m tools.house show --house example --state kitchen-reno dev-dishwasher`. `refs` and `list` take `--state` too
+(`make show`, `make refs` and `make list` do not pass one on yet: they answer for the house as built).
+
 `make state-diff STATE=id` lists the ids added, changed (with the field names) and removed compared with as-built, then what else
 to look at: one `touched` line per unchanged element that is directly tied to a listed one, with the reference that ties them.
 

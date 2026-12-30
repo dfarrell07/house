@@ -57,6 +57,7 @@ OUTPUTS = {  # command -> (what it writes, its own option beside --house and --s
     "unmeasured": ("what nobody has measured yet, by place", None),
     "state-diff": ("ids a future state adds, changes, removes and touches, and the figures it changes", None),
 }
+LOOKS = ("show", "refs", "list")  # these also read a spec that fails its checks, but no state of one
 MODELS = {"gltf": (gltf, (".glb", b"glTF", "a glTF")), "ifc": (ifc, (".ifc", ifc.MAGIC, "an IFC"))}  # written to a file
 
 
@@ -182,6 +183,18 @@ def run_query(args, root=ROOT):
     """A command about one house: prints its answer and returns the exit code."""
     try:
         house, kinds, code = query.find_house(root, args.house), _kinds(root), 0
+        if args.cmd not in ("new", "inv") and (args.cmd not in LOOKS or args.state):
+            sealed = _sealed_fields(policy.load(root / "policy.toml"))
+            problems = spec.validate_house(house, kinds, sealed)  # output from a spec that fails its checks would hide the problem: refuse
+            if args.cmd == "study":
+                problems = problems or states.validate_states(house, kinds, sealed)
+            if problems:
+                print("\n".join(problems), file=sys.stderr)
+                return 1
+            if args.cmd not in LOOKS:
+                sys.stdout.write(_text(house, kinds, args, root, sealed))
+                return 0
+            house = states.derived_house(house, kinds, sealed, args.state)
         if args.cmd == "show":
             lines = [query.show(house, kinds, args.id)]
         elif args.cmd == "refs":
@@ -190,18 +203,8 @@ def run_query(args, root=ROOT):
             lines = query.listing(house, kinds, args.kind)
         elif args.cmd == "new":
             lines = [f"added {args.id} to {query.new(house, kinds, args.kind, args.id)}: fill in every TODO, then run make check"]
-        elif args.cmd == "inv":
-            lines, code = inventory.run(house, kinds, args)
         else:
-            sealed = _sealed_fields(policy.load(root / "policy.toml"))
-            problems = spec.validate_house(house, kinds, sealed)  # output from a spec that fails its checks would hide the problem: refuse
-            if args.cmd == "study":
-                problems = problems or states.validate_states(house, kinds, sealed)
-            if problems:
-                print("\n".join(problems), file=sys.stderr)
-                return 1
-            sys.stdout.write(_text(house, kinds, args, root, sealed))
-            return 0
+            lines, code = inventory.run(house, kinds, args)
     except (OSError, ValueError) as e:
         return _refused(e)
     print("\n".join(lines))
@@ -271,9 +274,11 @@ def main(argv=None):
     c.add_argument("--content-root", help="check this exported copy of the index (the pre-commit hook)")
     command("houses", "list the houses", run=run_houses)
     command("new-house", "the empty skeleton of a house (no data, no keys)", "id", run=run_new_house).add_argument("--name")
-    command("show", "one element and what refers to it", "id")
-    command("refs", "what refers to an element", "id")
-    command("list", "elements, all or of one kind").add_argument("kind", nargs="?")
+    command("show", "one element and what refers to it", "id").add_argument("--state")
+    command("refs", "what refers to an element", "id").add_argument("--state")
+    c = command("list", "elements, all or of one kind")
+    c.add_argument("kind", nargs="?")
+    c.add_argument("--state")
     command("new", "append a stub element that fails check until filled in", "kind", "id")
     for name, (what, option) in OUTPUTS.items():
         c = command(name, what)
