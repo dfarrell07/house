@@ -493,7 +493,7 @@ class Answer(StudyCase):
         text = self.file.read_text()
         self.file.write_text(text[:text.index("stiff_floors:")])
         self.assertRegex(self.answer()["states"]["as-built"]["no_figures_because"][0],
-                         r"^under a small push toward .* deg: beam-\w would move more .* With slab-t in `stiff_floors` it is held$")
+                         r"^under a small push toward .* deg: beam-\w would move more .* With slab-t in `stiff_floors` it is held: list it if .*$")
 
     def test_a_state_that_its_loads_move_far_keeps_its_figures_and_is_named(self):
         """Else one run too many at the high end of the loads takes a state, and most often the house as it is, out of the comparison."""

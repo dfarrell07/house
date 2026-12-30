@@ -321,7 +321,8 @@ class State:
                 solve.steady(self.model(given, run, [self._stiff(eid, model) for eid in loose]), solve.OWN)
             except solve.Unsolved:
                 raise e from None
-            raise solve.Unsolved(f"{e}. With {' and '.join(loose)} in `stiff_floors` it is held") from None
+            raise solve.Unsolved(f"{e}. With {' and '.join(loose)} in `stiff_floors` it is held: list it if its boards or sheets do keep "
+                                 "it square") from None
 
     def model(self, given, run, more=()):
         """The model with the numbers of a run; a range that is not in `run` has one number only."""
