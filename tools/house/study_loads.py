@@ -144,6 +144,12 @@ def _cut(d, lying, elements):
     return out, sorted({*parts, *d["left_out"]} - kept), {eid: sorted(held) for eid, held in sorted(found.items())}
 
 
+def _on_nothing(on, frame_parts, elements):
+    """floor, wall or roof whose `on` is empty though it may lie on some of these parts -> this in words."""
+    found = {eid: [part for part in frame_parts if supports.may_lie_on(eid, part, elements)] for eid in on if not on[eid]}
+    return {eid: f"it has no `on`, and may lie on {', '.join(under)}" for eid, under in found.items() if under}
+
+
 def _hung(model):
     """rod or cable -> (place where it is fastened -> its share of what lies along it): one that is slack holds nothing there."""
     fastened, out = {name for link in model.links for name in (link.a, link.b)}, {}
@@ -157,51 +163,64 @@ class State:
     """One state of the house: its frame, where each load comes down on it, and in `why` what stands in the way of figures."""
 
     def __init__(self, house_dir, kinds, sealed, sid, doc, given, blows=None, bed=None):
-        lying = {row["on"] for row in [*doc["loads"], *doc.get("stiff_floors", [])] if "on" in row}
-        view = states.derived_house(house_dir, kinds, sealed, sid)
+        view, lying = states.derived_house(house_dir, kinds, sealed, sid), _lying(doc)
         whole, elements = frame.build(view, kinds), query.plain_index(view, kinds)
         self.frame, apart, self.touching = _cut(whole, lying, elements)
         self.gaps = gaps.braced(elements, _buildings(doc, elements))
         self.about = {k: whole[k] for k in ("missing", "doubts", "left_out", "demolish")} | {"not_connected": apart}
         self.why = [f"{eid}: {what}" for eid, what in _unfinished(self.frame)]
-        self.weighs, self.solids, self.look = any(row["kind"] == "weight" for row in doc["loads"]), {}, []
+        self.look = []  # what stands in the way of nothing, but the owner should know
+        self.weighs = any(row["kind"] == "weight" for row in doc["loads"])
+        self.solids = {}  # floor, wall or roof that weighs on the frame -> (label of its density, m3) of all that it is made of
+        self.bed = bed  # the elevation from which the depth of water counts, None without water
+        self.grounds = {}  # post in water -> the elevation of the ground beside it
+        self.clear = None  # how high the lowest beam or floor is above the ground and the water
+        self.needs = set()  # the labels of the assumptions that its figures take
+        self.bars = 0  # in its model
+        self.rods = {}  # what `_hung` gives
+        self.floors = []  # the stiff ones
+        self.down, self.push = {}, {}  # what a load is on -> where that comes down and where it pushes: see `_lay`
+        self.high, self.blown, self.lacks = None, {}, {}  # see `_blow`
+
+        # each step begins only while nothing stands in the way, and may add to `why`
         on, parts = {p["element"]: p["on"] for p in self.frame["load_paths"]}, {m["of"] for m in self.frame["members"]}
         carried = [eid for eid in on if not parts.isdisjoint(reach(on, eid))]
-        loose = {}
-        for eid in on if (self.weighs or blows) and not self.why else ():
-            if not on[eid] and (under := [part for part in sorted({*parts, *carried}) if supports.may_lie_on(eid, part, elements)]):
-                loose[eid] = f"it has no `on`, and may lie on {', '.join(under)}"
+        loose = _on_nothing(on, sorted({*parts, *carried}), elements) if (self.weighs or blows) and not self.why else {}
         if self.weighs and not self.why:
             self._weigh(elements, given, on, carried)
             self.look += [f"the weight of {eid} is not counted: {why}" for eid, why in loose.items()]
-        self.bed, self.grounds, self.clear = bed, {}, None
         if bed is not None and not self.why:
             self._wade(elements, doc, given, {m["of"] for m in self.frame["members"] if m["kind"] == "beam"}.union(carried))
-        lying |= self.solids.keys()
-        covers = {eid: supports.covers(eid, elements) for eid in sorted(lying)}
+        covers = {eid: supports.covers(eid, elements) for eid in sorted(lying | self.solids.keys())}
         rings = {eid: [[(float(x), -float(y)) for x, y in ring] for ring in found] for eid, (found, *_) in covers.items()}
         self.areas = {eid: float(sum(map(geometry.area, found))) for eid, found in rings.items()}
-        self.down, self.push, self.floors, self.needs = {}, {}, [], set()
         if not self.why:
-            self.needs = {name if of is None else f"{name} of {of}" for name, of in solve.needs(self.frame)}
-            self.needs |= {label for made_of in self.solids.values() for label, _ in made_of}
-            self.needs |= {f"density of {m['material']}" for m in self.frame["members"]} if self.weighs else set()
-            self.needs |= {"scour"} if bed is not None and "fixed_depth" in self.needs else set()
+            self.needs = self._needed()
         self.why += [f"the study gives no {label}" for label in sorted(self.needs - given.keys())]
         self.why += [f"{eid}: how high it is, which a push needs, is not known"
                      for eid in sorted({row["on"] for row in doc["loads"] if row["kind"] == "push"}) if None in covers[eid][1:]]
-        self.bars, self.rods, self.lacks, self.blown = 0, {}, {}, {}
-        if not self.why:
-            try:
-                model = self.model(given, {})
-                self.bars, self.rods = len(model.bars), _hung(model)
-                self.floors = [self._stiff(row["on"], model) for row in doc.get("stiff_floors", [])]
-                for eid in sorted(lying):
-                    self._lay(eid, eid, rings[eid], covers[eid][1:], model)
-                if blows:
-                    self._blow(elements, model, blows, {*carried, *parts}, loose)
-            except (solve.Unsolved, wind.WindError) as e:
-                self.why.append(str(e))
+        if self.why:
+            return
+        try:
+            model = self.model(given, {})
+            self.bars, self.rods = len(model.bars), _hung(model)
+            self.floors = [self._stiff(row["on"], model) for row in doc.get("stiff_floors", [])]
+            for eid, (_, *heights) in covers.items():
+                self._lay(eid, eid, rings[eid], heights, model)
+            if blows:
+                self._blow(elements, model, blows, {*carried, *parts}, loose)
+        except (solve.Unsolved, wind.WindError) as e:
+            self.why.append(str(e))
+
+    def _needed(self):
+        """The labels of all assumptions that the frame, its weight and the water around it take."""
+        found = {name if of is None else f"{name} of {of}" for name, of in solve.needs(self.frame)}
+        if self.weighs:
+            found |= {label for made_of in self.solids.values() for label, _ in made_of}
+            found |= {f"density of {m['material']}" for m in self.frame["members"]}
+        if self.bed is not None and "fixed_depth" in found:
+            found.add("scour")
+        return found
 
     def _wade(self, elements, doc, given, above):
         """Find the ground beside each post, and refuse water that reaches the lowest of what the posts carry."""
@@ -420,10 +439,14 @@ class State:
         return solve.Loads(nodes, bars, water)
 
 
+def _lying(doc):
+    """The elements that the loads and the stiff floors of a study are on."""
+    return {row["on"] for row in [*doc["loads"], *doc.get("stiff_floors", [])] if "on" in row}
+
+
 def _buildings(doc, elements):
-    """Those that the loads and the stiff floors of a study are on."""
-    lying = {row["on"] for row in [*doc["loads"], *doc.get("stiff_floors", [])] if "on" in row}
-    return {elements[elements[eid][1]["level"]][1]["building"] for eid in lying}
+    """The buildings of these."""
+    return {elements[elements[eid][1]["level"]][1]["building"] for eid in _lying(doc)}
 
 
 def blowing(doc, elements):
