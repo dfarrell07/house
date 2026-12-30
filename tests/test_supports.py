@@ -1,4 +1,4 @@
-"""Supports: posts, beams and what each part of the structure stands on: the links that fit, the spans, and the solids."""
+"""Supports: posts, beams, braces and what each part of the structure stands on: the links that fit, the spans, and the solids."""
 
 import math
 import random
@@ -36,7 +36,7 @@ class SupportCase(HouseCase):
     def derived(self, eid="beam-t"):
         self.fine()
         found = export.build(self.house, KINDS)["derived"].get(eid, {})
-        return {k: found[k]["si"] for k in ("length", "free", "clear_span", "overhang") if k in found}
+        return {k: found[k]["si"] for k in ("length", "free", "clear_span", "overhang", "angle", "clear_height") if k in found}
 
 
 class Links(SupportCase):
@@ -381,6 +381,203 @@ class Speed(unittest.TestCase):
         case.more("posts", "id: post-t, level: lv-1, at: [20 m, 3 m], top: 1 m, on: [slab-t]")
         case.one("at most 32 holes")
         case.shown("post-t")
+
+
+class Braces(SupportCase):
+    """`brace-t` from the foot of post-a up to the head of post-b, 2.9 m along and 0.8 m up."""
+
+    BRACE = {"id": "brace-t", "level": "lv-1", "path": "[[20 m, 0.1 m], [20 m, 3 m]]", "heights": "[-1 m, -0.2 m]", "width": "40 mm",
+             "depth": "0.1 m", "ties": "[post-a, post-b]"}
+
+    def tie(self, *braces, posts=None, **fields):
+        """The beam and its posts, `brace-t` with other fields, None for one left out, and more braces."""
+        self.build(posts=posts)
+        self.more("braces", ", ".join(f"{k}: {v}" for k, v in {**self.BRACE, **fields}.items() if v is not None), *braces)
+
+    def test_what_is_worked_out(self):
+        self.tie(posts={"a": {"ground": "-0.9 m"}, "b": {"ground": "-0.8 m"}})
+        self.fine()
+        long = math.hypot(2.9, 0.8)
+        under = 0.2 - 0.05 * long / 2.9  # its middle is at -0.6 m
+        self.close(self.derived("brace-t").values(), (long, math.degrees(math.atan(0.8 / 2.9)), under))
+        self.assertEqual(self.shown("brace-t"), ["3.01 m long, rises at 15 deg, 0.15 m clear under its middle"])
+        self.tie(heights="[-0.2 m, -1 m]", path="[[20 m, 3 m], [20 m, 0.1 m]]", ties="[post-a, post-b, beam-t]", posts={"a": {"ground": "-0.9 m"}})
+        self.close(self.derived("brace-t").values(), (long, math.degrees(math.atan(0.8 / 2.9))))  # drawn the other way; no ground at post-b
+
+    def test_show_names_the_braces_of_a_part(self):
+        self.tie("id: brace-s, level: lv-1, ties: [post-a]")
+        self.fine()
+        self.assertEqual(self.shown("post-a")[-1], "braces tied to it: brace-s, brace-t")
+        self.assertEqual(self.shown("post-b")[-1], "braces tied to it: brace-t")
+        self.assertNotIn("braces", " ".join(self.shown("post-c")))
+
+    def test_a_tie_elsewhere_or_to_no_structure_is_refused(self):
+        self.more("slabs", "id: slab-t, level: lv-1, form: footing, top: -1.4 m, outline: [[19 m, 0 m], [21 m, 0 m], [21 m, 1 m], [19 m, 1 m]]")
+        self.more("walls", "id: wall-t, level: lv-1, path: [[19 m, 0 m], [21 m, 0 m]], thickness: 0.2 m, height: 1 m")  # down to a footing
+        for ties, words in (("[post-a, post-c]", "post-c is nowhere near it on the plan"), ("[brace-t, post-a]", "'brace-t' holds no brace: name another brace"),
+                            ("[rm-living]", "'rm-living' holds no brace"), ("[slab-t]", "slab-t is 0.35 m below it"), ("[wall-t, beam-t]", None)):
+            with self.subTest(ties):
+                self.tie(ties=ties)
+                self.one(f"brace-t.ties: {words}") if words else self.fine()
+        # over the ground of post-a, but higher than its head there, though the other end is as low as its foot
+        self.tie(ties="[post-a]", heights="[0.5 m, -1 m]", posts={"a": {"width": "0.1 m", "depth": "0.1 m"}})
+        self.one("brace-t.ties: post-a is 0.62 m below it")
+        self.tie(ties="[post-a]", heights="[0.5 m, -1 m]", depth=None, width=None, posts={"a": {"top": None}})
+        self.fine()
+
+    PILES = tuple(f"id: post-p{n}, level: lv-1, at: [{x} m, 0 m], width: 254 mm, depth: 254 mm, shape: round, top: 0 m, ground: -3 m"
+                  for n, x in ((1, 20), (2, 23)))
+
+    def between(self, *more, path="[[20.127 m, 0 m], [22.873 m, 0 m]]", heights="[-2.5 m, -0.5 m]", **fields):
+        """Two round piles 3 m apart, `brace-t`, a 38 x 184 mm board, between them, and more braces."""
+        self.more("posts", *self.PILES)
+        self.more("braces", ", ".join(f"{k}: {v}" for k, v in {**self.BRACE, "path": path, "heights": heights, "width": "38 mm", "depth": "184 mm",
+                                                              "ties": "[post-p1, post-p2]", **fields}.items()), *more)
+
+    def test_a_real_fastening_need_not_touch(self):
+        self.more("beams", *(f"id: beam-{n}, level: lv-1, path: [[20 m, {y} m], [23 m, {y} m]], width: 38 mm, height: 0.3 m, top: 0.3 m"
+                             for n, y in (("n", -0.073), ("s", 0.073))))  # twins, 108 mm apart
+        for path, heights, fields in (
+                ("[[20.187 m, 0 m], [22.813 m, 0 m]]", "[-2.5 m, -0.5 m]", {"shape": "round", "width": "20 mm", "depth": "20 mm"}),  # a clevis
+                ("[[20 m, 0.21 m], [23 m, 0.21 m]]", "[-2.5 m, -0.5 m]", {}),  # blocked out past its twin
+                ("[[20.127 m, 0 m], [20.627 m, 0 m]]", "[-0.5 m, 0 m]", {"ties": "[post-p1, beam-n, beam-s]"}),
+                ("[[20.205 m, 0 m], [20.705 m, 0 m]]", "[-0.866 m, 0 m]", {"ties": "[post-p1, beam-n]"}),  # at 60 deg, its square end in the pile
+                ("[[20.31 m, 0 m], [20.41 m, 0 m]]", "[-2 m, -1 m]", {"ties": "[post-p1]"})):  # steeper still: 18 cm off, less 9 cm
+            with self.subTest(path):
+                self.between(path=path, heights=heights, **fields)
+                self.fine()
+        self.between(path="[[20.3 m, 0 m], [22.7 m, 0 m]]", heights="[-1 m, -1 m]", ties="[post-p1]")
+        self.one("brace-t.ties: post-p1 is nowhere near it on the plan")
+
+    def test_braces_tied_to_each_other(self):
+        self.between("id: brace-u, level: lv-1, path: [[22.873 m, 0.04 m], [20.127 m, 0.04 m]], heights: [-2.5 m, -0.5 m], width: 38 mm,"
+                     " depth: 184 mm, ties: [post-p1, post-p2, brace-t]", ties="[post-p1, post-p2, brace-u]")
+        self.fine()
+        self.assertEqual(self.shown("brace-t")[-1], "braces tied to it: brace-u")
+        export.build(self.house, KINDS)
+        k = "id: brace-u, level: lv-1, path: [[21.5 m, 0 m], [21.5 m, 2 m]], heights: [{} m, 0 m], width: 38 mm, depth: 89 mm, ties: [brace-t]"
+        self.between(k.format(-1.5))  # it ends in the middle of brace-t
+        self.fine()
+        self.between(k.format(-2.5))
+        self.one("brace-u.ties: brace-t is 0.83 m above it")
+        self.between(k.format(-1.5).replace("0 m], [21.5 m", "1 m], [21.5 m"))
+        self.one("brace-u.ties: brace-t is nowhere near it")
+
+    def test_a_steep_piece_ends_above_the_ground(self):
+        rod = {"shape": "round", "width": "20 mm", "depth": "20 mm", "ties": "[post-p1]"}
+        for path, heights in (("[[20.15 m, 0 m], [20.152 m, 0 m]]", "[-2 m, 0 m]"), ("[[20.15 m, 0.002 m], [20.15 m, 0 m]]", "[0 m, -2 m]")):
+            self.between(path=path, heights=heights, **rod)
+            self.assertEqual(self.shown("brace-t"), ["2.00 m long, rises at 90 deg, 1.00 m clear under its middle"])
+        self.between(path="[[20.15 m, 0 m], [20.45 m, 0 m]]", heights="[-2 m, 0 m]", **{**rod, "depth": "0.5 m"})  # out through its square end
+        self.assertAlmostEqual(self.derived("brace-t")["clear_height"], 3 - 1 - (4 + 0.09) / 2 / 2, delta=1e-6)
+
+    def test_the_room_under_a_brace_is_counted_from_what_one_stands_on(self):
+        slab = "id: slab-{0}, level: lv-1, form: {1}, top: {2} m, outline: [[{3} m, -1 m], [{4} m, -1 m], [{4} m, 1 m], [{3} m, 1 m]]"
+        under = 1.5 - 0.092 * math.hypot(2.746, 2) / 2.746  # over the ground, 3 m down
+        both, post = "[post-p1, post-p2, slab-t]", "[slab-t]"
+        for slabs, ties, on, clear in (
+                ([], None, None, under),
+                ([slab.format("t", "ground", -2.6, 19, 24)], both, None, under - 0.4),
+                ([slab.format("t", "ground", -2.6, 19, 20.5)], None, post, under - 0.4),  # post-p1 stands on a pad beside the middle
+                ([slab.format("t", "footing", -3.4, 19, 20.5)], None, post, under),
+                ([slab.format("t", "ground", -2.6, 19, 24)], None, None, None),  # one that nothing links to the brace
+                ([slab.format("t", "ground", -2.6, 19, 20.5)], None, None, under),
+                ([slab.format("t", "footing", -2.6, 19, 24)], None, None, under),
+                ([slab.format("t", "ground", -3.2, 19, 24)], None, None, under),
+                ([slab.format("t", "floor", -0.4, 19, 24)], "[post-p1, post-p2, slab-t]", None, under),  # over it
+                (["id: slab-t, level: lv-1, form: ground, top: -2.6 m"], None, None, None),  # nobody knows where it is
+                ([slab.format("t", "ground", -2.6, 19, 24) + ", status: demolish"], None, None, under),
+                ([slab.format("t", "ground", -2.6, 19, 24)], post, None, under - 0.4),
+                ([slab.format("t", "footing", -2.6, 19, 24)], post, None, None)):  # how high the ground is nobody says
+            with self.subTest(slabs, ties=ties, on=on):
+                self.more("slabs", *slabs) if slabs else None
+                self.between(**({"ties": ties} if ties else {}))
+                if on:
+                    self.edit("posts-more.yml", "id: post-p1,", f"id: post-p1, on: {on},")
+                self.close([v for k, v in self.derived("brace-t").items() if k == "clear_height"], [clear] if clear else [])
+
+    def test_a_post_upside_down_is_one_mistake(self):
+        self.between(ties="[post-p1]")
+        self.edit("posts-more.yml", "id: post-p1,", "id: post-p1, base: 1 m,")
+        self.one("post-p1.top is not above its `base`")
+
+    def test_a_brace_carries_nothing(self):
+        self.tie("id: brace-u, level: lv-1, on: [post-a]")
+        self.one("brace-u: unknown field 'on'")
+        self.tie()
+        self.build(on="[post-a, post-b, brace-t]")
+        self.one("beam-t.on: 'brace-t' carries nothing")
+
+    def test_what_stays_is_not_tied_to_what_goes(self):
+        self.tie(posts={"b": {"status": "demolish"}})
+        self.edit("beams-more.yml", "post-b, ", "")
+        self.one("brace-t.ties: 'post-b' is to be demolished")
+        self.tie(posts={"b": {"status": "demolish"}}, status="demolish")
+        self.edit("beams-more.yml", "post-b, ", "")
+        self.fine()
+
+    def test_a_mistake_is_reported_once_and_show_goes_on(self):
+        for field, wrong in (("path", "[[20 m, 0 m]]"), ("path", "[[20 m, 0 m], [20 m, 0 m]]"), ("path", "[[20 m, 0 m], [20 m, 1 m], [21 m, 2 m]]"),
+                             ("path", "[[20 m, 0 m], [20.0001 m, 0 m]]"), ("path", "up"), ("heights", "[0 m]"), ("heights", "[-1 m, 0 m, 0 m]"),
+                             ("heights", "[]"), ("heights", "low"), ("heights", "[low, 0 m]"), ("heights", f"[-1 m, 1{'0' * 400} m]"), ("ties", "post-a"),
+                             ("ties", "[post-x]"), ("ties", "[[post-a]]"), ("width", "0 m"), ("depth", "[1 m]"), ("shape", "flat"),
+                             ("pulls_only", "often"), ("level", "lv-9")):
+            with self.subTest(field, wrong=wrong):
+                self.tie(**{field: wrong})
+                self.one(f"brace-t.{field}")
+                for eid in ("brace-t", "post-a"):
+                    self.shown(eid)
+
+    def test_anything_but_the_level_may_be_left_out(self):
+        for key in ("path", "heights", "width", "depth", "ties"):
+            self.tie(**{key: None})
+            self.fine()
+            self.assertEqual(self.shown("brace-t")[-1], f"not measured: {key}")
+            m = Model(gltf.render(self.house, KINDS))
+            self.assertEqual(("mesh" in m.nodes["brace-t"], m.nodes["brace-t"]["extras"]["unmeasured"]), (key == "ties", [key]))
+            self.assertEqual("IfcProductDefinitionShape".upper() in self.product("brace-t"), key == "ties")
+            quantities.render(self.house, KINDS, "braces")
+
+    def product(self, eid):
+        """The entities that make up the shape of a brace in the IFC file, by name."""
+        b = Building(ifc.render(self.house, KINDS))
+        _, member = b.one("IfcMember", eid)
+        self.assertEqual(member[8], ".BRACE.")
+        found, todo = {}, [member[6]] if member[6] else []
+        while todo:
+            name, values = b.all[todo.pop()]
+            found.setdefault(name, []).append(values)
+            todo += [v for value in values for v in (value if isinstance(value, list) else [value]) if type(v).__name__ == "Ref"]
+        return found
+
+    def test_the_models_and_the_table_hold_a_board_and_a_rod(self):
+        self.tie("id: brace-rod, level: lv-1, path: [[20 m, 5.9 m], [23 m, 1.9 m]], heights: [-1 m, 11 m], width: 20 mm, depth: 20 mm, shape: round,"
+                 " pulls_only: true, ties: [post-c], material: steel")
+        self.fine()
+        m = Model(gltf.render(self.house, KINDS))
+        long, lean = math.hypot(2.9, 0.8), math.atan(0.8 / 2.9)
+        across, up = 0.05 * math.sin(lean), 0.05 * math.cos(lean)  # what the square ends add
+        box = (19.98, -1 - up, 0.1 - across, 20.02, -0.2 + up, 3 + across)
+        self.close(sum(m.box("brace-t"), []), box)
+        for eid, volume in (("brace-t", 0.004 * long), ("brace-rod", math.pi * 0.01**2 * 13)):
+            self.assertAlmostEqual(m.volume(eid), volume, delta=volume / 100)
+            shape = self.product(eid)
+            corners = [(x, z, -y) for x, y, z in shape["IFCCARTESIANPOINTLIST3D"][0][0]]
+            self.assertAlmostEqual(self.enclosed(corners, [face for [face] in shape["IFCINDEXEDPOLYGONALFACE"]]), volume, delta=volume / 100)
+            self.close([f(p[i] for p in corners) for f in (min, max) for i in range(3)], sum(m.box(eid), []))
+        rows = [line.split(",") for line in quantities.render(self.house, KINDS, "braces").splitlines()]
+        self.assertEqual(rows[-2], ["brace-rod", "", "lv-1", "post-c", "", "steel", "0.020", "0.020", "13.000", "67.380", "", "0.004"])
+        self.assertEqual(rows[-1][6:], ["0.040", "0.100", "3.008", "15.422", "", "0.012"])
+
+    @staticmethod
+    def enclosed(corners, faces):
+        """The volume inside faces that look outward."""
+        found = 0.0
+        for face in faces:
+            (ax, ay, az), *rest = (corners[n - 1] for n in face)
+            for (bx, by, bz), (cx, cy, cz) in zip(rest, rest[1:], strict=False):
+                found += (ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx)) / 6
+        return found
 
 
 if __name__ == "__main__":

@@ -315,7 +315,7 @@ class Tree(Built):
                 self.assertEqual(inside[b.one("IfcDoor" if e[1]["form"] == "door" else "IfcWindow", eid)[0]], "lv-1")
             elif e[0] == "ceilings":
                 self.assertEqual(inside[b.one("IfcCovering", eid)[0]], e[1]["room"])
-        self.assertEqual(len(inside), 13 + 8 + 4 + 2 + 4 + 1 + 4)
+        self.assertEqual(len(inside), 13 + 8 + 4 + 2 + 4 + 1 + 6)
         self.assertEqual(b.one("IfcFurniture", "fur-desk")[1][8], ".DESK.")
         self.assertEqual(b.one("IfcFurniture", "fur-lamp")[1][8], ".USERDEFINED.")
 

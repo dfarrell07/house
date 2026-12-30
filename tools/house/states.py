@@ -339,7 +339,7 @@ def _figure(value):
 
 def _worked_out_anew(house_dir, view, kinds):
     """Lines `derived<TAB>id<TAB>name before -> after` for each derived value of an element that stays, where the two read differently, then
-    `open<TAB>id<TAB>what` for what is newly in doubt about a post or a beam."""
+    `open<TAB>id<TAB>what` for what is newly in doubt about a post, a beam or a brace."""
     before, after = (export.build(folder, kinds) for folder in (house_dir, view))
     ids = [{item["id"] for items in found["elements"].values() for item in items} for found in (before, after)]
     out = []

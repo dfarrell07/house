@@ -513,7 +513,8 @@ class HangsOn(HouseCase):
              ("pipe-sink-drain", "branch_of", "pipe-drain-main"), ("pipe-hot-main", "source", "eq-water-heater"),
              ("pipe-pan-drain", "into", "dev-pan-pump"), ("dev-pan-pump", "drain", "pipe-pan-lift"),
              ("pipe-sink-vent", "branch_of", "pipe-sink-drain"),
-             ("vlv-sink-hot", "pipe", "pipe-sink-hot"), ("op-n-window", "wall", "wall-n-01"), ("fur-lamp", "on", "fur-desk"), ("post-deck-1", "on", "slab-footing-1"))
+             ("vlv-sink-hot", "pipe", "pipe-sink-hot"), ("op-n-window", "wall", "wall-n-01"), ("fur-lamp", "on", "fur-desk"), ("post-deck-1", "on", "slab-footing-1"),
+             ("brace-deck-1", "ties", "post-deck-1"))
 
     def setUp(self):
         super().setUp()

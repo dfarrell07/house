@@ -51,6 +51,24 @@ beams:
     top: -193 mm
     on: [post-deck-1, post-deck-2]
     material: treated pine
+braces:
+  # a knee brace from each post up to the beam: the middle of the board where it meets the post, then the beam
+  - id: brace-deck-1
+    level: lv-1
+    path: [[5.945 m, 7.77 m], [6.125 m, 7.77 m]]
+    heights: [-568 mm, -388 mm]
+    width: 45 mm
+    depth: 45 mm
+    ties: [post-deck-1, beam-deck]
+    material: treated pine
+  - id: brace-deck-2
+    level: lv-1
+    path: [[7.955 m, 7.77 m], [7.775 m, 7.77 m]]
+    heights: [-568 mm, -388 mm]
+    width: 45 mm
+    depth: 45 mm
+    ties: [post-deck-2, beam-deck]
+    material: treated pine
 posts:
   - id: post-deck-1
     level: lv-1

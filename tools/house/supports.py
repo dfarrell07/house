@@ -1,24 +1,27 @@
-"""Supports: posts, beams and what each part of the structure stands `on` (docs/spec-format.md "Supports").
+"""Supports: posts, beams, what each part of the structure stands `on`, and braces with their `ties` (docs/spec-format.md "Supports").
 
 A link says what carries what and the geometry where: a beam rests where it crosses what it is on, seen from above. Only contradictions are
 refused, and nothing here says whether a support is strong enough. `show` also reads a spec that fails its checks."""
 
 import math
 
-from . import furnishings, geometry, roofs, slabs, units, walls
+from . import furnishings, geometry, phase, roofs, slabs, units, walls
 from .links import reach, turned
 from .redact import shown_id
 
 CARRIERS = ("beams", "posts", "slabs", "walls")
 CARRIED = (*CARRIERS, "roofs")
+LINKS = {**dict.fromkeys(CARRIED, "on"), "braces": "ties"}  # the field that names what an element rests on or, a brace, is fastened to
 MOST = 200  # beams in a row
 NEAR_M = 0.05  # a joist in a hanger ends at the face of its beam, and both are read off a tape
+TIED_M = 0.15  # a rod ends at a clevis, a board stands off its post on a block, a knee brace ends between two girders
 LOOSE_M = 0.3  # or this far apart while the width of one of the two is not known
 OFF_M = 0.15 + geometry.NOISE_M  # an underside and the top it rests on may be this far apart: such a gap is a defect to see, not a mistake
 GAP_M = 0.01  # a gap that `show` names
 POINT_M = 0.001  # the width of what has none yet
-SIZES = {"beams": ("path", "top", "width", "height"), "posts": ("at", "top", "width", "depth")}
-ACROSS = {"beams": ("width",), "posts": ("width", "depth")}
+SIZES = {"posts": ("at", "top", "width", "depth"), "beams": ("path", "top", "width", "height"),
+         "braces": ("path", "heights", "width", "depth")}
+ACROSS = {"posts": ("width", "depth"), "beams": ("width",), "braces": ("width",)}
 WORDS = {"clear_span": "clear span", "overhang": "overhang"}
 
 
@@ -27,11 +30,11 @@ def _size(item, key):
     return None if found is None else float(found)
 
 
-def _on(eid, elements):
-    """What carries an element, as far as that is there and can."""
+def _on(eid, elements, key="on"):
+    """What carries an element, or with `ties` what a brace is fastened to, as far as that is there and can."""
     kind, item, *_ = elements[eid]
-    named = item.get("on") if kind in CARRIED else None
-    return [to for to in named if isinstance(to, str) and elements.get(to, (None,))[0] in CARRIERS] if isinstance(named, list) else []
+    named, able = item.get(key) if LINKS.get(kind) == key else None, (*CARRIERS, "braces") if key == "ties" else CARRIERS
+    return [to for to in named if isinstance(to, str) and elements.get(to, (None,))[0] in able] if isinstance(named, list) else []
 
 
 def _floor(item, elements):
@@ -59,15 +62,26 @@ def _foot(eid, elements):
 
 
 def _heights(eid, elements, over=()):
-    """(underside, top) as elevations, None for one that is not known; of a roof, those over the convex pieces of ground `over`."""
+    """(underside, top) as elevations, None for one that is not known or, of a post, while its foot is over its top; of a roof or a brace
+    those over the convex pieces `over`."""
     kind, item, *_ = elements[eid]
+    if kind == "braces":
+        ends, floor, half = _slant(item), _floor(item, elements), (_size(item, "depth") or 0.0) / 2
+        if not ends or floor is None:
+            return None, None
+        (*a, low), (*b, high) = ends
+        half_wide, boxes = (_size(item, "width") or POINT_M) / 2, _boxes(over)
+        crossed = _crossed(a, b, half_wide, boxes, NEAR_M) or _crossed(a, b, half_wide, boxes, TIED_M)
+        found = [low + (high - low) * at / math.dist(a, b) + floor for stretch in crossed for at in stretch]
+        return (min(found) - half, max(found) + half) if found else (None, None)
     if kind == "roofs":
         floor, up = _floor(item, elements), _size(item, "thickness") or roofs.DEEP_M
         found = [geometry.height(plane, p) for ring, plane in roofs.underside(item) for one in over for p in geometry.common(ring, one)]
         return (min(found) + floor, max(found) + up + floor) if found and floor is not None else (None, None)
     top = _top(eid, elements)
     if kind == "posts":
-        return _foot(eid, elements), top
+        foot = _foot(eid, elements)
+        return (None, None) if None not in (foot, top) and foot > top else (foot, top)
     if kind == "walls":
         return _floor(item, elements), top
     deep = _size(item, "height" if kind == "beams" else "thickness")
@@ -75,7 +89,7 @@ def _heights(eid, elements, over=()):
 
 
 def _members(item):
-    """The centreline of a beam and of each one beside it, as pairs of points; none while it has no usable `path`."""
+    """The centreline of a beam or a brace, and of each beam beside it, as pairs of points; none while it has no usable `path`."""
     if item.get("path") is None or len(item["path"]) != 2:
         return []
     a, b = ((float(x), float(y)) for x, y in geometry.points(item["path"], 2, "polyline"))
@@ -84,6 +98,19 @@ def _members(item):
         return []
     dx, dy = (b[1] - a[1]) / long * step, (a[0] - b[0]) / long * step  # to the left as drawn
     return [((a[0] + dx * k, a[1] + dy * k), (b[0] + dx * k, b[1] + dy * k)) for k in range(min(item.get("count") or 1, MOST))]
+
+
+def _slant(item):
+    """The middle of a brace at its two ends, as (x, y, height above the floor of its level); nothing while one is not known."""
+    line, heights = _members(item), item.get("heights") or []
+    return [(*p, float(units.to_si(up, "length"))) for p, up in zip(*line, heights, strict=True)] if line and len(heights) == 2 else []
+
+
+def _lean(item):
+    """How far the square ends of a brace reach past its `path`, as seen from above."""
+    if not (ends := _slant(item)):
+        return 0.0
+    return (_size(item, "depth") or 0.0) / 2 * abs(ends[1][2] - ends[0][2]) / math.dist(*ends)
 
 
 def _strip(a, b, half, past=0.0):
@@ -97,9 +124,9 @@ def _ground(eid, elements):
     """What an element covers seen from above, as convex pieces. None of one whose place is not known, nor of a row that nobody has counted;
     one whose width is not known is a line or a point."""
     kind, item, *_ = elements[eid]
-    if kind == "beams":
-        half = (_size(item, "width") or POINT_M) / 2
-        return [] if "spacing" in item and "count" not in item else [_strip(a, b, half) for a, b in _members(item)]
+    if kind in ("beams", "braces"):
+        half, past = (_size(item, "width") or POINT_M) / 2, _lean(item) if kind == "braces" else 0.0
+        return [] if "spacing" in item and "count" not in item else [_strip(a, b, half, past) for a, b in _members(item)]
     if kind == "posts" and item.get("at") is not None:
         known = {k: item[k] for k in ("at", "width", "depth", "shape", "rotation") if item.get(k) is not None}
         return [geometry.positive(furnishings.footprint({"width": f"{POINT_M} m", "depth": f"{POINT_M} m", **known}, elements))]
@@ -140,6 +167,29 @@ def blocks(eid, elements):
     return [(ring, low - floor, high - floor) for ring in _ground(eid, elements)]
 
 
+def faces(eid, elements):
+    """A brace as flat faces that look outward, each a ring of (x, y, height above the floor of its level), its ends cut square; none while
+    a size is missing."""
+    item = elements[eid][1]
+    if None in map(item.get, SIZES["braces"]):
+        return []
+    ends = _slant(item)
+    (ax, ay, low), (bx, by, high) = ends
+    flat, long = math.dist((ax, ay), (bx, by)), math.dist(*ends)
+    dx, dy, cos, sin = (bx - ax) / flat, (by - ay) / flat, flat / long, (high - low) / long
+    return geometry.shell(*([(x - dy * across - dx * sin * up, y + dx * across - dy * sin * up, z + cos * up)
+                             for across, up in furnishings.local_shape(item, elements)] for x, y, z in ends))
+
+
+def _crossed(a, b, half, boxes, past):
+    """The stretches [from, to] in metres along the line from a to b where a strip `half` wide to each side, and `past` metres wider all
+    round, crosses the pieces in `boxes`."""
+    strip, long = _strip(a, b, half + past, past), math.dist(a, b)
+    rings = [geometry.common(piece, strip) for piece in _meeting(strip, boxes)]
+    along = [[((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / long for x, y in ring] for ring in rings if ring]
+    return [[min(max(at, 0.0), long) for at in (min(ring), max(ring))] for ring in along]
+
+
 def _rests(eid, elements, on):
     """For each beam of an element the stretches [from, to] in metres along it where it crosses what it is `on`, sorted and apart. None
     while the place or the width of one of them is not known."""
@@ -148,16 +198,9 @@ def _rests(eid, elements, on):
     if not all(grounds):
         return None
     for a, b in _members(item):
-        long, half, found = math.dist(a, b), (_size(item, "width") or POINT_M) / 2, []
-
-        def crossed(boxes, wider, a=a, b=b, long=long, half=half):
-            strip = _strip(a, b, half + wider, wider)
-            rings = [geometry.common(piece, strip) for piece in _meeting(strip, boxes)]
-            along = [[((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / long for x, y in ring] for ring in rings if ring]
-            return [[min(max(at, 0.0), long) for at in (min(ring), max(ring))] for ring in along]
-
+        half, found = (_size(item, "width") or POINT_M) / 2, []
         for boxes in grounds:
-            found += crossed(boxes, 0.0) or crossed(boxes, NEAR_M)
+            found += _crossed(a, b, half, boxes, 0.0) or _crossed(a, b, half, boxes, NEAR_M)
         apart = []
         for low, high in sorted(found):
             if apart and low - apart[-1][1] < GAP_M:
@@ -183,9 +226,37 @@ def _long(eid, elements):
     return math.dist(*_members(elements[eid][1])[0])
 
 
+def _soil(item, elements):
+    """The elevation of the ground beside a post."""
+    return None if None in (ground := _size(item, "ground"), floor := _floor(item, elements)) else ground + floor
+
+
+def _stood_on(eid, middle, elements):
+    """The elevation that the room under the middle of a brace, (x, y, elevation), is counted from: the highest of the ground beside the
+    posts it ties, their feet and the slabs it ties. None while that is not known, or a higher slab lies or may lie under the middle."""
+    *at, high = middle
+    ties, (kind, item, *_) = _on(eid, elements, "ties"), elements[eid]
+    posts = [to for to in ties if elements[to][0] == "posts"]
+    grounds = [_soil(elements[to][1], elements) for to in posts]
+    if None in grounds:
+        return None
+    # a footing lies in the ground, so that alone it says nothing
+    tops = [_top(to, elements) for to in ties if elements[to][0] == "slabs" and (grounds or elements[to][1].get("form") != "footing")]
+    found = [*grounds, *(top for top in (*tops, *(_foot(to, elements) for to in posts)) if top is not None and top < high)]
+    building = elements[item["level"]][1].get("building")
+    for to, (kind, slab, *_) in elements.items() if found else ():
+        if kind != "slabs" or slab.get("form") == "footing" or elements[slab["level"]][1].get("building") != building:
+            continue
+        if phase.meets(phase.status(item, elements), phase.status(slab, elements)) and max(found) + GAP_M < _top(to, elements) < high:
+            if not (rings := _ground(to, elements)) or any(geometry.within(at, ring) for ring in rings):
+                return None
+    return max(found, default=None)
+
+
 def derived(eid, elements):
-    """What is known in metres of the `length` of a post or a beam, of how much of a post is `free` above the ground, and of the longest
-    `clear_span` and `overhang` of a beam; these two only while all of a row is held up."""
+    """What is known in metres of the `length` of a post, a beam or a brace, of how much of a post is `free` above the ground, and of the
+    longest `clear_span` and `overhang` of a beam; these two only while all of a row is held up. Of a brace also its `angle` to the
+    horizontal in degrees, and the `clear_height` under its middle."""
     kind, item, *_ = elements[eid]
     found = {}
     if kind == "beams" and _members(item):
@@ -195,40 +266,50 @@ def derived(eid, elements):
             for key, low, high in (stretch for one in rests for stretch in _clear(long, one)):
                 found[key] = max(found.get(key, 0.0), high - low)
     elif kind == "posts" and (top := _top(eid, elements)) is not None:
-        foot, ground = _foot(eid, elements), _size(item, "ground")
+        foot, ground = _foot(eid, elements), _soil(item, elements)
         found = {} if foot is None else {"length": top - foot}
         if ground is not None:
-            found["free"] = max(top - max(at for at in (foot, ground + _floor(item, elements)) if at is not None), 0.0)
+            found["free"] = max(top - max(at for at in (foot, ground) if at is not None), 0.0)
+    elif kind == "braces" and (ends := _slant(item)):
+        (*a, low), (*b, high) = ends
+        long, flat, rise = math.dist(*ends), math.dist(a, b), abs(high - low)
+        found = {"length": long, "angle": math.degrees(math.atan2(rise, flat))}
+        if None not in (deep := _size(item, "depth"), floor := _floor(item, elements)):
+            *at, middle = ((p + q) / 2 for p, q in zip(*ends, strict=True))
+            # straight down from the middle it ends at its underside, or when steep at its lower end
+            under = middle + floor - long / 2 * min(deep / flat, long / max(rise, POINT_M))
+            if (stood := _stood_on(eid, (*at, middle + floor), elements)) is not None:
+                found["clear_height"] = max(under - stood, 0.0)
     return {k: round(v, 9) + 0.0 for k, v in found.items()}
 
 
 def unmeasured(kind, item):
-    """The fields without which nobody can say where a post or a beam is, how large, how many or what it stands on."""
+    """The fields without which nobody can say where a post, a beam or a brace is, how large, how many or what it is on or tied to."""
     rest = {"beams": ["on", *(["count"] if "spacing" in item else [])],
-            "posts": ["base"] if item.get("form") == "pile" else [] if "base" in item else ["on"]}
+            "posts": ["base"] if item.get("form") == "pile" else [] if "base" in item else ["on"], "braces": ["ties"]}
     return [k for k in (*SIZES.get(kind, ()), *rest.get(kind, ())) if k not in item]
 
 
 def _gap(eid, on, elements):
-    """How far an element is clear of what carries it, in metres: above its top, or negative below its underside. 0 while they touch or a
-    height is not known."""
-    low, high = _heights(eid, elements, _ground(on, elements) if elements[eid][0] == "roofs" else ())
-    under, top = _heights(on, elements)
+    """How far an element is clear of what carries it, or a brace of what it ties, in metres: above its top, or negative below its
+    underside. 0 while they touch or a height is not known."""
+    over = [_ground(e, elements) if elements[eid][0] in ("roofs", "braces") else () for e in (on, eid)]
+    (low, high), (under, top) = _heights(eid, elements, over[0]), _heights(on, elements, over[1])
     if None not in (low, top) and low > top:
         return low - top
     return high - under if None not in (high, under) and high < under else 0.0
 
 
 def _ends(eid, elements):
-    """Whether the way down stops there for a reason: on the ground, or in it."""
+    """Whether the way down stops there for a reason: on the ground, in it, or at a brace, which nothing carries."""
     kind, item, *_ = elements[eid]
-    return item.get("form") in {"slabs": ("ground", "footing"), "posts": ("pile",)}.get(kind, ())
+    return kind not in CARRIED or item.get("form") in {"slabs": ("ground", "footing"), "posts": ("pile",)}.get(kind, ())
 
 
 def lines(eid, elements):
-    """What `show` adds about the way down from an element, what it carries, and what is not measured."""
+    """What `show` adds about the way down from an element, what it carries, the braces tied to it, and what is not measured."""
     kind, item, *_ = elements[eid]
-    if kind not in CARRIED:
+    if kind not in LINKS:
         return []
     try:
         down = {e: _on(e, elements) for e in elements}
@@ -236,6 +317,8 @@ def lines(eid, elements):
         figures = [f"{f'{count} of them, each ' if count > 1 else ''}{known['length']:.2f} m long"] if "length" in known else []
         figures += [f"longest {words} {known[k]:.2f} m" for k, words in WORDS.items() if k in known]
         figures += [f"{known['free']:.2f} m above the ground"] if "free" in known else []
+        figures += [f"rises at {known['angle']:.0f} deg"] if "angle" in known else []
+        figures += [f"{known['clear_height']:.2f} m clear under its middle"] if "clear_height" in known else []
         out += [", ".join(figures)] if figures else []
         if kind == "beams" and down[eid] and (rests := _rests(eid, elements, down[eid])):
             out += _loose(count, sum(not _held(known["length"], one) for one in rests))
@@ -249,6 +332,8 @@ def lines(eid, elements):
         if up.get(eid):
             out.append(f"carries: {', '.join(reach(up, eid)[1:])}")
         out += [f"without it {_without(e, eid, elements)}" for e in up.get(eid, [])]
+        tied = sorted(e for e in elements if eid in _on(e, elements, "ties"))
+        out += [f"braces tied to it: {', '.join(tied)}"] if tied else []
         missing = unmeasured(kind, item)
         return out + ([f"not measured: {', '.join(missing)}"] if missing else [])
     except (LookupError, TypeError, ValueError, ArithmeticError):  # `check` reports it
@@ -256,7 +341,8 @@ def lines(eid, elements):
 
 
 def doubts(eid, elements):
-    """What leaves it open whether a post or a beam stands: too little under it, nothing that carries it, or a size nobody measured."""
+    """What leaves it open whether a post or a beam stands: too little under it, nothing that carries it, or a size, of a brace too, that
+    nobody measured."""
     kind, item, *_ = elements[eid]
     if kind not in SIZES:
         return []
@@ -291,26 +377,31 @@ def _without(eid, gone, elements):
     return f"{eid} has {' and '.join(said)}" if said else f"{eid} rests on the others as before"
 
 
-def _touches(eid, on, elements, err):
-    """What carries an element is under it or beside it: near it on the plan, and at its height."""
+def _touches(eid, on, key, elements, err):
+    """What carries an element, or is tied by a brace, is under it or beside it: near it on the plan, and at its height."""
     kind, item, f = elements[eid]
     levels = [elements[e][1].get("level") for e in (eid, on)]
     if None in levels or len({elements[level][1].get("building") for level in levels}) > 1:  # each may be drawn in a frame of its own
         return
-    past = NEAR_M if _wide(eid, elements) and _wide(on, elements) else LOOSE_M
+    past = LOOSE_M if not (_wide(eid, elements) and _wide(on, elements)) else TIED_M if kind == "braces" else NEAR_M
+    # a wall may go down farther than the floor of its level, to its footing or past the foot of a brace
+    deeper = elements[on][0] == "walls" if kind == "braces" else kind == "walls" and elements[on][1].get("form") == "footing"
     own, other = _ground(eid, elements), _boxes(_ground(on, elements))
     pairs = ((one, two) for one in own for two in _meeting(one, other, past))
     if own and other and not any(geometry.near([*a, a[0]], b, past) for pair in pairs for a, b in (pair, pair[::-1])):
-        err(f, item, "on", f"{eid}.on: {on} is nowhere near it on the plan: correct where one of them is, or name what is there")
-    elif abs(gap := _gap(eid, on, elements)) > OFF_M and not (kind == "walls" and gap > 0 and elements[on][1].get("form") == "footing"):
+        err(f, item, key, f"{eid}.{key}: {on} is nowhere near it on the plan: correct where one of them is, or name what is there")
+    elif abs(gap := _gap(eid, on, elements)) > OFF_M and not (deeper and (gap < 0) == (kind == "braces")):
         where = "below" if gap > 0 else "above"
-        err(f, item, "on", f"{eid}.on: {on} is {abs(gap):.2f} m {where} it: correct a height, or name what is between them")
+        err(f, item, key, f"{eid}.{key}: {on} is {abs(gap):.2f} m {where} it: correct a height, or name what is between them")
+
+
+def _straight(eid, kind, item, f, err):
+    if item.get("path") is not None and not _members(item):
+        corner = f"goes round a corner: a {kind[:-1]} is straight, so write one for each piece"
+        err(f, item, "path", f"{eid}.path {corner if len(item['path']) > 2 else 'is less than 1 mm long'}")
 
 
 def _beam(eid, item, f, err):
-    if item.get("path") is not None and not _members(item):
-        why = "goes round a corner: a beam is straight, so write one for each piece" if len(item["path"]) > 2 else "is less than 1 mm long"
-        err(f, item, "path", f"{eid}.path {why}")
     if "count" in item and "spacing" not in item:
         err(f, item, "count", f"{eid}.count goes with a `spacing`: how far each beam is from the next")
     width, spacing = units.size(item, "width"), units.size(item, "spacing")
@@ -326,15 +417,20 @@ def _post(eid, item, f, elements, err):
 
 
 def check(elements, err):
-    """What a link names can carry something and is where the element is, and the sizes of a post or a beam do not exclude each other. Links
-    that loop back are reported by the caller."""
+    """What a link names can carry something or hold a brace and is where the element is, and the sizes of a post, a beam or a brace do not
+    exclude each other. Links that loop back are reported by the caller."""
     for eid, (kind, item, f) in elements.items():
-        carriers = _on(eid, elements)
-        for to in (item.get("on") or []) if kind in CARRIED else []:
-            if to in carriers:
-                _touches(eid, to, elements, err)
+        key = LINKS.get(kind)
+        for to in item.get(key) or []:
+            if to in _on(eid, elements, key) and (key, to) != ("ties", eid):
+                _touches(eid, to, key, elements, err)
             else:
-                err(f, item, "on", f"{eid}.on: {shown_id(to)} carries nothing: name a beam, a post, a slab or a wall")
+                cannot = "holds no brace: name another brace," if key == "ties" else "carries nothing: name"
+                err(f, item, key, f"{eid}.{key}: {shown_id(to)} {cannot} a beam, a post, a slab or a wall")
+        if kind in ("beams", "braces"):
+            _straight(eid, kind, item, f, err)
+        if kind == "braces" and item.get("heights") is not None and len(item["heights"]) != 2:
+            err(f, item, "heights", f"{eid}.heights needs two, one for each end of its `path`")
         if kind == "beams":
             _beam(eid, item, f, err)
         if kind == "posts":

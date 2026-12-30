@@ -420,6 +420,12 @@ def filled(poly, lows, highs):
     return [(piece, low, high) for piece, low, high in found if any(height(high, p) - height(low, p) > SLIVER_M for p in piece)]
 
 
+def shell(under, over):
+    """The faces of a solid between two flat rings of (x, y, height) with their corners in pairs. They look outward when `under`, seen from
+    `over`, runs as a positive outline does on the plan."""
+    return [under, over[::-1], *([p, over_p, over_q, q] for (p, q), (over_p, over_q) in zip(sides(under), sides(over), strict=True))]
+
+
 def point_gap(p, a, b):
     """The distance in metres from p to the segment a-b (floats)."""
     dx, dy = b[0] - a[0], b[1] - a[1]

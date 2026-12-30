@@ -1,8 +1,8 @@
 """`python3 -m tools.house ifc`: the plain spec as a deterministic IFC4 building model (ISO 16739-1:2018, STEP text).
 
 Where glTF holds meshes, this holds a building: a project, a site, buildings, levels and rooms; walls with the openings that void them,
-doors and windows that fill those, stairs with their flights, roofs, slabs, posts, beams, ceilings and furniture. The unit is the metre
-and z is up. The plan's y runs down the page, so plan `(x, y, height)` becomes `(x, -y, height)` and the model looks as drawn, not
+doors and windows that fill those, stairs with their flights, roofs, slabs, posts, beams, braces, ceilings and furniture. The unit is the
+metre and z is up. The plan's y runs down the page, so plan `(x, y, height)` becomes `(x, -y, height)` and the model looks as drawn, not
 mirrored.
 
 A body is a plan outline pulled upward, and cut off along the planes of the roof that a wall rises to or of the ceilings of a room; the arc
@@ -27,8 +27,8 @@ _FURNITURE = {"desk": "DESK", "table": "TABLE", "chair": "CHAIR", "seating": "SO
 _STATUS_SETS = {"walls": "Pset_WallCommon", "door": "Pset_DoorCommon", "window": "Pset_WindowCommon",
                 "void": "Pset_OpeningElementCommon", "stairs": "Pset_StairCommon", "IfcStairFlight": "Pset_StairFlightCommon",
                 "IfcSlab": "Pset_SlabCommon", "IfcFooting": "Pset_FootingCommon", "IfcColumn": "Pset_ColumnCommon",
-                "IfcPile": "Pset_PileCommon", "IfcBeam": "Pset_BeamCommon", "roofs": "Pset_RoofCommon", "ceilings": "Pset_CoveringCommon",
-                "furnishings": "Pset_FurnitureTypeCommon"}
+                "IfcPile": "Pset_PileCommon", "IfcBeam": "Pset_BeamCommon", "IfcMember": "Pset_MemberCommon", "roofs": "Pset_RoofCommon",
+                "ceilings": "Pset_CoveringCommon", "furnishings": "Pset_FurnitureTypeCommon"}
 _OWN_SET = "House_Common"  # for a kind whose standard set has no Status
 _SHARED = {"IfcCartesianPoint", "IfcDirection", "IfcAxis2Placement3D", "IfcMaterial"}  # written once however often they are used
 
@@ -413,8 +413,7 @@ def _hung(out, eid, frame, item, blocks, up):
     """The blocks of a roof or a ceiling, each as flat faces; without a thickness their upper (`up`) or under sides as one sheet."""
     found = [[[(*p, geometry.height(high, p)) for p in ground] for high in block] for ground, *block in blocks]
     if "thickness" in item:
-        solids = [out.faces(frame, [under, over[::-1], *([p, over_p, over_q, q] for (p, q), (over_p, over_q) in zip(
-            geometry.sides(under), geometry.sides(over), strict=True))], closed=True) for under, over in found]
+        solids = [out.faces(frame, geometry.shell(under, over), closed=True) for under, over in found]
     else:
         solids = [out.faces(frame, [over[::-1] if up else under for under, over in found], closed=False)] if found else []
     return out.shape(eid, ("Body", "Tessellation", solids)) if solids else None
@@ -451,15 +450,22 @@ def _slab(out, eid, item, storey):
 
 
 def _support(out, eid, elements, storey):
-    """A post or a pile, or a beam with all of its row as solids of one element; without a shape while a size is missing."""
+    """A post, a pile or a brace, or a beam with all of its row as solids of one element; without a shape while a size is missing."""
     kind, item, *_ = elements[eid]
-    blocks, known = supports.blocks(eid, elements), supports.derived(eid, elements)
-    entity = "IfcBeam" if kind == "beams" else "IfcPile" if item.get("form") == "pile" else "IfcColumn"
-    form = "NOTDEFINED" if entity == "IfcPile" else "COLUMN" if kind == "posts" else "JOIST" if "count" in item else "BEAM"
-    shape = out.shape(eid, out.body(_PLAN, _flat(blocks))) if blocks else None
+    known, volume, shape = supports.derived(eid, elements), None, None
+    if kind == "braces":
+        entity, form = "IfcMember", "BRACE"
+        if faces := supports.faces(eid, elements):
+            shape = out.shape(eid, ("Body", "Tessellation", [out.faces(_PLAN, faces, closed=True)]))
+            volume = geometry.area(furnishings.local_shape(item, elements)) * known["length"]
+    else:
+        entity = "IfcBeam" if kind == "beams" else "IfcPile" if item.get("form") == "pile" else "IfcColumn"
+        form = "NOTDEFINED" if entity == "IfcPile" else "COLUMN" if kind == "posts" else "JOIST" if "count" in item else "BEAM"
+        if blocks := supports.blocks(eid, elements):
+            shape = out.shape(eid, out.body(_PLAN, _flat(blocks)))
+            volume = sum(geometry.area(ring) * (high - low) for ring, low, high in blocks)
     support = out.root(eid, entity, _name(eid, item), None, None, out.placement(storey), shape, eid, _Raw(f".{form}."),
                        *([None] if entity == "IfcPile" else []))
-    volume = sum(geometry.area(ring) * (high - low) for ring, low, high in blocks) or None
     out.quantities(eid, support, f"Qto_{entity[3:]}BaseQuantities", [
         ("Length", "IfcQuantityLength", known.get("length")), ("NetVolume", "IfcQuantityVolume", volume)])
     if "material" in item:
@@ -520,7 +526,7 @@ def _build(house_dir, kinds, state):
             holds += [_stair(out, sid, item, elements, floor) for sid, item in query.of(elements, "stairs", level=lid)]
             holds += [_roof(out, rid, item, floor) for rid, item in query.of(elements, "roofs", level=lid)]
             holds += [_slab(out, sid, item, floor) for sid, item in query.of(elements, "slabs", level=lid)]
-            holds += [_support(out, sid, elements, floor) for kind in ("posts", "beams") for sid, _ in query.of(elements, kind, level=lid)]
+            holds += [_support(out, sid, elements, floor) for kind in supports.SIZES for sid, _ in query.of(elements, kind, level=lid)]
             storeys.append(out.root(lid, "IfcBuildingStorey", lid, None, None, floor, None, _name(lid, level), _Raw(".ELEMENT."), high))
             out.relate(f"{lid}#rooms", "IfcRelAggregates", storeys[-1], spaces)
             out.relate(f"{lid}#holds", "IfcRelContainedInSpatialStructure", storeys[-1], holds)

@@ -28,7 +28,7 @@ LAYER_SLACK_M = Fraction(5, 1000)  # layers, each rounded by its maker, may add 
 # The fields that name what an element hangs on: it can be there only as long as that is.
 HANGS_ON = {"openings": ("wall",), "furnishings": ("on",), "circuits": ("panel",), "panels": ("fed_from", "also_fed_by"),
             "devices": ("circuit", "also_fed_by", "supply", "drain"), "equipment": ("supply", "drain"),
-            "pipes": ("branch_of", "source", "into"), "valves": ("pipe",), **dict.fromkeys(supports.CARRIED, ("on",))}
+            "pipes": ("branch_of", "source", "into"), "valves": ("pipe",), **{kind: (key,) for kind, key in supports.LINKS.items()}}
 
 OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
 

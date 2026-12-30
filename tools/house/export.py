@@ -3,8 +3,8 @@
 Only plain elements are exported (sealed kinds never live in plain files). Every quantity becomes
 `{"text": "8 ft", "si": 2.4384, "unit": "m"}` so a reader needs no unit table; `si` is a float of the exact value. Derived values
 (room area from its outline and volume under its ceilings, wall path length, a stair's rise and going, a roof's or a ceiling's pitch,
-heights and area, a slab's area and volume, a beam's spans, a post's length, how far a door opens, a pipe's slope, circuit and panel load
-and utilisation) sit under
+heights and area, a slab's area and volume, a beam's spans, a post's length, a brace's angle, how far a door opens, a pipe's slope,
+circuit and panel load and utilisation) sit under
 `derived`, never mixed into the elements, and are shown, not enforced: a circuit above 80 % or a door that hits a desk is information for
 the owner, not an error. The text is stable (sorted keys, fixed indent, no timestamps), so two runs on the same spec are byte-identical
 and a diff shows only real changes.
@@ -83,8 +83,8 @@ def _derived(eid, kind, item, elements):
         return {name: (value, {"pitch": "deg", "area": "m2"}.get(name, "m")) for name, value in found.items()}
     if kind == "slabs":
         return {name: (value, {"area": "m2", "volume": "m3"}[name]) for name, value in slabs.derived(item).items()}
-    if kind in ("posts", "beams"):
-        return {name: (value, "m") for name, value in supports.derived(eid, elements).items()}
+    if kind in supports.SIZES:
+        return {name: (value, "deg" if name == "angle" else "m") for name, value in supports.derived(eid, elements).items()}
     if kind == "pipes":
         slope = water.slope(item)
         return {} if slope is None else {"slope": (slope, "1")}
