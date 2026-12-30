@@ -86,6 +86,18 @@ class Formulas(unittest.TestCase):
                 if long == 4.0:
                     self.near(-min(six[2] for six in moved.values()), 5 * FORCE * long**4 / 384 / E / inertia)
 
+    def test_a_beam_shorter_than_a_bar_moves_between_its_ends(self):
+        """0.4 m of 20 mm across and 30 deep at 8 GPa on two places, with 1 kN on each metre: 5 w l^4 / (384 E I) at its middle, down or aside."""
+        for turn, way, inertia, figure in ((0.0, (0, 0, -FORCE), 0.02 * 0.03**3 / 12, studies.SAG), (0.7, (0, 0, -FORCE), 0.02 * 0.03**3 / 12, studies.SAG),
+                                           (0.0, (0, FORCE, 0), 0.03 * 0.02**3 / 12, studies.SIDEWAYS)):
+            beam = made(("beam-a", "beam", [(0, 0, 0), (0.4 * math.cos(turn), 0.4 * math.sin(turn), 0)], 0.02, 0.03, {}),
+                        supports=[("beam-a:0", {}), ("beam-a:1", {})])
+            model = solve.assemble(beam, {"wood": E})
+            loads = Loads({}, {bar.name: way for bar in model.bars})
+            self.assertEqual(len(model.bars), 1)
+            for now, moved, forces in self.solved(model, loads):
+                self.near(studies._figures((now, moved, forces), loads)[figure][0], 5 * FORCE * 0.4**4 / 384 / E / inertia)
+
     def test_the_two_ways_of_a_section(self):
         beam = made(("beam-a", "beam", [(0, 0, 0), (4, 0, 0)], 0.05, 0.2, {}), supports=[("beam-a:0", {}), ("beam-a:1", {})])
         model = solve.assemble(beam, {"wood": E})

@@ -12,7 +12,7 @@ import os
 from functools import lru_cache, partial
 from heapq import heapify, heappop, heappush
 from importlib import metadata
-from itertools import pairwise
+from itertools import pairwise, zip_longest
 from operator import mul, sub
 from typing import Any, NamedTuple
 
@@ -555,6 +555,25 @@ def bend(bar, at, force, spread=(0.0, 0.0, 0.0)):
         peaks = [x for sign in (1, -1) for x in _zeros([k[0] * a + sign * k[1] * b for a, b in zip(*slopes, strict=True)], 0.0, long)]
     ends = stress(0.0), stress(long)
     return ends, max(*ends, *(stress(x) for x in peaks)), (-force[0] / size, force[6] / size)
+
+
+def reach(bar, at, moved, force, spread=(0.0, 0.0, 0.0)):
+    """The movements of a bar at its ends and wherever it is farthest along one of the three axes, which a bar shorter than `BAR_M`
+    has no node at. Between its ends it bends by the moment over its stiffness; the farthest sideways is then the farthest along
+    each axis, so a bar that goes both ways at once may be a little farther somewhere between."""
+    one, two = (tuple(moved[node][:3]) for node in (bar.a, bar.b))
+    _, down, side = _pressed(bar, at, spread)
+    _, _, deep, wide = area(bar.section)
+    long, ways = math.dist(at[bar.a], at[bar.b]), axes(bar, at)[1:]
+    moments = [-force[5], force[1], down / 2], [-force[4], -force[2], -side / 2]  # as in `bend`; the second curves the other way
+    lines = [[one[k], (two[k] - one[k]) / long] for k in range(3)]
+    for m, stiff, way in zip(moments, (bar.stiff * deep, -bar.stiff * wide), ways, strict=True):
+        bent = [0.0, 0.0, *(c / stiff / ((n + 1) * (n + 2)) for n, c in enumerate(m))]
+        bent[1] -= _at(bent, long) / long
+        for k in range(3):
+            lines[k] = [a + way[k] * b for a, b in zip_longest(lines[k], bent, fillvalue=0.0)]
+    places = [0.0, *sorted(x for line in lines for x in _zeros(_slope(line), 0.0, long)), long]
+    return [tuple(_at(line, x) for line in lines) for x in places]
 
 
 def apart(one, two):
