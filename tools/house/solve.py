@@ -13,6 +13,7 @@ from functools import lru_cache, partial
 from heapq import heapify, heappop, heappush
 from importlib import metadata
 from itertools import pairwise
+from operator import mul, sub
 from typing import Any, NamedTuple
 
 from .frame import dot, less
@@ -270,6 +271,15 @@ def _held_back(springs, moved):
     return [sum(pull * row[i] for pull, row in pulls) for i in range(12)]
 
 
+def _ends(springs, bar, at, moved):
+    """The twelve forces at the ends of a bar in its own directions: each spring pulls at both along its own, and one that shifts the bar
+    across bends it too, by half its length."""
+    long, twelve = math.dist(at[bar.a], at[bar.b]) / 2, (*moved[bar.a], *moved[bar.b])
+    along, one, two, twist, first, second = (k * sum(map(mul, row, twelve)) for k, row in springs)
+    return [-along, -one, -two, -twist, two * long - first, -one * long - second,
+            along, one, two, twist, two * long + first, -one * long + second]
+
+
 def hold(link, at, moved):
     """The force and the moment with which `b` pulls at its link: up where the link holds it down."""
     return _held_back(_of_link(link, at), [*moved[link.a], *moved[link.b]])[6:]
@@ -343,20 +353,22 @@ def _own(model, loads):
         if bar.name in loads.bars:
             force, long = loads.bars[bar.name], math.dist(at[bar.a], at[bar.b])
             half, turn = [f * long / 2 for f in force], [v * long**2 / 12 for v in cross(axes(bar, at)[0], force)]
-            ends[bar.name] = [*half, *turn, *half, *(-v for v in turn)]
-            put(bar.a, ends[bar.name][:6]), put(bar.b, ends[bar.name][6:])
+            put(bar.a, [*half, *turn]), put(bar.b, [*half, *(-v for v in turn)])
+            pressed = _pressed(bar, at, force)
+            own, (_, down, side) = [f * long / 2 for f in pressed], [f * long**2 / 12 for f in pressed]
+            ends[bar.name] = *own, 0.0, -side, down, *own, 0.0, side, -down
     for i, left, row in order:
         load[i] /= left
         for j, v in row:
             load[j] -= v * load[i]
     moved = [0.0] * len(load)
     for i, left, row in reversed(order):
-        moved[i] = load[i] - sum(v * moved[j] for j, v in row) / left
+        moved[i] = load[i] - sum([v * moved[j] for j, v in row]) / left
     six, forces = {name: moved[n:n + 6] for name, n in first.items()}, {}
     for bar in model.bars:
-        found = _held_back(springs[bar.name], [*six[bar.a], *six[bar.b]])
-        found = less(found, ends[bar.name]) if bar.name in ends else found
-        forces[bar.name] = [dot(found[n:n + 3], way) for n in range(0, 12, 3) for way in axes(bar, at)]
+        forces[bar.name] = _ends(springs[bar.name], bar, at, six)
+        if bar.name in ends:
+            forces[bar.name] = [*map(sub, forces[bar.name], ends[bar.name])]
     return six, forces
 
 
