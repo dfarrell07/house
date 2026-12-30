@@ -9,6 +9,16 @@ from tools.house import query, spec
 
 
 class Query(HouseCase):
+    def test_show_names_what_it_cannot_read_and_says_the_rest(self):
+        """A valve or a post with a mistake is not left out of an answer without a word."""
+        for name, old, new, eid, line in (
+                ("systems.yml", "    pipe: pipe-sink-cold\n", "    pipe: pipe-sink-colt\n", "eq-sink-kitchen", "vlv-sink-cold.pipe"),
+                ("slabs.yml", "    at: [8 m, 7.77 m]\n    width: 90 mm\n", "    at: [8 m, 7.77 m]\n    width: 90\n", "beam-deck", "post-deck-2.width")):
+            with self.subTest(line), self.edited(name, old, new):
+                text = query.show(self.house, KINDS, eid).split("referenced by: ")[1].splitlines()[1:]
+                self.assertEqual(text[0], f"{line} cannot be read: run `make check`")
+                self.assertGreater(len(text), 2)
+
     def test_show_prints_the_element_and_what_points_at_it(self):
         out = query.show(self.house, KINDS, "cir-07")
         self.assertIn("systems.yml:3 (circuits)", out)

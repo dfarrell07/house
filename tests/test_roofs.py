@@ -149,10 +149,6 @@ class Checks(RoofCase):
         self.one("low_side", "does not go with a hip roof", form="hip")
         self.one("low_side", "does not go with a flat roof", form="flat", pitch=None)
 
-    def test_a_roof_that_cannot_be_worked_out_has_no_line(self):
-        for fields in ({"low_side": -9}, {"low_side": "x"}, {"outline": 7}, {"eaves": "1 A"}, {"form": None}):
-            self.assertEqual(roofs.lines({**GABLE, **fields}), [], fields)
-
     def test_a_flat_roof_has_no_pitch(self):
         self.one("pitch", "is a shed roof", form="flat", low_side=None)
         self.one("ridge", "is a shed roof", form="flat", low_side=None, pitch=None, ridge="3 m")
@@ -237,9 +233,12 @@ class Shown(RoofCase):
                          "pitch 45.0 deg (12.0 in 12), underside up to 5.40 m above the floor, 89.1 m2 along the slope")
         self.fine(eaves=None)
         self.assertEqual(query.show(self.house, KINDS, "roof-test").splitlines()[-1], "pitch 45.0 deg (12.0 in 12), 67.9 m2 along the slope")
-        for fields in ({"outline": None}, {"outline": ELL}, {"form": None}, {"pitch": "steep"}):
+        broken = "the figures cannot be worked out: run `make check`"
+        for fields, said in (({"outline": None}, "referenced by: nothing"), ({"outline": ELL}, broken), ({"form": None}, broken),
+                             ({"pitch": "steep"}, "roof-test.pitch cannot be read: run `make check`"),
+                             ({"low_side": -9}, "roof-test.low_side cannot be read: run `make check`")):
             self.roof(**fields)
-            self.assertEqual(query.show(self.house, KINDS, "roof-test").splitlines()[-1], "referenced by: nothing", fields)
+            self.assertEqual(query.show(self.house, KINDS, "roof-test").splitlines()[-1], said, fields)
 
     def test_the_table_of_roofs(self):
         self.fine(overhang="0.5 m", thickness="300 mm", name="=Main", status="new")

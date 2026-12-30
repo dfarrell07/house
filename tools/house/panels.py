@@ -93,11 +93,9 @@ def _slots(eid, item, f, there, err):
         there[panel, n, half].append((eid, item.get("status")))
 
 
-def lines(items, eid):
+def lines(eid, items):
     """What `show` says about the breaker of a device, a circuit or a panel (`items` is an index), and what is in the slots of a panel."""
     kind = items[eid][0]
-    if kind not in FED:
-        return []
     up, neutrals, out = toward_street(items), _neutrals(items), []
     on = _feeds(items, up)
     for n, (breaker, root) in enumerate([*_breakers(eid, items, up)] or [(NOWHERE[kind], eid)]):

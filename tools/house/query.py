@@ -120,22 +120,32 @@ def show(house_dir, kinds, eid):
     if eid not in idx:
         raise QueryError(f"no element {eid!r}")
     kind, item, f = idx[eid]
+    sound, refused = _sound(idx, kinds)
     out = [f"# {f}:{item.line} ({kind})", yaml.safe_dump(plain(item), sort_keys=False).rstrip()]
     pointing = refs(house_dir, kinds, eid)
     out.append("referenced by: " + (", ".join(f"{o}.{w}" for o, w in pointing) if pointing else "nothing"))
-    if kind in panels.FED:  # what the checks refuse may be about this one, whichever element it is on
-        sound, unread = dict(idx), []
-        for e, (k, data, at) in idx.items():
-            if k in panels.FED:
-                sound[e] = (k, spec.Check(at, kinds, (), idx, []).element(data, kinds[k], e), at)
-                unread += [f"{e}.{key}" for key in data if key[:2] != "x-" and sound[e][1].get(key) is None]
-        out += [f"{', '.join(unread)} cannot be read: run `make check`"] if unread else []
-        out += panels.lines(sound, eid)
-    out += water.lines(idx, eid)
-    out += roofs.lines(item) if kind == "roofs" else slabs.lines(item, idx) if kind == "slabs" else []
-    out += supports.lines(eid, idx)
-    out += roofs.lines(item, lambda _: ceilings.derived(item, idx[item["room"]][1])) if kind == "ceilings" else []
+    answers = {lines: {*about, *more} for lines, about, *more in ANSWERS if kind in about}
+    unread = [f"{e}.{key}" for e, key in refused if idx[e][0] in set().union(*answers.values())]
+    out += [f"{', '.join(unread)} cannot be read: run `make check`"] if unread else []  # it may be about this one
+    for lines in answers:
+        try:
+            out += lines(eid, sound)
+        except (LookupError, TypeError, ValueError, ArithmeticError):
+            out += [] if unread else ["the figures cannot be worked out: run `make check`"]
     return "\n".join(out)
+
+
+# (what `show` adds, the kinds it is about, more that it reads ...). Each gets the elements as the checks do, with None in the place of what
+# they refuse.
+ANSWERS = [(panels.lines, panels.FED), (water.lines, ("pipes", "valves", "circuits", *water.FITTED)), (roofs.lines, ("roofs",)),
+           (ceilings.lines, ("ceilings",), "rooms"), (slabs.lines, ("slabs",)), (slabs.uncut, ("slabs",), "stairs", "levels"),
+           (supports.lines, supports.LINKS, "levels")]
+
+
+def _sound(idx, kinds):
+    """The elements with None in the place of every value of the wrong shape, and which those are, as (id, field)."""
+    sound = {e: (k, spec.Check(at, kinds, (), idx, []).element(item, kinds[k], e), at) for e, (k, item, at) in idx.items() if k in kinds}
+    return sound, [(e, key) for e in sound for key in idx[e][1] if key[:2] != "x-" and sound[e][1].get(key) is None]
 
 
 def listing(house_dir, kinds, kind=None):
