@@ -68,6 +68,16 @@ class Files(HouseCase):
         self.assertEqual(spec.load_yaml(self.house / "spec" / "x.yml"),
                          {"a": "no", "b": True, "c": "2026-12-15", "d": "1:30", "e": "007", "f": 7, "g": 1.5, "h": None})
 
+    def test_a_file_read_again_is_new_and_as_it_stands_then(self):
+        self.put("x.yml", "a: {b: [1]}\n")
+        first = spec.load_yaml(self.house / "spec" / "x.yml")
+        first["a"]["b"].append(2)
+        again = spec.load_yaml(self.house / "spec" / "x.yml")
+        self.assertEqual((again, again["a"].line), ({"a": {"b": [1]}}, 1))
+        self.put("x.yml", "\na: {b: [3]}\n")
+        again = spec.load_yaml(self.house / "spec" / "x.yml")
+        self.assertEqual((again, again["a"].line), ({"a": {"b": [3]}}, 2))
+
     def test_what_is_not_strict_yaml_is_reported_with_its_line(self):
         for text, why in (("? [1]\n: 2\n", ":1: keys must be text"), ("a: 1\na: 2\n", ":2: duplicate key 'a'"),
                           ("rooms:\n  - &a {id: rm-b}\n  - *a\n", ":3: aliases are not allowed"), ("a: 1\nn: !!set {address: null}\n", ":2: an explicit tag"),
