@@ -11,7 +11,7 @@ from unittest import mock
 
 from support import KINDS, SEALED, HouseCase
 
-from tools.house import query, solve, spec, studies, wind
+from tools.house import query, solve, spec, studies, study_file, study_loads, wind
 from tools.house.frame import less
 
 WAYS = {"as drawn": lambda x, y: (x, y), "mirrored": lambda x, y: (-x, y), "turned": lambda x, y: (-y, x),
@@ -361,7 +361,7 @@ class Study(BoxCase):
         return studies.build(house, KINDS, SEALED, "storm")
 
     def told(self, house):
-        return [line.split(": ", 1)[1] for line in studies.validate_studies(house, KINDS, SEALED)]
+        return [line.split(": ", 1)[1] for line in study_file.validate_studies(house, KINDS, SEALED)]
 
     def reactions(self, house, at=(4.0, -3.0, 0.0)):
         """The answer, and state -> (speed, sideways, lift) -> what the frame does to the ground in the wind toward 0 deg: the force, and its
@@ -468,11 +468,11 @@ class Study(BoxCase):
         self.assertEqual(self.answer(house)["cases"], ["down", "storm: down", *(f"storm: down and wind toward {way} deg" for way in (0, 90, 180, 270))])
         self.assertIn("the weight of the house", self.answer(house)["warnings"][0])
         edit(house, ", ground: -2.5 m", ", base: -5 m")
-        with self.assertRaisesRegex(studies.StudyError, "a wind needs a measured outer wall of bld-1, and a post with the `ground` beside it"):
+        with self.assertRaisesRegex(study_file.StudyError, "a wind needs a measured outer wall of bld-1, and a post with the `ground` beside it"):
             self.answer(house)
         far = {f"{kind}-{n}": (f"{kind}s", {"level": f"level-{n}", "building": f"bld-{n}"}) for kind in ("slab", "level") for n in (1, 2)}
-        with self.assertRaisesRegex(studies.StudyError, "a wind blows on one building: make a study for each of bld-1, bld-2"):
-            studies._blowing({"loads": [{"kind": "wind"}, {"kind": "down", "on": "slab-1"}, {"kind": "down", "on": "slab-2"}]}, far)
+        with self.assertRaisesRegex(study_file.StudyError, "a wind blows on one building: make a study for each of bld-1, bld-2"):
+            study_loads.blowing({"loads": [{"kind": "wind"}, {"kind": "down", "on": "slab-1"}, {"kind": "down", "on": "slab-2"}]}, far)
 
 
 class Command(HouseCase):
