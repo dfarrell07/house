@@ -35,6 +35,11 @@ class Screening(Repo):
         self.assertEqual(found, [f"a.md:{n}: a private word" for n in (2, 3, 4)])
         self.assertNotIn("zyxwood", "\n".join(found).lower())
 
+    def test_a_phrase_is_found_as_an_address_or_a_link_writes_it(self):
+        for word in (WORD, "Zyxwood, Lane", "zyxwood/lane"):
+            for text in ("Zyxwood, Lane", "?q=12+Zyxwood+Lane", "/12%20Zyxwood%20Lane", "zyxwood / lane"):
+                self.assertEqual(words.hits(text, words.patterns([word])), [1], (word, text))
+
     def test_any_one_of_the_words_is_enough(self):
         self.commit("a.md", f"at {WORD}\nwith Quennell\n")
         self.assertEqual(words.screen_files(self.root, ["a.md"], [WORD, "Quennell"]), ["a.md:1: a private word", "a.md:2: a private word"])
