@@ -421,17 +421,24 @@ def lines(eid, elements):
     out += [f"{abs(apart):.2f} m {'above' if apart > 0 else 'below'} {on}, which carries it" for on in down[eid]
             if abs(apart := gap(eid, on, elements)) > GAP_M]
     way = reach(down, eid)[1:]
-    out += [f"comes down through: {', '.join(way)}"] if way else []
+    out += _through("rests on: ", down, eid)
     loose = [e for e in (eid, *way) if not down[e] and not _ends(e, elements)]
     if loose and (way or up.get(eid) or kind in SIZES):
         out.append(f"nothing says what carries {', '.join(loose)}")
-    if up.get(eid):
-        out.append(f"carries: {', '.join(reach(up, eid)[1:])}")
+    out += _through("carries: ", up, eid)
     out += [f"without it {_without(e, eid, elements)}" for e in up.get(eid, [])]
     tied = sorted(e for e in elements if eid in _on(e, elements, "ties"))
     out += [f"braces tied to it: {', '.join(tied)}"] if tied else []
     missing = unmeasured(kind, item)
     return out + ([f"not measured: {', '.join(missing)}"] if missing else [])
+
+
+def _through(word, links, eid):
+    """What is linked to an element for certain, and what the links lead to from there: which of several supports takes the load of
+    something further up, or a part of it, they do not say."""
+    near, found = links.get(eid, []), reach(links, eid)[1:]
+    right, far = (", ".join(e for e in found if (e in near) == wanted) for wanted in (True, False))
+    return [word + right + (f"; and through that maybe: {far}" if far else "")] if found else []
 
 
 def unheld(eid, elements):
