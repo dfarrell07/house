@@ -152,7 +152,7 @@ def _furnishing(eid, item, view):
     else:
         out, size = [_polyline("FURNITURE", mm(corners))], max(size * CAPITALS, 1.0)
     dx, dy, angle = (1, 0, 90.0) if up else (0, 1, 0.0)  # as in _room_name
-    if view.stays(eid) or not drawing.hidden(item, view):
+    if view.stays(eid) or not drawing.hidden(eid, view):
         out.append(_text("TEXT", label, x, y, size, angle))
     return [*out, _text("IDS", eid, x + 1.2 * size * dx, y + 1.2 * size * dy, size / 2, angle)]
 

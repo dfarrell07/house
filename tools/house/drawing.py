@@ -112,10 +112,16 @@ def name(eid, view):
     return str(view.elements[eid][1].get("name", eid))
 
 
+def in_feet(item):
+    """True when most of the outline of a room is written in feet or inches."""
+    feet = [v.split()[-1] in ("ft", "in") for p in item["outline"] for v in p]
+    return sum(feet) > len(feet) / 2
+
+
 def area(item):
     """The net floor area of a room, in the units that its outline is written in."""
-    found, feet = float(geometry.net_area(geometry.room_rings(item))), [v.split()[-1] in ("ft", "in") for p in item["outline"] for v in p]
-    return f"{found / float(units.UNITS['ft2'][1]):.1f} ft2" if sum(feet) > len(feet) / 2 else f"{found:.2f} m2"
+    found = float(geometry.net_area(geometry.room_rings(item)))
+    return f"{found / float(units.UNITS['ft2'][1]):.1f} ft2" if in_feet(item) else f"{found:.2f} m2"
 
 
 def door(item, line):
@@ -193,10 +199,12 @@ def _name_box(item, elements, font):
     return label_box(text, x, y if up else y + size / 2.4, size, up)
 
 
-def hidden(item, view):
-    """True when the name of a piece to be demolished would run over a piece that stays."""
-    left, top, right, bottom = _name_box(item, view.elements, view.font)
-    others = (furnishings.footprint(d, view.elements) for e, d in view.pieces if view.stays(e) and d["form"] != "rug")
+def hidden(eid, view):
+    """True when the name of a piece would run over another that stays or, unless it goes itself, under one: a rug below a table."""
+    ids, pieces = [e for e, _ in view.pieces], dict(view.pieces)
+    left, top, right, bottom = _name_box(pieces[eid], view.elements, view.font)
+    over = ids[ids.index(eid) + 1:] if view.stays(eid) else ids  # they are in the order in which they are drawn
+    others = (furnishings.footprint(pieces[e], view.elements) for e in over if view.stays(e) and pieces[e]["form"] != "rug")
     return any(left < c and a < right and top < d and b < bottom for a, b, c, d in (_box(o) for o in others if o))
 
 

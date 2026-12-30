@@ -90,6 +90,28 @@ class Plan(HouseCase):
                      for t in self.parsed().iter(f"{SVG}text") if t.text == name)
         self.assertTrue(room[0] + room[1] / 4 <= rug[0] - rug[1] or rug[0] + rug[1] / 4 <= room[0] - room[1], (room, rug))
 
+    def test_the_name_of_a_piece_is_left_out_where_another_lies_over_it(self):
+        self.piece("rug", "    name: Woven rug\n    width: 2 m\n    depth: 1.4 m\n")
+        self.add("furnishings", "id: fur-low, name: Low table, room: rm-kitchen, form: table, at: [1.9 m, 1.5 m], width: 0.5 m, depth: 1 m")
+        self.fine()
+        texts = [t.text for t in self.parsed().iter(f"{SVG}text")]
+        self.assertIn("Low table", texts)
+        self.assertNotIn("Woven rug", texts)
+
+    def test_the_scale_bar_is_in_feet_when_most_rooms_are(self):
+        def bar():
+            root = self.parsed()
+            line = next(g for g in root.iter(f"{SVG}g") if g.get("class") == "scale-bar")[0]
+            text = next(t.text for t in root.iter(f"{SVG}text") if re.fullmatch(r"[0-9.]+ (ft|m|mm)", t.text))
+            return text, float(line.get("x2")) - float(line.get("x1"))
+
+        self.assertEqual(bar(), ("2 m", 2000))
+        for n in range(5):  # five rooms in feet beside the four in metres
+            self.add("rooms", f"id: rm-ft-{n}, level: lv-1, outline: [[{40 + n} ft, 0 ft], [{41 + n} ft, 0 ft], [{41 + n} ft, 2 ft]]")
+        text, length = bar()
+        self.assertEqual((text, round(length)), ("10 ft", 3048))
+        self.assertEqual([plan._bar(*of)[1] for of in ((1, True), (3000, True), (1, False), (1600, False))], ["1 ft", "2 ft", "100 mm", "500 mm"])
+
     def under(self, name):
         """What is written right after the name of a room when it is a floor area: (its text, how far below, its size beside the name's)."""
         texts = list(self.parsed().iter(f"{SVG}text"))
