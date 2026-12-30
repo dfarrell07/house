@@ -363,6 +363,8 @@ class Study(BoxCase):
         "no-ends": GONE.format(1, "[[8 m, 0 m], [8 m, 6 m]]") + "\n" + GONE.format(3, "[[0 m, 6 m], [0 m, 0 m]]"),
         "braced": "  - {op: add, kind: braces, element: {id: brace-2, level: lv-1, path: [[5 m, 5 m], [5 m, 1 m]], heights: [-2.5 m, -0.2 m], width: 0.1 m, "
                   "depth: 0.05 m, ties: [post-2, post-1], material: pine}}",
+        "crossed": "  - {op: add, kind: braces, element: {id: brace-2, level: lv-1, path: [[5 m, 1 m], [1 m, 1 m]], heights: [-2.5 m, -0.2 m], width: 0.1 m, "
+                   "depth: 0.02 m, ties: [post-1, post-0, brace-1], material: pine}}",
         "rod": "  - {op: add, kind: braces, element: {id: brace-2, level: lv-1, path: [[5 m, 5 m], [5 m, 1 m]], heights: [-2.5 m, -0.2 m], shape: round, "
                "width: 0.02 m, depth: 0.02 m, pulls_only: true, ties: [post-2, post-1], material: pine}}"}
 
@@ -497,6 +499,10 @@ class Study(BoxCase):
             self.assertAlmostEqual((turn[1] - plain[1][1]) / q, 2 * wide * math.hypot(4, 2.3) * 1.15, 3)
         (order,) = (row["order"] for row in answer["ranking"] if row["figure"] == "largest sum of the loads sideways")
         self.assertEqual(order, "as-built, rod < braced")  # on the long sides the wind is the most
+
+    def test_a_brace_that_buckles_though_it_is_tied_to_its_cross_is_not_told_to_tie_it(self):
+        (said,) = (text for text in self.answer(self.house("crossed"))["past_a_limit"] if "buckles" in text and text.startswith("crossed: "))
+        self.assertRegex(said, "^crossed: brace-2 is pushed with .* at most, though a brace is tied to it already: try .*`pulls_only`$")
 
     def test_braces_that_buckle_and_stiff_floors_are_named(self):
         """Both braces are 0.1 x 0.05 m of 8 GPa, bend about the 0.05 m, and are free for sqrt(4^2 + 2.3^2) m; the rod can only pull."""

@@ -33,7 +33,8 @@ above the sea, not which way is north, and no name of a real storm, whose path w
 The assumptions:
 
 - `stiffness` and `bending_limit` are of the wood or the steel, for the `materials` listed, as `material` has them in the spec.
-- `joint_stiffness` is the force that shifts the two parts of a bolted joint a certain way against each other.
+- `joint_stiffness` is the force that shifts the two parts of a bolted joint a certain way against each other: of a brace at its
+  `ties`, and of a part fastened `beside` its support. A part that rests on another does not slide on it in the model.
 - `fixed_depth` is how far below the ground a pile is held as if cast in, which stands for the soil. A pile known to end above that depth
   gets no figures; one whose `base` nobody gave is taken as reaching it, and `warnings` names it.
 - `density` goes with a [weight](#weight), `scour` with [water](#water-around-the-piles).
