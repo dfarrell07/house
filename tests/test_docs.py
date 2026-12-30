@@ -1,8 +1,10 @@
 """The docs say what is so: their links lead somewhere, the make targets they name exist, and the examples in docs/spec-*.md pass the
 checks beside the example house."""
 
+import os
 import re
 import shutil
+import subprocess
 import unittest
 
 import yaml
@@ -64,6 +66,13 @@ class Pages(unittest.TestCase):
         for page, text in DOCS.items():
             if page.name != "decisions.md":  # a log: it names what there was
                 self.assertEqual(commands(text) - rules, set(), page.name)
+
+    def test_make_passes_on_what_it_is_given(self):
+        for given, passed in ((["show", "ID=office lights", "STATE=plan"], 'show --state plan "office lights"'), (["refs", "ID=a"], 'refs "a"'),
+                              (["list", "KIND=rooms", "STATE=plan"], 'list --state plan "rooms"')):
+            env = {key: value for key, value in os.environ.items() if key not in ("MAKEFLAGS", "HOUSE")}
+            told = subprocess.run(["make", "-n", *given], cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout
+            self.assertIn(f"-m tools.house {passed}", re.sub(" +", " ", told))
 
     def test_every_derived_value_in_the_docs_has_a_unit_and_no_other(self):
         table = re.search(r"(?ms)^\| Of a \| Derived \|\n(.*?)\n\n", DOCS[ROOT / "docs" / "outputs.md"])[1]

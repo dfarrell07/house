@@ -4,7 +4,7 @@ PY ?= .venv/bin/python
 
 help: ## list the targets
 	@awk -F':.*## ' 'BEGIN{n=split("seal unlock lock approve add-yubikey remove-key remove-owner recovery-key agent-key approve-trust foundation-update",o," "); for(i=1;i<=n;i++) own[o[i]]=1} /^[a-z-]+:.*## /{printf "  %-17s %s%s\n", $$1, ($$1 in own ? "(owner) " : ""), $$2}' $(MAKEFILE_LIST)
-	@echo '  HOUSE=<id> names the house, from show to inv (HOUSE=example is the fictional one); STATE=<id> a future state, from export to state-diff.'
+	@echo '  HOUSE=<id> names the house, from show to inv (HOUSE=example is the fictional one); STATE=<id> a future state, from show to state-diff.'
 
 PYTHON ?= python3
 TOOL = $(PY) -m tools.house
@@ -44,13 +44,13 @@ houses: ## list the houses
 	@$(TOOL) houses
 
 show: ## ID=rm-kitchen  one element and what refers to it
-	@$(TOOL) show $(IN) $(ID)
+	@$(TOOL) show $(AS) $(if $(ID),"$(ID)")
 
 refs: ## ID=cir-07  what refers to an element
-	@$(TOOL) refs $(IN) $(ID)
+	@$(TOOL) refs $(AS) $(if $(ID),"$(ID)")
 
 list: ## [KIND=rooms]  the elements, all or of one kind
-	@$(TOOL) list $(IN) $(KIND)
+	@$(TOOL) list $(AS) $(if $(KIND),"$(KIND)")
 
 export: ## the plain spec as JSON on stdout (this and the next six refuse a spec that fails check)
 	@$(TOOL) export $(AS)
@@ -77,7 +77,7 @@ new-house: ## ID=<label> [NAME="Plain words"]  the empty skeleton of a house, no
 	$(TOOL) new-house $(if $(NAME),--name '$(subst ','\'',$(NAME))') '$(subst ','\'',$(ID))'
 
 new: ## KIND=rooms ID=rm-den  add a stub of an element, which fails check until it is filled in
-	@$(TOOL) new $(IN) $(KIND) $(ID)
+	@$(TOOL) new $(IN) $(if $(KIND),"$(KIND)") $(if $(ID),"$(ID)")
 
 inv: ## ARGS="find hdmi"  what is stored where (also ls, where, add, mv, count, lend, return, rm, check)
 	@$(TOOL) inv $(IN) $(ARGS)
