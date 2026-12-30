@@ -168,7 +168,7 @@ def _label(text, x, y, size, up, **kw):
 
 
 def _furnishing(eid, item, view):
-    """A piece with its name; that of one to be demolished is left out where it would run over a piece that stays."""
+    """A piece with its name, which is left out where it would run into another piece."""
     font, mark = view.font, view.marks[eid]
     new, gone = mark == "new", mark == "demolish"
     [(cx, cy)], shape = drawing.mm([geometry.point(item["at"])]), furnishings.local_shape(item, view.elements)
@@ -190,7 +190,8 @@ def _furnishing(eid, item, view):
                     for a, b, c, e in _lines(item["form"], *(max(v) - min(v) for v in zip(*corners, strict=True)))]
         out.append("</g>")
     text, size, up = drawing.piece_label(item, view.elements, view.font)
-    if size >= drawing.LEAST * font and not (gone and drawing.hidden(item, view)):  # a smaller one is hard to read
+    # a smaller one is hard to read; that of a marker, longer than the marker, stays
+    if size >= drawing.LEAST * font and not ((gone or shape) and drawing.hidden(eid, view)):
         out.append(_label(text, cx, cy if up else cy + size / 2.4, size, up, **(STRUCK if gone else {"fill": "#444"})))
     return out + ["</g>"]
 
@@ -208,14 +209,13 @@ def _room_name(eid, view):
     return [_label(text, x, y, size, up, **(STRUCK if mark == "demolish" else look))]
 
 
-def _bar_length(extent_mm):
-    """The longest 1, 2 or 5 times a power of ten (mm) that is at most a third of the plan."""
-    best = 100
-    for power in range(2, 9):
-        for k in (1, 2, 5):
-            if k * 10**power <= extent_mm / 3:
-                best = k * 10**power
-    return best
+def _bar(extent_mm, feet):
+    """The scale bar as (length in mm, text): the longest 1, 2 or 5 times a power of ten (of a foot or a mm) that is at most a third of the
+    plan."""
+    unit, least = (304.8, 0) if feet else (1, 2)
+    count = max((n for power in range(least, 9) for n in (10**power, 2 * 10**power, 5 * 10**power) if n * unit <= extent_mm / 3),
+                default=10**least)
+    return count * unit, f"{count} ft" if feet else f"{_n(count / 1000)} m" if count >= 1000 else f"{count} mm"
 
 
 def _walls(view, openings):
@@ -249,7 +249,8 @@ def _legend(found, x, y, font):
 def render(house_dir, house_name, kinds, level=None, state=None):
     view = drawing.view(house_dir, house_name, kinds, level, state)
     (left, top, right, bottom), font, marks, stays = view.extent, view.font, view.marks, view.stays
-    bar = _bar_length(max(right - left, bottom - top))
+    feet = [drawing.in_feet(view.elements[e][1]) for e in view.rooms]
+    bar, length = _bar(max(right - left, bottom - top), sum(feet) > len(feet) / 2)
     x0, y0 = left - 2 * font, top - 4 * font
     key = _legend(marks.values(), left, bottom + 7 * font, font)
     width = max(right - left + 4 * font, 28 * font, (1.3 * drawing.text_width(view.title) + 3) * font)  # the note and the title fit too
@@ -301,6 +302,6 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     out.append(_tag("line", x1=left, y1=y, x2=left + bar, y2=y))
     out += [_tag("line", x1=x, y1=y - font / 2, x2=x, y2=y + font / 2) for x in (left, left + bar)]
     out.append("</g>")
-    out.append(_tag("text", f"{_n(bar / 1000)} m" if bar >= 1000 else f"{_n(bar)} mm", x=left + bar + font, y=y + font / 3))
+    out.append(_tag("text", length, x=left + bar + font, y=y + font / 3))
     out.append(_tag("text", drawing.NOTE, x=left, y=y + 3 * font))
     return "\n".join(out + key + ["</svg>"]) + "\n"
