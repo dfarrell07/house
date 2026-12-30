@@ -5,6 +5,7 @@ fraction (`1/2`) or a mixed number (`3 1/2`), as US trades write inches. The num
 Angle is the one exception to SI: its base is the degree, because radians would need pi and values stay exact fractions.
 """
 
+import functools
 import re
 from fractions import Fraction
 
@@ -78,6 +79,12 @@ def parse(text, dimension=None):
 
 
 def to_si(text, dimension=None):
+    return _to_si(text, dimension) if isinstance(text, str) else parse(text, dimension)  # which raises: only text is a quantity
+
+
+@functools.lru_cache(maxsize=65536)
+def _to_si(text, dimension):
+    """One spec holds the same few hundred sizes, and every check reads them again."""
     value, unit, _ = parse(text, dimension)
     return (value + _OFFSET.get(unit, 0)) * UNITS[unit][1]
 
