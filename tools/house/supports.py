@@ -21,6 +21,8 @@ SIZES = {"posts": ("at", "top", "width", "depth"), "beams": ("path", "top", "wid
          "braces": ("path", "heights", "width", "depth")}
 ACROSS = {"posts": ("width", "depth"), "beams": ("width",), "braces": ("width",)}
 WORDS = {"clear_span": "clear span", "overhang": "overhang"}
+SAID = {"length": "{:.2f} m long", **{key: f"longest {words} {{:.2f}} m" for key, words in WORDS.items()},  # what `derived` gives
+        "free": "{:.2f} m above the ground", "angle": "rises at {:.0f} deg", "clear_height": "{:.2f} m clear under its middle"}
 
 
 def _size(item, key):
@@ -231,16 +233,12 @@ def _apart(stretches):
 def _rests(eid, elements, on):
     """For each beam of an element the stretches [from, to] in metres along it where it crosses what it is `on`, sorted and apart. None
     while the place or the width of one of them is not known."""
-    item, out = elements[eid][1], []
-    grounds = [_boxes(_ground(to, elements)) if _wide(to, elements) else [] for to in on]
-    if not all(grounds):
+    if not all(_wide(to, elements) and _ground(to, elements) for to in on):
         return None
-    for a, b in _members(item):
-        half, found = (_size(item, "width") or POINT_M) / 2, []
-        for boxes in grounds:
-            found += _crossed(a, b, half, boxes, 0.0) or _crossed(a, b, half, boxes, NEAR_M)
-        out.append(_apart(found))
-    return out
+    found = [[] for _ in _members(elements[eid][1])]
+    for own, _, *stretch in (one for to in on for one in crossings(eid, to, elements)):
+        found[own].append(stretch)
+    return list(map(_apart, found))
 
 
 def crossings(eid, to, elements):
@@ -417,14 +415,9 @@ def lines(eid, elements):
     kind, item, *_ = elements[eid]
     down = {e: _on(e, elements) for e in elements}
     up, known, out, count = turned(down), derived(eid, elements), [], len(_members(item)) if kind == "beams" else 1
-    figures = [f"{f'{count} of them, each ' if count > 1 else ''}{known['length']:.2f} m long"] if "length" in known else []
-    figures += [f"longest {words} {known[k]:.2f} m" for k, words in WORDS.items() if k in known]
-    figures += [f"{known['free']:.2f} m above the ground"] if "free" in known else []
-    figures += [f"rises at {known['angle']:.0f} deg"] if "angle" in known else []
-    figures += [f"{known['clear_height']:.2f} m clear under its middle"] if "clear_height" in known else []
-    out += [", ".join(figures)] if figures else []
-    if kind == "beams" and down[eid] and (rests := _rests(eid, elements, down[eid])):
-        out += _loose(count, sum(not _held(known["length"], one) for one in rests))
+    figures = ", ".join(words.format(known[k]) for k, words in SAID.items() if k in known)
+    out += [f"{count} of them, each {figures}" if count > 1 else figures] if figures else []
+    out += _loose(eid, elements)
     out += [f"{abs(apart):.2f} m {'above' if apart > 0 else 'below'} {on}, which carries it" for on in down[eid]
             if abs(apart := gap(eid, on, elements)) > GAP_M]
     way = reach(down, eid)[1:]
@@ -443,10 +436,7 @@ def lines(eid, elements):
 
 def unheld(eid, elements):
     """What leaves it open whether a post or a beam stands: too little under it, or nothing that carries it."""
-    on = _on(eid, elements)
-    rests = _rests(eid, elements, on) if elements[eid][0] == "beams" and on else None
-    out = _loose(len(rests), sum(not _held(_long(eid, elements), one) for one in rests)) if rests else []
-    return out + ([] if on or _ends(eid, elements) else [f"nothing says what carries {eid}"])
+    return _loose(eid, elements) + ([] if _on(eid, elements) or _ends(eid, elements) else [f"nothing says what carries {eid}"])
 
 
 def doubts(eid, elements):
@@ -458,8 +448,11 @@ def doubts(eid, elements):
     return unheld(eid, elements) + ([f"not measured: {', '.join(missing)}"] if missing else [])
 
 
-def _loose(count, loose):
-    return [f"{f'{loose} of {count} rest' if count > 1 else 'rests'} on fewer than two places of what it is on"] if loose else []
+def _loose(eid, elements):
+    on = _on(eid, elements)
+    rests = _rests(eid, elements, on) or [] if elements[eid][0] == "beams" and on else []
+    loose = sum(not _held(_long(eid, elements), one) for one in rests)
+    return [f"{f'{loose} of {len(rests)} rest' if len(rests) > 1 else 'rests'} on fewer than two places of what it is on"] if loose else []
 
 
 def _without(eid, gone, elements):
