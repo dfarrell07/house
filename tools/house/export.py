@@ -14,7 +14,7 @@ import contextlib
 import json
 import math
 
-from . import ceilings, doors, geometry, links, panels, phase, query, roofs, slabs, spec, stairs, supports, units, water
+from . import ceilings, doors, geometry, links, panels, phase, query, roofs, slabs, stairs, supports, units, water
 
 SCHEMA_VERSION = 1
 _SI_UNIT = {"length": "m", "area": "m2", "current": "A", "voltage": "V", "power": "W", "flow": "m3/s", "apparent_power": "VA",
@@ -98,7 +98,7 @@ def _derived(eid, kind, item, elements):
 def build(house_dir, kinds, state=None):
     """The export as a plain dict (`render` makes the text); `state` names the future state `house_dir` holds. The caller checks the
     spec first."""
-    house = spec.load_yaml(house_dir / "house.yml")  # the loader `check` used, so a value reads the same in both
+    house = query.meta(house_dir)  # the loader `check` used, so a value reads the same in both
     index, elements, derived = query.plain_index(house_dir, kinds), {}, {}
     for eid, (kind, item, _) in index.items():
         elements.setdefault(kind, []).append(element(item, kinds[kind]))

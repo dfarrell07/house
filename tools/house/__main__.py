@@ -128,24 +128,24 @@ def _write(house, kinds, args, root):
         print("\n".join(problems), file=sys.stderr)
         return 1
     state = None if args.state == states.AS_BUILT else args.state
-    with states.derived_house(house, kinds, sealed, state) as view:
-        if args.cmd in ("plan", "dxf"):
-            name = str(spec.load_yaml(view / "house.yml").get("name", house.name))
-            text = (plan if args.cmd == "plan" else dxf).render(view, name, kinds, args.level, state)
-        elif args.cmd in MODELS:
-            made, form = MODELS[args.cmd]
-            # `_` is in no slug, so a house and state cannot share a default name with another pair
-            path = Path(args.out) if args.out else root / "build" / f"{house.name}{'_' + state if state else ''}{form[0]}"
-            output.write(root, path, made.render(view, kinds, state), *form)
-            text = f"{path}\n"
-        elif args.cmd == "quantities":
-            text = quantities.render(view, kinds, args.table)
-        elif args.cmd == "unmeasured":
-            text = unmeasured.render(view, kinds)
-        elif args.cmd == "state-diff":
-            text = "".join(f"{line}\n" for line in states.diff(house, kinds, state, view))
-        else:
-            text = (frame if args.cmd == "frame" else export).render(view, kinds, state)
+    view = states.derived_house(house, kinds, sealed, state)
+    if args.cmd in ("plan", "dxf"):
+        name = str(query.meta(view).get("name", house.name))
+        text = (plan if args.cmd == "plan" else dxf).render(view, name, kinds, args.level, state)
+    elif args.cmd in MODELS:
+        made, form = MODELS[args.cmd]
+        # `_` is in no slug, so a house and state cannot share a default name with another pair
+        path = Path(args.out) if args.out else root / "build" / f"{house.name}{'_' + state if state else ''}{form[0]}"
+        output.write(root, path, made.render(view, kinds, state), *form)
+        text = f"{path}\n"
+    elif args.cmd == "quantities":
+        text = quantities.render(view, kinds, args.table)
+    elif args.cmd == "unmeasured":
+        text = unmeasured.render(view, kinds)
+    elif args.cmd == "state-diff":
+        text = "".join(f"{line}\n" for line in states.diff(house, kinds, state, view))
+    else:
+        text = (frame if args.cmd == "frame" else export).render(view, kinds, state)
     sys.stdout.write(text)
     return 0
 

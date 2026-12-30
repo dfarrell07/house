@@ -369,8 +369,8 @@ class Tree(Built):
         self.assertEqual(len(b.of("IfcMaterial")), 5 + 1)  # and that of the deck
 
     def test_a_future_state_is_the_phase_and_keeps_the_ids(self):
-        with states.derived_house(self.house, KINDS, set(), "kitchen-reno") as view:
-            b = Building(ifc.render(view, KINDS, "kitchen-reno"))
+        view = states.derived_house(self.house, KINDS, set(), "kitchen-reno")
+        b = Building(ifc.render(view, KINDS, "kitchen-reno"))
         self.assertEqual([v[6] for v in b.of("IfcProject").values()], ["kitchen-reno"])
         self.assertIn("'example_kitchen-reno.ifc'", b.header)
         _, passage = b.one("IfcOpeningElement", "op-i-passage")

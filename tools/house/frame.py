@@ -8,7 +8,7 @@ import json
 import math
 from itertools import pairwise
 
-from . import furnishings, geometry, phase, query, spec, supports, units
+from . import furnishings, geometry, phase, query, supports, units
 
 SCHEMA_VERSION = 1
 KIND = {"posts": "post", "beams": "beam", "braces": "brace"}
@@ -174,7 +174,7 @@ def _doubts(eid, own, elements):
 def build(house_dir, kinds, state=None):
     """The frame as a plain dict (`render` makes the text); `state` names the future state `house_dir` holds. The caller checks the spec
     first; a link to what is to be demolished is one that is missing."""
-    house, every = spec.load_yaml(house_dir / "house.yml"), query.plain_index(house_dir, kinds)
+    house, every = query.meta(house_dir), query.plain_index(house_dir, kinds)
     gone = {eid for eid, (kind, item, _) in every.items() if kind in supports.LINKS and phase.status(item, every) == "demolish"}
     elements = {eid: found for eid, found in every.items() if eid not in gone}
     lines, missing, joints, ends, linked = {}, [], [], [], set()

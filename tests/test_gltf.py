@@ -429,8 +429,8 @@ class Gltf(Built):
         self.assertNotIn(b"op-n-window", gltf.render(self.house, kinds))
 
     def test_a_future_state_is_marked_and_cut(self):
-        with states.derived_house(self.house, KINDS, set(), "kitchen-reno") as view:
-            m = Model(gltf.render(view, KINDS, "kitchen-reno"))
+        view = states.derived_house(self.house, KINDS, set(), "kitchen-reno")
+        m = Model(gltf.render(view, KINDS, "kitchen-reno"))
         self.assertEqual(m.doc["scenes"][0]["extras"]["state"], "kitchen-reno")
         self.assertEqual(m.hits("wall-i-01", (3.5, 1.5, 0.7), (1.0, 0.0, 0.0)), 0)
 
