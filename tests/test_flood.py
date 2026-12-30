@@ -226,6 +226,18 @@ class Study(BoxCase):
                                  "material: pine}\nbraces:\n")
         self.assertEqual(studies.build(house, KINDS, SEALED, "flood")["above_the_water"]["as-built"]["lowest"], "slab-1")
 
+    def test_a_beam_that_crosses_the_ground_is_in_the_water(self):
+        """One from 0.1 m below the ground to 0.2 m above it is hit by the least water; one that ends at the ground is not."""
+        for top, said in (("-2.3 m", "beam-g is only 0.00 m above it: it hits the house itself"), ("-2.5 m", None)):
+            house = self.house(WATER.format("0.1 m", "none"))
+            edit(house, "braces:\n", f"beams:\n  - {{id: beam-g, level: lv-1, path: [[1 m, 1 m], [5 m, 1 m]], width: 0.2 m, height: 0.3 m, top: {top}, "
+                                     "on: [post-0, post-1], material: pine}\nbraces:\n")
+            with self.subTest(top):
+                state = studies.build(house, KINDS, SEALED, "flood")["states"]["as-built"]
+                self.assertEqual(state["figures"] is None, bool(said), state["no_figures_because"])
+                if said:
+                    self.assertIn(said, state["no_figures_because"][0])
+
     def test_the_crests_reach_a_brace_above_the_still_water(self):
         """It begins 1.3 m above the ground; the water is 1.2 m deep and its crests 1.86 m high."""
         for waves, seen in (("none", 0), ("breaking", 1.2 * (1 + 0.7 * 0.78) - 1.3)):
