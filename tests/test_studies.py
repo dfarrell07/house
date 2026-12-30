@@ -455,6 +455,8 @@ class Answer(StudyCase):
         self.assertAlmostEqual(before[beam]["high"] / before[beam]["low"], 3 * 2, delta=0.3)  # three times the load, half the limit, the same push
         ranking = {row["figure"]: row["orders"] for row in answer["ranking"]}
         self.assertEqual(ranking[beam], [{"order": "deck-post < as-built", "runs": 5}])
+        self.assertIn("largest push along a post against what buckles it", before)  # but it says nothing of which braces are best
+        self.assertNotIn("largest push along a post against what buckles it", ranking)
         self.assertNotIn("largest bending stress in beam-deck-joists", before)  # it would repeat that of its kind
         joist = "largest bending stress in a beam"  # w l^2 / 8 of the middle one, less for its overhang and the give of the beam
         span = 2000 * 1.4 * 2.7**2 / 8 / (0.045 * 0.145**2 / 6) / 12e6
