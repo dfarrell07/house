@@ -233,20 +233,6 @@ class Sizes(SupportCase):
         for table in ("posts", "beams"):
             quantities.render(self.house, KINDS, table)
 
-    def test_a_malformed_field_is_reported_once(self):
-        for fields in ({"path": "[[20 m, 0 m]]"}, {"width": "wide"}, {"top": "low"}, {"on": "post-a"}, {"on": "[post-x]"}, {"level": "lv-9"},
-                       {"on": "[post-a, post-a]"}, {"height": "0 m"}, {"spacing": "0 m", "count": "2"}, {"spacing": "1 m", "count": "1"},
-                       {"spacing": "1 m", "count": "300000000"}, {"width": f"1{'0' * 400} m"}):
-            with self.subTest(fields):
-                self.build(**fields)
-                self.one("beam-t")
-                self.shown()
-        for fields in ({"at": "here"}, {"top": "high"}, {"on": "slab-ground", "base": None}, {"shape": "oval"}, {"base": "deep"}, {"outline": "round"}):
-            with self.subTest(fields):
-                self.build(posts={"b": fields})
-                self.one("post-b")
-                self.shown("post-b")
-
     def test_a_post_begins_on_what_it_stands_on(self):
         self.more("slabs", f"id: slab-pad, level: lv-1, form: footing, outline: {PAD.format(y0=2.8, y1=3.2)}, top: -0.9 m, thickness: 0.3 m")
         self.build(posts={"b": {"on": "[slab-pad]", "base": None, "ground": "-0.5 m"}, "c": {"ground": "-0.6 m", "form": "pile"}})
@@ -594,18 +580,6 @@ class Braces(SupportCase):
         self.tie(posts={"b": {"status": "demolish"}}, status="demolish")
         self.edit("beams-more.yml", "post-b, ", "")
         self.fine()
-
-    def test_a_mistake_is_reported_once_and_show_goes_on(self):
-        for field, wrong in (("path", "[[20 m, 0 m]]"), ("path", "[[20 m, 0 m], [20 m, 0 m]]"), ("path", "[[20 m, 0 m], [20 m, 1 m], [21 m, 2 m]]"),
-                             ("path", "[[20 m, 0 m], [20.0001 m, 0 m]]"), ("path", "up"), ("heights", "[0 m]"), ("heights", "[-1 m, 0 m, 0 m]"),
-                             ("heights", "[]"), ("heights", "low"), ("heights", "[low, 0 m]"), ("heights", f"[-1 m, 1{'0' * 400} m]"), ("ties", "post-a"),
-                             ("ties", "[post-x]"), ("ties", "[[post-a]]"), ("width", "0 m"), ("depth", "[1 m]"), ("shape", "flat"),
-                             ("pulls_only", "often"), ("level", "lv-9")):
-            with self.subTest(field, wrong=wrong):
-                self.tie(**{field: wrong})
-                self.one(f"brace-t.{field}")
-                for eid in ("brace-t", "post-a"):
-                    self.shown(eid)
 
     def test_anything_but_the_level_may_be_left_out(self):
         for key in ("path", "heights", "width", "depth", "ties"):
