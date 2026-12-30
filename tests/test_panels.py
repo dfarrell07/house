@@ -252,5 +252,57 @@ class Show(PanelCase):
             "nothing written about slots 5 to 10, 12, 13a"])
 
 
+class Legs(PanelCase):
+    """In a US panel 1 and 2, 5 and 6 are on one leg, 3 and 4 on the other."""
+
+    def likely(self, eid="pnl-main"):
+        self.fine()  # an odd panel, or a mistake that is there: no reason to refuse it
+        return [line.split(" are likely on one leg")[0] for line in self.shown(eid) if "likely" in line]
+
+    def pair(self, one, two, *more, volts="120 V"):
+        self.more("circuits", *more, *(f"id: cir-{n}, panel: pnl-main, breaker: 15 A, voltage: {volts}, slots: [{slot}]{shares}"
+                                       for n, slot, shares in ((20, one, ""), (21, two, ", shares_neutral: [cir-20]"))))
+
+    def test_a_neutral_that_two_circuits_of_one_leg_share_is_named(self):
+        for one, two, same in ((7, 9, False), (7, 11, True), (7, 8, True), (8, 9, False), ("7a", "7b", True), ("7b", "9a", False), (7, 15, True)):
+            with self.subTest(one=one, two=two):
+                self.pair(one, two)
+                for eid, wanted in (("pnl-main", "cir-20 and cir-21"), ("cir-20", "cir-20 and cir-21"), ("cir-21", "cir-21 and cir-20"), ("cir-07", None)):
+                    self.assertEqual(self.likely(eid), [f"{wanted} share a neutral and"] if same and wanted else [])
+        self.pair(7, 11, volts="230 V")
+        self.assertEqual(self.likely(), [])
+        self.pair(7, 11)
+        self.edit("systems.yml", "    main: 100 A\n    voltage: 240 V", "    main: 100 A\n    voltage: 208 V")  # two of three phases
+        self.assertEqual(self.likely(), [])
+
+    def test_a_breaker_of_240_v_on_one_leg_is_named(self):
+        for slots, same in (("7, 9", False), ("7, 11", True), ("7a, 7b", True), ("7b, 9a", False), ("7, 8", True)):
+            with self.subTest(slots):
+                self.more("circuits", f"id: cir-20, panel: pnl-main, breaker: 30 A, voltage: 240 V, poles: 2, slots: [{slots}]")
+                for eid in ("pnl-main", "cir-20"):
+                    self.assertEqual(self.likely(eid), [f"slots {slots} of cir-20"] if same else [])
+
+    def test_a_panel_numbered_down_each_side(self):
+        """There 1 and 2 are on two legs, 1 and 3 on one, as two of its breakers of 240 V show."""
+        self.edit("systems.yml", "slots: [2, 4]", "slots: [2, 3]")
+        for one, two, same in ((7, 8, False), (7, 9, True), (7, 11, True)):
+            self.pair(one, two, "id: cir-22, panel: pnl-main, breaker: 30 A, voltage: 240 V, poles: 2, slots: [13, 14]")
+            self.assertEqual(bool(self.likely()), same)
+
+    def test_one_breaker_of_240_v_does_not_tell_how_a_panel_is_numbered(self):
+        for slots, what in (("7, 8", "on one leg, which gives no 240 V"), ("2, 3", "on opposite sides")):
+            with self.subTest(slots), self.edited("systems.yml", "slots: [2, 4]", f"slots: [{slots}]"):
+                self.pair(9, 11)
+                self.fine()
+                named = f"slots {slots} of cir-office are likely {what}, unless the panel is numbered down each side: check the numbers"
+                for eid, wanted in (("pnl-main", [named]), ("cir-office", [named]), ("cir-21", [])):
+                    self.assertEqual([line for line in self.shown(eid) if "likely" in line], wanted)
+
+    def test_a_european_panel_has_no_two_legs(self):
+        self.edit("systems.yml", "    voltage: 120 V\n    panel: pnl-main", "    voltage: 240 V\n    panel: pnl-main")
+        self.more("circuits", "id: cir-20, panel: pnl-main, breaker: 30 A, voltage: 240 V, poles: 2, slots: [7, 11]")
+        self.assertEqual(self.likely(), [])
+
+
 if __name__ == "__main__":
     unittest.main()
