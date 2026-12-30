@@ -291,15 +291,22 @@ def _orders(columns, runs, every):
 
 def _measure_first(results, runs, labels, floors):
     """What each assumption alone does between its low and its high end, as a share of the figure at the best numbers, in the state where
-    that is most; the one that does most first, and none that does less than 1%."""
+    that is most; the one that does most first, and none that does less than 1%. A figure that is 0 at the best numbers in a state has no
+    share: `appears` names it where it is not 0 at an end."""
     out = []
     for label in labels:
         low, high = (runs.index({**runs[0], label: end}) for end in ("low", "high"))
-        shares = {figure: max(abs(found[high][figure][0] - found[low][figure][0]) / found[0][figure][0] for found in results.values())
-                  for figure in (SIDEWAYS, *map(SWAY.format, floors), BENDING.format("a pile"), BENDING.format("a post"), HELD)
-                  if all(found[0].get(figure, (0.0,))[0] > 0 for found in results.values())}
-        if (most := max(shares.values(), default=0.0)) >= 0.01:
-            out.append((-most, label, {figure: short(share, 2, 0.005) for figure, share in shares.items()}))
+        shares, appears = {}, []
+        for figure in (SIDEWAYS, *map(SWAY.format, floors), BENDING.format("a pile"), BENDING.format("a post"), HELD):
+            moves = [(abs(found[high][figure][0] - found[low][figure][0]), found[0][figure][0])
+                     for found in results.values() if figure in found[0]]
+            if len(moves) == len(results) and all(best > 0 for _, best in moves):
+                shares[figure] = max(move / best for move, best in moves)
+            elif any(short(move * _unit(figure)[1]) for move, _ in moves):
+                appears.append(figure)
+        if (most := math.inf if appears else max(shares.values(), default=0.0)) >= 0.01:
+            shares = {figure: short(share, 2, 0.005) for figure, share in shares.items()}
+            out.append((-most, label, shares | ({"appears": appears} if appears else {})))
     return [{"of": label, **shares} for _, label, shares in sorted(out, key=lambda row: row[:2])]
 
 
@@ -351,9 +358,13 @@ def _worked_out(state, doc, given, runs, second):
             {case: [_shares(found[_solution(run)][1][case], given, run) for run in runs] for case in first}, first)
 
 
+def _unit(figure):
+    return UNIT.get(figure) or (UNIT[SIDEWAYS] if figure.startswith(SWAY.format("")) else (SHARE, 1.0))
+
+
 def _row(figure, column):
     """The range of a figure over the runs, the first of which is the best."""
-    unit, times = UNIT.get(figure) or (UNIT[SIDEWAYS] if figure.startswith(SWAY.format("")) else (SHARE, 1.0))
+    unit, times = _unit(figure)
     least, (best, _), most = min(value for value, _ in column), column[0], column[0]
     for one in column:
         most = one if _more(one[0], most) else most

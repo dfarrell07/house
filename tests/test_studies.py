@@ -847,6 +847,15 @@ class Cases(StudyCase):
         self.doCleanups(), self.setUp()
         self.assertRegex(self.pair_with(push)["warnings"][0], "^the weight of the house .* is not in it, so the pulls it gives are too large")
 
+    def test_a_pull_that_is_there_at_one_end_alone_is_named(self):
+        """8 kN along the beam lift one pile by about 1 kN. The floor holds it down with 0.2 to 4.7 kN, 2.4 at the best: no pull to take a share of."""
+        block = "name: density, of: [slab-t], low: 100 kg/m3, high: 2400 kg/m3"
+        with mock.patch.object(studies, "ALL", 0):
+            answer = self.pair_with("kind: weight", "kind: push, on: slab-t, toward: [0 deg], low: 8 kN, high: 8 kN", densities=(self.PINE, block))
+        self.assertEqual(self.found(answer)["largest pull at one place where a part only rests"]["best"], 0)
+        first = answer["measure_first"][0]
+        self.assertEqual((first["of"], first["appears"]), ("density of slab-t", ["largest pull at one place where a part only rests"]))
+
     def test_one_range_at_a_time_finds_the_largest_pull_and_push(self):
         """Up to 20 kN go up against 2 down, 9 kN at each pile, and as little as 10 against 40, 15 kN on each."""
         with mock.patch.object(studies, "ALL", 0):

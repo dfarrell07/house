@@ -217,7 +217,8 @@ It then says for each state between which numbers each figure lies, and at `best
 - `measure_first`, in a study with too many ranges for that, lists the assumptions by how much each alone changes the sway, the bending of
   the piles and posts and the pull where a part only rests: 0.7 means that between its `low` and its `high` the figure changes by 70% of
   what it is at `best`, in the state where that is most. What changes none of them by 1% is left out. The loads, the wind and the water
-  are not in it, nor a figure that is 0 at `best` in one of the states, nor what two ranges do only together. It knows the ranges of the
+  are not in it, nor what two ranges do only together. A figure that is 0 at `best` in one of the states has no share: `appears` names it
+  where it is not 0 at an end of the range, and such an assumption comes first. It knows the ranges of the
   study only: how thick the piles are and where the braces go counts as exact, for a study does not read the `tol` of
   a [measurement](spec-format.md#evidence-and-measurements) yet, and [this table](measuring-supports.md#what-matters-most) says how much
   that matters.
