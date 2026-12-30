@@ -160,8 +160,38 @@ It leaves out more than it counts, such as a log that hits a pile: see [study-me
 .venv/bin/python -m tools.house study --house example --study deck-post
 ```
 
-The answer is JSON. Look at `touches_without_a_link` first. A post or a girder put right under a beam whose `on` does not name it carries
-nothing of that beam, so that it seems to be of no use. For each state this lists all parts that no link brings into the model with what
+It prints a short text for whoever reads it first, and `--json` the whole answer, whose keys are named here. Neither holds what says
+nothing: a figure that is 0 in every state, the figure of a part that repeats that of its kind, the ranking of a figure in which the
+states are alike. No line of it says that anything holds. In this order:
+
+- `NO FIGURES` (`no_figures_because` of each state): a state that could not be worked out, and why. The exit status is then 1 and stderr
+  says it too, with or without `--json`, so that half an answer is not taken for a whole one.
+- What may carry a part though no link says so (`touches_without_a_link`), and in a study with water the lowest beam or floor
+  (`above_the_water`).
+- `past_a_limit`: every part that bends past its `bending_limit` in some run, and the worst post and brace that are pushed past what
+  buckles them. The model lets them carry on, so the other figures of that state count on them. Where there is none the text says so,
+  and that this is bending and buckling alone, under assumed loads and limits.
+- `warnings`: what you may not have meant.
+- How the states compare (`ranking`, and the `figures` of each state): for each figure in which they differ, their order, smallest
+  first, `=` for less than 1% apart, and in how many runs; then for each state between which numbers the figure lies, at `best` (or the
+  middle where none is given), and in which part and case it is largest.
+- Then the figures in which the states are alike, the room under the braces (`gaps_with_braces`), what to measure first
+  (`measure_first`) and what is not covered (`not_covered`). How it is worked out (`method`), the numbers as they were used
+  (`assumptions`, `loads`) and the figures of every part are in `--json` alone.
+
+More than one order means that the guesses decide it: `when`, where all combinations were solved, names the ends that go with each,
+and that is what to measure first. In how many runs an order holds is no probability: a run is a corner of the ranges, not something
+that is likely.
+
+Each state is compared in its own worst case, and that may be one in which the states are alike: braces along the house do nothing
+for a wind across it, which may sway it most. So a case whose order the whole hides gets a line of its own, `but in the case wind toward
+0 deg`, with the numbers at `best` (in `by_case` of the figure's `ranking`): two states apart there that are alike on the whole, or the
+other way round from what they are in every run of the whole. `--json` has the low, best and high number of every state in every case,
+for each figure but those of single parts, as `by_case`: `{"largest bending stress in a pile": {"wind toward 45 deg": {"as-built":
+[0.42, 0.98, 2.24], "knees": [0.3, 0.73, 1.92]}, ...`.
+
+A post or a girder put right under a beam whose `on` does not name it carries nothing of that beam, so that it seems to be of no use.
+For each state `touches_without_a_link` lists all parts that no link brings into the model with what
 in it they touch, within the distances that a [link](spec-supports.md) allows, and every post or beam right under a beam without such a
 link, even where a brace ties it into the model:
 
@@ -173,13 +203,13 @@ If the first does carry the second, add it to the `on` of the second; a brace na
 passes by, leave it. What just lies on a part is not listed, nor what only stands beside a wall, the ground beside a post or a wall
 without a `thickness`.
 
-`gaps_with_braces` is the room that each state leaves: every gap between two neighbouring posts with a brace in it, how wide it is, the
+The room under the braces is what each state leaves: every gap between two neighbouring posts with a brace in it, how wide it is, the
 `least_height_m` anywhere on the way (near 0 where a brace starts at the ground, whatever the room under its middle), and the
 `walkable_width_m`, the widest stretch with 2 m to walk upright under braces and beams. A gap that a state does not list has no brace in
 it. It counts posts, beams, braces and the ground; walls, stairs and what is stored there are not looked at. A brace up to 0.3 m beside
 the posts is in their gap.
 
-It then says for each state between which numbers each figure lies, and at `best` (or the middle where none is given):
+A figure of a state in `--json`:
 
 ```text
 {"figure": "largest bending stress in beam-deck", "unit": "share of the assumed limit",
@@ -189,13 +219,13 @@ It then says for each state between which numbers each figure lies, and at `best
 - With up to twelve ranges all combinations of their ends are solved, unless that takes too long. Otherwise it is one range at a time,
   all low, all high, and the two that are likely the worst and the mildest: high loads with low assumptions, but a high `fixed_depth`, for a
   pile held deeper bends more, and the reverse. With a load up or a weight, high loads are also tried with all that goes
-  down low, at both ends of `fixed_depth`, and with all that goes up low. The ends of a figure may then lie further out than it says.
-  `runs` tells which it was. In rare cases a figure goes below its `low` between the ends of the ranges: a load on an overhang lifts the
+  down low, at both ends of `fixed_depth`, and with all that goes up low. The ends of a figure may then lie further out than it says,
+  and the states may come in another order in a combination that was not tried. `runs` tells which it was. In rare cases a figure goes below its `low` between the ends of the ranges: a load on an overhang lifts the
   span behind it, which bends least under one of middling size.
 - The figures are the largest movement sideways and down of the posts and beams, not of the braces, which sag and slip in their bolts where
   the house does not move; the largest sideways of each stiff floor, for the most may be that of a porch beam; the largest bending stress
   for each kind of part, braces too, and each element as a share of `bending_limit` (above 1 the assumed load goes past the assumed limit,
-  and `warnings` names every such part of a state, for it may break while the figures count on it),
+  and `past_a_limit` names every such part of a state, for it may break while the figures count on it),
   the largest force along a brace, the largest push along a post, the same along a post and a brace as a share of what buckles it, the
   largest pull on a support and, where the study has a weight, that of all parts. The largest pull and the largest sideways force where a
   part only rests say how hard something must be held down or kept from sliding there: the model holds it, and the house may not. The
@@ -210,11 +240,8 @@ It then says for each state between which numbers each figure lies, and at `best
 - What buckles a post is the same load with twice its whole length as L, from where it is held (a pile at `fixed_depth`) to its top, as
   if it were cast in there and its top free to sway. A brace on one side does not keep it from buckling the other way, so no brace
   shortens L. Where braces or a stiff floor do hold the top both ways the post carries four to eight times as much, and a post that
-  stands loose on a footing has these alone to keep it upright. Past 1 `warnings` names the worst post or brace, for the model lets it
-  carry on.
-- `ranking` has the order of the states for each figure, smallest first, `=` for less than 1% apart, and in how many runs. More than
-  one order means that the guesses decide it: `when`, where all combinations were solved, names the ends that go with each. That is what to
-  measure first.
+  stands loose on a footing has these alone to keep it upright. Past 1 `past_a_limit` names the worst post or brace, for the model lets
+  it carry on.
 - `measure_first`, in a study with too many ranges for that, lists the assumptions by how much each alone changes the sway, the bending of
   the piles and posts and the pull where a part only rests: 0.7 means that between its `low` and its `high` the figure changes by 70% of
   what it is at `best`, in the state where that is most. What changes none of them by 1% is left out. The loads, the wind and the water
@@ -223,8 +250,7 @@ It then says for each state between which numbers each figure lies, and at `best
   study only: how thick the piles are and where the braces go counts as exact, for a study does not read the `tol` of
   a [measurement](spec-format.md#evidence-and-measurements) yet, and [this table](measuring-supports.md#what-matters-most) says how much
   that matters.
-- `no_figures_because` says why a state has none: all that is `missing` or in `doubts` in its [frame](outputs.md#frame) first, but for the
-  `base` of a pile. A state that a small push, a twist or a load down would move far at the `best` numbers has none either, whatever its
+- A state has no figures for all that is `missing` or in `doubts` in its [frame](outputs.md#frame), but for the `base` of a pile. A state that a small push, a twist or a load down would move far at the `best` numbers has none either, whatever its
   loads: nothing holds it. It names the part that goes farthest, and a floor that would hold it if it were in `stiff_floors`. One that
   the loads move more than half a metre keeps its figures, and `warnings` says in how many runs: it moves far too much there, and by how
   much these sums cannot say.
@@ -234,10 +260,6 @@ It then says for each state between which numbers each figure lies, and at `best
   have forgotten a link.
 - `--verify` solves the first run and the two at the ends with OpenSees too, and refuses if the two differ by more than 0.1%. It needs
   `.venv/bin/pip install openseespy==3.8.0.0`, once. `solved_with` and `checked_with` name the programs and their versions.
-- `--cases` adds `by_case`: for each figure but those of single parts, and for each of `cases`, the low, best and high number of every
-  state side by side, in the unit that `figures` has. So you see which bracing does best while the wind blows one way, and what happens
-  when it turns: `"by_case": {"largest bending stress in a pile": {"wind toward 45 deg": {"as-built": [0.42, 0.98, 2.24], "knees": [0.3,
-  0.73, 1.92]}, ...`. The answer is one long line then.
 - `--members` gives each part at the `best` numbers instead, for a 3D viewer: `parts` with their two ends in metres (z up, as in the
   frame), and for each of `cases` how far each end `moved`, to a ten-thousandth of a millimetre, its stress from `bending` and `along` the
   part in Pa, and which rods are `slack`.

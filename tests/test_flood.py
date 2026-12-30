@@ -202,7 +202,8 @@ class Study(BoxCase):
         for waves, seen in (("none", 0), ("breaking", 1.2 * (1 + 0.7 * 0.78) - 1.3)):
             house = self.house(WATER.format("1.2 m", waves))
             edit(house, "heights: [-2.5 m, -0.2 m]", "heights: [-1.2 m, -0.2 m]")
-            force = self.figure(self.answer(house)[0], "largest push of the water on all braces")["high"]
+            rows = self.answer(house)[0]["states"]["as-built"]["figures"]  # what is 0 throughout is not told
+            force = max((row["high"] for row in rows if row["figure"] == "largest push of the water on all braces"), default=0)
             self.assertAlmostEqual(force, SALT * G * 1.2 / 4 * 0.1 * math.hypot(4, 1) * seen / 1e3, delta=0.003)
 
     def test_a_study_without_waves_speaks_of_none(self):
@@ -221,7 +222,7 @@ class Study(BoxCase):
     def test_a_brace_that_water_breaks_is_named(self):
         house = self.house(WATER.format("1.4 m", "breaking"))
         edit(house, "width: 0.1 m, depth: 0.05 m", "width: 0.03 m, depth: 0.2 m")
-        said = " ".join(self.answer(house)[0]["warnings"])
+        said = " ".join(self.answer(house)[0]["past_a_limit"]) + " "
         self.assertRegex(said, r"as-built: bent past the assumed limit, where it may break, .*: brace-1 \(up to [0-9.]+ times\) ")
 
     def test_what_is_missing_is_named(self):
