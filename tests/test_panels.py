@@ -171,6 +171,11 @@ class Show(PanelCase):
         self.assertEqual(self.shown("dev-saw"), ["turn off at: no breaker known"])
         self.assertEqual(self.shown("dev-fan"), ["turn off at: cir-20 (unknown slot of an unknown panel)"])
 
+    def test_a_generator_is_not_to_be_turned_off_because_of_itself(self):
+        self.more("devices", "id: dev-gen, room: rm-office")
+        self.office("fed_from: cir-office", "fed_from: cir-office, also_fed_by: [dev-gen]")
+        self.assertEqual(self.shown("dev-gen"), ["turn off at: no breaker known"])
+
     def test_a_breaker_further_up_that_nobody_wrote_down_is_named_unknown(self):
         for feeder, known in (("pnl-main", "pnl-main"), ("cir-ofice", "an unknown panel"), ("[cir-office]", "an unknown panel"), ("dev-printer", "an unknown panel")):
             with self.subTest(feeder), self.edited("systems.yml", "fed_from: cir-office", f"fed_from: {feeder}"):
