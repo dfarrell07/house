@@ -109,7 +109,7 @@ def _still_live(root, items, up, on, neutrals):
     dead, too, unknown = set(reach(on, root)), {}, []
     for eid in [e for e in up if _others(items[e][1])]:
         kind, item, *_ = items[eid]
-        for other in [*(up[eid] if eid != root else []), *_others(item)]:
+        for other in [*(up[eid] if eid != root else []), *(e for e in _others(item) if e != root)]:
             own = kind == "panels" and (items[other][0] not in WIRED or eid in reach(up, other))  # power that does not come through `root`
             if (eid in dead and (own or other not in dead) or own and other in dead) and _together(eid, other, items):
                 too.setdefault(other, f"it also feeds {eid}")
