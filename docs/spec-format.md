@@ -87,7 +87,7 @@ invent a key.
 A size is text, `<number> <unit>`, of the dimension its field has: `height: 8 ft`, `breaker: 20 A`, `diameter: 1 1/2 in`. It is
 one number and one unit: 6 ft 8 in is `80 in`, and a decimal has a point (`2.4 m`). It stays as written and is converted exactly.
 A negative value is refused unless the schema allows one. The units are `mm`, `cm`, `m`, `in` and `ft`; `m2` and `ft2`; `deg`;
-`A`; `V`; `W` and `kW`; `L/min` and `gpm`. A [study](spec-studies.md) has units of force and pressure too.
+`A`; `V`; `W` and `kW`; `L/min` and `gpm`. A [study](spec-studies.md) has units of its own too.
 
 ## Free keys
 

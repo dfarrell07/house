@@ -26,6 +26,8 @@ from . import (
     states,
     studies,
     unmeasured,
+    units,
+    wind,
     words,
 )
 
@@ -162,6 +164,19 @@ def _study(house, kinds, args, root):
     return 0
 
 
+def _wind(house, kinds, args, root):
+    """The wind on a house or a future state of it, whose spec passes its checks."""
+    sealed = _sealed_fields(policy.load(root / "policy.toml"))
+    if problems := spec.validate_house(house, kinds, sealed):
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    if min(speeds := [float(units.to_si(speed, "speed")) for speed in args.speed]) <= 0:
+        raise wind.WindError("a speed is above 0")
+    view = states.derived_house(house, kinds, sealed, args.state)
+    sys.stdout.write(wind.render(query.plain_index(view, kinds), speeds, args.terrain, query.plain_index(house, kinds)))
+    return 0
+
+
 def _refused(e):
     print(f"error: {e}", file=sys.stderr)
     return 1
@@ -175,6 +190,8 @@ def run_query(args, root=ROOT):
             return _write(house, kinds, args, root)
         if args.cmd == "study":
             return _study(house, kinds, args, root)
+        if args.cmd == "wind":
+            return _wind(house, kinds, args, root)
         if args.cmd == "show":
             lines = [query.show(house, kinds, args.id)]
         elif args.cmd == "refs":
@@ -267,6 +284,12 @@ def main(argv=None):
     c.add_argument("--study", required=True, help="the name of a file in studies/, without .yml")
     c.add_argument("--members", action="store_true", help="how each part moves and bends under the best numbers, for a 3D viewer")
     c.add_argument("--verify", action="store_true", help="solve a part of the runs with OpenSees too, and refuse if the two differ")
+    c = command("wind", "what a study makes of a wind on a house on posts: on the whole and on each part, to check it by")
+    c.add_argument("--state")
+    c.add_argument("--speed", required=True, nargs="+", metavar="SPEED",
+                   help="a 3 s gust 10 m above open flat ground, such as '50 m/s' or '130 mph': one, or from the lowest to the "
+                        "highest; not the 1-minute mean of a forecast")
+    c.add_argument("--terrain", required=True, choices=wind.TERRAIN, help="what the wind comes over to the house")
     inventory.add_parser(sub)
     command("words", "the untracked private-word list: create it, or screen files and history", run=run_words).add_argument(
         "action", choices=("init", "check"))

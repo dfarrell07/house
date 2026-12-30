@@ -13,6 +13,7 @@ What the tools make of the spec of a house ([spec-format.md](spec-format.md)): d
 | `make ifc [OUT=file.ifc]` | a building model for architects' programs, likewise |
 | `.venv/bin/python -m tools.house frame --house <id>` | the posts, beams and braces as a [frame](#frame) to work out forces with |
 | `.venv/bin/python -m tools.house study --house <id> --study <name>` | how states compare under assumed loads: a [study](spec-studies.md) |
+| `.venv/bin/python -m tools.house wind --house <id> --speed "50 m/s" --terrain sea` | what a study makes of a [wind](#wind) on a house on posts |
 
 They have this in common:
 
@@ -256,3 +257,76 @@ that stands for the fastening; where the `offset` is 0, tie the two nodes to eac
 also let the soil along it give. Then add the loads. Solve it for a range of what is not known, not once, and with a second program too.
 A [study](spec-studies.md) does all this, except that the soil along a pile does not give: it holds the pile as if cast in, at a depth that
 the study assumes.
+
+## Wind
+
+What a [study](spec-studies.md#wind) with a `wind` in it works out for a house on posts or piles, printed to check it by: for each of the
+four ways the sideways force, the lift and the tipping of the whole house, then each outer wall, roof, raised floor, post and brace with
+its force, its coefficient and the table that this comes from. An estimate to discuss with a structural engineer, never proof that a
+support is safe.
+
+```text
+.venv/bin/python -m tools.house wind --house example --speed "45 m/s" "60 m/s" --terrain sea
+```
+
+- `--speed` is one 3 second gust 10 m above open flat ground, or the lowest and the highest; `--terrain` is what the wind comes over:
+  `sea`, `open` or `suburban`. `--state` is a future state. None of it is a compass bearing, a place or a height of the site.
+- Ways are named by where the wind blows to on the plan: 0 deg to the right, 90 deg down the page. They are square to the longest outer
+  wall, and heights count from the lowest `ground` beside a post. In a study both are those of its first state, here those of the house as
+  built, so that states differ by their wind alone. The tipping is about the middle of the outer walls, above 0 when it lifts the side
+  that the wind comes from.
+- A range goes over the speeds and the coefficients, with those that a study takes together (`wind_sideways` and `wind_lift`) taken
+  together here too. A wall along the wind gets no force and no line.
+- A raised floor is open below where beams carry it to posts with the `ground` beside them and no room of a lower level is under it. One
+  on walls or on another floor is inside. Clear of the ground by less than a third of the height of the house, its numbers shrink in
+  proportion, down to 0 on the ground.
+- `INCOMPLETE` names what has no figures, or too few, and why: a roof steeper than 30 deg or without its `eaves`, one that reaches more
+  than 1 m past the rooms under it, as over a porch, or covers a part of a room only, a gable end above the `height` of a wall that has no
+  `up_to`, a side or two without a wall, by the walls that face each other and by how wide the rooms of the level are, a house without a roof, a floor with a room under a part of it, a post without
+  a `ground`. An open deck is no lack: its posts and braces count, its boards do not.
+
+Where the numbers come from. Those marked as read at a second place were not checked in the standard itself:
+
+- The pressure is 0.613 K V2 in Pa for V in m/s, as in ASCE 7-16 with its factors for direction and hills at 1. K is the gust pressure at
+  the top of the house over that 10 m above open flat ground, by EN 1991-1-4:2005 (Eurocode 1, wind actions) 4.3 to 4.5, read at
+  <https://structuraldynamics.ulb.be/DOS/en.1991.1.4.2005.pdf>, as if its peak were a 3 s gust.
+- A 3 s gust over open ground is 1.03 to 1.12 times the 1-minute mean over open water of a hurricane category: table 1 of
+  <https://www3.nd.edu/~nathaz/journals/(2007)RelationbetweenSaffir-SimpsonHurricaneScaleWindSpeeds.pdf>.
+- Walls: that Eurocode, table 7.1, for the whole windward and leeward face by height over depth along the wind. By 7.2.2(3) the two
+  together take 0.85 of their sum, for the two are not at their worst at one time. That is the least here, and the whole sum the most.
+- Roofs away from their edges: tables 7.2 (flat, zones H and I), 7.3a and b (shed) and 7.4a and b (gable, zones H, I and J), between
+  the rows of 5, 15 and 30 deg. Table 7.4a was read in worked examples only:
+  <https://skyciv.com/docs/tech-notes/loading/en-1991-1-4-wind-load-calculation-example/> and
+  <https://structuralbasics.com/how-to-calculate-the-wind-load-of-a-pitched-roof/>.
+- Under a floor: from -1.10, the mean measured under a floor 2.15 to 5.2 m up in the wind that is worst for it (Abdelfatah et al.,
+  Engineering Structures 257 (2022), table 5, <https://par.nsf.gov/servlets/purl/10394294>), to the +0.8 of AS/NZS 1170.2, which that
+  paper quotes as +0.8 and -0.6. The -1.10 goes with the gust at the floor and so reads high with that at the roof. That both shrink
+  below a third of the height is clause 5.4.1 of AS/NZS 1170.2 for its own two numbers, read only as quoted at
+  <https://www.eng-tips.com/threads/wind-load-underside-of-elevated-buildings-bs-en-1991-1-4.515613>; for the -1.10 it is a guess.
+- Posts and braces: 2.0 for sharp-edged sections (that Eurocode, 7.7, note 1); for a round one from 0.7 to 2.0, a guess.
+- In the US an engineer will use ASCE 7-22, whose section 27.3.1.1 is for elevated buildings within limits of shape and otherwise has the
+  house counted as closed below. Nothing here follows it. Its changes in short:
+  <https://www.floridabuilding.org/fbc/thecode/2023_Code_Development/2023_Code_Resources/ASCE-7-22_Wind_Loads_Fact_Sheet.pdf>
+
+What it simplifies:
+
+- One pressure for the whole house, that of the gust at its highest point. For posts and braces under the floor of a house of one storey
+  that is a fifth (`suburban`) to a half (`open`) too much.
+- A wall at an angle counts by what the wind sees of it, front or back, and a roof plane by the quarter that it faces, one at 45 deg as
+  front or back. Every wing is taken as if it stood alone, and no post or brace in the lee of another: nothing shelters or funnels.
+- A hip roof counts as a gable roof of its pitch, and each `shed` as a roof that stands alone, also where it is one plane of a larger
+  roof. A post or a brace is as wide as its wider side.
+- A slope that the wind blows up goes from its least to its most push together with the walls, all other roofs and the floors from their
+  least to their most lift. So it is pressed while the one behind it is sucked at, but not sucked at while the walls get the most.
+- The tipping reads low: a roof or a floor has one number all over, though its windward edge is sucked at hardest.
+
+What it does not cover:
+
+- A wind along a diagonal of the house. It loads the piles at one corner more than any wind square to it, and bends square piles both ways
+  at once: by about a third more in a trial on an invented house without braces, with two winds square to it at 0.75 each, as in ASCE 7.
+- The edges and corners of walls, roofs and raised floors, where suction is several times stronger on a small area and tears off
+  cladding first (for floors: Kim et al., Engineering Structures 221 (2020), <https://par.nsf.gov/servlets/purl/10206042>).
+- The underside of eaves, porch roofs and decks, the edge of the floor, railings, stairs, beams and joists.
+- The force across the wind, which pulls the two sides of a house apart, the pressure inside, which lifts the roof as much as it presses on
+  the floor, slopes of the ground that speed the wind up, and gusts that shake the house.
+- What the wind throws, waves and water, and whether anything is strong enough.
