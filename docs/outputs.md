@@ -329,4 +329,48 @@ What it does not cover:
 - The underside of eaves, porch roofs and decks, the edge of the floor, railings, stairs, beams and joists.
 - The force across the wind, which pulls the two sides of a house apart, the pressure inside, which lifts the roof as much as it presses on
   the floor, slopes of the ground that speed the wind up, and gusts that shake the house.
-- What the wind throws, waves and water, and whether anything is strong enough.
+- What the wind throws, and whether anything is strong enough.
+
+## Water around the piles
+
+What a [study](spec-studies.md#water-around-the-piles) with `water` in it counts. An estimate to discuss with a structural engineer, never
+proof that a support is safe. With d the depth of the still water in metres, g 9.81 m/s2 and salt water of 1025 kg/m3 (64 lb/ft3):
+
+- The speed is from d in a second to half of sqrt(g d), or to d in a second where that is more. The half is from the supplement of 2023
+  to the US standard for loads, ASCE 7-22. FEMA 55 and P-550 have the whole sqrt(g d) as their upper bound and ask for it near the shore:
+  that is twice the speed and four times the push of the current, so braces low in the water would catch four times what is shown.
+- The current pushes on what is under water with 1/2 Cd rho V2 A, A as wide as the wider side and as long as the water sees it (P-550,
+  3.5). Cd is 2.0, or 1.2 for what is round. The sources have these for piles; that they do for a brace is a guess.
+- A breaking wave is 0.78 d high, by the depth beside each post, and hits it with 1/2 Cdb rho g D H2 at the height of the still water
+  (P-550, 3.4.1). Cdb is 1.75 for a round post, and 2.25 for a square one, with D 1.4 times its width: cornerwise it is so wide.
+- All posts are hit at once, and there the wave takes the place of the current. So has it FEMA 55 of 2000 for its V zone, table 11.6.
+  Its edition of 2011, table 8-5, has the wave on the front row alone and the current on the others, which is less; the supplement adds
+  the current to the wave, by these numbers about a quarter more on a post.
+- 0.7 of the height of the wave is above the still water, so that crests reach 1.55 d (P-550, chapter 3). The current pushes on braces up to
+  there: a guess, for no source has braces. The foot, 0.3 m, that a beam should be above the crests is that of the US code for houses:
+  <https://www.fema.gov/sites/default/files/2020-07/i_code_summary_flood_changes_2015.pdf>.
+- Scour is twice the diameter of a pile, or the diagonal of a square one, in FEMA 55, and 3 to 4 times in the advice of P-550, 3.7.
+
+Where these were read:
+
+- FEMA 55 of 2000, chapter 11, in a reprint: <https://pdhonline.com/courses/s194/vol2_ch11%20r.pdf>. Its example, a square pile of 8 in in
+  4.6 ft of water, gives 12.2 ft/s, 909 lb of current and 625 lb of wave. The edition of 2011, volume II, chapter 8, has the 1.4 and gives
+  868 lb of wave for the same pile:
+  <https://www.cedengineering.com/userfiles/S05-013%20-%20Coastal%20Construction%20-%20Determining%20Site-Specific%20Loads%20-%20US.pdf>.
+  The formulas here give these numbers at that speed.
+- FEMA P-550: <https://www.fema.gov/sites/default/files/documents/fema_p550-recommended-residential-construction-coastal-areas.pdf>.
+- The supplement could not be read itself, only what is said of it:
+  <https://www.structuremag.org/article/major-changes-to-asce-7-22-flood-loads/> and
+  <https://iccsafe.org/wp-content/uploads/is_stm/2023_02_28_ASCE-7-22-Ch5-Flood-Loads-proposed-changes-Dr-Cox.pdf>.
+
+What it does not cover:
+
+- Water that reaches the beams or the floor, on walls below them, whether or not these are made to break away, and on stairs and tanks.
+- What floats: a log that hits a pile or a brace, and what catches on braces and dams the water up. The sources are far apart on a log of
+  1000 lb: 758 lb (3.4 kN) at 12.2 ft/s in the example of FEMA 55 of 2000, some 75 kN at 4 m/s by P-550, 3.6. The supplement asks for no
+  such load on a house for one or two families, which is no proof that none comes.
+- The blow of a wave that breaks on a brace: it gets the push of the current alone.
+- Sand that the storm takes from the whole beach. The water keeps its height, so it is deeper there by as much, and the piles are freer.
+  Added to `scour` alone it leaves the waves too small; added to the depth too it also lifts the surface, which reads high.
+  Also soil that yields or turns liquid, and a footing that is washed out.
+- The lift of the water on what is in it, posts in the lee of others, and whether anything is strong enough.

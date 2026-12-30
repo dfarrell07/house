@@ -100,7 +100,7 @@ class Examples(HouseCase):
     def test_the_example_of_a_study_is_that_of_the_example_house(self):
         (shown, weighed), path = blocks("assumptions"), self.house / "studies" / "deck-post.yml"
         self.assertEqual(yaml.safe_load(shown), yaml.safe_load(path.read_text()))
-        for more in (weighed.removeprefix("assumptions:\n"), blocks("loads")[-1] + shown[shown.index("stiff_floors:"):]):
+        for more in (weighed.removeprefix("assumptions:\n"), *(text + shown[shown.index("stiff_floors:"):] for text in blocks("loads")[-2:])):
             path.write_text(shown[:shown.index("loads:")] + more)
             self.assertEqual(studies.validate_studies(self.house, KINDS, SEALED), [])
 

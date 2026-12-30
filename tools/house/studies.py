@@ -10,7 +10,7 @@ from bisect import bisect
 from itertools import accumulate, pairwise, product
 from pathlib import Path
 
-from . import frame, geometry, quantities, query, solve, spec, states, supports, units, wind
+from . import flood, frame, geometry, quantities, query, solve, spec, states, supports, units, wind
 from .frame import dot, less
 from .links import reach
 from .redact import shown_id, shown_name
@@ -22,10 +22,12 @@ ASSUMED = {  # name -> the dimension and the ends of what makes sense
     "joint_stiffness": {"dim": "stiffness", "min": "1 kN/m", "max": "1000 kN/mm"},
     "fixed_depth": {"dim": "length", "min": "1 cm", "max": "30 m"},
     "density": {"dim": "density", "min": "1 kg/m3", "max": "30000 kg/m3"},
+    "scour": {"dim": "length", "min": "0 m", "max": "10 m"},
 }
 BY = {"stiffness": ["materials"], "bending_limit": ["materials"], "density": ["materials", "of"]}  # what else an assumption names, by one
 FORCE, PRESSURE = {"dim": "force", "min": "0 kN", "max": "100000 kN"}, {"dim": "pressure", "min": "0 kPa", "max": "1000 kPa"}
-SPEED = {"dim": "speed", "min": "1 m/s", "max": "150 m/s"}
+SPEED, DEPTH = {"dim": "speed", "min": "1 m/s", "max": "150 m/s"}, {"dim": "length", "min": "1 cm", "max": "9 m"}
+OWN = {"wind": "terrain", "water": "waves"}  # what else such a load needs, and no other has
 SOLID = ("slabs", "walls", "roofs")
 TEXT, RANGE = {"type": "text"}, dict.fromkeys(("low", "high", "best", "source"), {"type": "text"})
 SCHEMA = {"required": ["states", "assumptions", "loads"], "fields": {
@@ -33,7 +35,8 @@ SCHEMA = {"required": ["states", "assumptions", "loads"], "fields": {
     "assumptions": {"many": True, "items": {"required": ["name", "low", "high", "source"], "fields": {
         "name": {"enum": list(ASSUMED)}, "materials": {"type": "text", "many": True}, "of": {"ref": "*", "many": True}, **RANGE}}},
     "loads": {"many": True, "items": {"required": ["kind"], "fields": {
-        "name": TEXT, "kind": {"enum": ["down", "up", "push", "weight", "wind"]}, "terrain": {"enum": list(wind.TERRAIN)},
+        "name": TEXT, "kind": {"enum": ["down", "up", "push", "weight", "wind", "water"]}, "terrain": {"enum": list(wind.TERRAIN)},
+        "waves": {"enum": list(flood.WAVES)},
         "on": {"ref": "*"}, "case": {"type": "text", "many": True}, "toward": {"dim": "angle", "max": "360 deg", "many": True}, **RANGE}}},
     "stiff_floors": {"many": True, "items": {"required": ["on", "source"], "fields": {"on": {"ref": "slab"}, "source": TEXT}}}}}
 MOST = {"states": 10, "assumptions": 20, "loads": 20, "stiff_floors": 20, "toward": 36, "case": 20}
@@ -43,7 +46,7 @@ STRIPS, STEPS = 1000, 12  # a load is laid out in this many strips along the bea
 NEAREST = 5_000_000  # but looks at no more than about this many beams in all, a second or two
 TURNS = 1e-4  # m2: what a place takes of a moment as a turn, next to what it takes as a force
 AGREE = 1e-3  # how far the second program may differ
-G = 9.80665  # N/kg
+CLOSE_M = 0.3  # a foot above the crests is what the International Residential Code, R322.3.2, asks of the lowest beam
 UNNAMED_M = 0.005  # layers, each rounded by its maker, may add up to this much less than what they make
 
 USE = "Under assumed numbers: an estimate to discuss with a structural engineer, never proof that a support is safe."
@@ -89,6 +92,17 @@ BLOWN = ("the wind has one pressure for the whole house and a coefficient for ea
          "to the most push together, wind_lift all other roofs and the floors from the least to the most lift",
          "the wind on a wall or a roof acts at its middle: sideways it comes down as a push does, up or down as such a load, and what that "
          "leaves over tips the house; on a post or a brace it lies evenly, on a rod or cable at the places where it is fastened")
+UNWADED = ("water on walls below the floor, such as those of a store under the house, and on the beams and the floor: a state in which it "
+           "reaches these two gets no figures",
+           "what floats in the water, such as a log that hits a pile or a brace, or what catches on the braces and dams the water up",
+           "the blow of a wave that breaks on a brace, which gets the current alone, and the lift of water under what is in it",
+           "soil that yields or turns liquid, sand that goes from the whole beach, and a footing that is washed out")
+WADED = ("water has one level and one speed for all posts and braces (docs/outputs.md, Water around the piles): water_speed goes from the "
+         "least to the most for its depth, and none stands in the lee of another",
+         "a breaking wave hits all posts at once, at the height of the still water, in place of the current, which pushes on the braces up "
+         "to the crests",
+         "scour lowers the ground that holds every pile alike, in every case, and fixed_depth counts from there; the water is as deep as "
+         "without it")
 EVERY = ("every combination of the low and the high ends. In rare cases a figure goes below its `low` between them: a load on an overhang "
          "lifts the span behind it, which bends least under one of middling size")
 NOT_EVERY = ("one range at a time at its low and its high end with the others at best, all low, all high, and high loads with low "
@@ -118,8 +132,8 @@ def _dimension(row):
     floor."""
     if "kind" not in row:
         return ASSUMED[row["name"]]
-    if row["kind"] == "wind":
-        return SPEED
+    if row["kind"] in OWN:
+        return SPEED if row["kind"] == "wind" else DEPTH
     try:
         pressed = units.parse(row["low"])[2] == "pressure"
     except units.UnitError:
@@ -154,10 +168,10 @@ def problems(path, kinds, sealed, present):
     check.item(doc, SCHEMA, "study", {"schema_version"})
     for n, row in enumerate(_rows(doc, "loads")):
         if row.get("kind") != "weight":
-            blows = row.get("kind") == "wind"
-            for key in sorted({"terrain" if blows else "on", "low", "high", "source"} - row.keys()):
+            own = OWN.get(row.get("kind"), "on")
+            for key in sorted({own, "low", "high", "source"} - row.keys()):
                 check.err(spec.at(path, row), f"study.loads[{n}]", f"missing required field {key!r}")
-            for key in {"on", "toward"} & row.keys() if blows else {"terrain"} & row.keys():
+            for key in sorted(({"on", *OWN.values()} - {own} | ({"toward"} if own == "terrain" else set())) & row.keys()):
                 check.err(spec.at(path, row, key), f"study.loads[{n}]", f"{key!r} does not go with this kind of load")
         elif any(key != "kind" and not key.startswith("x-") for key in row):
             check.err(spec.at(path, row), f"study.loads[{n}]", "a weight has nothing else: its numbers are the `density`")
@@ -178,8 +192,8 @@ def problems(path, kinds, sealed, present):
     laid = [row for row in [*doc["loads"], *doc.get("stiff_floors", [])] if "on" in row]
     if not laid:
         check.err(spec.at(path, doc, "loads"), "study.loads",
-                  "a weight or a wind is that of the parts that another load or a stiff floor is on and of all that is linked to these: "
-                  "name one")
+                  "a weight, a wind or water is that of the parts that another load or a stiff floor is on and of all that is linked to "
+                  "these: name one")
     for row in laid:
         if gone := [s for s, view in views.items() if view is not None and row["on"] not in view]:
             check.err(spec.at(path, row, "on"), "study", f"{shown_id(row['on'])} is not there in {', '.join(map(shown_name, gone))}")
@@ -209,14 +223,14 @@ def _entry(check, row, label):
     if [eid for eid in row.get("of", []) if check.elements[eid][0] not in SOLID]:
         check.err(where, label, "is `of` slabs, walls and roofs; all else has a `material`")
     if "kind" in row:
-        if (row["kind"] == "push") != bool(row.get("toward")):
-            check.err(where, label,
-                      "a push goes `toward` some directions, 0 deg to the right on the plan and 90 deg down it; a load down or up does not")
+        if (row["kind"] in ("push", "water")) != bool(row.get("toward")):
+            check.err(where, label, f"{'water' if row['kind'] == 'water' else 'a push'} goes `toward` some directions, 0 deg to the right "
+                                    "on the plan and 90 deg down it; a load down or up does not")
         elif len(_directions(row)) < len(row.get("toward", [])):
             check.err(where, label, "goes `toward` one direction twice: a thousandth of a degree is no difference")
         if "case" in row and not all(name.strip() for name in row["case"] or [""]):
             check.err(where, label, "`case` is empty: name one or more, or leave it out for a load that acts in every one")
-        if row.get("name", "").startswith((*ASSUMED, *wind.RANGES)):
+        if row.get("name", "").startswith((*ASSUMED, *wind.RANGES, flood.RANGE)):
             check.err(where, label, "has the `name` of an assumption: give it one of its own")
         if "on" in row and check.elements[row["on"]][0] not in (("slabs",) if _dimension(row) is PRESSURE else SOLID):
             check.err(where, label, "is `on` a slab, a wall or a roof; one for each area, such as 2 kPa, on a slab")
@@ -269,7 +283,7 @@ def _runs(labels, every, against=()):
     if every:
         return [best, *(dict(zip(labels, picked, strict=True)) for picked in product(("low", "high"), repeat=len(labels)))]
     # a pile held deeper bends more
-    helps = {label for label in labels if label.startswith(tuple(ASSUMED)) and not label.startswith(("fixed_depth", "density"))}
+    helps = {label for label in labels if label.startswith(tuple(ASSUMED)) and not label.startswith(("fixed_depth", "density", "scour"))}
     worst, mildest = ({label: one if label in helps else other for label in labels} for one, other in (("low", "high"), ("high", "low")))
     return [best, low, *({**best, label: end} for label in labels for end in ("low", "high")), worst, mildest,
             *({**worst, **dict.fromkeys(group, "low")} for group in against), high]
@@ -397,7 +411,7 @@ def _hung(model):
 class _State:
     """One state of the house: its frame, where each load comes down on it, and in `why` what stands in the way of figures."""
 
-    def __init__(self, house_dir, kinds, sealed, sid, doc, given, blows=None):
+    def __init__(self, house_dir, kinds, sealed, sid, doc, given, blows=None, bed=None):
         lying = {row["on"] for row in [*doc["loads"], *doc.get("stiff_floors", [])] if "on" in row}
         view = states.derived_house(house_dir, kinds, sealed, sid)
         whole, elements = frame.build(view, kinds), query.plain_index(view, kinds)
@@ -414,6 +428,9 @@ class _State:
         if self.weighs and not self.why:
             self._weigh(elements, given, on, carried)
             self.look += [f"the weight of {eid} is not counted: {why}" for eid, why in loose.items()]
+        self.bed, self.grounds, self.clear = bed, {}, None
+        if bed is not None and not self.why:
+            self._wade(elements, doc, given, {m["of"] for m in self.frame["members"] if m["kind"] == "beam"}.union(carried))
         lying |= self.solids.keys()
         covers = {eid: supports.covers(eid, elements) for eid in sorted(lying)}
         rings = {eid: [[(float(x), -float(y)) for x, y in ring] for ring in found] for eid, (found, *_) in covers.items()}
@@ -423,6 +440,7 @@ class _State:
             self.needs = {name if of is None else f"{name} of {of}" for name, of in solve.needs(self.frame)}
             self.needs |= {label for made_of in self.solids.values() for label, _ in made_of}
             self.needs |= {f"density of {m['material']}" for m in self.frame["members"]} if self.weighs else set()
+            self.needs |= {"scour"} if bed is not None and "fixed_depth" in self.needs else set()
         self.why += [f"the study gives no {label}" for label in sorted(self.needs - given.keys())]
         self.why += [f"{eid}: how high it is, which a push needs, is not known"
                      for eid in sorted({row["on"] for row in doc["loads"] if row["kind"] == "push"}) if None in covers[eid][1:]]
@@ -439,6 +457,25 @@ class _State:
                                for row in doc.get("stiff_floors", [])]
             except (solve.Unsolved, wind.WindError) as e:
                 self.why.append(str(e))
+
+    def _wade(self, elements, doc, given, above):
+        """Find the ground beside each post, and refuse water that reaches the lowest of what the posts carry."""
+        lows = [(low, eid) for eid in sorted(above) if (low := supports.covers(eid, elements)[1]) is not None and low > self.bed]
+        if not lows:
+            self.why.append("how high the lowest beam or floor is, which water needs, is not known")
+            return
+        low, eid = min(lows)
+        depth, waves = max(((given[label]["high"], row["waves"]) for label, row in _labels(doc) if row.get("kind") == "water"),
+                           key=lambda one: flood.crest(*one))
+        top, high = flood.crest(depth, waves), low - self.bed
+        self.clear = {"lowest": eid, "unit": "m", "above_the_ground": _short(high, 4), "above_the_water": _short(high - top, 4)}
+        if top >= high:
+            self.why.append(f"water {depth:.2f} m deep reaches {top:.2f} m above the ground{' with its waves' * (waves == 'breaking')}, "
+                            f"and {eid} is only {high:.2f} m above it: it hits the house itself, which is far worse than anything counted "
+                            f"here. That begins at a depth of {high / flood.crest(1.0, waves):.2f} m")
+        for eid in sorted({m["of"] for m in self.frame["members"] if m["kind"] not in ("beam", "brace")}):
+            ground = supports.ground_of(elements[eid][1], elements)  # on a slab on the ground it begins there
+            self.grounds[eid] = min(z for *_, z in supports.axes(eid, elements)[0]) if ground is None else ground
 
     def _blow(self, elements, model, blows, linked, loose):
         """Find what the wind does to the outside of this state from each way, where that comes down on the model as shares of 1, and in
@@ -484,7 +521,7 @@ class _State:
     def weight(self, model, given, run):
         """The weight of the parts in a run: node -> N, and bar -> N on each metre of it."""
         def of(label):
-            return G * given[label][run.get(label, "best")]
+            return flood.G * given[label][run.get(label, "best")]
 
         nodes, bars, rods = {}, {}, {}
         for bar in model.bars if self.weighs else ():
@@ -544,11 +581,12 @@ class _State:
         """The model with the numbers of a run; a range that is not in `run` has one number only."""
         now = {label: given[label][run.get(label, "best")] for label in self.needs}
         by = {label.split(" of ", 1)[1]: v for label, v in now.items() if label.startswith("stiffness of ")}
-        return solve.assemble(self.frame, by, now.get("joint_stiffness", 0.0), now.get("fixed_depth", 0.0), self.floors)
+        return solve.assemble(self.frame, by, now.get("joint_stiffness", 0.0), now.get("fixed_depth", 0.0), self.floors,
+                              now.get("scour", 0.0))
 
-    def loads(self, doc, given, run, toward, case=None, weight=({}, {})):
-        """The loads of a run that act in a case, with the pushes and winds that go `toward` this direction in degrees."""
-        nodes, bars = {}, {}
+    def loads(self, doc, given, run, toward, case=None, weight=({}, {}), model=None):
+        """The loads of a run that act in a case, with the pushes, winds and water that go `toward` this direction in degrees."""
+        nodes, bars, water, under = {}, {}, dict.fromkeys(("post", "brace"), 0.0) if self.bed is not None else {}, set()
 
         def put(to, name, *force):
             to[name] = tuple(a + b for a, b in zip(to.get(name, (0.0,) * len(force)), force, strict=True))
@@ -571,13 +609,31 @@ class _State:
         for to, sizes, turn in ((nodes, weight[0], (0.0,) * 3), (bars, weight[1], ())):
             for name, size in sizes.items():
                 put(to, name, 0.0, 0.0, -size, *turn)
-        for label, row in _labels(doc):
+
+        def wade(depth, waves):
+            """What hits between two nodes goes to both, by how near it is."""
+            way = math.cos(math.radians(toward)), -math.sin(math.radians(toward)), 0.0
+            surface, top = self.bed + depth, self.bed + flood.crest(depth, waves)
+            fast = flood.speed(depth, given[flood.RANGE][run.get(flood.RANGE, "best")])
+            under.update(bar.name for bar in model.bars if (model.at[bar.a][2] + model.at[bar.b][2]) / 2 < surface)
+            for bar, force, place in flood.forces(model.bars, model.at, self.grounds, surface, top, fast, way):
+                water["brace" if bar.kind == "brace" else "post"] += force
+                fastened = sorted(self.rods.get(bar.of, (bar.a, bar.b)), key=lambda name: model.at[name][2])
+                a, b = fastened[0], fastened[-1]
+                along = less(model.at[b], model.at[a])
+                part = dot(less(place, model.at[a]), along) / dot(along, along)
+                spread([force * v for v in way], {}, {a: 1 - part, b: part})
+
+        # water first: under it there is no wind
+        for label, row in sorted(_labels(doc), key=lambda one: one[1].get("kind") != "water"):
             if "kind" not in row or not _acts(row, case) or "toward" in row and toward not in _directions(row):
                 continue
             size = given[label][run.get(label, "best")] * (self.areas[row["on"]] if _dimension(row) is PRESSURE else 1.0)
             if row["kind"] == "push":
                 # clockwise as drawn, and the frame has y up
                 shove(row["on"], size * math.cos(math.radians(toward)), -size * math.sin(math.radians(toward)))
+            elif row["kind"] == "water":
+                wade(size, row["waves"])
             elif row["kind"] == "wind":
                 pressure = wind.pressure(self.high, row["terrain"], size)
                 for n, (_, _, which, _, (least, most)) in enumerate(self.blown[toward]):
@@ -585,10 +641,11 @@ class _State:
                     if n in self.push:
                         shove(n, x, -y, up)
                     elif n in self.down:
-                        spread((x, -y, up), *self.down[n])
+                        on_bars, on_nodes = self.down[n]
+                        spread((x, -y, up), {name: share for name, share in on_bars.items() if name not in under}, on_nodes)
             else:
                 spread((0.0, 0.0, size if row["kind"] == "up" else -size), *self.down[row["on"]])
-        return solve.Loads(nodes, bars)
+        return solve.Loads(nodes, bars, water)
 
 
 def _directions(row):
@@ -611,12 +668,12 @@ def _together(doc):
 
 
 def _cases(doc):
-    """What is solved -> (the name of its `case`, the direction of the pushes and the wind in it, None for the other loads alone)."""
+    """What is solved -> (the name of its `case`, the direction of the pushes, wind and water in it, None for the other loads alone)."""
     out = {}
     for name, rows in _together(doc).items():
         still = [kind for kind in ("weight", "down", "up") if any(row["kind"] == kind for row in rows)]
         for way in [*([None] if still else []), *sorted({way for row in rows for way in _directions(row)})]:
-            text = " and ".join([*still, *(f"{kind} toward {way:g} deg" for kind in ("push", "wind")
+            text = " and ".join([*still, *(f"{kind} toward {way:g} deg" for kind in ("push", "wind", "water")
                                            if any(row["kind"] == kind and way in _directions(row) for row in rows))])
             out[f"{name}: {text}" if name else text] = name, way
     return out
@@ -624,17 +681,26 @@ def _cases(doc):
 
 def _warnings(doc, held, results):
     """What an owner may not have meant, or not have seen among the figures."""
-    out, rest = [], "without a `case`: " if any("case" in row for row in doc["loads"]) else ""
+    broken, out, rest = BENDING.format("a brace"), [], "without a `case`: " if any("case" in row for row in doc["loads"]) else ""
     for name, rows in _together(doc).items():
         kinds = {row["kind"] for row in rows}
-        if "weight" not in kinds and (kinds & {"up", "wind"} or rest and "down" not in kinds):
+        if "weight" not in kinds and (kinds & {"up", "wind", "water"} or rest and "down" not in kinds):
             out.append(f"{f'{name}: ' if name else rest}the weight of the house (`kind: weight`) is not in it, so the pulls it gives are "
                        "too large, unless a load down stands for it")
+        if {*OWN} <= kinds and not set.intersection(*({*_directions(row)} for row in rows if row["kind"] in OWN)):
+            out.append("the wind and the water never go the same way, so that no case has both: give the water ways of the wind (`cases`)")
+    for eid, high in dict.fromkeys((state.clear["lowest"], state.clear["above_the_water"]) for state in held.values() if state.clear):
+        if 0 < high < CLOSE_M:
+            out.append(f"{eid} is only {high:.2f} m above the deepest water and its waves, and the US code for houses asks for "
+                       f"{CLOSE_M} m: a little more water than assumed hits the house itself")
     for s, found in results.items():
         for kind, figure in BUCKLING.items():
             if figure in found[0] and (row := _row(figure, [run[figure] for run in found]))["high"] > 1:
                 out.append(f"{s}: {row['element']} is pushed with up to {row['high']:.2g} times what buckles it, and the figures of this "
                            f"state count on it as if it held{': try braces that slender as `pulls_only`' if kind == 'brace' else ''}")
+        if WATER[0] in found[0] and (row := _row(broken, [run.get(broken, (0.0, None)) for run in found]))["high"] > 1:
+            out.append(f"{s}: {row['element']} bends up to {row['high']:.2g} times the assumed limit, so it would break, and the figures "
+                       "of this state count on it as if it held")
     if doc.get("stiff_floors") and any(m["kind"] == "brace" for state in held.values() for m in state.frame["members"]):
         out.append(BRACED)
     lacks = {f"{eid}: {why}" for state in held.values() if not state.why for eid, why in state.lacks.items()}
@@ -642,13 +708,18 @@ def _warnings(doc, held, results):
     return out + [f"{s}: {text}" for s, state in held.items() for text in state.look]
 
 
+def _buildings(doc, elements):
+    """Those that the loads and the stiff floors of a study are on."""
+    lying = {row["on"] for row in [*doc["loads"], *doc.get("stiff_floors", [])] if "on" in row}
+    return {elements[elements[eid][1]["level"]][1]["building"] for eid in lying}
+
+
 def _blowing(doc, elements):
     """The building that a wind blows on, the ground from which its height counts and the four ways that the building faces, as it is in the
     first state, or None; its ways become the directions of the wind, as those of a push."""
     if not (rows := [row for row in doc["loads"] if row["kind"] == "wind"]):
         return None
-    lying = {row["on"] for row in [*doc["loads"], *doc.get("stiff_floors", [])] if "on" in row}
-    if len(buildings := {elements[elements[eid][1]["level"]][1]["building"] for eid in lying}) > 1:
+    if len(buildings := _buildings(doc, elements)) > 1:
         raise StudyError(f"a wind blows on one building: make a study for each of {', '.join(sorted(buildings))}")
     if not (place := wind.place(elements).get(*buildings)):
         raise StudyError(f"a wind needs a measured outer wall of {', '.join(buildings)}, and a post with the `ground` beside it")
@@ -657,27 +728,43 @@ def _blowing(doc, elements):
     return *buildings, place[0][2], _directions(rows[0])
 
 
+def _bed(doc, elements):
+    """The lowest ground beside a post, from which the depth of water counts, as it is in the first state; None without water."""
+    if not any(row["kind"] == "water" for row in doc["loads"]):
+        return None
+    here = _buildings(doc, elements)
+    if not (grounds := [ground for _, item in query.of(elements, "posts") if elements[item["level"]][1]["building"] in here
+                        and (ground := supports.ground_of(item, elements)) is not None]):
+        raise StudyError("water needs a post with the `ground` beside it")
+    return min(grounds)
+
+
 def _said(doc):
     """`NOT_COVERED` and `METHOD` as they are true of a study."""
     kinds = {row["kind"] for row in doc["loads"]}
     left = [line.replace(", its suction and uplift", "") if "up" in kinds else line for line in NOT_COVERED]
     if "wind" in kinds:
         left[2:3] = UNBLOWN
+    if "water" in kinds:
+        left[:2] = UNWADED
     if "weight" in kinds:
         left[-1] = UNWEIGHED
-    return left, [*METHOD, *([WEIGHED] if "weight" in kinds else []), *(BLOWN if "wind" in kinds else [])]
+    more = ("weight", [WEIGHED]), ("wind", BLOWN), ("water", WADED)
+    return left, [*METHOD, *(line for kind, lines in more if kind in kinds for line in lines)]
 
 
 BRACED = "which braces come out best may hang on the `stiff_floors`, which hand a push on to all of them: run the study without these too"
 
 
-SIDEWAYS, SAG, FORCE_IN, PRESSED, PULL, HELD, SLIDE, WEIGHT, ASIDE = (
+SIDEWAYS, SAG, FORCE_IN, PRESSED, PULL, HELD, SLIDE, WEIGHT, ASIDE, *WATER = (
     "largest sideways movement", "largest movement down", "largest force along a brace", "largest push along a post",
     "largest pull at one place on a support", "largest pull at one place where a part only rests",
-    "largest sideways force at one place where a part only rests", "weight of all parts", "largest sum of the loads sideways")
+    "largest sideways force at one place where a part only rests", "weight of all parts", "largest sum of the loads sideways",
+    "largest push of the water on all posts", "largest push of the water on all braces")
 BENDING = "largest bending stress in {}"  # an element, or `a` with a kind
 BUCKLING = {kind: f"largest push along a {kind} against what buckles it" for kind in ("post", "brace")}
-UNIT = {SIDEWAYS: ("mm", 1e3), SAG: ("mm", 1e3), **dict.fromkeys((FORCE_IN, PRESSED, PULL, HELD, SLIDE, WEIGHT, ASIDE), ("kN", 1e-3)),
+UNIT = {SIDEWAYS: ("mm", 1e3), SAG: ("mm", 1e3),
+        **dict.fromkeys((FORCE_IN, PRESSED, PULL, HELD, SLIDE, WEIGHT, ASIDE, *WATER), ("kN", 1e-3)),
         **dict.fromkeys(BUCKLING.values(), ("share of the push that buckles it", 1.0))}
 SHARE = "share of the assumed limit"
 
@@ -731,10 +818,11 @@ def _figures(solved, loads):
 
 
 def _aside(model, loads):
-    """What all loads come to sideways: a state with more braces has more wind."""
+    """What all loads come to sideways, for a state with more braces has more wind and water, and the water on its posts and its braces."""
     long = {bar.name: math.dist(model.at[bar.a], model.at[bar.b]) for bar in model.bars}
     return {ASIDE: (math.hypot(*(sum(six[k] for six in loads.nodes.values()) + sum(f[k] * long[name] for name, f in loads.bars.items())
-                                 for k in (0, 1))), None)}
+                                 for k in (0, 1))), None),
+            **{figure: (push, None) for figure, push in zip(WATER, loads.water.values(), strict=False)}}
 
 
 def _shares(found, given, run):
@@ -783,9 +871,13 @@ def _solve(state, doc, given, run):
     out, model = {}, state.model(given, run)
     nodes, bars = weight = state.weight(model, given, run)
     for case, (name, toward) in _cases(doc).items():
-        loads = state.loads(doc, given, run, toward, name, weight)
+        loads = state.loads(doc, given, run, toward, name, weight, model)
         try:
-            out[case] = solve.settled(model, loads, solve.OWN), loads
+            out[case] = found = solve.settled(model, loads, solve.OWN, math.inf if loads.water else solve.FAR_M), loads
+            # a brace that water bends as far as this is what the study is to show; without one of the others nothing stands
+            stands = {node for bar in model.bars if loads.water and bar.kind != "brace" for node in (bar.a, bar.b)}
+            if not all(abs(v) <= solve.FAR_M for node in stands for v in found[0][1][node][:3]):
+                raise solve.Unsolved(solve.AWAY)
         except solve.Unsolved as e:
             ends = ", ".join(f"{label} at {end}" for label, end in run.items())
             raise solve.Unsolved(f"under {case}{f' with {ends}' if ends else ''}: {e}") from None
@@ -811,7 +903,8 @@ def _worked_out(state, doc, given, runs, second):
         if second and _solution(run) in map(_solution, (*runs[:2], runs[-1])):
             _verify(solved, second)
         for case, (solution, loads) in solved.items():
-            for key, (value, of) in (_figures(solution, loads) | (_aside(solution[0], loads) if state.blown else {})).items():
+            aside = _aside(solution[0], loads) if state.blown or state.bed is not None else {}
+            for key, (value, of) in (_figures(solution, loads) | aside).items():
                 if _more(value, most.get(key)):
                     most[key] = value, (of, case)
         found[_solution(run)] = most
@@ -856,10 +949,11 @@ def _listed(doc, given, used):
         out["loads" if "kind" in row else "assumptions"].append({
             "of": label, "unit": units.DIMENSIONS[dim], **{end: _short(v, 6) for end, v in given[label].items()}, "source": row["source"],
             **({"toward": _directions(row)} if "toward" in row else {}), **({"case": _named(row)} if "case" in row else {}),
-            **({"terrain": row["terrain"]} if "terrain" in row else {}),
+            **{key: row[key] for key in OWN.values() if key in row},
             **({} if label in used else {"used": False})})
-    out["assumptions"] += [{"of": label, "unit": "from its least to its most", **given[label], "source": 'docs/outputs.md "Wind"'}
-                           for label in wind.RANGES if label in used]
+    out["assumptions"] += [{"of": label, "unit": "from its least to its most", **given[label], "source": f'docs/outputs.md "{page}"'}
+                           for label, page in ((wind.RANGES[0], "Wind"), (wind.RANGES[1], "Wind"), (flood.RANGE, "Water around the piles"))
+                           if label in used]
     return {**out, "stiff_floors": [{"on": row["on"], "source": row["source"]} for row in doc.get("stiff_floors", [])]}
 
 
@@ -871,21 +965,23 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
         raise StudyError("\n".join(found))
     doc = spec.load_yaml(path)
     given = {label: _levels(row) for label, row in _labels(doc)}
-    blows = _blowing(doc, query.plain_index(states.derived_house(house_dir, kinds, sealed, doc["states"][0]), kinds))
-    given |= dict.fromkeys(wind.RANGES if blows else (), {"low": 0.0, "best": 0.5, "high": 1.0})
-    held = {s: _State(house_dir, kinds, sealed, s, doc, given, blows) for s in doc["states"]}
+    first = query.plain_index(states.derived_house(house_dir, kinds, sealed, doc["states"][0]), kinds)
+    blows, bed = _blowing(doc, first), _bed(doc, first)
+    ours = [*(wind.RANGES if blows else ()), *([flood.RANGE] if bed is not None else [])]
+    given |= dict.fromkeys(ours, {"low": 0.0, "best": 0.5, "high": 1.0})
+    held = {s: _State(house_dir, kinds, sealed, s, doc, given, blows, bed) for s in doc["states"]}
     lacks = [state.lacks.items() for state in held.values() if not state.why]
     for state in (state for state in held.values() if not state.why):  # only where all lack the same are they fair to compare
         state.why += [f"the wind on this is not counted, and in another state it is: {eid}: {why}"
                       for eid, why in sorted(state.lacks.items()) if not all((eid, why) in others for others in lacks)]
-    used = {label for state in held.values() if not state.why for label in state.needs} | {*(wind.RANGES if blows else ())}
+    used = {label for state in held.values() if not state.why for label in state.needs}.union(ours)
     used |= {label for label, row in _labels(doc) if "kind" in row}
     wide = {label: "up" if label == wind.RANGES[1] else label for label, v in given.items() if label in used and v["low"] != v["high"]}
     wide |= {label: row.get("kind") or row["name"] for label, row in _labels(doc) if label in wide}
     # a pile held less deep weighs less, but a push pulls harder at a deeper one
     groups = ("down", "density"), ("down", "density", "fixed_depth"), ("up",)
     against = dict.fromkeys(tuple(label for label, kind in wide.items() if kind in what)
-                            for what in groups if any(row["kind"] in ("up", "weight", "wind") for row in doc["loads"]))
+                            for what in groups if any(row["kind"] in ("up", "weight", *OWN) for row in doc["loads"]))
     against.pop((), None)
     size = sum(state.bars for state in held.values() if not state.why) * len(_cases(doc))
     for every in (True, False) if len(wide) <= ALL else (False,):
@@ -903,7 +999,9 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
             state.why.append(str(e))
     house = spec.load_yaml(Path(house_dir) / "house.yml")
     out = {"study_version": STUDY_VERSION, "house": {k: house.get(k) for k in ("id", "uuid", "name")}, "study": sid,
-           "name": doc.get("name"), "use": USE, **({"warnings": said} if (said := _warnings(doc, held, results)) else {}),
+           "name": doc.get("name"), "use": USE,
+           **({"above_the_water": {s: state.clear for s, state in held.items()}} if bed is not None else {}),
+           **({"warnings": said} if (said := _warnings(doc, held, results)) else {}),
            "touches_without_a_link": {s: state.touching for s, state in held.items()},
            **dict(zip(("not_covered", "method"), _said(doc), strict=True)), "solved_with": solve.OWN.name,
            "checked_with": second.name if second and results else None, **_listed(doc, given, used), "cases": list(_cases(doc)),
