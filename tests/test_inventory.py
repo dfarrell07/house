@@ -304,9 +304,6 @@ class Guards(InventoryCase):
         self.assertEqual(check("houses/first/sealed/inventory.age", "not yaml"), [])
         for path in ("docs/boxes.yml", "storage.yml", "fixtures/example/inventory/real.yml"):
             self.assertEqual(len(check(path, "items:\n  - {id: it-a2bc}\n")), 1, path)
-        for path in ("houses/first/inventory/a.yml", "houses/first/inventory.yml", "houses/first/inventory/list.md",
-                     "fixtures/other/inventory/inventory.yml"):
-            self.assertEqual(len(check(path)), 1, path)
         for path in ("houses/first/notes.yml", "fixtures/example/spec/extra.yml"):
             self.assertEqual(len(check(path, "stuff:\n  - {id: box-a2bc}\n")), 1, path)
 

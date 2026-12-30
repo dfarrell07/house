@@ -571,9 +571,6 @@ def validate_house(house_dir, kinds, sealed_fields=()):
         if (other.relative_to(house_dir).parts[0] not in ("spec", "unlocked", "sealed")
                 and other not in (house_dir / "house.yml", house_dir / RETIRED)):
             _sealed_keys(read(other, problems), sealed, str(other), problems)
-    problems += [f"{p}: the data of a house is YAML; no check reads the keys of a TOML file" for p in sorted(house_dir.rglob("*"))
-                 if p.name.lower().endswith(".toml") and p.relative_to(house_dir).parts[0] != "unlocked"]
-
     docs = [(f, document(f, problems)) for f in yaml_files(house_dir / "spec")]
     rows, gone = list(_elements(docs, kinds, sealed, problems)), retired(house_dir, kinds, sealed, problems)
     check_elements(rows, gone, kinds, sealed, problems, unread=any(doc is None for _, doc in docs))

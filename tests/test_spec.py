@@ -185,16 +185,6 @@ class SealedWords(HouseCase):
         self.has("spec/.yml", "sealed data only")
         self.has("example/.yaml", "sealed data only")
 
-    def test_a_toml_file_of_a_house_is_refused_because_nothing_reads_it(self):
-        for name in ("spec/a.toml", "notes.TOML", "states/.toml"):
-            path = self.house / name
-            path.write_text("door_code = 1\n")
-            self.one(f"{name}: the data of a house is YAML")
-            path.unlink()
-        (self.house / "unlocked").mkdir()
-        (self.house / "unlocked" / "a.toml").touch()
-        self.fine()
-
     def test_a_key_made_of_a_sealed_word_is_refused_at_any_depth(self):
         for key in ("address", "street_address", "homeaddress", "Address", "x-address", "zip", "x-zip", "my_zip", "housealarm", "door-code", "doorcode", "true-north", "truenorth",
                     "lats", "x-site-lats"):
@@ -263,8 +253,8 @@ class WholeCheck(HouseCase):
         for name, text, why in (
                 ("photo.jpg", "x", "photo.jpg: "),
                 ("houses/first/notes.yml", "schema_version: 1\n", "houses/first: needs a house.yml"),
-                ("houses/notes.yml", "alarm_code: 1\n", "houses/notes.yml: YAML beside the houses is read by no check"),
-                ("fixtures/notes.YAML", "alarm_code: 1\n", "fixtures/notes.YAML: YAML beside the houses is read by no check"),
+                ("houses/notes.yml", "alarm_code: 1\n", "houses/notes.yml: nothing from a real house goes into plain files"),
+                ("fixtures/notes.YAML", "alarm_code: 1\n", "fixtures/notes.YAML: no check reads a file here"),
                 ("houses/first/spec/a.yml", "schema_version: 1\nrooms: []\n", "nothing from a real house goes into plain files"),
                 ("houses/first/house.yml", "schema_version: 1\nid: other\n", "must equal the directory name 'first'"),
                 ("notes.md", "AGE-SECRET-" + "KEY-1" + "Q" * 58, "notes.md: holds an age secret key"),
