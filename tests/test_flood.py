@@ -41,6 +41,15 @@ class Formulas(unittest.TestCase):
         self.assertEqual(self.pile("rect", "breaking", fast, row=1), self.pile("rect", "none", fast))  # the most adds the current to the wave
         self.assertEqual(self.pile("rect", "breaking", fast, most=0.5, row=1)[0], self.pile("rect", "none", fast)[0] / 2)
 
+    def test_a_frame_without_a_post(self):
+        """A floor on beams between two walls: no post says where the ground is, and only a brace may be in the water."""
+        at = {"a": (0, 0, 0), "b": (0, 0, 2), "c": (4, 0, 2)}
+        beam, brace = (solve.Bar(kind, kind, 1, kind, "wood", False, *ends, ("rect", 0.1, 0.1), (0, 1, 0)) for kind, *ends in (
+            ("beam", "b", "c"), ("brace", "a", "b")))
+        ((bar, force, place),) = flood.forces([beam, brace], at, {}, 1.0, 1.0, 2.0, (1, 0, 0))
+        self.assertEqual((bar, place), (brace, [0, 0, 0.5]))
+        self.assertAlmostEqual(force, 2.0 / 2 * SALT * 2.0**2 * 0.1)
+
     def test_a_published_example(self):
         """FEMA 55, a square pile of 8 in in 4.6 ft of water: 909 lb of current at the whole sqrt(g d) of 12.2 ft/s, twice ours, and a wave of
         625 lb in the edition of 2000 (example in chapter 11), the least. That of 2011 (example 8.4) takes a square pile as 1.4 times as wide:

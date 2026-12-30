@@ -30,11 +30,12 @@ def forces(bars, at, grounds, surface, top, fast, way, most=1.0):
     Where breaking waves reach higher, up to `top`, one hits each post at the surface and the current pushes on the braces up to there; it
     does so on the middle of what is in it. `most` goes from 0, where the sources ask least of a post under such a wave, to 1: from a
     square one as wide as its side and no current to one as wide as its diagonal with the current too."""
+    lowest = min(grounds.values(), default=-math.inf)  # for a brace; without a post beside it nobody knows, and it is above the ground
     for bar in bars:
-        a, b, (shape, *size) = at[bar.a], at[bar.b], bar.section
-        wide, ground, share = max(size), grounds.get(bar.of, min(grounds.values())), 1.0
         if bar.kind == "beam":
             continue
+        a, b, (shape, *size) = at[bar.a], at[bar.b], bar.section
+        wide, ground, share = max(size), grounds.get(bar.of, lowest), 1.0
         if bar.kind != "brace" and top > surface:
             if max(a[2], ground) <= surface < b[2]:
                 high, wider = BREAKS * (surface - ground), 1.0 if shape == "round" else 1 + (CORNERWISE - 1) * most
