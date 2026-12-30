@@ -65,8 +65,8 @@ def _openings(found):
 
 def _walls(found):
     openings = {}
-    for _, _, wall, _, _, _, area, _ in _openings(found):
-        openings.setdefault(wall, []).append(area)
+    for row in _rows("openings", found):
+        openings.setdefault(row["wall"], []).append(row["area_m2"])
     for wid, w in _of_kind(found, "walls"):
         length, height = None, units.size(w, "height")
         cuts = sum(openings.get(wid, []), Fraction(0))
@@ -84,7 +84,8 @@ def _walls(found):
 
 def areas(found):
     """id -> the area of a wall less its openings, of a slab less its holes or of a roof along its slope, None where it is not known."""
-    return {row[0]: row[n] for rows, n in ((_walls, -1), (_slabs, -2), (_roofs, -1)) for row in rows(found)}
+    column = {"walls": "net_area_m2", "slabs": "area_m2", "roofs": "area_m2"}
+    return {row["id"]: row[column[table]] for table in column for row in _rows(table, found)}
 
 
 def _materials(found, ids):
@@ -162,16 +163,21 @@ TABLES = {
 }
 
 
-def render(house_dir, kinds, table):
+def _rows(table, found, *ids):
+    """The rows of a table, column -> value, but for the `status`."""
     rows, header = TABLES[table]
-    shown, place, found = query.shown(house_dir, kinds), header.index("status"), []
-    for status in {"", *shown.status.values()}:
+    return [dict(zip((column for column in header if column != "status"), row, strict=True)) for row in rows(found, *ids)]
+
+
+def render(house_dir, kinds, table):
+    header, shown, found = TABLES[table][1], query.shown(house_dir, kinds), []
+    for status, elements in ("", shown.after), ("new", shown.after), ("demolish", shown.before):
         ids = {e for e in shown.elements if shown.status.get(e, "") == status}
-        elements = shown.before if status == "demolish" else shown.after
-        some = rows(elements, ids) if table == "materials" else (row for row in rows(elements) if row[0] in ids)
-        found += [[*row[:place], status, *row[place:]] for row in some]
+        some = _rows(table, elements, ids) if table == "materials" else [row for row in _rows(table, elements) if row["id"] in ids]
+        found += [{**row, "status": status} for row in some]
     out = io.StringIO()
-    writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(header)
-    writer.writerows([_cell(v) for v in row] for row in sorted(found, key=lambda row: row[:place + 1]))
+    writer = csv.DictWriter(out, header, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows({column: _cell(v) for column, v in row.items()}
+                     for row in sorted(found, key=lambda row: [row[column] for column in header[:header.index("status") + 1]]))
     return out.getvalue()
