@@ -1,9 +1,8 @@
 # What a study works with: its frame, its wind and its water
 
-The frame that a [study](spec-studies.md) solves, the sources of the numbers that it takes for a `wind` and for `water`, what it
-simplifies, and what it does not cover: for whoever checks a study, solves the frame with another program, or changes
-`tools/house/wind.py` or `tools/house/flood.py`. Writing a study needs none of it. All of it is an estimate to discuss with a structural
-engineer, never proof that a support is safe.
+For whoever checks a [study](spec-studies.md), solves its frame with another program, or changes `tools/house/wind.py` or
+`tools/house/flood.py`; writing a study needs none of it. All of it is an estimate to discuss with a structural engineer, never proof that
+a support is safe.
 
 ## Frame
 
@@ -12,12 +11,11 @@ engineer, never proof that a support is safe.
 ```
 
 The posts, beams and braces as straight members between nodes, as JSON, for a program that works out forces, such as OpenSees or PyNite.
-It is a start for comparing ways to brace a house, each written as a future state (`--state`). It is no result and proves nothing: it
-holds no strength or stiffness of the wood, no soil, no loads and no fastenings, because the spec does not. Whoever solves it has to
-assume or measure them, and should say which. What comes out is no reason to take a brace away.
+It holds no strength or stiffness of the wood, no soil, no loads and no fastenings, because the spec does not: whoever solves it has to
+assume or measure them, and should say which.
 
-Units are metres, z up, and a plan point `[x, y]` is at `(x, -y)`, as in the [building model](outputs.md#building-model). It is the house as it will stand; what
-goes is only named, in `demolish`. Every piece keeps its real axis and nodes of its own. Where a beam lies over a post the two axes do
+Units are metres, z up, and a plan point `[x, y]` is at `(x, -y)`. It is the house as it will stand; what a future state (`--state`)
+removes is only named, in `demolish`. Every piece keeps its real axis and nodes of its own. Where a beam lies over a post the two axes do
 not meet, and a joint says how far they are apart.
 
 - `nodes`: the ends of each piece, where it meets another, and where a post comes out of the ground. No node belongs to two pieces, even
@@ -47,32 +45,31 @@ not meet, and a joint says how far they are apart.
   not in it for want of a place.
 - `doubts`: in words, what may not be held up: beams that rest on fewer than two places, a post that nothing carries, a brace tied at one
   end only. A model with anything in `missing`, `left_out` or `doubts` is not complete.
-- `touches_without_a_link`: each post or beam right under a beam to which no `on` links it, not even through others, with all such beams.
-  Its top is within 5 cm of the underside, and it is under the beam by more than 1 cm on the plan. There is no joint there, so that it
-  carries nothing of the beam: most likely a link was forgotten.
+- `touches_without_a_link`: each post or beam right under a beam to which no `on` links it, not even through others, with all such beams:
+  its top is within 5 cm of the underside, and it is under the beam by more than 1 cm on the plan. There is no joint there, and most
+  likely a link was forgotten.
 
 To solve it: give each material a stiffness, and each `joint` a stiff link from `to_node` to `node`, with a hinge or a spring at the end
 that stands for the fastening; where the `offset` is 0, tie the two nodes to each other. Hold the frame at the `supports`; for a pile
 also let the soil along it give. Then add the loads. Solve it for a range of what is not known, not once, and with a second program too.
-A study does all this, except that the soil along a pile does not give: it holds the pile as if cast in, at a depth that
-the study assumes.
+A study does all this, but holds a pile as if cast in at an assumed depth, where the soil does not give.
 
 ## Wind
 
-How to write a wind is in [spec-studies.md](spec-studies.md#wind). This prints what a study makes of it, to check it by: for each of the
-four ways square to the house the sideways force, the lift and the tipping of the whole house, then each outer wall, roof, raised floor,
-post and brace with its force, its coefficient and the table that this comes from.
+This prints what a study makes of its [wind](spec-studies.md#wind): for each of the four ways square to the house the sideways force, the
+lift and the tipping of the whole house, then each outer wall, roof, raised floor, post and brace with its force, its coefficient and the
+table that this comes from.
 
 ```text
 .venv/bin/python -m tools.house wind --house example --speed "45 m/s" "60 m/s" --terrain sea
 ```
 
-- `--speed` and `--terrain` are those of the study's line: one speed, or the lowest and the highest. `--state` is a future state.
+- `--speed` and `--terrain` are those of the study's line: one speed, or the lowest and the highest.
 - The ways are square to the longest outer wall, and heights count from the lowest `ground` beside a post. In a study both are those of
   its first state, here those of the house as built, so that states differ by their wind alone. The tipping is about the middle of the
   outer walls, above 0 when it lifts the side that the wind comes from. The diagonals are not printed.
-- A range goes over the speeds and the coefficients, with those that a study takes together (`wind_sideways` and `wind_lift`) taken
-  together here too. A wall along the wind gets no force and no line.
+- A range goes over the speeds and the coefficients, `wind_sideways` and `wind_lift` as in a study. A wall along the wind gets no force
+  and no line.
 - A raised floor is open below where beams carry it to posts with the `ground` beside them and no room of a lower level is under it. One
   on walls or on another floor is inside. Clear of the ground by less than a third of the height of the house, its numbers shrink in
   proportion, down to 0 on the ground.
@@ -146,13 +143,15 @@ What it does not cover:
 
 ## Water around the piles
 
-What a [study](spec-studies.md#water-around-the-piles) with `water` in it counts. With d the depth of the still water in metres, g 9.81 m/s2 and salt water of 1025 kg/m3 (64 lb/ft3):
+What a study with [`water`](spec-studies.md#water-around-the-piles) counts, with d the depth of the still water in metres, g 9.81 m/s2 and
+salt water of 1025 kg/m3 (64 lb/ft3):
 
 - The speed is from d in a second to half of sqrt(g d), or to d in a second where that is more. The half is from the supplement of 2023
   to the US standard for loads, ASCE 7-22. FEMA 55 and P-550 have the whole sqrt(g d) as their upper bound and ask for it near the shore:
   that is twice the speed and four times the push of the current, so braces low in the water would catch four times what is shown.
 - The current pushes on what is under water with 1/2 Cd rho V2 A, A as wide as the wider side and as long as the water sees it (P-550,
-  3.5). Cd is 2.0, or 1.2 for what is round. The sources have these for piles; that they do for a brace is a guess.
+  3.5). Cd is 2.0, or 1.2 for what is round. The sources have these for piles; that they do for a brace is a guess. Below the still water
+  there is no wind, to the nearest piece of up to half a metre; between that and the crests a brace gets both, which reads high.
 - A breaking wave is 0.78 d high, by the depth beside each post, and hits it with 1/2 Cdb rho g D H2 at the height of the still water
   (P-550, 3.4.1). Cdb is 1.75 for a round post and 2.25 for a square one.
 - The sources differ by about 1.75 on what that does to a square post, so it goes with `water_speed` from their least to their most, as
@@ -164,7 +163,7 @@ What a [study](spec-studies.md#water-around-the-piles) with `water` in it counts
 - 0.7 of the height of the wave is above the still water, so that crests reach 1.55 d (P-550, chapter 3). The current pushes on braces up to
   there: a guess, for no source has braces. The foot, 0.3 m, that a beam should be above the crests is that of the US code for houses:
   <https://www.fema.gov/sites/default/files/2020-07/i_code_summary_flood_changes_2015.pdf>.
-- Scour is twice the diameter of a pile, or the diagonal of a square one, in FEMA 55, and 3 to 4 times in the advice of P-550, 3.7.
+- The rules of thumb for `scour` are from FEMA 55 (twice) and P-550, 3.7 (three to four times).
 
 Where these were read:
 
