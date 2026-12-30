@@ -8,7 +8,7 @@ from pathlib import Path
 from tools.foundation import __main__ as foundation
 from tools.foundation import policy, scan
 
-from . import decisions, dxf, export, gltf, ifc, inventory, newhouse, output, plan, quantities, query, spec, states, words
+from . import decisions, dxf, export, frame, gltf, ifc, inventory, newhouse, output, plan, quantities, query, spec, states, words
 
 SHA256_LINE = re.compile(r"^[ \t]*(?:- )?sha256:[ \t]*(\x22?|\x27?)[0-9a-f]{64}\1[ \t]*\r?$", re.MULTILINE | re.ASCII)
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,6 +16,7 @@ OUTPUTS = {  # command -> (what it writes, its own option beside --house and --s
     "export": ("the plain spec as deterministic JSON on stdout", None),
     "plan": ("one level as an SVG floor plan on stdout", "--level"),
     "dxf": ("one level as a CAD drawing (DXF, mm) on stdout", "--level"),
+    "frame": ("posts, beams and braces as nodes, members and joints, for a program that works out forces, as JSON on stdout", None),
     "gltf": ("a 3D model (.glb) in build/ or --out", "--out"),
     "ifc": ("a building model (IFC4) in build/ or --out", "--out"),
     "quantities": ("rooms, walls, openings, materials, roofs, slabs, ceilings, posts, beams or braces as CSV on stdout", "--table"),
@@ -115,7 +116,7 @@ def _write(house, kinds, args, root):
         elif args.cmd == "state-diff":
             text = "".join(f"{line}\n" for line in states.diff(house, kinds, state, view))
         else:
-            text = export.render(view, kinds, state)
+            text = (frame if args.cmd == "frame" else export).render(view, kinds, state)
     sys.stdout.write(text)
     return 0
 
