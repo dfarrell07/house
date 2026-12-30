@@ -141,9 +141,9 @@ def _beams(found):
         width, height, known = units.size(b, "width"), units.size(b, "height"), supports.derived(bid, found)
         count = None if "spacing" in b and "count" not in b else b.get("count", 1)  # a row nobody counted is not one beam
         length, span, over = (_exact(known[k]) if k in known else None for k in ("length", "clear_span", "overhang"))
-        total = None if count is None else _times(length, count)
-        yield (bid, b.get("name"), b["level"], " ".join(b.get("on", [])), b.get("material"), count and str(count), width, height, length,
-               span, over, total, _times(_times(width, height), total))
+        total = _times(length, count)
+        yield (bid, b.get("name"), b["level"], " ".join(b.get("on", [])), b.get("material"), None if count is None else str(count), width,
+               height, length, span, over, total, _times(_times(width, height), total))
 
 
 TABLES = {
