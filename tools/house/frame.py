@@ -170,7 +170,8 @@ def _doubts(eid, own, elements):
 def build(house_dir, kinds, state=None):
     """The frame as a plain dict (`render` makes the text); `state` names the future state `house_dir` holds. The caller checks the spec
     first."""
-    house, elements = query.meta(house_dir), query.plain_index(house_dir, kinds)
+    house, shown = query.meta(house_dir), query.shown(house_dir, kinds)
+    elements = shown.after
     lines, missing, joints, ends, linked = {}, [], [], [], set()
     for eid, (kind, item, _) in elements.items():
         if kind in KIND:
@@ -209,7 +210,7 @@ def build(house_dir, kinds, state=None):
             "doubts": [{"element": eid, "doubt": doubt} for eid, own in lines.items() for doubt in _doubts(eid, own, elements)],
             "left_out": [eid for eid, own in lines.items() if not own],
             "touches_without_a_link": {eid: beams for eid in lines if (beams := supports.unlinked(eid, elements))},
-            "demolish": [eid for eid, (kind, *_) in query.changes(house_dir, kinds)[1].items() if kind in KIND]}
+            "demolish": [eid for eid, status in shown.status.items() if status == "demolish" and shown.elements[eid][0] in KIND]}
 
 
 def _drawn(lines, joints, ends, elements):

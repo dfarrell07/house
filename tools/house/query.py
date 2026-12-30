@@ -80,13 +80,24 @@ def plain_index(house, kinds):
     return {e: found for e, found in sorted(index(house).items()) if found[0] in kinds and not kinds[found[0]].get("sealed")}
 
 
-def changes(house, kinds):
-    """(what a state adds to the as-built house, what it removes, as it was): two indexes, empty for a house as built. What a state only
-    changes is in neither: it is there and stays."""
-    if not isinstance(house, View):
-        return {}, {}
+class Shown(NamedTuple):
+    """All there is to show of a house: what is there and, of a future state, also what it removes, as it was."""
+
+    elements: dict  # as `plain_index` gives them, like the other two
+    status: dict  # id -> "new" for what the state adds to the as-built house, "demolish" for what it removes; the rest is there and stays
+    after: dict  # what is there
+    before: dict  # what the as-built house has
+
+    def among(self, eid):
+        """The elements that one is in the house with: what goes, with the house as built."""
+        return self.before if self.status.get(eid) == "demolish" else self.after
+
+
+def shown(house, kinds):
     after = plain_index(house, kinds)
-    return {e: v for e, v in after.items() if e not in house.before}, {e: v for e, v in house.before.items() if e not in after}
+    before = house.before if isinstance(house, View) else after
+    status = {e: "new" for e in after if e not in before} | {e: "demolish" for e in before if e not in after}
+    return Shown(dict(sorted({**before, **after}.items())), status, after, before)
 
 
 def of(elements, kind, **where):

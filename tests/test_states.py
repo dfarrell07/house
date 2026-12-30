@@ -164,9 +164,9 @@ class States(StateCase):
         self.make("no-washer", f"  - {{op: remove, id: dev-dishwasher, expect: {washer}}}\n"
                                "  - {op: set, id: sys-kitchen-power, expect: {members: [dev-fridge, dev-dishwasher]}, to: {members: [dev-fridge]}}\n",
                   base="kitchen-reno")
-        new, gone = query.changes(states.derived_house(self.house, KINDS, SEALED, "no-washer"), KINDS)
-        self.assertEqual((sorted(new), sorted(gone)), (["cir-08", "eq-sink-kitchen-double"], ["eq-sink-kitchen"]))  # the base added it
-        self.assertEqual(query.changes(self.house, KINDS), ({}, {}))
+        found = query.shown(states.derived_house(self.house, KINDS, SEALED, "no-washer"), KINDS)
+        self.assertEqual(found.status, {"cir-08": "new", "eq-sink-kitchen-double": "new", "eq-sink-kitchen": "demolish"})  # the base added it
+        self.assertEqual(query.shown(self.house, KINDS).status, {})
 
     def check(self, checks, sid="chk"):
         self.make(sid, "  - {op: set, id: cir-08, expect: {breaker: 20 A}, to: {breaker: 15 A}}\n", base="kitchen-reno")

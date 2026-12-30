@@ -274,21 +274,15 @@ def _ceiling_node(eid, item, room, blocks):
 
 def render(house_dir, kinds, state=None):
     """The .glb as bytes; `state` names the future state `house_dir` holds."""
-    stays, (new, gone), out, roots = query.plain_index(house_dir, kinds), query.changes(house_dir, kinds), _Document(), []
-    elements = dict(sorted({**gone, **stays}.items()))
+    shown, out, roots = query.shown(house_dir, kinds), _Document(), []
+    elements, status, stays, among = shown.elements, shown.status, shown.after, shown.among
     solid = {building: _slab_blocks(building, stays) for building, _ in query.of(elements, "buildings")}
     tops = [high for blocks in solid.values() for *_, high in blocks]
     tops += [_si(stays[wall["level"]][1]["elevation"]) + _si(wall["height"]) for _, wall in query.of(stays, "walls") if "path" in wall]
 
-    def among(eid):
-        """The elements that one is in the house with: what goes, with the house as built."""
-        return house_dir.before if eid in gone else stays
-
     def add(eid, node, mesh=None, material=None):
-        extras = {**node.get("extras", {}), "kind": elements[eid][0]}
-        if eid in new or eid in gone:
-            extras["status"] = "new" if eid in new else "demolish"
-        return out.node(eid, {**node, "extras": extras}, None if eid in gone else mesh, material)
+        extras = {**node.get("extras", {}), "kind": elements[eid][0], **({"status": status[eid]} if eid in status else {})}
+        return out.node(eid, {**node, "extras": extras}, None if status.get(eid) == "demolish" else mesh, material)
 
     for level, data in query.of(elements, "levels"):
         at = _si(data["elevation"])
