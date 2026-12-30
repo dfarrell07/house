@@ -39,7 +39,7 @@ class Unmeasured(HouseCase):
             ("lv-1/beam-x", "path, top, width, height, on, count"),
             ("lv-1/brace-x", "heights, width, depth, ties"),
             ("lv-1/post-x", "depth, on, ground"),
-            ("lv-1/post-y", "at, top, width, depth, base, ground"),
+            ("lv-1/post-y", "at, top, width, depth, ground"),
             ("lv-1/rm-den", "outline, height"),
             ("lv-1/rm-den/ceil-den", "thickness"),  # its outline is that of the room
             ("lv-1/rm-den/fur-den", "depth"),
