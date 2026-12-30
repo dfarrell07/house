@@ -449,6 +449,7 @@ class FutureState(StateCase):
         wall = "{level: lv-1, bounds: [rm-kitchen], thickness: 140 mm, height: 2.4 m, path: [[0 m, 0 m], [4 m, 0 m]]}"
         self.make("no-north-wall", f"  - {{op: remove, id: wall-n-01, expect: {wall}}}\n")
         self.refused("states/no-north-wall", "op-n-window.wall", "'wall-n-01'")
+        self.refused("states/no-north-wall", "ms-wall-n-01-thickness.of", "which was removed: remove ms-wall-n-01-thickness too")
 
     def test_a_status_is_never_written_and_the_message_names_states(self):
         self.make("marked", "  - {op: set, id: wall-n-01, expect: {status: null}, to: {status: demolish}}\n")
