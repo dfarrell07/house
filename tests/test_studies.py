@@ -844,6 +844,8 @@ class Cases(StudyCase):
         push = "kind: push, on: slab-t, toward: [90 deg], low: 1 kN, high: 1 kN"
         answer = self.pair_with(f"{self.PEOPLE}, case: [party, storm]", f"{self.SUCTION}, case: storm", push)
         self.assertEqual([re.match("(.*): the weight of the house .* is not in it", line)[1] for line in answer["warnings"]], ["without a `case`", "storm"])
+        self.doCleanups(), self.setUp()
+        self.assertRegex(self.pair_with(push)["warnings"][0], "^the weight of the house .* is not in it, so the pulls it gives are too large")
 
     def test_one_range_at_a_time_finds_the_largest_pull_and_push(self):
         """Up to 20 kN go up against 2 down, 9 kN at each pile, and as little as 10 against 40, 15 kN on each."""
