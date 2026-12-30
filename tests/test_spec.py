@@ -261,6 +261,8 @@ class WholeCheck(HouseCase):
         for name, text, why in (
                 ("photo.jpg", "x", "photo.jpg: "),
                 ("houses/first/notes.yml", "schema_version: 1\n", "houses/first: needs a house.yml"),
+                ("houses/notes.yml", "alarm_code: 1\n", "houses/notes.yml: YAML beside the houses is read by no check"),
+                ("fixtures/notes.YAML", "alarm_code: 1\n", "fixtures/notes.YAML: YAML beside the houses is read by no check"),
                 ("houses/first/spec/a.yml", "schema_version: 1\nrooms: []\n", "nothing from a real house goes into plain files"),
                 ("houses/first/house.yml", "schema_version: 1\nid: other\n", "must equal the directory name 'first'"),
                 ("notes.md", "AGE-SECRET-" + "KEY-1" + "Q" * 58, "notes.md: holds an age secret key"),

@@ -104,6 +104,8 @@ def check(root, only=None, git_root=None):
     base = root / "houses"
     problems += [f"houses/{p.name}: needs a house.yml (exact name)" for p in sorted(base.iterdir())
                  if p.is_dir() and not (p / "house.yml").is_file()] if base.is_dir() else []
+    problems += [f"{p.relative_to(root)}: YAML beside the houses is read by no check: move it into the folder of one"
+                 for folder in (base, root / "fixtures") for p in sorted(folder.glob("*")) if spec.is_yaml(p.name)]
     chosen = [h for h in houses(base) + houses(root / "fixtures") if h.name == (only or h.name)]
     if only and not chosen:
         problems.append("check --house: no such house")
