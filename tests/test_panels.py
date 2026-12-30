@@ -17,7 +17,8 @@ class PanelCase(HouseCase):
         self.edit("systems.yml", old, new)
 
     def shown(self, eid):
-        return query.show(self.house, KINDS, eid).split("referenced by: ")[1].splitlines()[1:]
+        """What `show` adds, less the load."""
+        return [line for line in query.show(self.house, KINDS, eid).split("referenced by: ")[1].splitlines()[1:] if not line.startswith("derived: ")]
 
 
 class Checks(PanelCase):

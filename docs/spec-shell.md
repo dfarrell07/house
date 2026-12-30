@@ -71,7 +71,7 @@ roofs:
   below its own floor and an overhang wider than the outline. Leave out what nobody measured.
 - Derived: `pitch`, `ridge` and `area`, what a roofer covers: along the slope, with the overhang, less the holes, without waste, and
   nothing cut out where two roofs run into each other. `make show ID=roof-main HOUSE=example` ends with
-  `pitch 30.0 deg (6.9 in 12), underside up to 3.88 m above the floor, 63.6 m2 along the slope`.
+  `derived: pitch 30 deg (6.9 in 12), ridge 3.884 m, area 63.64 m2`.
 - Not described: rafters, gutters, vents, what fills a hole, curved roofs. The triangle of a gable end stays open unless the
   wall under it says `up_to` ([walls](spec-format.md#walls)); nothing else compares a roof with what is under it.
 

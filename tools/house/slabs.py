@@ -42,12 +42,6 @@ def _blocked(slab, stair, elements):
 
 
 def lines(eid, elements):
-    """What `show` adds for a slab: its figures."""
-    found = derived(elements[eid][1])
-    return [", ".join([f"{found['area']:.1f} m2", *([f"{found['volume']:.2f} m3"] if "volume" in found else [])])] if found else []
-
-
-def uncut(eid, elements):
     """What `show` adds about the stairs that lack a hole in a slab."""
     slab = elements[eid][1]
     if slab.get("form") == "footing" or "outline" not in slab or slab.get("thickness") is None:
