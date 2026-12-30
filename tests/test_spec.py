@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import unittest
 from fractions import Fraction
+from unittest import mock
 
 from support import ROOT, HouseCase
 
@@ -57,6 +58,17 @@ class Units(unittest.TestCase):
         for key in ("area", "depth"):
             with self.assertRaises(units.UnitError):
                 units.size(item, key)
+
+    def test_a_size_is_worked_out_once_and_a_mistake_is_told_every_time(self):
+        with mock.patch.object(units, "parse", wraps=units.parse) as parsed:
+            self.assertEqual([units.to_si("12345 mm", "length") for _ in range(3)], [Fraction(2469, 200)] * 3)
+            self.assertEqual(parsed.call_count, 1)
+            for bad in ("12345 mm", ["1 m"], 5, None):
+                for _ in range(2):
+                    with self.assertRaises(units.UnitError):
+                        units.to_si(bad, "area")
+        self.assertIs(spec._is_sealed_key("door_code", {"code"}), True)
+        self.assertIs(spec._is_sealed_key("door_code", {"lat"}), False)  # another list of words is another answer
 
 
 class Files(HouseCase):
