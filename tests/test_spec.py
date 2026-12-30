@@ -224,6 +224,14 @@ class SealedWords(HouseCase):
         self.more("slabs", "id: slab-c, level: lv-1, name: 'Drain, on the left'")
         self.fine()
 
+    def test_a_text_cut_at_its_number_sign_is_refused(self):
+        for bad in ("Kitchen #2", "Kitchen #B", "colour #ff0000"):
+            with self.subTest(bad=bad), self.edited("structure.yml", "name: Kitchen\n", f"name: {bad}\n"):
+                self.one("structure.yml:", "what follows # is cut off: put the text in quotes, or a space after the # of a comment")
+        for good in ("'Kitchen #2'", "'Kitchen' #2", "Kitchen#2", "Kitchen # 2nd of two", "Kitchen  #2 of two", "|\n      Kitchen #2"):
+            with self.subTest(good=good), self.edited("structure.yml", "name: Kitchen\n", f"name: {good}\n"):
+                self.fine()
+
     def test_every_plain_yaml_file_of_the_house_is_scanned(self):
         (self.house / "notes.yml").write_text("owner:\n  - door_code: 1\n")
         self.one("notes.yml", "'door_code'")

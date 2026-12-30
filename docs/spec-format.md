@@ -51,9 +51,9 @@ retired:
 
 ## Kinds
 
-Every element also takes `name` (text to show), `status` and `notes`. A field that points at another element holds its id, which
-must exist; a field with `many = true` holds a list. Add a kind or field to `schemas/kinds.toml` first, with its tests; never
-invent a key.
+Every element also takes `name` (text to show), `status` and `notes`. A text with a number sign needs quotes (`'Bedroom #2'`), else
+the rest is a comment; a comment has a space after its `#`. A field that points at another element holds its id, which must exist; a
+field with `many = true` holds a list. Add a kind or field to `schemas/kinds.toml` first, with its tests; never invent a key.
 
 | Kind | Prefix | What it is |
 | --- | --- | --- |

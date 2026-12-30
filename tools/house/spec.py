@@ -71,12 +71,18 @@ def _construct_mapping(loader, node, deep=False):
     return result
 
 
+CUT = re.compile(r" #\S")  # after a value: `name: Bedroom #2`
+
+
 def _compose_node(self, parent, index):
     if self.check_event(yaml.events.AliasEvent):
         raise yaml.composer.ComposerError(None, None, "aliases are not allowed", self.peek_event().start_mark)
     event = self.peek_event()
     if getattr(event, "tag", None):  # !!set, !!omap, !!int x ...: types the scan does not walk
         raise yaml.composer.ComposerError(None, None, "an explicit tag is not allowed", event.start_mark)
+    if isinstance(event, yaml.ScalarEvent) and event.implicit[0] and CUT.match(event.end_mark.buffer, event.end_mark.pointer):
+        raise yaml.composer.ComposerError(
+            None, None, "what follows # is cut off: put the text in quotes, or a space after the # of a comment", event.end_mark)
     return yaml.SafeLoader.compose_node(self, parent, index)
 
 
