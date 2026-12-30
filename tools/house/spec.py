@@ -603,4 +603,4 @@ def check_elements(rows, gone, kinds, sealed, problems, unread=False):
             elements[eid] = (kind, sound, f)
     if unread:
         problems[:] = [p for p in problems if p not in missing]
-    checks.run(elements, lambda f, item, key, msg: problems.append(f"{at(f, item, key)}: {msg}"), kinds)
+    checks.run(elements, lambda f, item, key, msg: problems.append(f"{at(f, item, key)}: {msg}"), kinds, gone)

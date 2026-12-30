@@ -33,16 +33,16 @@ def _num(x):
     return f"{float(x):.4g}"
 
 
-def run(elements, err, kinds):
+def run(elements, err, kinds, gone=()):
     """Run every check; an arithmetic surprise on hostile input is a reported problem, never a traceback."""
     try:
-        _run(elements, err, kinds)
+        _run(elements, err, kinds, gone)
     except (ArithmeticError, ValueError) as e:
         _, item, f = elements[min(elements)]
         err(f, item, None, f"cross-element checks stopped: {type(e).__name__}")
 
 
-def _run(elements, err, kinds):
+def _run(elements, err, kinds, gone):
     """`elements`: id -> (kind, item, file). `err(file, item, key, message)` records one problem."""
     of = defaultdict(dict)  # kind -> id -> (item, file)
     for eid, (kind, item, f) in sorted(elements.items()):
@@ -79,7 +79,7 @@ def _run(elements, err, kinds):
     water.check(elements, err)
     supports.check(elements, err)
     loops(elements, dict.fromkeys(supports.CARRIED, "on"), err)
-    _measurements(of["measurements"], elements, err, kinds)
+    _measurements(of["measurements"], elements, err, kinds, gone)
 
 
 def _floor(eid, item, f, err, what):
@@ -358,11 +358,11 @@ def loops(elements, keys, err):
         err(f, item, key, f"{loop[0]}.{key} loops back through " + " -> ".join([*shown, loop[0]]))
 
 
-def _measurements(measurements, elements, err, kinds):
+def _measurements(measurements, elements, err, kinds, gone):
     """The newest readings of a field must agree with the adopted value, each within its own `tol`."""
     readings = defaultdict(list)  # (element id, field, dimension) -> [(date, value in SI, tolerance in SI, measurement id)]
     for mid, (item, f) in measurements.items():
-        if found := _reading(mid, item, f, elements, err, kinds):
+        if found := _reading(mid, item, f, elements, err, kinds, gone):
             of, *reading = found
             readings[of].append((*reading, mid))
     for (target, field, dim), found in readings.items():
@@ -379,7 +379,7 @@ def _measurements(measurements, elements, err, kinds):
                                     f"{text}: {change} or record why they differ in a newer measurement")
 
 
-def _reading(mid, item, f, elements, err, kinds):
+def _reading(mid, item, f, elements, err, kinds, gone):
     """((element id, field, dimension), date, value, tolerance) of one measurement, or None after reporting what is wrong with it.
 
     `of` names `<element>.<field>`: a plain element and a declared single-valued quantity field; `value` and `tol` are quantities of
@@ -391,7 +391,8 @@ def _reading(mid, item, f, elements, err, kinds):
         return err(f, item, "of", f"{mid}.of must be <element id>.<field>, got {shown_value(item['of'])}")
     target, field = m.groups()
     if target not in elements:
-        return err(f, item, "of", f"{mid}.of: no element {shown_id(target)}")
+        removed = f", which was removed: remove {mid} too" if target in gone else ""
+        return err(f, item, "of", f"{mid}.of: no element {shown_id(target)}{removed}")
     kind = elements[target][0]
     fs = kinds[kind]["fields"].get(field, {})
     if "dim" not in fs or fs.get("many"):
