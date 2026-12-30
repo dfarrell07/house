@@ -103,6 +103,7 @@ class Panels(HouseCase):
 
     def test_a_circuit_to_be_removed_takes_no_space(self):
         self.edit("systems.yml", "spaces: 20", "spaces: 3")
+        self.edit("systems.yml", "slots: [2, 4]", "slots: [2, 3]")
         self.more("circuits", "id: cir-20, breaker: 20 A, voltage: 120 V, panel: pnl-main, status: new")
         self.has("pnl-main has 3 spaces but its circuits take 4")
         self.edit("systems.yml", "  - id: cir-07\n", "  - id: cir-07\n    status: demolish\n")
@@ -111,7 +112,7 @@ class Panels(HouseCase):
 
     def test_the_circuits_of_a_subpanel_take_no_space_in_the_main_panel(self):
         self.subpanel()
-        self.edit("systems.yml", "spaces: 20", "spaces: 3")
+        self.edit("systems.yml", "spaces: 20", "spaces: 4")
         self.fine()
 
     def test_a_panel_without_spaces_is_not_counted(self):

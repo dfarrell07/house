@@ -39,9 +39,10 @@ devices:
 - Write a US two-pole circuit as 240 V also when it feeds two 120 V halves, else its utilisation is doubled.
 - Not described: GFCI and AFCI breakers and outlets and what they protect, the size and metal of the wires, grounding, and that a
   transfer switch lets in only one source. Write what you see in `notes`. A disconnect outside is a panel with one circuit.
-- `make check` refuses circuits that take more than `spaces`, two breakers in one slot at the same time, `slots` that do not match the
-  `poles`, a `spare` with something on it, and a panel that in the end feeds itself. It knows no electrical code: whether a breaker
-  fits its wire is for an electrician.
+- `make check` refuses circuits that take more than `spaces`, a slot with a higher number than that (leave `spaces` out of a panel whose
+  numbers go on from another), two breakers in one slot at the same time, `slots` that do not match the `poles`, a `spare` with
+  something on it, and a panel that in the end feeds itself. It knows no electrical code: whether a breaker fits its wire is for an
+  electrician.
 
 `make show` says where to turn off a device, a circuit or a panel, and lists what is in the slots of a panel:
 

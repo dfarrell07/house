@@ -27,18 +27,18 @@ class Checks(PanelCase):
                                 ("7], status: demolish", "7], status: new", False), ("7], status: demolish", "7", True), ("7], status: new", "7", True),
                                 ("7a], status: demolish", "7a], status: new", False)):
             with self.subTest(one=one, two=two):
-                self.circuits(*(f"id: cir-{n}, slots: [{n}, {slot}" + "]" * ("]" not in slot) for n, slot in ((20, one), (21, two))))
+                self.circuits(*(f"id: cir-{n}, slots: [{n - 5}, {slot}" + "]" * ("]" not in slot) for n, slot in ((20, one), (21, two))))
                 self.one("circuits-more.yml:4", "cir-21 and cir-20 are both in slot 7 of pnl-main") if clash else self.fine()
 
     def test_a_quad_holds_two_single_breakers_and_a_two_pole_one_between_them(self):
-        quad = ("id: cir-20, slots: [7a]", "id: cir-21, slots: [7b, 9a], poles: 2", "id: cir-22, slots: [9b]")
+        quad = ("id: cir-20, slots: [3a]", "id: cir-21, slots: [3b, 5a], poles: 2", "id: cir-22, slots: [5b]")
         self.office("spaces: 20", "spaces: 7")
         self.circuits(*quad)
         self.fine()  # 3 and the 4 of the quad
         self.assertEqual(self.shown("pnl-main")[-4:], [f"{where}: 15 A, {eid}, nothing written about what it feeds" for where, eid in (
-            ("slot 7a", "cir-20"), ("slots 7b, 9a", "cir-21"), ("slot 9b", "cir-22"))] + ["nothing written about slots 3, 5 to 6, 8"])
-        self.circuits(*quad, "id: cir-23, slots: [9a]")
-        self.assertIn("cir-23 and cir-21 are both in slot 9 of pnl-main: correct one, or name its halves, `9a` and `9b`", self.has("cir-23"))
+            ("slot 3a", "cir-20"), ("slots 3b, 5a", "cir-21"), ("slot 5b", "cir-22"))] + ["nothing written about slots 6 to 7"])
+        self.circuits(*quad, "id: cir-23, slots: [5a]")
+        self.assertIn("cir-23 and cir-21 are both in slot 5 of pnl-main: correct one, or name its halves, `5a` and `5b`", self.has("cir-23"))
 
     def test_a_breaker_that_meets_another_in_two_slots_is_reported_once(self):
         self.circuits("id: cir-20, slots: [7, 9]", "id: cir-21, slots: [7, 9]", "id: cir-22, slots: [7], panel: pnl-office")
@@ -55,9 +55,17 @@ class Checks(PanelCase):
     def test_slots_count_against_the_spaces(self):
         self.office("spaces: 20", "spaces: 4")
         self.circuits("id: cir-20, slots: [7, 9]")
-        self.one("pnl-main has 4 spaces but its circuits take 5")
+        self.has("pnl-main has 4 spaces but its circuits take 5")
         self.circuits("id: cir-20, slots: [7], poles: 3")  # the only number printed on it
-        self.one("pnl-main has 4 spaces but its circuits take 6")
+        self.has("pnl-main has 4 spaces but its circuits take 6")
+
+    def test_a_slot_is_no_higher_than_the_spaces(self):
+        for slots, wrong in (("[20]", None), ("[19, 21]", 21), ("[40a]", 40)):
+            with self.subTest(slots):
+                self.circuits(f"id: cir-20, slots: {slots}")
+                self.one("circuits-more.yml:3: cir-20.slots", f"names slot {wrong}, but pnl-main has 20 spaces") if wrong else self.fine()
+        self.office("    spaces: 20\n", "")  # the second of two boxes, whose numbers go on from the first
+        self.fine()
 
     def test_only_a_spare_has_nothing_on_it(self):
         self.more("devices", "id: dev-saw, room: rm-office, circuit: cir-20")
