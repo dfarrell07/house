@@ -281,6 +281,16 @@ class Formulas(unittest.TestCase):
             for figure in ("largest pull at one place on a support", "largest sideways force at one place where a part only rests"):
                 self.near(found[figure][0], {2: FORCE / 2, 5: FORCE * 2 / 7}[count])  # 2/7: a beam over four equal spans
 
+    def test_a_rod_that_goes_slack_makes_no_other_part_anew(self):
+        model = solve.assemble(self.portal(), {"wood": E}, joint=5e6)
+        for kept in (solve._part, solve._order, solve._factored):
+            kept.cache_clear()
+        solve.OWN.solve(model, Loads({}, {}))
+        parts = solve._part.cache_info().misses
+        rod = next(bar.name for bar in model.bars if bar.pulls_only)
+        solve.OWN.solve(model._replace(bars=[bar._replace(slack=bar.name == rod) for bar in model.bars]), Loads({}, {}))
+        self.assertEqual((solve._part.cache_info().misses - parts, solve._order.cache_info().misses), (1, 1))
+
     def test_rods_that_go_slack_and_tight_in_turn(self):
         model = solve.assemble(self.portal(), {"wood": E}, joint=5e6)
         turning = solve.Solver("", lambda now, _: ({}, {bar.name: [1.0 if bar.slack else -1e9] * 12 for bar in now.bars}))
