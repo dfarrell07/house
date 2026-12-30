@@ -139,6 +139,20 @@ spacing = { dim = "length", min = "1 mm", max = "100 m" }  # joists: `count` equ
 count = { type = "int", min = 2, max = 200 }
 material = { type = "text" }
 
+[braces]
+prefix = "brace"
+required = ["level"]
+[braces.fields]
+level = { ref = "lv" }
+path = { type = "polyline2" }  # the middle of the piece at its two ends, as seen from above
+heights = { dim = "length", min = "-100 m", max = "1000 m", many = true }  # of these two points above the level's floor, in this order
+ties = { ref = "*", many = true }  # what it is fastened to: beams, posts, slabs, walls or other braces
+width = { dim = "length", min = "1 mm", max = "100 m" }  # as seen from above
+depth = { dim = "length", min = "1 mm", max = "100 m" }  # the other way, square to its length
+shape = { enum = ["rect", "round"] }  # round for a rod
+pulls_only = { type = "bool" }  # a rod, a cable or a thin board, which gives way when pushed
+material = { type = "text" }
+
 [ceilings]
 prefix = "ceil"
 required = ["room", "form"]
