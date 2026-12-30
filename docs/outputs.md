@@ -15,7 +15,7 @@ What the tools make of the spec of a house ([spec-format.md](spec-format.md)): d
 
 They have this in common:
 
-- Each takes `HOUSE=<id>` and `STATE=<id>`, a [future state](spec-format.md#future-states) (`frame` has no `make` target yet: it
+- Each takes `HOUSE=<id>` and `STATE=<id>`, a [future state](spec-states.md) (`frame` has no `make` target yet: it
   takes `--house` and `--state`), and refuses a spec that fails its checks. `LEVEL` may be left out when there is one level.
 - To keep what goes to stdout: `mkdir -p build && make plan HOUSE=example > build/plan.svg`. Git ignores `build/`.
 - Sealed kinds and the inventory never appear, and nothing unmeasured is invented.
@@ -31,22 +31,22 @@ in m3/s). `derived` holds the [derived values](#derived-values) by element id, e
 
 ## Derived values
 
-They are shown, never enforced; a state that needs one to hold says so in its [checks](spec-format.md#checks-of-a-state).
+They are shown, never enforced; a state that needs one to hold says so in its [checks](spec-states.md#checks-of-a-state).
 
 | Of a | Derived |
 | --- | --- |
-| room with an `outline` | `area`, less its holes; `volume`, when it has [ceilings](spec-format.md#ceilings) |
+| room with an `outline` | `area`, less its holes; `volume`, when it has [ceilings](spec-shell.md#ceilings) |
 | wall with a `path` | `length`, along its arcs |
 | door that says how it hangs | `opens` ([doors](spec-format.md#doors)) |
-| stair | `rise`, `going` ([stairs](spec-format.md#stairs)) |
-| roof | `pitch`, `ridge`, `area` ([roofs](spec-format.md#roofs)) |
-| slab with an `outline` | `area`, less its holes, and with a `thickness` its `volume` ([slabs](spec-format.md#slabs)) |
-| post | `length`, `free` ([supports](spec-format.md#supports)) |
+| stair | `rise`, `going` ([stairs](spec-shell.md#stairs)) |
+| roof | `pitch`, `ridge`, `area` ([roofs](spec-shell.md#roofs)) |
+| slab with an `outline` | `area`, less its holes, and with a `thickness` its `volume` ([slabs](spec-shell.md#slabs)) |
+| post | `length`, `free` ([supports](spec-supports.md)) |
 | beam with a `path` | `length`, `clear_span`, `overhang` |
 | brace with a `path` and `heights` | `length`, `angle`, `clear_height` |
-| ceiling | `pitch`, `lowest`, `highest`, `area` ([ceilings](spec-format.md#ceilings)) |
-| pipe with a `length` and a `fall` | `slope` ([water](spec-format.md#water)) |
-| circuit or panel | `load`, `capacity`, `utilisation` ([panels](spec-format.md#panels)) |
+| ceiling | `pitch`, `lowest`, `highest`, `area` ([ceilings](spec-shell.md#ceilings)) |
+| pipe with a `length` and a `fall` | `slope` ([water](spec-water.md)) |
+| circuit or panel | `load`, `capacity`, `utilisation` ([panels](spec-panels.md)) |
 
 ## Quantities
 
@@ -71,7 +71,7 @@ where the spec does not say. `status` is the one in force ([what goes and what c
 - `ceilings`: the derived figures; where a soffit lies under another ceiling, both areas count.
 - `posts` and `beams`: `on` lists what carries them; `clear_span_m` and `overhang_m` are the longest. Joists written as a row are one
   line, its `length_m` that of one joist and `total_length_m` that of all.
-- `braces`: `ties` lists what they are fastened to; `clear_height_m` is the room under the middle ([from where](spec-format.md#supports)).
+- `braces`: `ties` lists what they are fastened to; `clear_height_m` is the room under the middle ([from where](spec-supports.md)).
 
 Text that a spreadsheet could run as a formula (it starts with `=`, `+`, `-` or `@`, full-width ones too, a tab or a line break)
 gets a `'` in front, and a line break becomes a space.

@@ -1,4 +1,4 @@
-"""Ceilings: what hangs over a room, flat or sloped, and the volume under it (docs/spec-format.md "Ceilings").
+"""Ceilings: what hangs over a room, flat or sloped, and the volume under it (docs/spec-shell.md "Ceilings").
 
 A ceiling is the underside of a roof (`roofs`) over all of its room, or over an `outline` of its own: `height` is what a roof calls its
 `eaves` and `high` its `ridge`. Where two ceilings of a room lie over each other, as a soffit under the whole, the lower one counts."""

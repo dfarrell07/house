@@ -1,4 +1,4 @@
-"""Supports: posts, beams, what each part of the structure stands `on`, and braces with their `ties` (docs/spec-format.md "Supports").
+"""Supports: posts, beams, what each part of the structure stands `on`, and braces with their `ties` (docs/spec-supports.md "Supports").
 
 A link says what carries what and the geometry where: a beam rests where it crosses what it is on, seen from above. Only contradictions are
 refused, and nothing here says whether a support is strong enough. `show` also reads a spec that fails its checks."""

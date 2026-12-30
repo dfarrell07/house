@@ -1,4 +1,4 @@
-"""Future states (docs/spec-format.md "Future states"): change sets applied to the as-built spec, never stored.
+"""Future states (docs/spec-states.md "Future states"): change sets applied to the as-built spec, never stored.
 
 `states/<state-id>/state.yml` names a base (`as-built` or another state) and its change sets in order;
 `states/<state-id>/changes/<cs-id>.yml` holds `add`, `set` and `remove` operations by element id. `set` and `remove` record

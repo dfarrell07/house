@@ -1,7 +1,7 @@
 # Measuring what holds the house up
 
 What to read off under a house on posts or pilings, so that ways of bracing it can be compared. The fields are in
-[spec-format.md](spec-format.md#supports); a size nobody has read stays out, and `make show` lists it as not measured. Look and measure
+[spec-supports.md](spec-supports.md); a size nobody has read stays out, and `make show` lists it as not measured. Look and measure
 only: take nothing apart and dig nothing out beside a piling.
 
 Look from outside first. Stay out if the house leans, a support is broken, cracked across or rotted, or there is standing water or a
