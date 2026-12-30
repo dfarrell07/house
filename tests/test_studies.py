@@ -364,6 +364,25 @@ class StudyCase(HouseCase):
         text = self.file.read_text()
         self.file.write_text(f"{text[:text.index('loads:')]}loads:\n  - {load}\n{text[text.index('stiff_floors:'):]}")
 
+    def pair(self):
+        """A floor of 2 x 2 m on a beam of 2 m on two piles of 0.2 m that stand 2 m out of the ground."""
+        self.more("posts", *(f"id: post-{n}, level: lv-1, at: [{x} m, 1 m], width: 0.2 m, depth: 0.2 m, top: 2 m, form: pile, ground: 0 m, "
+                             "material: treated pine" for n, x in (("a", 20), ("b", 22))))
+        self.more("beams", "id: beam-t, level: lv-1, path: [[20 m, 1 m], [22 m, 1 m]], width: 0.1 m, height: 0.2 m, top: 2.2 m, on: [post-a, post-b], "
+                           "material: treated pine")
+        self.more("slabs", "id: slab-t, level: lv-1, form: floor, top: 2.3 m, thickness: 0.1 m, on: [beam-t], "
+                           "outline: [[20 m, 0 m], [22 m, 0 m], [22 m, 2 m], [20 m, 2 m]]")
+
+    def pair_with(self, *loads):
+        """The answer of a study of these loads on that floor."""
+        self.pair()
+        self.fine()
+        self.study(*self.NARROW[:2], ("low: 8 MPa, best: 12 MPa, high: 16 MPa", "low: 12 MPa, high: 12 MPa"), ("low: 1 m, high: 2 m", "low: 1 m, high: 1 m"),
+                   ("on: slab-deck, source", "on: slab-t, source"), ("states: [as-built, deck-post]", "states: [as-built]"))
+        text = self.file.read_text()
+        self.file.write_text(text[:text.index("loads:")] + "loads:\n" + "".join(f"  - {{{load}, source: guess}}\n" for load in loads))
+        return self.answer()
+
     NARROW = (("low: 6 GPa, best: 8 GPa, high: 11 GPa", "low: 8 GPa, high: 8 GPa"), ("low: 1 kN/mm, best: 5 kN/mm, high: 10 kN/mm", "low: 5 kN/mm, high: 5 kN/mm"),
               ("low: 0.5 kPa, best: 2 kPa, high: 4 kPa", "low: 1 kPa, high: 3 kPa"), ("low: 1 kN, high: 3 kN", "low: 2 kN, high: 2 kN"),
               ("[0 deg, 90 deg, 180 deg, 270 deg]", "[0 deg]"))  # two ranges are left: the load down, and the limit
@@ -397,7 +416,11 @@ class File(StudyCase):
                 ("name: joint_stiffness, low", "name: joint_stiffness, materials: [treated pine], low", "`materials` goes with stiffness and bending_limit"),
                 ("name: bending_limit, materials: [treated pine]", "name: bending_limit", "`materials` goes with"),
                 ("name: bending_limit, materials: [treated pine]", "name: stiffness, materials: [oak, treated pine]", "stiffness is given twice"),
-                ("kind: down", "kind: up", "is not one of down, push"),
+                ("kind: down", "kind: lift", "is not one of down, up, push"),
+                ("kind: down,", "kind: up, toward: [0 deg],", "a load down or up does not"),
+                ("kind: down,", "kind: down, case: [],", "`case` is empty"),
+                ("kind: down,", "kind: down, case: [storm, ''],", "`case` is empty"),
+                ("kind: down,", "kind: down, case: 3,", "study.loads[0].case: must be a list, got a number"),
                 ("kind: down, on: slab-deck", "kind: down, on: slab-dock", "no element 'slab-dock'"),
                 ("kind: down, on: slab-deck", "kind: down, on: slab-footing-3", "'slab-footing-3' is not there in 'as-built'"),
                 ("kind: down, on: slab-deck", "kind: down, on: rm-living", "is `on` a slab, a wall or a roof"),
@@ -752,12 +775,7 @@ class Answer(StudyCase):
             self.assertTrue(state["figures"])
 
     def test_a_wall_on_a_floor_on_piles_that_nobody_knows_the_foot_of(self):
-        self.more("posts", *(f"id: post-{n}, level: lv-1, at: [{x} m, 1 m], width: 0.2 m, depth: 0.2 m, top: 2 m, form: pile, ground: 0 m, "
-                             "material: treated pine" for n, x in (("a", 20), ("b", 22))))
-        self.more("beams", "id: beam-t, level: lv-1, path: [[20 m, 1 m], [22 m, 1 m]], width: 0.1 m, height: 0.2 m, top: 2.2 m, on: [post-a, post-b], "
-                           "material: treated pine")
-        self.more("slabs", "id: slab-t, level: lv-1, form: floor, top: 2.3 m, thickness: 0.1 m, on: [beam-t], "
-                           "outline: [[20 m, 0 m], [22 m, 0 m], [22 m, 2 m], [20 m, 2 m]]")
+        self.pair()
         self.add("levels", "id: lv-2, building: bld-main, order: 2, elevation: 2.3 m")
         self.more("walls", "id: wall-t, level: lv-2, path: [[21 m, 0 m], [21 m, 2 m]], thickness: 0.1 m, height: 1 m, on: [slab-t]")
         self.fine()
@@ -849,6 +867,56 @@ class Answer(StudyCase):
         with mock.patch.object(solve, "OWN", SOLVERS[1]):
             there = self.answer()
         self.assertEqual(there | {"solved_with": solve.OWN.name}, self.answer())
+
+
+class Cases(StudyCase):
+    BOARDS, PEOPLE = "name: boards, kind: down, on: slab-t, low: 10 kN, high: 10 kN", "name: people, kind: down, on: slab-t, low: 20 kN, high: 20 kN"
+    SUCTION = "kind: up, on: slab-t, low: 30 kN, high: 30 kN"
+    PULL, PRESS, HELD = "largest pull at one place on a support", "largest push along a post", "largest pull at one place where a part only rests"
+
+    def found(self, answer):
+        return {row["figure"]: row for row in answer["states"]["as-built"]["figures"]}
+
+    def test_cases_do_not_mix(self):
+        """Each pile gets half. In the storm 30 kN go up against the boards of 10: a pull of 10 kN at each. At the party 10 and 20 go down: 15 kN
+        on each. All at once would be in balance."""
+        answer = self.pair_with(self.BOARDS, f"{self.PEOPLE}, case: party", f"{self.SUCTION}, case: [storm, calm]",
+                                "kind: push, on: slab-t, toward: [90 deg], case: storm, low: 0 kN, high: 0 kN")
+        self.assertEqual(answer["cases"], ["down", "party: down", "storm: down and up", "storm: down and up and push toward 90 deg", "calm: down and up"])
+        self.assertEqual([row.get("case") for row in answer["loads"]], [None, ["party"], ["storm", "calm"], ["storm"]])
+        found = self.found(answer)
+        for figure, best, case in ((self.PULL, 10, "storm: down and up"), (self.HELD, 10, "storm: down and up"), (self.PRESS, 15, "party: down")):
+            self.assertAlmostEqual(found[figure]["best"], best, 2)
+            self.assertEqual(found[figure]["case"], case)
+        self.assertNotIn("warnings", answer)
+
+    def test_the_loads_without_a_case_are_also_solved_alone(self):
+        """The boards push 5 kN on each pile, which the storm takes off; a load that has a case is not there without it."""
+        found = self.found(answer := self.pair_with(self.BOARDS, f"{self.SUCTION}, case: storm"))
+        self.assertEqual((found[self.PRESS]["best"], found[self.PRESS]["case"]), (5, "down"))
+        self.assertEqual(answer["cases"], ["down", "storm: down and up"])
+        self.assertEqual(self.pair_with(f"{self.BOARDS}, case: party", f"{self.SUCTION}, case: storm")["cases"], ["party: down", "storm: up"])
+
+    def test_without_a_case_all_act_together(self):
+        answer = self.pair_with(self.BOARDS, self.PEOPLE, self.SUCTION)
+        self.assertEqual(answer["cases"], ["down and up"])
+        self.close([self.found(answer)[figure]["best"] for figure in (self.PULL, self.PRESS)], (0, 0), 1e-3)
+        self.assertNotIn("uplift", " ".join(answer["not_covered"]))
+
+    def test_a_case_with_nothing_that_goes_down_is_named(self):
+        answer = self.pair_with("kind: push, on: slab-t, toward: [90 deg], low: 1 kN, high: 1 kN", f"{self.BOARDS}, case: party", f"{self.SUCTION}, case: storm")
+        self.assertEqual([re.match("(.*): no load down is in it, not even the weight of the house", line)[1] for line in answer["warnings"]],
+                         ["without a `case`", "storm"])
+
+    def test_one_range_at_a_time_finds_the_largest_pull_and_push(self):
+        """Up to 20 kN go up against 2 down, 9 kN at each pile, and as little as 10 against 40, 15 kN on each."""
+        with mock.patch.object(studies, "ALL", 0):
+            answer = self.pair_with("kind: down, on: slab-t, low: 2 kN, high: 40 kN", "kind: up, on: slab-t, low: 10 kN, high: 20 kN")
+        self.close([self.found(answer)[figure]["high"] for figure in (self.PULL, self.PRESS)], (9, 15), 0.01)
+        self.assertIn("loads down low, for the pulls", answer["runs"]["how"])
+        for loads in (self.BOARDS, self.SUCTION), ("kind: down, on: slab-t, low: 2 kN, high: 40 kN",):  # no range of a load, no load up
+            with mock.patch.object(studies, "ALL", -1):
+                self.assertNotIn("also tried", self.pair_with(*loads)["runs"]["how"])
 
 
 class Runs(unittest.TestCase):

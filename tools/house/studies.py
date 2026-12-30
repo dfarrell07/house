@@ -30,10 +30,10 @@ SCHEMA = {"required": ["states", "assumptions", "loads"], "fields": {
     "assumptions": {"many": True, "items": {"required": ["name", "low", "high", "source"], "fields": {
         "name": {"enum": list(ASSUMED)}, "materials": {"type": "text", "many": True}, **RANGE}}},
     "loads": {"many": True, "items": {"required": ["kind", "on", "low", "high", "source"], "fields": {
-        "name": TEXT, "kind": {"enum": ["down", "push"]}, "on": {"ref": "*"},
+        "name": TEXT, "kind": {"enum": ["down", "up", "push"]}, "on": {"ref": "*"}, "case": {"type": "text", "many": True},
         "toward": {"dim": "angle", "max": "360 deg", "many": True}, **RANGE}}},
     "stiff_floors": {"many": True, "items": {"required": ["on", "source"], "fields": {"on": {"ref": "slab"}, "source": TEXT}}}}}
-MOST = {"states": 10, "assumptions": 20, "loads": 20, "stiff_floors": 20, "toward": 36}
+MOST = {"states": 10, "assumptions": 20, "loads": 20, "stiff_floors": 20, "toward": 36, "case": 20}
 ALL = 12  # up to so many ranges every combination of their ends is tried, where that is not more than WORK
 WORK = 2_000_000  # bars times solutions: some minutes
 STRIPS, STEPS = 1000, 12  # a load is laid out in this many strips along the beams, in so many steps each or more
@@ -74,6 +74,7 @@ EVERY = ("every combination of the low and the high ends. In rare cases a figure
 NOT_EVERY = ("one range at a time at its low and its high end with the others at best, all low, all high, and high loads with low "
              "assumptions but a high fixed_depth, and the reverse. Not every combination was tried: the ends of each figure may lie "
              "further out")
+AGAINST = ". The high loads were also tried with the loads down low, for the pulls, and with the loads up low"
 
 
 class StudyError(ValueError):
@@ -92,14 +93,15 @@ def _path(house_dir, sid):
 
 
 def _dimension(row):
-    """What an entry of `assumptions` or `loads` is measured in: a load down is a force in all, or one on each square metre of a floor."""
+    """What an entry of `assumptions` or `loads` is measured in: a load down or up is a force in all, or one on each square metre of a
+    floor."""
     if "kind" not in row:
         return ASSUMED[row["name"]]
     try:
         pressed = units.parse(row["low"])[2] == "pressure"
     except units.UnitError:
         pressed = False
-    return PRESSURE if pressed and row["kind"] == "down" else FORCE
+    return PRESSURE if pressed and row["kind"] != "push" else FORCE
 
 
 def _range(check, row, label):
@@ -123,6 +125,9 @@ def problems(path, kinds, sealed, present):
     views = {s: present(s) for s in chosen[:MOST["states"]]}
     known = {eid: item for view in views.values() for eid, item in (view or {}).items()}
     check = spec.Check(path, kinds, sealed, known, found)
+    for row in _rows(doc, "loads"):
+        if isinstance(row.get("case"), str):
+            row["case"] = _named(row)
     check.item(doc, SCHEMA, "study", {"schema_version"})
     for where, node in [("study", doc), *((f"loads[{n}]", row) for n, row in enumerate(_rows(doc, "loads")))]:
         found += [f"{spec.at(path, node, key)}: {where}.{key}: more than {most}" for key, most in MOST.items()
@@ -165,9 +170,11 @@ def _entry(check, row, label):
     if "kind" in row:
         if (row["kind"] == "push") != bool(row.get("toward")):
             check.err(where, label,
-                      "a push goes `toward` some directions, 0 deg to the right on the plan and 90 deg down it; a load down does not")
+                      "a push goes `toward` some directions, 0 deg to the right on the plan and 90 deg down it; a load down or up does not")
         elif len(_directions(row)) < len(row.get("toward", [])):
             check.err(where, label, "goes `toward` one direction twice: a thousandth of a degree is no difference")
+        if "case" in row and not all(name.strip() for name in row["case"] or [""]):
+            check.err(where, label, "`case` is empty: name one or more, or leave it out for a load that acts in every one")
         if row.get("name", "").startswith(tuple(ASSUMED)):
             check.err(where, label, "has the `name` of an assumption: give it one of its own")
         kind = check.elements[row["on"]][0]
@@ -212,9 +219,9 @@ def _levels(row):
     return {"low": low, "best": float(units.to_si(row["best"])) if "best" in row else (low + high) / 2, "high": high}
 
 
-def _runs(labels, every):
+def _runs(labels, every, against=()):
     """Which end each range is at in every run: all at their best, then every combination of low and high or, if not `every`, all low, one
-    at a time, the two that are likely the worst and the mildest, and all high."""
+    at a time, the two that are likely the worst and the mildest, the worst again with each group of `against` low, and all high."""
     best, low, high = (dict.fromkeys(labels, end) for end in ("best", "low", "high"))
     if not labels:
         return [best]
@@ -222,7 +229,8 @@ def _runs(labels, every):
         return [best, *(dict(zip(labels, picked, strict=True)) for picked in product(("low", "high"), repeat=len(labels)))]
     helps = {label for label in labels if label.startswith(tuple(ASSUMED)) and label != "fixed_depth"}  # a pile held deeper bends more
     worst, mildest = ({label: one if label in helps else other for label in labels} for one, other in (("low", "high"), ("high", "low")))
-    return [best, low, *({**best, label: end} for label in labels for end in ("low", "high")), worst, mildest, high]
+    return [best, low, *({**best, label: end} for label in labels for end in ("low", "high")), worst, mildest,
+            *({**worst, **dict.fromkeys(group, "low")} for group in against), high]
 
 
 def _solution(run):
@@ -412,15 +420,15 @@ class _State:
         by = {label.split(" of ", 1)[1]: v for label, v in now.items() if label.startswith("stiffness of ")}
         return solve.assemble(self.frame, by, now.get("joint_stiffness", 0.0), now.get("fixed_depth", 0.0), self.floors)
 
-    def loads(self, doc, given, run, toward):
-        """The loads of a run, with the pushes that go `toward` this direction in degrees."""
+    def loads(self, doc, given, run, toward, case=None):
+        """The loads of a run that act in a case, with the pushes that go `toward` this direction in degrees."""
         nodes, bars = {}, {}
 
         def put(to, name, *force):
             to[name] = tuple(a + b for a, b in zip(to.get(name, (0.0,) * len(force)), force, strict=True))
 
         for label, row in _labels(doc):
-            if "kind" not in row or row["kind"] == "push" and toward not in _directions(row):
+            if "kind" not in row or not _acts(row, case) or row["kind"] == "push" and toward not in _directions(row):
                 continue
             size = given[label][run.get(label, "best")] * (self.areas[row["on"]] if _dimension(row) is PRESSURE else 1.0)
             if row["kind"] == "push":
@@ -432,11 +440,12 @@ class _State:
                 for name, six in _tipped(places, solve.cross(arm, force)).items():
                     put(nodes, name, *six)
             else:
+                size = size if row["kind"] == "up" else -size
                 on_bars, on_tops = self.down[row["on"]]
                 for name, share in on_bars.items():
-                    put(bars, name, 0.0, 0.0, -size * share)
+                    put(bars, name, 0.0, 0.0, size * share)
                 for name, share in on_tops.items():
-                    put(nodes, name, 0.0, 0.0, -size * share, 0.0, 0.0, 0.0)
+                    put(nodes, name, 0.0, 0.0, size * share, 0.0, 0.0, 0.0)
         return solve.Loads(nodes, bars)
 
 
@@ -444,11 +453,38 @@ def _directions(row):
     return sorted({round(float(units.to_si(way)), 3) % 360 for way in row.get("toward", [])})
 
 
+def _named(row):
+    """The names in the `case` of a load: one or a list."""
+    return [row["case"]] if isinstance(row.get("case"), str) else row.get("case", [])
+
+
+def _acts(row, case):
+    return "case" not in row or case in _named(row)
+
+
+def _together(doc):
+    """name of a `case`, None for what is there without one of these -> the loads that act in it."""
+    names = dict.fromkeys([None, *(name for row in doc["loads"] for name in _named(row))])
+    return {name: rows for name in names if (rows := [row for row in doc["loads"] if _acts(row, name)])}
+
+
 def _cases(doc):
-    """name -> the direction of the pushes in it, None for the loads down alone."""
-    down = "down" if any(row["kind"] == "down" for row in doc["loads"]) else ""
-    ways = sorted({way for row in doc["loads"] for way in _directions(row)})
-    return {**({down: None} if down else {}), **{f"{down and 'down and '}push toward {way:g} deg": way for way in ways}}
+    """What is solved -> (the name of its `case`, the direction of the pushes in it, None for the loads down and up alone)."""
+    out = {}
+    for name, rows in _together(doc).items():
+        still = [kind for kind in ("down", "up") if any(row["kind"] == kind for row in rows)]
+        for way in [*([None] if still else []), *sorted({way for row in rows for way in _directions(row)})]:
+            text = " and ".join([*still, *([] if way is None else [f"push toward {way:g} deg"])])
+            out[f"{name}: {text}" if name else text] = name, way
+    return out
+
+
+def _warnings(doc):
+    """What an owner may not have meant."""
+    rest = "without a `case`: " if any("case" in row for row in doc["loads"]) else ""
+    return [f"{f'{name}: ' if name else rest}no load down is in it, not even the weight of the house, so the pulls it gives are too large"
+            for name, rows in _together(doc).items() if all(row["kind"] != "down" for row in rows)
+            and (rest or any(row["kind"] == "up" for row in rows))]
 
 
 SIDEWAYS, SAG, FORCE_IN, PRESSED, PULL, HELD, SLIDE = (
@@ -538,8 +574,8 @@ def _orders(columns, runs, every):
 def _solve(state, doc, given, run):
     """case -> (what `solve.settled` gives, the loads)."""
     out, model = {}, state.model(given, run)
-    for case, toward in _cases(doc).items():
-        loads = state.loads(doc, given, run, toward)
+    for case, (name, toward) in _cases(doc).items():
+        loads = state.loads(doc, given, run, toward, name)
         try:
             out[case] = solve.settled(model, loads, solve.OWN), loads
         except solve.Unsolved as e:
@@ -610,7 +646,8 @@ def _listed(doc, given, used):
         unit = units.UNITS[units.parse(row["low"])[1]][0]
         out["loads" if "kind" in row else "assumptions"].append({
             "of": label, "unit": SI[unit], **{end: _short(v, 6) for end, v in given[label].items()}, "source": row["source"],
-            **({"toward": _directions(row)} if "toward" in row else {}), **({} if label in used else {"used": False})})
+            **({"toward": _directions(row)} if "toward" in row else {}), **({"case": _named(row)} if "case" in row else {}),
+            **({} if label in used else {"used": False})})
     return {**out, "stiff_floors": [{"on": row["on"], "source": row["source"]} for row in doc.get("stiff_floors", [])]}
 
 
@@ -626,9 +663,12 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
     used = {label for state in held.values() if not state.why for label in state.needs}
     used |= {label for label, row in _labels(doc) if "kind" in row}
     wide = [label for label, v in given.items() if label in used and v["low"] != v["high"]]
+    up = any(row["kind"] == "up" for row in doc["loads"])
+    against = [group for kind in ("down", "up")
+               if up and (group := [label for label, row in _labels(doc) if label in wide and row.get("kind") == kind])]
     size = sum(state.bars for state in held.values() if not state.why) * len(_cases(doc))
     for every in (True, False) if len(wide) <= ALL else (False,):
-        runs = _runs(wide, every)[:1 if members else None]
+        runs = _runs(wide, every, against)[:1 if members else None]
         if (work := size * len(set(map(_solution, runs)))) <= WORK:
             break
     else:
@@ -642,8 +682,10 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
             state.why.append(str(e))
     house = spec.load_yaml(Path(house_dir) / "house.yml")
     out = {"study_version": STUDY_VERSION, "house": {k: house.get(k) for k in ("id", "uuid", "name")}, "study": sid,
-           "name": doc.get("name"), "use": USE, "touches_without_a_link": {s: state.touching for s, state in held.items()},
-           "not_covered": NOT_COVERED, "method": METHOD, "solved_with": solve.OWN.name,
+           "name": doc.get("name"), "use": USE, **({"warnings": said} if (said := _warnings(doc)) else {}),
+           "touches_without_a_link": {s: state.touching for s, state in held.items()},
+           "not_covered": [line.replace(", its suction and uplift", "") if up else line for line in NOT_COVERED],
+           "method": METHOD, "solved_with": solve.OWN.name,
            "checked_with": second.name if second and results else None, **_listed(doc, given, used), "cases": list(_cases(doc)),
            "states": {}}
     for s, state in held.items():
@@ -661,7 +703,8 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
             out["states"][s]["figures"].append(_row(figure, column))
         if len(columns) == len(results) > 1:
             ranking.append({"figure": figure, "orders": _orders(columns, runs, every)})
-    how = {"count": len(runs), "how": EVERY if every else NOT_EVERY, "best": "`best` where the study gives it, else the middle"}
+    how = {"count": len(runs), "how": EVERY if every else NOT_EVERY + (AGAINST if against else ""),
+           "best": "`best` where the study gives it, else the middle"}
     return out | {"runs": how, "ranking": ranking}
 
 

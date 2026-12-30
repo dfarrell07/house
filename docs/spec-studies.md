@@ -34,9 +34,15 @@ direction.
   `joint_stiffness` is the force that shifts the two parts of a bolted joint a certain way against each other. `fixed_depth` is how far
   below the ground a pile is held as if cast in, which stands for the soil. A pile known to end above that depth gets no figures.
 - A load `down` is so much on each square metre of a slab (`kPa`, `psf`), or a force in all (`kN`, `lbf`) on a slab, a wall or a roof. A
-  `push` is a force in all, at half the height of what it is `on`, `toward` each direction in turn: 0 deg to the right on the plan, 90 deg
-  down the page. All loads down act together, and with them all pushes toward one direction. What a load is `on` must rest, by way of
-  its `on`, on posts and beams alone.
+  load `up` is the same the other way: wind that sucks at a roof or gets under a floor. A `push` is a force in all, at half the height of
+  what it is `on`, `toward` each direction in turn: 0 deg to the right on the plan, 90 deg down the page. What a load is `on` must rest, by
+  way of its `on`, on posts and beams alone.
+- All loads act together, but for pushes toward different directions. Where some never do, as a storm and a party, give them a `case`: a
+  name, or a list such as `[party, storm]`. Loads with a name in common act together. One without a `case` acts in every case, as what
+  always lies there should, and those without are also solved by themselves, for a day with neither storm nor party. A name spelled in two
+  ways makes two cases: look at `cases` in the answer. `warnings` names a case in which nothing goes down: without at least the weight of
+  the house, its pulls are too large. These cases are not the load combinations of a building code, which multiply each load by a factor
+  of its own: that is for the engineer.
 - Two loads of a kind on the same element each need a `name`, such as `boards` and `people`, or a push from the left and a larger one from
   the right.
 - `stiff_floors` keep the places where their beams rest together, as a sheet of plywood would. Without one, each beam gets its share of
@@ -68,9 +74,9 @@ It then says for each state between which numbers each figure lies, and at `best
 
 - With up to twelve ranges all combinations of their ends are solved, unless that takes too long. Otherwise it is one range at a time,
   all low, all high, and the two that are likely the worst and the mildest: high loads with low assumptions, but a high `fixed_depth`, for a
-  pile held deeper bends more, and the reverse. The ends of a figure may then lie further out than it says. `runs` tells which it was. In
-  rare cases a figure goes below its `low` between the ends of the ranges: a load on an overhang lifts the span behind it, which bends
-  least under one of middling size.
+  pile held deeper bends more, and the reverse. With a load up, high loads are also tried with those down low, and with those up low.
+  The ends of a figure may then lie further out than it says. `runs` tells which it was. In rare cases a figure goes below its `low`
+  between the ends of the ranges: a load on an overhang lifts the span behind it, which bends least under one of middling size.
 - The figures are the largest movement sideways and down, the largest bending stress for each kind of part and each element as a share of
   `bending_limit` (above 1 the assumed load goes past the assumed limit), the largest force along a brace, the largest push along a post,
   and the largest pull on a support. The largest pull and the largest sideways force where a part only rests say how hard something must be
