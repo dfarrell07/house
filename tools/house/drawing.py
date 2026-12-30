@@ -63,10 +63,12 @@ def view(house_dir, house_name, kinds, level=None, state=None):
     title = [house_name, str(elements[level][1].get("name", level)), *([f"future state {state}"] if state else [])]
     drawn = (*rooms, *lines, *dict(flights), *dict(openings), *dict(pieces))
     status = {e: phase.status(elements[e][1], elements) for e in drawn}
-    return SimpleNamespace(title=" - ".join(title), level=level, elements=elements, rooms=rooms, lines=lines, openings=openings,
-                           pieces=pieces, flights=flights, status=status, stays=lambda e: status[e] != "demolish",
-                           boxes=[_box(c) for c in solid + wells if c], extent=(left, top, right, bottom),
-                           font=max(max(right - left, bottom - top) / 45, 100.0))
+    found = SimpleNamespace(title=" - ".join(title), level=level, elements=elements, rooms=rooms, lines=lines, openings=openings,
+                            pieces=pieces, flights=flights, status=status, stays=lambda e: status[e] != "demolish",
+                            boxes=[_box(c) for c in solid + wells if c], extent=(left, top, right, bottom),
+                            font=max(max(right - left, bottom - top) / 45, 100.0))
+    found.boxes += [_name_box(d, found) for _, d in pieces if d["form"] == "rug"]  # the name of a room may lie on a rug, not on its name
+    return found
 
 
 def name(eid, view):
@@ -143,10 +145,14 @@ def piece_label(item, view):
     return text, *_fit(text, view.font * 0.6, w, d, geometry.rotation(item), round_)
 
 
+def _name_box(item, view):
+    [(x, y)], (text, size, up) = mm([geometry.point(item["at"])]), piece_label(item, view)
+    return label_box(text, x, y if up else y + size / 2.4, size, up)
+
+
 def hidden(item, view):
     """True when the name of a piece to be demolished would run over a piece that stays."""
-    [(x, y)], (text, size, up) = mm([geometry.point(item["at"])]), piece_label(item, view)
-    left, top, right, bottom = label_box(text, x, y if up else y + size / 2.4, size, up)
+    left, top, right, bottom = _name_box(item, view)
     others = (furnishings.footprint(d, view.elements) for e, d in view.pieces if view.stays(e) and d["form"] != "rug")
     return any(left < c and a < right and top < d and b < bottom for a, b, c, d in (_box(o) for o in others if o))
 

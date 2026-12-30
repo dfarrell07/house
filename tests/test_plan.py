@@ -82,6 +82,13 @@ class Plan(HouseCase):
         self.assertGreater(middle - half, 4400)  # below the shelf
         self.assertLess(middle + half, 6400)  # and in the room
 
+    def test_the_name_of_a_room_is_not_printed_over_that_of_its_rug(self):
+        self.piece("rug", "    name: Woven rug\n    width: 2 m\n    depth: 1.4 m\n")
+        self.fine()
+        room, rug = ((float(t.get("y")), float(t.get("font-size"))) for name in ("Kitchen", "Woven rug")
+                     for t in self.parsed().iter(f"{SVG}text") if t.text == name)
+        self.assertTrue(room[0] + room[1] / 4 <= rug[0] - rug[1] or rug[0] + rug[1] / 4 <= room[0] - room[1], (room, rug))
+
     def test_wide_letters_count_as_wide(self):
         self.assertEqual([drawing.text_width(c * 4) for c in "MWmw"], [4] * 4)
         self.assertLessEqual(float(self.closet("WWW MMM", 1, 1).get("font-size")) * 6, 1000)
