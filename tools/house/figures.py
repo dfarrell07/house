@@ -10,7 +10,7 @@ from . import ceilings, doors, geometry, links, panels, phase, roofs, slabs, sta
 UNIT = {"area": "m2", "volume": "m3", "pitch": "deg", "angle": "deg", "opens": "deg", "load": "W", "capacity": "VA", "utilisation": "1",
         "slope": "1", **dict.fromkeys(("length", "rise", "going", "ridge", "lowest", "highest", "clear_span", "overhang", "free",
                                        "clear_height"), "m")}
-US = re.compile(r".*[0-9] +(?:in|ft|ft2)")  # a size in feet or inches
+US = re.compile(r"-?[0-9][0-9 ./ft]* +(?:in|ft|ft2)")  # a size in feet or inches, not a name that ends like one
 
 
 def _beside(elements, own):
@@ -63,7 +63,8 @@ def said(name, value):
     if value is None:
         return "not worked out"
     unit = UNIT[name]
-    return f"{value:.{4 if unit == '1' else 3}f}".rstrip("0").rstrip(".") + ("" if unit == "1" else f" {unit}")
+    digits = 4 if unit == "1" else 3
+    return f"{round(value, digits) + 0.0:.{digits}f}".rstrip("0").rstrip(".") + ("" if unit == "1" else f" {unit}")  # never `-0`
 
 
 def _us(name, value):
