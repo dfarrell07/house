@@ -192,6 +192,7 @@ class State:
         self.rods = {}  # what `_hung` gives
         self.floors = []  # the stiff ones
         self.down, self.push = {}, {}  # what a load is on -> where that comes down and where it pushes: see `_lay`
+        self.long = {}  # a part of a rod in the wind -> the share of its length that each of its bars is
         self.high, self.blown, self.lacks = None, {}, {}  # see `_blow`
 
         # each step begins only while nothing stands in the way, and may add to `why`
@@ -270,6 +271,8 @@ class State:
             if part["kind"] == "bar":
                 if eid in self.rods:
                     self.down[n] = {}, self.rods[eid]
+                    lengths = {bar.name: math.dist(model.at[bar.a], model.at[bar.b]) for bar in model.bars if bar.of == eid}
+                    self.long[n] = {name: long / sum(lengths.values()) for name, long in lengths.items()}  # what is under water has no wind
                 elif eid in linked:
                     low = min(z for *_, z in part["ends"]) - supports.POINT_M  # a post has a node at the ground
                     own = [bar.name for bar in model.bars if bar.of == eid and min(model.at[bar.a][2], model.at[bar.b][2]) > low]
@@ -418,7 +421,9 @@ class State:
                         self._shove(loads, n, x, -y, up)
                     elif n in self.down:
                         on_bars, on_nodes = self.down[n]
-                        _spread(loads, (x, -y, up), {name: share for name, share in on_bars.items() if name not in under}, on_nodes)
+                        dry = sum(share for name, share in self.long[n].items() if name not in under) if n in self.long else 1.0
+                        wet = {name: share for name, share in on_bars.items() if name not in under}
+                        _spread(loads, (x * dry, -y * dry, up * dry), wet, on_nodes)
             elif row["kind"] != "water":
                 _spread(loads, (0.0, 0.0, size if row["kind"] == "up" else -size), *self.down[row["on"]])
         return loads

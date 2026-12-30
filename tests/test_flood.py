@@ -167,14 +167,17 @@ class Study(BoxCase):
                          "post-0 goes 1.50 m into the ground, less than the fixed_depth of 1.00 m under 0.80 m of scour")
 
     def test_there_is_no_wind_under_water(self):
-        """Both act in one case. Of 0.46 m long pieces of each pile three are under 1.2 m of water, and of ten of the brace five."""
+        """Both act in one case. Of 0.46 m long pieces of each pile three are under 1.2 m of water, and of ten of the brace or rod five."""
         wind = "{kind: wind, low: 50 m/s, high: 50 m/s, terrain: open, source: guess}"
-        dry, wet, both = (self.answer(self.house(*loads))[1] for loads in ([wind], [WATER.format("1.2 m", "none")], [wind, WATER.format("1.2 m", "none")]))
-        push = [found[case, end][0][0] for found, case, end in ((dry, "wind toward 0 deg", None), (wet, "water toward 0 deg", "high"),
-                                                                 (both, "wind toward 0 deg and water toward 0 deg", "high"))]
-        q = 0.613 * exposure(5.5, "open") * 50**2
-        self.assertAlmostEqual(push[0] + push[1] - push[2], q * 2 * (4 * 0.3 * 1.38 + 0.1 * 1.15), delta=1)
-        self.assertGreater(push[2], push[0])
+        for rod, wide in ((False, 0.1), (True, 0.02)):
+            with self.subTest(rod=rod):
+                dry, wet, both = (self.answer(self.house(*loads, rod=rod))[1] for loads in (
+                    [wind], [WATER.format("1.2 m", "none")], [wind, WATER.format("1.2 m", "none")]))
+                push = [found[case, end][0][0] for found, case, end in ((dry, "wind toward 0 deg", None), (wet, "water toward 0 deg", "high"),
+                                                                         (both, "wind toward 0 deg and water toward 0 deg", "high"))]
+                q = 0.613 * exposure(5.5, "open") * 50**2
+                self.assertAlmostEqual(push[0] + push[1] - push[2], q * 2 * (4 * 0.3 * 1.38 + wide * 1.15), delta=1)
+                self.assertGreater(push[2], push[0])
 
     def test_a_crest_takes_no_wind_off_a_brace(self):
         wind = "{kind: wind, low: 50 m/s, high: 50 m/s, terrain: open, source: guess}"
