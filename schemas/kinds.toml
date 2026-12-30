@@ -232,13 +232,15 @@ poles = { type = "int", min = 1, max = 4 }  # panel spaces its breaker takes; 1 
 prefix = "pipe"
 required = ["carries"]
 [pipes.fields]
-carries = { enum = ["cold", "hot", "drain"] }
-branch_of = { ref = "pipe" }  # the next pipe toward the street
-source = { ref = "*" }  # instead of it, the device or equipment the water comes out of
+carries = { enum = ["cold", "hot", "drain", "vent", "gas"] }
+branch_of = { ref = "pipe" }  # the next pipe toward the street; for a vent the pipe it branches off
+source = { ref = "*" }  # instead of it, the device or equipment the water or gas comes out of
+into = { ref = "*" }  # instead of it, the device or equipment a drain empties into
 diameter = { dim = "length", min = "1 mm" }
 material = { type = "text" }
 length = { dim = "length", min = "1 mm" }
 fall = { dim = "length", min = "0 mm" }  # over its `length`
+rise = { dim = "length", min = "0 mm", max = "100 m" }  # instead of it, how far a pump lifts what is in it
 
 [valves]
 prefix = "vlv"

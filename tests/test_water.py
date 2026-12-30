@@ -1,4 +1,4 @@
-"""Water: pipes that name the next one toward the street, valves, what feeds a fixture, where it drains, and what is refused."""
+"""Pipes that name the next one toward the street, valves, what feeds a fixture, where it drains, pumps, vents, gas, and what is refused."""
 
 import json
 import tomllib
@@ -24,6 +24,21 @@ class WaterCase(StateCase):
         self.water(HEATER, f"    supply: [{', '.join((*feeds, 'pipe-return'))}]\n")
         self.more("pipes", "id: pipe-return, carries: hot, branch_of: pipe-hot-main")
         self.more("valves", "id: vlv-return, pipe: pipe-return")
+
+    def basement(self, pump="drain: pipe-lift", **pipes):
+        """A sink and a floor drain that a pump lifts to a sewer pipe, which ends in a septic tank; `pipes` replace or add to the pipes."""
+        self.more("circuits", "id: cir-12, breaker: 20 A, voltage: 120 V, panel: pnl-main")
+        self.more("devices", f"id: dev-ejector, room: rm-kitchen, circuit: cir-12, {pump}")
+        self.more("equipment", "id: eq-sink-low, room: rm-kitchen, drain: pipe-low", "id: eq-septic, room: rm-kitchen")
+        found = {"low": "carries: drain, into: dev-ejector", "floor": "carries: drain, branch_of: pipe-low",
+                 "lift": "carries: drain, branch_of: pipe-sewer, length: 3 m, rise: 2.4 m",
+                 "sewer": "carries: drain, into: eq-septic", **pipes}
+        self.more("pipes", *(f"id: pipe-{slug}, {rest}" for slug, rest in found.items()))
+
+    def gas(self, heater="supply: [pipe-heater-cold, pipe-heater-gas]"):
+        self.water(HEATER, f"    {heater}\n")
+        self.more("pipes", "id: pipe-gas-main, carries: gas", "id: pipe-heater-gas, carries: gas, branch_of: pipe-gas-main")
+        self.more("valves", "id: vlv-gas, pipe: pipe-gas-main", "id: vlv-heater-gas, pipe: pipe-heater-gas")
 
     def misshape(self):
         """Seven values of the wrong shape."""
@@ -120,6 +135,87 @@ class Checks(WaterCase):
         self.more("pipes", "id: pipe-flow, carries: cold, source: eq-chiller", "id: pipe-back, carries: cold, source: eq-coil-a")
         self.fine()
 
+    def test_rain_water_that_goes_round_comes_in_through_a_drain(self):
+        self.more("equipment", "id: eq-cistern, room: rm-kitchen, supply: [pipe-back]",
+                  "id: eq-toilet, room: rm-kitchen, supply: [pipe-rain], drain: pipe-drain-main")
+        pipes = ("id: pipe-rain, carries: cold, source: eq-cistern", "id: pipe-back, carries: cold, branch_of: pipe-rain")
+        self.more("pipes", *pipes)
+        self.one("the water of pipe-rain only goes round")
+        self.more("pipes", *pipes, "id: pipe-gutter, carries: drain, into: eq-cistern")
+        self.fine()
+
+    def test_a_drain_empties_into_one_device_or_equipment(self):
+        self.basement()
+        self.fine()
+        for low, *words in (("carries: cold, into: eq-septic", "pipe-t.into: only a drain empties into something, and pipe-t carries cold"),
+                            ("carries: vent, into: eq-septic", "only a drain empties into something"),
+                            ("carries: drain, into: eq-septic, branch_of: pipe-sewer", "pipe-t has both `branch_of` and `into`"),
+                            ("carries: drain, into: rm-kitchen", "pipe-t.into: 'rm-kitchen' must be a device or equipment"),
+                            ("carries: drain, into: pipe-low", "pipe-t.into: 'pipe-low' must be a device or equipment"),
+                            ("carries: drain, into: eq-none", "pipe-t.into: no element 'eq-none'"),
+                            ("carries: gone, into: eq-septic", "pipe-t.carries")):
+            with self.subTest(low):
+                self.basement(t=low)
+                self.one(*words)
+
+    def test_a_loop_through_a_pump_is_reported_once(self):
+        self.basement(lift="carries: drain, branch_of: pipe-low")
+        self.one("dev-ejector.drain loops back through dev-ejector -> pipe-lift -> pipe-low -> dev-ejector")
+        self.basement(pump="drain: pipe-low")
+        self.one("dev-ejector.drain loops back through dev-ejector -> pipe-low -> dev-ejector")
+        self.assertIn("runs out through: pipe-low (slope unknown), then dev-ejector", query.show(self.house, KINDS, "eq-sink-low"))
+
+    def test_a_drain_falls_or_is_pumped_up_no_further_than_it_is_long(self):
+        for more, *words in (("fall: 0 m, rise: 1 m", "pipe-lift has both `fall` and `rise`"),
+                             ("rise: 4 m", "pipe-lift rises further than its `length`"),
+                             ("rise: -1 m", "pipe-lift.rise", "outside min 0 mm"),
+                             ("fall: 1 m, rise: 101 m", "pipe-lift.rise", "outside max 100 m")):
+            with self.subTest(more):
+                self.basement(lift=f"carries: drain, branch_of: pipe-sewer, length: 3 m, {more}")
+                self.one(*words)
+
+    def test_a_vent_branches_off_a_drain_or_a_vent_or_comes_out_of_a_pit(self):
+        self.basement(a="carries: vent, branch_of: pipe-low", b="carries: vent, branch_of: pipe-a", c="carries: vent, source: dev-ejector",
+                      d="carries: vent")
+        self.fine()
+        for other in ("cold", "hot, source: eq-water-heater", "gas"):
+            self.basement(a="carries: vent, branch_of: pipe-t", t=f"carries: {other}")
+            self.one("pipe-a carries vent but pipe-t carries", "a vent branches off a drain or another vent")
+        self.basement(a="carries: vent, branch_of: pipe-low", t="carries: drain, branch_of: pipe-a")
+        self.one("pipe-t carries drain but pipe-a carries vent")
+
+    def test_a_vent_neither_feeds_nor_drains(self):
+        self.water("supply: [pipe-heater-cold]", "supply: [pipe-heater-cold, pipe-sink-vent]\n    drain: pipe-sink-vent")
+        self.has("eq-water-heater.supply: pipe-sink-vent is a vent: leave it out")
+        self.has("eq-water-heater.drain: pipe-sink-vent is a vent: name the drain it branches off")
+        self.assertEqual(len(self.problems()), 2)
+
+    def test_gas_and_water_do_not_share_a_line(self):
+        self.gas()
+        self.fine()
+        for one, other in (("gas", "pipe-cold-main"), ("cold", "pipe-gas-main"), ("hot", "pipe-gas-main"), ("drain", "pipe-gas-main")):
+            with self.edited("systems.yml", "\nvalves:\n", f"\n  - id: pipe-t\n    carries: {one}\n    branch_of: {other}\nvalves:\n"):
+                self.one(f"pipe-t carries {one} but {other} carries")
+        self.water("    drain: pipe-sink-drain\n", "    drain: pipe-gas-main\n")
+        self.one("eq-sink-kitchen.drain: pipe-gas-main carries gas: name it in `supply`")
+
+    def test_a_gas_furnace_may_drain_what_condenses_in_it(self):
+        self.gas("supply: [pipe-heater-gas]\n    drain: pipe-drain-main")
+        self.fine()
+
+    def test_a_new_field_of_the_wrong_shape_is_reported_once(self):
+        self.basement(pump="drain: [pipe-lift]", low="carries: [drain], into: dev-ejector",
+                      floor="carries: drain, into: {a: b}, branch_of: pipe-low",
+                      lift="carries: drain, into: 7, length: 3 m, rise: [1 m], fall: 1 m",
+                      sewer=f"carries: drain, length: 1 m, rise: 1{'0' * 400} m",
+                      a="carries: vent, branch_of: [pipe-low]", b="carries: vent, source: 7")
+        fields = ["dev-ejector.drain", "pipe-low.carries", "pipe-floor.into", "pipe-lift.into", "pipe-lift.rise", "pipe-sewer.rise",
+                  "pipe-a.branch_of", "pipe-b.source"]
+        found = self.problems()
+        self.assertEqual(sorted(p.split(": ")[1] for p in found), sorted(fields), found)
+        for eid in query.index(self.house):
+            self.assertIn("referenced by", query.show(self.house, KINDS, eid))
+
     def test_values_of_the_wrong_shape_are_reported_by_the_schema_only(self):
         self.misshape()
         found = self.problems()
@@ -143,7 +239,8 @@ class Show(WaterCase):
         self.assertEqual(self.shown("eq-sink-kitchen"), [
             f"shut off pipe-sink-cold (cold) at: vlv-sink-cold (Cold stop under the sink, rm-kitchen), or {self.MAIN}",
             f"shut off pipe-sink-hot (hot) at: vlv-sink-hot (Hot stop under the sink, rm-kitchen), or vlv-heater, or {self.MAIN}",
-            "runs out through: pipe-sink-drain (slope 2.5%), then pipe-drain-main (slope unknown)"])
+            "runs out through: pipe-sink-drain (slope 2.5%), then pipe-drain-main (slope unknown)",
+            "vents on the way out: pipe-sink-vent (off pipe-sink-drain)"])
 
     def test_a_heater_names_all_it_feeds(self):
         self.assertEqual(self.shown("eq-water-heater"), [
@@ -181,8 +278,62 @@ class Show(WaterCase):
                       "\n".join(self.shown("eq-sink-kitchen")))
 
     def test_a_drain_names_what_empties_into_it(self):
-        self.assertEqual(self.shown("pipe-drain-main"), ["drains: pipe-sink-drain, eq-sink-kitchen",
-                                                         "runs out through: pipe-drain-main (slope unknown)"])
+        self.assertEqual(self.shown("pipe-drain-main"), [
+            "drains: pipe-pan-lift, pipe-sink-drain, dev-pan-pump, eq-sink-kitchen, pipe-pan-drain",
+            "runs out through: pipe-drain-main (slope unknown)"])
+
+    def test_the_way_out_leads_through_a_pump_and_names_its_circuit(self):
+        self.basement()
+        way = "dev-ejector (needs cir-12), then pipe-lift, then pipe-sewer (slope unknown), then eq-septic"
+        self.assertEqual(self.shown("eq-sink-low"), [f"runs out through: pipe-low (slope unknown), then {way}"])
+        self.assertEqual(self.shown("pipe-floor"), [
+            "drains: nothing", f"runs out through: pipe-floor (slope unknown), then pipe-low (slope unknown), then {way}"])
+        self.assertEqual(self.shown("dev-ejector"), ["drains: pipe-low, eq-sink-low, pipe-floor",
+                                                     "runs out through: pipe-lift, then pipe-sewer (slope unknown), then eq-septic"])
+        self.assertEqual(self.shown("eq-septic"), ["drains: pipe-sewer, pipe-lift, dev-ejector, pipe-low, eq-sink-low, pipe-floor"])
+        self.assertEqual(self.shown("cir-12"), ["without it nothing runs out of: dev-ejector, pipe-low, eq-sink-low, pipe-floor"])
+        self.more("devices", "id: dev-ejector, room: rm-kitchen")  # nobody wrote its circuit or its way out
+        self.assertEqual(self.shown("eq-sink-low"), ["runs out through: pipe-low (slope unknown), then dev-ejector"])
+        self.assertEqual(self.shown("cir-12"), [])
+
+    def test_only_what_is_pumped_up_needs_its_circuit(self):
+        self.basement(lift="carries: drain, branch_of: pipe-sewer, length: 3 m, fall: 60 mm")  # a garbage disposal
+        self.assertEqual(self.shown("eq-sink-low"), [
+            "runs out through: pipe-low (slope unknown), then dev-ejector, then pipe-lift (slope 2.0%), then pipe-sewer (slope unknown), "
+            "then eq-septic"])
+        self.assertEqual(self.shown("cir-12"), [])
+
+    def test_a_circuit_names_the_devices_on_it_that_cannot_drain_without_it(self):
+        self.basement(up="carries: drain, branch_of: pipe-sewer, rise: 1 m")
+        self.more("devices", "id: dev-ejector, room: rm-kitchen, circuit: cir-12, drain: pipe-lift",
+                  "id: dev-toilet, room: rm-kitchen, circuit: cir-12, drain: pipe-up",
+                  "id: dev-washer, room: rm-kitchen, circuit: cir-12, drain: pipe-low",
+                  "id: dev-dryer, room: rm-kitchen, circuit: cir-12, drain: pipe-sewer")
+        self.assertEqual(self.shown("cir-12"), [
+            "without it nothing runs out of: dev-ejector, dev-toilet, pipe-low, dev-washer, eq-sink-low, pipe-floor"])
+
+    def test_vents_are_named_where_the_way_out_meets_them(self):
+        self.basement(a="carries: vent, branch_of: pipe-sewer, status: new", b="carries: vent, branch_of: pipe-a",
+                      c="carries: vent, source: dev-ejector", d="carries: vent, branch_of: pipe-floor")
+        beyond = "pipe-c (off dev-ejector), pipe-a (off pipe-sewer, new), pipe-b (off pipe-a)"
+        self.assertEqual(self.shown("eq-sink-low")[-1], f"vents on the way out: {beyond}")
+        self.assertEqual(self.shown("pipe-floor")[-1], f"vents on the way out: pipe-d (off pipe-floor), {beyond}")
+        self.assertEqual(self.shown("pipe-d"), [])
+
+    def test_gas_has_shut_offs_of_its_own_and_hot_water_keeps_those_of_its_cold_pipe(self):
+        before = {eid: self.shown(eid) for eid in ("pipe-sink-hot", "eq-sink-kitchen", "pipe-cold-main", "vlv-heater")}
+        heater = self.shown("eq-water-heater")
+        self.gas()
+        for eid, lines in before.items():
+            self.assertEqual(self.shown(eid), lines, eid)
+        self.assertEqual(self.shown("eq-water-heater"), [
+            heater[0], "shut off pipe-heater-gas (gas) at: vlv-heater-gas, or vlv-gas", *heater[1:]])
+        self.assertEqual(self.shown("vlv-gas"), ["feeds: pipe-gas-main, pipe-heater-gas, eq-water-heater"])
+
+    def test_a_long_way_out_is_followed_to_its_end(self):
+        self.more("devices", *(f"id: dev-p{i}, room: rm-kitchen, drain: pipe-p{i + 1}" for i in range(1200)))
+        self.more("pipes", *(f"id: pipe-p{i}, carries: drain, into: dev-p{i}" for i in range(1200)), "id: pipe-p1200, carries: drain")
+        self.assertTrue(self.shown("pipe-p0")[-1].endswith("then dev-p1199, then pipe-p1200 (slope unknown)"))
 
     def test_a_fall_that_cannot_be_is_no_slope(self):
         for fall, slope in (("2.1 m", "105.0%"), ("2.2 m", "unknown"), ("0 m", "0.0%"), ("-5 mm", "unknown")):
@@ -199,6 +350,24 @@ class Show(WaterCase):
         self.more("equipment", "id: eq-mixer, room: rm-kitchen, supply: [pipe-sink-cold, pipe-sink-hot]")
         self.more("pipes", "id: pipe-warm, carries: hot, source: eq-mixer")
         self.assertEqual(self.shown("pipe-warm")[0], f"shut off pipe-warm (hot) at: {self.MAIN}")
+
+    def test_a_drain_that_fills_a_cistern_is_a_way_in_without_a_valve(self):
+        pipes = ("id: pipe-top, carries: cold, branch_of: pipe-cold-main", "id: pipe-garden, carries: cold, source: eq-cistern")
+        self.more("pipes", *pipes)
+        self.more("valves", "id: vlv-top, pipe: pipe-top")
+        self.more("equipment", "id: eq-cistern, room: rm-kitchen, supply: [pipe-top]")
+        top = f"shut off pipe-top (cold) at: vlv-top, or {self.MAIN}"
+        self.assertEqual(self.shown("pipe-garden")[0], f"shut off pipe-garden (cold) at: vlv-top, or {self.MAIN}")
+        self.more("pipes", *pipes, "id: pipe-gutter, carries: drain, into: eq-cistern")
+        self.assertEqual(self.shown("pipe-garden")[0], "shut off pipe-garden (cold) at: no valve known")
+        self.assertEqual(self.shown("eq-cistern"), [top, "feeds: pipe-garden", "drains: pipe-gutter"])
+
+    def test_a_supply_with_the_wrong_kind_written_is_still_a_way_in(self):
+        self.more("equipment", "id: eq-mixer, room: rm-kitchen, supply: [pipe-sink-hot, pipe-well]")
+        for wrong in ("drain", "vent"):
+            self.more("pipes", "id: pipe-warm, carries: hot, source: eq-mixer", f"id: pipe-well, carries: {wrong}")
+            self.one(f"eq-mixer.supply: pipe-well is a {wrong}")
+            self.assertIn("shut off pipe-warm (hot) at: no valve known", query.show(self.house, KINDS, "pipe-warm"))
 
     def test_a_pipe_without_a_valve_says_so(self):
         self.more("pipes", "id: pipe-well, carries: cold", "id: pipe-hose, carries: cold, branch_of: pipe-well")
@@ -218,7 +387,7 @@ class Show(WaterCase):
             self.assertIn("referenced by", query.show(self.house, KINDS, eid))
 
     def test_what_has_no_water_shows_as_before(self):
-        for eid in ("dev-fridge", "rm-kitchen", "cir-07"):
+        for eid in ("dev-fridge", "rm-kitchen", "pnl-main"):
             self.assertEqual(self.shown(eid), [], eid)
 
 

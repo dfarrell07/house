@@ -42,6 +42,10 @@ class Systems(HouseCase):
 class Panels(HouseCase):
     """A main panel (240 V, 100 A) with cir-07 on it, and tests that hang a subpanel and more circuits on it."""
 
+    def setUp(self):
+        super().setUp()
+        (self.house / "spec" / "waste.yml").unlink()  # a pump on cir-07
+
     def subpanel(self):
         self.more("panels", "id: pnl-sub, main: 60 A, voltage: 240 V, room: rm-office, fed_from: pnl-main")
         self.more("circuits", "id: cir-20, breaker: 30 A, voltage: 240 V, panel: pnl-sub, poles: 2")

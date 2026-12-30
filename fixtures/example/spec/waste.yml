@@ -1,0 +1,21 @@
+schema_version: 1
+devices:
+  - id: dev-pan-pump
+    name: Small pump beside the water heater
+    room: rm-kitchen
+    circuit: cir-07
+    drain: pipe-pan-lift
+pipes:
+  - id: pipe-sink-vent
+    carries: vent
+    branch_of: pipe-sink-drain
+    diameter: 1 1/2 in
+  - id: pipe-pan-drain
+    name: Drain of the pan under the water heater
+    carries: drain
+    into: dev-pan-pump
+  - id: pipe-pan-lift
+    carries: drain
+    branch_of: pipe-drain-main
+    length: 3 m
+    rise: 1.2 m
