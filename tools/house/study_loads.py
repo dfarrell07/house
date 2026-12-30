@@ -122,7 +122,10 @@ def _cut(d, lying, elements):
             # what a wall only passes is not listed: it would be every beam beside one
             if supports.may_hold(eid, part, elements) and (kind != "walls" or supports.lies_on(part, eid, elements)):
                 found.setdefault(eid, []).append(part)
-    return out, sorted({*parts, *d["left_out"]} - kept), dict(sorted(found.items()))
+    for eid, beams in d["touches_without_a_link"].items():
+        if held := [beam for beam in beams if not kept.isdisjoint((eid, beam))]:
+            found[eid] = {*found.get(eid, []), *held}
+    return out, sorted({*parts, *d["left_out"]} - kept), {eid: sorted(held) for eid, held in sorted(found.items())}
 
 
 def _hung(model):

@@ -8,7 +8,7 @@ from support import KINDS, ROOT, HouseCase
 from test_gltf import Model
 from test_ifc import Building
 
-from tools.house import export, gltf, ifc, links, quantities, query
+from tools.house import export, frame, gltf, ifc, links, quantities, query
 
 PAD = "[[19.8 m, {y0} m], [20.2 m, {y0} m], [20.2 m, {y1} m], [19.8 m, {y1} m]]"
 FLOOR = "[[19 m, 0 m], [25 m, 0 m], [25 m, 8 m], [19 m, 8 m]]"
@@ -54,6 +54,53 @@ class Links(SupportCase):
         for wrong in ("rm-living", "roof-main", "fur-desk", "lv-1"):
             self.build(on=f"[post-a, {wrong}]")
             self.one(f"beam-t.on[1]: '{wrong}' is not a beam-, post-, slab- or wall- id")
+
+    def test_a_post_right_under_a_beam_that_does_not_name_it_is_told(self):
+        """Not one that stands beside the beam, ends well below it or carries it through another."""
+        other = "id: beam-u, level: lv-1, path: [[{0} m, 3 m], [{0} m, 6 m]], width: 0.1 m, height: 0.2 m, top: {1} m, on: [{2}]"
+        for x, top, on, told in ((20.1, 0, "post-c", True), (20.1, 0, "post-b", False), (20.1, 0, "beam-t", False), (20.1, 0.04, "post-c", True),
+                                 (20.1, -0.012, "post-c", True), (20.1, 0.1, "post-c", False), (20.1, -0.1, "post-c", False),
+                                 (20.15, 0, "post-c", False), (20.145, 0, "post-c", False), (20.13, 0, "post-c", True)):
+            with self.subTest(x=x, top=top, on=on):
+                self.build(other.format(x, top, on))
+                self.assertEqual(any("right under beam-u" in line for line in self.shown("post-b")), told)
+                self.assertEqual(any("right over post-b" in line for line in self.shown("beam-u")), told)
+                self.assertEqual("post-b" in frame.build(self.house, KINDS)["touches_without_a_link"], told)
+        self.build(other.format(20.1, 0, "post-c"))
+        self.assertIn("right over post-b, which its `on` does not name: add each that carries this", self.shown("beam-u"))
+        self.assertIn("right under beam-u, whose `on` does not name it: add it there if it carries that", self.shown("post-b"))
+        self.build(other.format(20.1, 0, "post-c"), other.format(19.9, 0, "post-c").replace("-u", "-v"))  # a line each, for `make state-diff`
+        self.assertEqual(len([line for line in self.shown("post-b") if line.startswith("right under")]), 2)
+        self.build(other.format(20.1, 0, "post-c") + ", status: new", posts={"b": {"status": "demolish"}}, on="[post-a, post-c]")
+        self.assertFalse([line for line in self.shown("post-b") if "right under" in line])
+        self.build(path="[[20 m, 3.09 m], [20 m, 6 m]]", on="[post-c]")  # it ends 1 cm over the edge of the post, and there is room for error
+        self.assertFalse([line for line in self.shown() if "right over" in line])
+        self.build(path="[[19 m, 0 m], [19 m, 6 m]]", spacing="0.5 m", count="4", on="[post-c]")  # the third of a row is over all three
+        self.assertIn("right over post-a, post-b, which its `on` does not name: add each that carries this", self.shown())
+
+    def test_a_beam_right_under_another_that_does_not_name_it_is_told(self):
+        """Here a girder under a row of joists. Not what lies beside them, at a clear gap, in another building, or hangs from them."""
+        self.add("buildings", "id: bld-shed, name: Shed")
+        self.add("levels", "id: lv-s, building: bld-shed, order: 1, elevation: 0 m")
+        joists = {"id": "beam-j", "level": "lv-1", "path": "[[19 m, 2 m], [21 m, 2 m]]", "spacing": "0.4 m", "count": "5", "width": "40 mm",
+                  "height": "0.15 m", "top": "0.15 m", "on": "[post-a]"}
+        for name, told, fields, girder in (
+                ("on it", True, {}, {}), ("named", False, {"on": "[beam-t]"}, {}), ("read 4 cm too high", True, {"top": "0.19 m"}, {}),
+                ("only the last of the row", True, {"path": "[[19 m, 7.5 m], [21 m, 7.5 m]]"}, {}), ("nobody counted them", True, {"count": None}, {}),
+                ("a clear gap", False, {"top": "0.21 m"}, {}), ("in hangers", False, {"top": "0 m", "path": "[[20.05 m, 2 m], [22 m, 2 m]]"}, {}),
+                ("in hangers, drawn to the middle", False, {"top": "0 m", "path": "[[20 m, 2 m], [22 m, 2 m]]"}, {}),
+                ("thin and in hangers", False, {"height": "40 mm", "top": "0 m", "path": "[[20 m, 2 m], [22 m, 2 m]]"}, {}),
+                ("ends on the edge", False, {"path": "[[20.045 m, 2 m], [22 m, 2 m]]"}, {}),
+                ("doubled", False, {"path": "[[20.07 m, 0 m], [20.07 m, 6 m]]", "count": None, "spacing": None, "top": "0 m"}, {}),
+                ("another building", False, {"level": "lv-s", "on": None}, {}), ("not there together", False, {"status": "new"}, {"status": "demolish"}),
+                ("hangs from them", False, {}, {"on": "[post-a, post-b, post-c, beam-j]"})):
+            with self.subTest(name):
+                self.build(", ".join(f"{k}: {v}" for k, v in {**joists, **fields}.items() if v is not None), **girder)
+                found = [line for eid in ("beam-j", "beam-t") for line in self.shown(eid) if line.startswith("right ")]
+                self.assertEqual(found, told * ["right over beam-t, which its `on` does not name: add each that carries this",
+                                                "right under beam-j, whose `on` does not name it: add it there if it carries that"])
+                touches = frame.build(self.house, KINDS)["touches_without_a_link"]
+                self.assertEqual({k: v for k, v in touches.items() if k == "beam-t"}, {"beam-t": ["beam-j"]} if told else {})
 
     def test_a_link_elsewhere_is_refused(self):
         self.build(posts={"b": {"at": "[20.19 m, 3 m]"}})  # 4 cm from the face of the beam

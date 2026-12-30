@@ -158,9 +158,10 @@ It leaves out more than it counts, such as a log that hits a pile: see [study-me
 .venv/bin/python -m tools.house study --house example --study deck-post
 ```
 
-The answer is JSON. Look at `touches_without_a_link` first. A post put right under a beam whose `on` does not name it counts for nothing,
-so that it seems to be of no use, and for each state this lists all such parts with what in the model they touch, within the distances that
-a [link](spec-supports.md) allows:
+The answer is JSON. Look at `touches_without_a_link` first. A post or a girder put right under a beam whose `on` does not name it carries
+nothing of that beam, so that it seems to be of no use. For each state this lists all parts that no link brings into the model with what
+in it they touch, within the distances that a [link](spec-supports.md) allows, and every post or beam right under a beam without such a
+link, even where a brace ties it into the model:
 
 ```text
 "touches_without_a_link": {"as-built": {}, "deck-post": {"post-deck-3": ["beam-deck"]}}

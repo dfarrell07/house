@@ -52,7 +52,7 @@ Last comes one `derived` line per element whose [derived values](outputs.md#deri
 `load 700 W -> 1900 W, utilisation 0.0292 -> 0.0792` of a panel. `not worked out` is one for which the spec does not say enough,
 or a span of a beam that has lost its support. Those of an added element are in the export and the tables of the state. After them
 an `open` line says what is newly in doubt about a [post or a beam](spec-supports.md): it rests on too little, nothing carries it,
-or a size is missing. For a brace it names missing sizes only.
+it is right under a beam whose `on` leaves it out, or a size is missing. For a brace it names missing sizes only.
 
 ## Checks of a state
 

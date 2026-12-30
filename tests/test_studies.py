@@ -637,6 +637,27 @@ class Answer(StudyCase):
         self.assertEqual(answer["touches_without_a_link"], {"as-built": {}, "deck-post": {"post-deck-3": ["beam-deck"]}})
         self.assertEqual({row["order"] for figure in answer["ranking"] for row in figure["orders"]}, {"as-built = deck-post"})  # it does nothing
 
+    def test_what_a_brace_ties_is_named_too_when_the_beam_over_it_leaves_it_out(self):
+        """A post under a beam, and a whole girder under the joists."""
+        self.tower()
+        pile = "level: lv-1, width: 0.25 m, depth: 0.25 m, form: pile, ground: 0 m, top: 2 m, material: treated pine"
+        self.edit("posts-more.yml", "posts:\n", "posts:\n" + "".join(
+            f"  - {{id: post-{n}, at: [{x} m, {y} m], {pile}}}\n" for n, x, y in (("mid", 22, 1), ("e", 20, 3), ("f", 24, 3))))
+        self.edit("beams-more.yml", "beams:\n", "beams:\n  - {id: beam-mid, level: lv-1, path: [[20 m, 3 m], [24 m, 3 m]], width: 0.1 m, "
+                                                 "height: 0.2 m, top: 2.2 m, on: [post-e, post-f], material: treated pine}\n")
+        wood = "level: lv-1, heights: [0.3 m, 1.8 m], width: 0.1 m, depth: 0.1 m, material: treated pine"
+        self.more("braces", f"id: brace-mid, path: [[20.2 m, 1 m], [21.8 m, 1 m]], ties: [post-a, post-mid], {wood}",
+                  f"id: brace-e, path: [[20 m, 1.2 m], [20 m, 2.8 m]], ties: [post-a, post-e], {wood}")
+        for wanted in ({"beam-mid": ["beam-j"], "post-mid": ["beam-s"]}, {}):
+            self.fine()
+            answer = self.answer()
+            self.assertTrue(answer["states"]["as-built"]["figures"])
+            self.assertTrue({"beam-mid", "post-mid"}.isdisjoint(answer["states"]["as-built"]["not_connected"]))
+            self.assertEqual(answer["touches_without_a_link"], {"as-built": wanted})
+            if wanted:
+                self.edit("beams-more.yml", "on: [post-a, post-b]", "on: [post-a, post-b, post-mid]")
+                self.edit("beams-more.yml", "on: [beam-s, beam-t]", "on: [beam-s, beam-t, beam-mid]")
+
     def test_only_what_may_hold_a_part_is_named(self):
         """Not what lies on it, is too far off, or is the ground beside a pile."""
         self.tower(load="{kind: down, on: slab-t, low: 1 kPa, high: 1 kPa, source: guess}")

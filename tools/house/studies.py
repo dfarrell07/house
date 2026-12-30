@@ -47,7 +47,7 @@ METHOD = (
     "carries it rests, as if the floor there did not bend",
     "whether a small push moves a state far, so that it gets no figures, is judged at the best numbers alone",
     "only what is linked to what the loads and the stiff floors are on is in the model; not_connected names the other parts, and "
-    "touches_without_a_link those that may hold one in the model",
+    "touches_without_a_link what may hold a part without a link that says so",
 )
 UNWEIGHED = ("the weight of all but posts, beams, braces, slabs, walls and roofs: windows, doors, stairs, ceilings, fastenings, water in "
              "the wood, furniture and people, and any other load that is not in the study")
