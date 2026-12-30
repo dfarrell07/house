@@ -1,0 +1,101 @@
+"""Gaps: what braces leave open between posts."""
+
+import math
+
+from support import KINDS, HouseCase
+
+from tools.house import gaps, query, supports
+
+
+class Gaps(HouseCase):
+    """Three piles 0.2 m thick in a row, 3 m free between two, and the ground at 0 m."""
+
+    def setUp(self):
+        super().setUp()
+        self.piles()
+
+    def piles(self, *more, ground="ground: 0 m, "):
+        self.more("posts", *(f"id: post-{n}, level: lv-1, at: [{x} m, 1 m], width: 0.2 m, depth: 0.2 m, form: pile, {ground}top: 2.7 m"
+                             for n, x in (("a", 20), ("b", 23.2), ("c", 26.4))), *more)
+
+    def brace(self, name, start, end, low, high, ties="post-a, post-b", y=1.125):
+        return (f"id: brace-{name}, level: lv-1, path: [[{start} m, {y} m], [{end} m, {y} m]], heights: [{low} m, {high} m], width: 0.05 m, "
+                f"depth: 0.14 m, ties: [{ties}]")
+
+    def found(self, *braces):
+        """The rows of these braces, without those under the deck."""
+        self.more("braces", *braces)
+        self.fine()
+        self.elements = query.plain_index(self.house, KINDS)
+        return [row for row in gaps.braced(self.elements, {"bld-main"}) if "brace-deck-1" not in row["braces"]]
+
+    def sampled(self, names, start, end, step=0.002):
+        """(least height, widest stretch with 2 m of it) as the faces of the braces have it, place by place."""
+        least, free, best = math.inf, 0.0, 0.0
+        lines = [line for eid in names for face in supports.faces(eid, self.elements) for line in zip(face, [*face[1:], face[0]], strict=True)]
+        for at in (start + step * n for n in range(1, int((end - start) / step))):
+            low = min((z + (v - z) * (at - x) / (u - x) for (x, _, z), (u, _, v) in lines if u != x and min(x, u) <= at <= max(x, u)), default=2.7)
+            least, free = min(least, low), free + step if low > 2 - 1e-9 else 0.0
+            best = max(best, free)
+        return least, best
+
+    def test_a_gap_is_as_low_as_its_lowest_place(self):
+        """A cross shuts it, with 1.3 m under its middle; one diagonal leaves a corner, a knee brace most of it."""
+        one, other = self.brace("x", 20.1, 23.1, 0.1, 2.6), self.brace("y", 20.1, 23.1, 2.6, 0.1, y=0.875)
+        knee, two = self.brace("k", 20.1, 20.8, 1.9, 2.6, "post-a"), self.brace("l", 23.1, 22.4, 1.9, 2.6, "post-b")
+        for braces, least, walk in (((one, other), 0.046, 0.0), ((one,), 0.046, 0.611), ((knee,), 1.851, 2.801), ((knee, two), 1.851, 2.602),
+                                    *(((self.brace("h", 20.1, 23.1, z, z),), z - 0.07, walk) for z, walk in ((2.3, 3), (2.07, 3), (0.5, 0)))):
+            with self.subTest(braces):
+                row, = self.found(*braces)
+                names = [text.split(",")[0][4:] for text in braces]
+                self.assertEqual((row["between"], row["braces"], row["width_m"]), (["post-a", "post-b"], names, 3.0))
+                self.close((row["least_height_m"], row["walkable_width_m"]), (least, walk), 0.0011)
+                self.close((least, walk), self.sampled(names, 20.1, 23.1), 0.01)
+
+    def test_which_gaps_a_brace_stands_in(self):
+        for brace, pairs in ((self.brace("x", 20.1, 26.3, 0.1, 2.6, "post-a, post-c"), ["ab", "bc"]),  # past the one in the middle
+                             (self.brace("x", 23.3, 24, 1.9, 2.6, "post-b"), ["bc"]),
+                             (self.brace("x", 20.1, 23.2, 0.1, 2.6), ["ab"]),  # it ends beside the second pile
+                             (self.brace("x", 23.3, 20, 0.1, 2.6), ["ab"])):
+            with self.subTest(brace):
+                self.assertEqual([row["between"] for row in self.found(brace)], [[f"post-{n}" for n in pair] for pair in pairs])
+        self.piles("id: post-u, level: lv-1, at: [21.6 m, 1 m], width: 0.1 m, depth: 0.1 m, base: 2.8 m, top: 4 m")  # one of a porch over it
+        self.assertEqual(self.found(self.brace("x", 20.1, 23.1, 0.1, 2.6))[0]["between"], ["post-a", "post-b"])
+        self.piles("id: post-u, level: lv-1, at: [21.6 m, 1 m], width: 0.1 m, depth: 0.1 m, form: post, ground: 0 m, top: 1.5 m")
+        self.assertEqual(self.found(self.brace("k", 20.1, 20.8, 1.9, 2.6, "post-a"))[0]["between"], ["post-a", "post-u"])  # a short one too
+        self.assertEqual(self.found(self.brace("x", 26.5, 27.2, 1.9, 2.6, "post-c")),
+                         [{"between": None, "braces": ["brace-x"], "no_figures_because": ["it stands between no two posts"]}])
+
+    def test_what_is_over_and_under_the_way(self):
+        knee, slab = self.brace("k", 20.1, 20.8, 1.9, 2.6, "post-a"), "id: slab-t, level: lv-1, form: {}, top: {} m{}"
+        here = ", outline: [[19 m, 0 m], [24 m, 0 m], [24 m, 2 m], [19 m, 2 m]]"
+        for form, top, outline, least, walk in (("ground", 0.1, here, 1.751, 2.701), ("footing", 0.1, here, 1.851, 2.801), ("floor", 2.8, here, 1.851, 2.801),
+                                                ("ground", 0.1, here.replace(" 2 m]", " 0.5 m]"), 1.851, 2.801)):
+            with self.subTest(form, top=top, outline=outline):
+                self.more("slabs", slab.format(form, top, outline))
+                row, = self.found(knee)
+                self.close((row["least_height_m"], row["walkable_width_m"]), (least, walk), 0.0011)
+        self.more("slabs", slab.format("ground", 0.1, ""))
+        self.assertEqual(self.found(knee)[0]["no_figures_because"], ["slab-t: where it is is not known, and one may stand on it there"])
+        (self.house / "spec" / "slabs-more.yml").unlink()
+        beam = "id: beam-t, level: lv-1, path: [[20 m, {0} m], [23.2 m, {0} m]], width: 0.1 m, height: 0.3 m, top: 2.2 m, on: [post-a, post-b]"
+        for y, walk in ((1.15, 0.0), (1.4, 2.801)):  # bolted to the side of the piles, nobody walks upright under it
+            self.more("beams", beam.format(y).replace(", on: [post-a, post-b]", "" if y > 1.2 else ", on: [post-a, post-b]"))
+            self.close([self.found(knee)[0]["walkable_width_m"]], [walk], 0.0011)
+
+    def test_a_size_that_nobody_measured_is_named(self):
+        whole = self.brace("x", 20.1, 23.1, 0.1, 2.6)
+        self.assertEqual(self.found(whole.replace("heights: [0.1 m, 2.6 m], ", "")),
+                         [{"between": None, "braces": ["brace-x"], "no_figures_because": ["brace-x: heights is not measured"]}])
+        knee = self.brace("k", 20.1, 20.8, 1.9, 2.6, "post-a")  # the figures of the gap wait for all of its braces
+        self.assertEqual(self.found(knee, whole.replace("depth: 0.14 m, ", "")), [{
+            "between": ["post-a", "post-b"], "braces": ["brace-k", "brace-x"], "no_figures_because": ["brace-x: depth is not measured"]}])
+        self.piles(ground="")
+        self.assertEqual(self.found(whole), [{"between": ["post-a", "post-b"], "braces": ["brace-x"], "no_figures_because": [
+            "post-a: ground is not measured", "post-b: ground is not measured"]}])
+        self.piles()
+        self.more("beams", "id: beam-t, level: lv-1")  # nobody knows where it is, so its height says nothing of the gap
+        self.close([self.found(whole.replace("post-b]", "post-b, beam-t]"))[0]["walkable_width_m"]], [0.611], 0.0011)
+        self.piles("id: post-d, level: lv-1, form: pile, ground: 0 m, top: 2.7 m")
+        self.assertEqual(self.found(whole.replace("post-b]", "post-d]"))[0]["no_figures_because"], [
+            f"post-d: {key} is not measured" for key in ("at", "width", "depth")])

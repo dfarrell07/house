@@ -689,6 +689,17 @@ class Answer(StudyCase):
         span = 2000 * 1.4 * 2.7**2 / 8 / (0.045 * 0.145**2 / 6) / 12e6
         self.assertAlmostEqual(before[joist]["best"], span, delta=0.06 * span)
 
+    def test_the_room_that_the_braces_of_each_state_leave(self):
+        """Also of a state that gets no figures, as here, where nobody knows how stiff the wood is."""
+        self.study(*self.NARROW, ("name: stiffness, materials: [treated pine]", "name: stiffness, materials: [oak]"))
+        rows = self.answer()["gaps_with_braces"]
+        self.assertEqual({s: [row["between"] for row in found] for s, found in rows.items()}, {
+            "as-built": [["post-deck-1", "post-deck-2"]], "deck-post": [["post-deck-1", "post-deck-3"], ["post-deck-2", "post-deck-3"]]})
+        self.close([rows["as-built"][0][key] for key in ("width_m", "least_height_m", "walkable_width_m")], (2.01, 0.016, 0), 1e-9)
+        self.edit("slabs.yml", "level: lv-1\n    path: [[5.945", "level: lv-1\n    status: demolish\n    path: [[5.945")
+        self.edit("slabs.yml", "level: lv-1\n    path: [[7.955", "level: lv-1\n    status: demolish\n    path: [[7.955")
+        self.assertNotIn("gaps_with_braces", self.answer())
+
     def test_a_push_on_a_wall_pulls_at_the_piles_behind_it(self):
         for wall, arm in (("3 m", 3.92 - 2.1), ("6 m", 5.42 - 2.1)):  # from the axis of the beams, where the push goes in, up to its middle
             self.doCleanups(), self.setUp()
