@@ -182,7 +182,8 @@ It then says for each state between which numbers each figure lies, and at `best
   measure first.
 - `no_figures_because` says why a state has none: all that is `missing` or in `doubts` in its [frame](outputs.md#frame) first, but for the
   `base` of a pile. A state that a small push, a twist or a load down would move far at the `best` numbers has none either, whatever its
-  loads: nothing holds it.
+  loads: nothing holds it. One that the loads move more than half a metre keeps its figures, and `warnings` says in how many runs: it moves
+  far too much there, and by how much these sums cannot say.
 - `not_connected` lists the posts, beams and braces that are not in the model, because no `on` or `ties` leads to them from what the loads
   and the stiff floors are on; the ground and the footings link nothing. One that is not finished, such as a lamp post of an unknown
   material, is no reason to refuse then, unless it is within 30 cm of what is linked, on the plan, or nobody knows where it is: somebody may
