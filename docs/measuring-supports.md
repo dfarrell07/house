@@ -38,6 +38,8 @@ bolt would break, or about waves or washed-out ground.
 4. **Beams.** What lies on what, where each one ends, its thickness and its height, single or doubled, and where two pieces meet.
    (`beams`, `on`)
 5. **Joists.** Their thickness and height, how far from the middle of one to the next, how many, which way they run. (`spacing`, `count`)
+   Once written, `make show` says how many of the row rest on fewer than two places, and so do the `doubts` of the
+   [frame](outputs.md#frame): there a wrong count or a beam that nobody wrote down shows.
 6. **Braces.** For each, which pilings it joins, how far the middle of each end is from the piling beside it and how high, its
    thickness and width, and whether it is a board, a rod or a cable. (`path`, `heights`, `width`, `depth`, `ties`, `pulls_only`)
 7. **Porch and deck posts.** The same as for pilings, and what they stand on: a footing, a slab or the ground.

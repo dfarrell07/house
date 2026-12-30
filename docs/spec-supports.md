@@ -53,7 +53,8 @@ braces:
 - A joist that differs from its row, doubled, cut or rotten, is a beam of its own, and the row is split there. `spacing` without a
   `count` is a row nobody has counted yet: only its first beam is known.
 - Going along the `path`, left is as drawn on the page: of a path down the page, to the right. When a row comes out on the wrong
-  side, reverse its `path`.
+  side, reverse its `path`: `make check` refuses a row that lies over nothing it is `on` and turned round would not. Of a part that does,
+  past the end of its beam by a rounded `spacing` or over one that nobody wrote down yet, only `make show` tells.
 - A post that stands on something you cannot name has a `base` instead of `on`, the height at which it begins. `form: pile` is one
   that goes into the ground: its `base` is its lower end, rarely known and never to be guessed.
 - A brace is one straight piece that ties two parts together: a diagonal between two posts, a knee brace from a post to a beam, a
