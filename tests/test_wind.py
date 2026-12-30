@@ -471,6 +471,24 @@ class Study(BoxCase):
             with self.assertRaisesRegex(study_file.StudyError, why):
                 self.answer(self.house(way=way, load=row.replace("wind,", f"wind, toward: [{ways}],")))
 
+    def test_the_figures_of_each_case(self):
+        """Side by side for the states; the largest of all cases is what the answer has without them."""
+        house = self.house("braced")
+        plain, found = self.answer(house), studies.build(house, KINDS, SEALED, "storm", cases=True)
+        by_case = found.pop("by_case")
+        self.assertEqual(found, plain)
+        self.assertIn("largest bending stress in a pile", by_case)
+        self.assertNotIn("largest bending stress in post-0", by_case)
+        rows = {(sid, row["figure"]): row for sid, state in plain["states"].items() for row in state["figures"]}
+        for figure, cases in by_case.items():
+            self.assertEqual([*cases], plain["cases"])
+            for sid in ("as-built", "braced"):
+                there, most = rows[sid, figure], [max(states[sid][n] for states in cases.values()) for n in range(3)]
+                self.assertEqual((most[1:], cases[there["case"]][sid][2]), ([there["best"], there["high"]], there["high"]), (sid, figure))
+                self.assertLessEqual(most[0], there["low"])  # in no run are all cases at their mildest
+        across = by_case["largest sideways movement"]["wind toward 90 deg"]
+        self.assertLess(across["braced"][1], across["as-built"][1])  # the new brace is on the side at the right, along y
+
     def test_each_state_gets_its_own_wind(self):
         """Toward 0 deg: a brace across the wind brings its own."""
         with mock.patch.object(studies, "ALL", 0):  # the worst alone is enough

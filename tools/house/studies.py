@@ -310,24 +310,26 @@ def _verify(solved, second):
 
 
 def _worked_out(state, doc, given, runs, second):
-    """(what `_shares` gives in each run, the solution of the first) of one state."""
+    """(what `_shares` gives in each run, case -> the same for this case alone, the solution of the first) of one state."""
     state.steady(given, runs[0])
     found, first = {}, None
     for run in runs:
         if _solution(run) in found:
             continue
         solved, weight = _solve(state, doc, given, dict(_solution(run)))
-        most = {WEIGHT: (weight, None)} if state.weighs else {}
+        most, each = {WEIGHT: (weight, None)} if state.weighs else {}, {}
         if second and _solution(run) in map(_solution, (*runs[:2], runs[-1])):
             _verify(solved, second)
         for case, (solution, loads) in solved.items():
             aside = _aside(solution[0], loads) if state.blown or state.bed is not None else {}
-            for key, (value, of) in (_figures(solution, loads) | aside).items():
-                if _more(value, most.get(key)):
-                    most[key] = value, (of, case)
-        found[_solution(run)] = most
+            each[case] = {key: (value, (of, case)) for key, (value, of) in (_figures(solution, loads) | aside).items()}
+            for key, one in each[case].items():
+                if _more(one[0], most.get(key)):
+                    most[key] = one
+        found[_solution(run)] = most, each
         first = first or solved
-    return [_shares(found[_solution(run)], given, run) for run in runs], first
+    return ([_shares(found[_solution(run)][0], given, run) for run in runs],
+            {case: [_shares(found[_solution(run)][1][case], given, run) for run in runs] for case in first}, first)
 
 
 def _row(figure, column):
@@ -339,6 +341,17 @@ def _row(figure, column):
     low, best, high = (short(value * times) for value in (least, best, most[0]))
     return {"figure": figure, "unit": unit, "low": low, "best": best, "high": high,
             **({key: v for key, v in zip(("element", "case"), most[1], strict=True) if v} if high and most[1] else {})}
+
+
+def _by_case(alone, elements):
+    """figure -> case -> state -> its low, best and high number there, but for the figures of single elements."""
+    out = {}
+    for case in next(iter(alone.values()), {}):
+        for s, cases in alone.items():
+            for figure in sorted(cases[case][0].keys() - {BENDING.format(eid) for eid in elements}):
+                row = _row(figure, [run[figure] for run in cases[case]])
+                out.setdefault(figure, {}).setdefault(case, {})[s] = [row[end] for end in ("low", "best", "high")]
+    return dict(sorted(out.items()))
 
 
 def _viewer(solved, given):
@@ -376,8 +389,9 @@ def _listed(doc, given, used):
     return {**out, "stiff_floors": [{"on": row["on"], "source": row["source"]} for row in doc.get("stiff_floors", [])]}
 
 
-def build(house_dir, kinds, sealed, sid, second=None, members=False):
-    """The answer of a study as a plain dict (`render` makes the text): the figures, or with `members` what each part does in the first run.
+def build(house_dir, kinds, sealed, sid, second=None, members=False, cases=False):
+    """The answer of a study as a plain dict (`render` makes the text): the figures, with `cases` also those of each case alone, or with
+    `members` what each part does in the first run.
     With `second`, another solver, the first run and the two at the ends are solved by both. The caller has checked spec and states."""
     path = study_file.find(house_dir, sid)
     if found := [p for p in study_file.validate_studies(house_dir, kinds, sealed) if p.startswith(f"{path}:")]:
@@ -410,11 +424,11 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
             break
     else:
         raise StudyError(f"{path}: {work} bars to solve, more than {WORK}: compare fewer states or directions, or give fewer ranges")
-    results, firsts = {}, {}
+    results, alone, firsts = {}, {}, {}
     for s, state in held.items():
         try:
             if not state.why:
-                results[s], firsts[s] = _worked_out(state, doc, given, runs, second)
+                results[s], alone[s], firsts[s] = _worked_out(state, doc, given, runs, second)
         except solve.Unsolved as e:
             state.why.append(str(e))
     house = spec.load_yaml(Path(house_dir) / "house.yml")
@@ -447,9 +461,10 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
             ranking.append({"figure": figure, "orders": _orders(columns, runs, every)})
     how = {"count": len(runs), "how": EVERY if every else NOT_EVERY + (AGAINST if against else ""),
            "best": "`best` where the study gives it, else the middle"}
-    return out | {"runs": how, "ranking": ranking}
+    parts = {bar.of for solved in firsts.values() for bar in next(iter(solved.values()))[0][0].bars}
+    return out | {"runs": how, "ranking": ranking} | ({"by_case": _by_case(alone, parts)} if cases else {})
 
 
-def render(house_dir, kinds, sealed, sid, members=False, verify=False):
-    made = build(house_dir, kinds, sealed, sid, solve.opensees() if verify else None, members)
-    return json.dumps(made, indent=None if members else 2, sort_keys=False, ensure_ascii=True, allow_nan=False) + "\n"
+def render(house_dir, kinds, sealed, sid, members=False, verify=False, cases=False):
+    made = build(house_dir, kinds, sealed, sid, solve.opensees() if verify else None, members, cases)
+    return json.dumps(made, indent=None if members or cases else 2, sort_keys=False, ensure_ascii=True, allow_nan=False) + "\n"

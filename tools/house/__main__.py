@@ -150,7 +150,7 @@ def _text(house, kinds, args, root, sealed):
     """What a command makes of a house, or of a future state of it, as text; a model goes to a file, and the text is its name."""
     if args.cmd == "study":
         gc.disable()  # looking for what is no longer needed took a quarter of the time and found next to nothing
-        return studies.render(house, kinds, sealed, args.study, args.members, args.verify)
+        return studies.render(house, kinds, sealed, args.study, args.members, args.verify, args.cases)
     state = None if args.state == states.AS_BUILT else args.state
     view = states.derived_house(house, kinds, sealed, state)
     if args.cmd == "wind":
@@ -284,7 +284,9 @@ def main(argv=None):
             c.add_argument(option, **({"required": True, "choices": quantities.TABLES} if option == "--table" else {}))
     c = command("study", "compare states of a house under the same loads, as JSON on stdout (never proof that a support is safe)")
     c.add_argument("--study", required=True, help="the name of a file in studies/, without .yml")
-    c.add_argument("--members", action="store_true", help="how each part moves and bends under the best numbers, for a 3D viewer")
+    more = c.add_mutually_exclusive_group()
+    more.add_argument("--members", action="store_true", help="how each part moves and bends under the best numbers, for a 3D viewer")
+    more.add_argument("--cases", action="store_true", help="also the figures of each case alone, such as each way that a wind goes")
     c.add_argument("--verify", action="store_true", help="solve a part of the runs with OpenSees too, and refuse if the two differ")
     c = command("wind", "what a study makes of a wind on a house on posts: on the whole and on each part, to check it by")
     c.add_argument("--state")
