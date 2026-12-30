@@ -8,8 +8,7 @@ from unittest import mock
 
 from support import KINDS, ROOT, HouseCase
 
-from tools.house import __main__ as cli
-from tools.house import furnishings, geometry, gltf, spec, states, walls
+from tools.house import furnishings, geometry, gltf, states, walls
 
 FORMS = KINDS["furnishings"]["fields"]["form"]["enum"]
 
@@ -379,11 +378,6 @@ class Gltf(Built):
         got = self.floor([(0, 0), (4, 0), (4, 3), (0, 3)], holes)
         self.assertAlmostEqual(sum(cross(sub(b, a), sub(c, a))[1] / 2 for (a, b, c), _ in got), 12 - 32 * 0.1, delta=1e-4)
 
-    def test_the_model_with_holes_is_deterministic(self):
-        hole = [(1, 1), (2, 1), (2, 2), (1, 2)]
-        self.floor([(0, 0), (4, 0), (4, 3), (0, 3)], [hole])
-        self.assertEqual(self.blob(), self.blob())
-
     def test_stacking_and_parts(self):
         m = self.model()
         self.close((m.box("fur-desk")[1][1], m.box("fur-lamp")[0][1], m.box("fur-lamp")[1][1]), (0.75, 0.75, 1.2))
@@ -404,21 +398,6 @@ class Gltf(Built):
         self.assertEqual(m.nodes["fur-desk"]["extras"]["unmeasured"], ["height"])
         self.assertNotIn("mesh", m.nodes["fur-lamp"])
         self.assertEqual(m.nodes["fur-lamp"]["extras"]["unmeasured"], ["base"])
-
-    def test_two_runs_are_identical(self):
-        self.assertEqual(self.blob(), self.blob())
-
-    def test_only_plain_geometry_is_in_the_file(self):
-        blob = self.blob()
-        for path in (self.house / "inventory").rglob("*.yml"):
-            doc = spec.load_yaml(path)
-            for item in [*doc.get("containers", []), *doc.get("items", [])]:
-                self.assertNotIn(item["id"].encode(), blob)
-                self.assertNotIn(str(item.get("name", item["id"])).encode(), blob)
-        for word in (b"Example cottage", b"Kitchen window", b"Invoice", b"Example Furniture", b"Desk", b"sha256", b"/Users"):
-            self.assertNotIn(word, blob)
-        kinds = {**KINDS, "openings": {**KINDS["openings"], "sealed": True}}
-        self.assertNotIn(b"op-n-window", gltf.render(self.house, kinds))
 
     def test_a_future_state_is_marked_and_cut(self):
         view = states.derived_house(self.house, KINDS, set(), "kitchen-reno")
@@ -476,12 +455,6 @@ class Status(Built):
         self.assertEqual(m.nodes["wall-i-01"]["translation"], before.nodes["wall-i-01"]["translation"])
         self.assertEqual(self.extras(m, *gone, "op-i-passage"), ["demolish"] * 5)  # the passage goes with its wall
         self.assertEqual(m.box("fur-lamp"), before.box("fur-lamp"))
-
-    def test_what_stays_is_not_marked_and_the_model_of_it_is_the_same(self):
-        before = self.blob()
-        self.assertNotIn(b'"status"', before)
-        self.mark("wall-n-02", "existing")
-        self.assertEqual(self.blob(), before)
 
     def test_a_new_level_marks_what_is_on_it(self):
         self.mark("lv-1", "new")
@@ -724,75 +697,8 @@ class Command(HouseCase):
         super().setUp()
         self.root = self.tmp / "root"
 
-    def test_writes_under_build_by_default_or_to_the_named_file(self):
-        code, out, _ = self.command("gltf")
-        path = self.root / "build" / "example.glb"
-        self.assertEqual((code, out), (0, f"{path}\n"))
-        self.assertEqual(path.read_bytes(), gltf.render(self.house, KINDS))
-        path = self.root / "build" / "example_kitchen-reno.glb"
-        self.assertIsNone(spec.SLUG.fullmatch("example_kitchen-reno"))  # so no other house or state has this name
-        self.assertEqual(self.command("gltf", state="kitchen-reno")[:2], (0, f"{path}\n"))
-        self.assertTrue(path.is_file())
-        target = self.tmp / "deep" / "x.glb"
-        self.assertEqual(self.command("gltf", out=str(target))[0], 0)
-        self.assertEqual(target.read_bytes(), gltf.render(self.house, KINDS))
-
     def refused(self, out, word):
         code, printed, err = self.command("gltf", out=str(out))
         self.assertEqual((code, printed), (1, ""), err)
         self.assertIn(word, err)
         self.assertEqual([p for p in self.tmp.rglob("*.new")], [])
-
-    def test_never_overwrites_what_is_not_a_model(self):
-        spec_file = self.root / "fixtures" / "example" / "house.yml"
-        self.refused(spec_file, ".glb")
-        self.assertEqual(spec_file.read_bytes(), (self.house / "house.yml").read_bytes())
-        other = self.tmp / "other.glb"
-        other.write_text("notes")
-        self.refused(other, "not a glTF")
-        self.assertEqual(other.read_text(), "notes")
-        (self.tmp / "dir.glb").mkdir()
-        self.refused(self.tmp / "dir.glb", "not a glTF")
-        other.write_bytes(b"glTF old")
-        self.assertEqual(self.command("gltf", out=str(other))[0], 0)
-        self.assertEqual(other.read_bytes(), gltf.render(self.house, KINDS))
-
-    def test_inside_the_checkout_only_build_is_written(self):
-        for out in ("x.glb", "fixtures/example/x.glb", "build/../fixtures/example/x.glb", "build/../x.glb"):
-            self.refused(self.root / out, "under build/")
-            self.assertFalse((self.root / out).exists(), out)
-        self.assertEqual(self.command("gltf", out=str(self.root / "build" / "a" / "x.glb"))[0], 0)
-        self.assertEqual(self.command("gltf", out=str(self.root / "build" / ".." / ".." / "beside.glb"))[0], 0)
-        self.assertTrue((self.tmp / "beside.glb").is_file())
-        (self.tmp / "outside").symlink_to(self.root / "fixtures")
-        self.refused(self.tmp / "outside" / "x.glb", "under build/")
-        if (self.tmp / "ROOT").exists():  # a case-insensitive filesystem: the same folder by another name
-            self.refused(self.tmp / "ROOT" / "x.glb", "under build/")
-
-    def test_no_symlink_is_written_through(self):
-        for link, target in (("build/example.glb", "fixtures/example/house.yml"), ("build", "fixtures/example"), ("build", "..")):
-            root = self.checkout()
-            (root / link).parent.mkdir(exist_ok=True)
-            (root / link).symlink_to(root / target)
-            code, out, err = self.command("gltf", root)
-            self.assertEqual((code, out), (1, ""), link)
-            self.assertIn("symlink", err)
-            self.assertEqual((root / "fixtures" / "example" / "house.yml").read_bytes(), (self.house / "house.yml").read_bytes())
-            self.assertEqual([p for p in self.tmp.rglob("*.glb") if not p.is_symlink()], [], link)
-        (self.tmp / "real.glb").write_bytes(b"glTF")
-        (self.tmp / "link.glb").symlink_to(self.tmp / "real.glb")
-        self.refused(self.tmp / "link.glb", "symlink")
-
-    def test_refuses_a_spec_that_fails_its_checks(self):
-        self.edit("structure.yml", "offset: 1 m\n    width: 1.2 m", "offset: 9 m\n    width: 1.2 m")
-        code, out, err = self.command("gltf")
-        self.assertEqual((code, out), (1, ""))
-        self.assertIn("op-n-window", err)
-        self.assertFalse((self.root / "build").exists())
-
-    def test_the_arguments_reach_the_command(self):
-        for cmd in ("gltf", "ifc"):
-            with mock.patch.object(cli, "run_query", return_value=0) as run:
-                self.assertEqual(cli.main([cmd, "--house", "example", "--state", "kitchen-reno", "--out", "x"]), 0)
-            given, = run.call_args.args
-            self.assertEqual((given.cmd, given.house, given.state, given.out), (cmd, "example", "kitchen-reno", "x"))

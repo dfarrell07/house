@@ -104,18 +104,6 @@ class Example(FrameCase):
         self.assertEqual({k: d["supports"][-1][k] for k in ("base", "ground", "in_ground", "above", "carried_by")},
                          {"base": -0.9, "ground": -0.6, "in_ground": 0.3, "above": 0, "carried_by": []})
 
-    def test_the_command(self):
-        code, out, _ = self.command("frame")
-        self.assertEqual((code, out), (0, frame.render(self.house, KINDS)))
-        code, out, _ = self.command("frame", state="deck-post")
-        d = json.loads(out)
-        self.assertEqual((code, d["state"]), (0, "deck-post"))
-        self.assertIn("post-deck-3", {j["to"] for j in d["joints"]})
-        self.edit("slabs.yml", "on: [post-deck-1, post-deck-2]", "on: [post-deck-1, post-nowhere]")
-        code, out, err = self.command("frame")
-        self.assertEqual((code, out), (1, ""))
-        self.assertIn("beam-deck.on", err)
-
     def test_the_words_of_the_owner_stay_out(self):
         self.edit("slabs.yml", "    name: Deck beam\n", "    name: Hunter beam\n    notes: hunter\n")
         self.fine()

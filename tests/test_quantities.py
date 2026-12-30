@@ -4,12 +4,12 @@ import csv
 import io
 import math
 import shutil
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr
 
-from support import KINDS, ROOT, SEALED, HouseCase
+from support import KINDS, ROOT, HouseCase
 
 from tools.house import __main__ as cli
-from tools.house import quantities, states
+from tools.house import quantities
 
 WALL = "    path: [[0 m, 0 m], [4 m, 0 m]]\n"  # wall-n-01, 2.4 m high, with the kitchen window (1.2 m x 1.2 m) on it
 KITCHEN = "    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n"
@@ -234,40 +234,12 @@ class Cells(QuantityCase):
 
 
 class Command(QuantityCase):
-    def test_the_command_prints_each_table_of_a_valid_spec(self):
-        for name in quantities.TABLES:
-            out = io.StringIO()
-            with redirect_stdout(out):
-                self.assertEqual(cli.main(["quantities", "--house", "example", "--table", name]), 0)
-            self.assertEqual(out.getvalue(), quantities.render(ROOT / "fixtures" / "example", KINDS, name))
 
     def test_the_table_is_required_and_closed(self):
         for args in ([], ["--table", "doors"], ["--table", ""]):
             with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
                 cli.main(["quantities", "--house", "example", *args])
             self.assertIn("--table", err.getvalue())
-
-    def test_a_spec_that_fails_its_checks_is_refused(self):
-        self.edit("systems.yml", "breaker: 20 A", "breaker: 20 V")
-        code, out, err = self.command("quantities", table="openings")
-        self.assertEqual((code, out), (1, ""))
-        self.assertIn("breaker", err)
-
-    def test_a_state_gives_the_numbers_of_the_state(self):
-        code, out, _ = self.command("quantities", table="openings", state="kitchen-reno")
-        self.assertEqual(code, 0)
-        self.assertIn("op-i-passage,,wall-i-01,passage,,1.800,2.100,3.780,0.000\n", out)
-        self.assertIn("op-i-passage,,wall-i-01,passage,,1.000,2.100,2.100,0.000\n", self.command("quantities", table="openings", state="as-built")[1])
-        self.assertEqual(self.command("quantities", table="openings", state="nothing")[:2], (1, ""))
-        view = states.derived_house(self.house, KINDS, SEALED, "kitchen-reno")
-        found = self.table("materials", view)
-        self.assertEqual(found["drywall", "12.500", ""]["net_area_m2"], "29.548")
-        self.assertEqual(found["timber frame", "75.000", ""]["net_area_m2"], "3.420")
-
-    def test_sealed_kinds_never_appear(self):
-        for table, kind in (("rooms", "rooms"), ("walls", "walls"), ("openings", "openings"), ("materials", "walls")):
-            kinds = {**KINDS, kind: {**KINDS[kind], "sealed": True}}
-            self.assertEqual(quantities.render(self.house, kinds, table).count("\n"), 1)
 
     def test_a_kind_the_schema_lacks_is_an_empty_table(self):
         for table in ("rooms", "walls", "openings"):

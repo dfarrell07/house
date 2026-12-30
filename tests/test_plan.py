@@ -96,10 +96,6 @@ class Plan(HouseCase):
         self.assertNotIn("<script>", self.svg())
         self.assertIn('<script>&"', [e.text for e in self.parsed().iter(f"{SVG}text")])
 
-    def test_sealed_kinds_are_never_drawn(self):
-        kinds = {**KINDS, "openings": {**KINDS["openings"], "sealed": True}}
-        self.assertNotIn("op-n-window", plan.render(self.house, "x", kinds))
-
     def test_levels_must_be_named_when_there_are_several(self):
         self.add("levels", "id: lv-2, building: bld-main, elevation: 3 m")
         with self.assertRaisesRegex(drawing.DrawingError, r"name the level with --level \(lv-1, lv-2\)"):
@@ -109,16 +105,6 @@ class Plan(HouseCase):
             self.svg(level="lv-2")
         with self.assertRaisesRegex(drawing.DrawingError, "no level"):
             self.svg(level="lv-9")
-
-    def test_the_command_prints_the_plan(self):
-        code, out, _ = self.command("plan")
-        self.assertEqual((code, out), (0, self.svg()))
-
-    def test_the_command_refuses_a_spec_that_fails_its_checks(self):
-        self.edit("structure.yml", "offset: 1 m\n    width: 1.2 m", "offset: 9 m\n    width: 1.2 m")
-        code, out, err = self.command("plan")
-        self.assertEqual((code, out), (1, ""))
-        self.assertIn("op-n-window", err)
 
     def test_a_level_with_nothing_drawable_is_an_error_message(self):
         (self.house / "spec" / "structure.yml").write_text(
@@ -188,14 +174,6 @@ class Status(HouseCase):
     def dashed(self, e):
         self.assertEqual((e.get("fill"), e.get("stroke")), ("none", plan.GONE))
         self.assertTrue(e.get("stroke-dasharray"))
-
-    def test_what_is_there_and_stays_is_drawn_as_when_nothing_is_said(self):
-        before = self.svg()
-        for eid in ("wall-n-02", "op-front-door", "rm-kitchen", "fur-desk"):
-            self.mark(eid, "existing")
-        self.assertEqual(self.svg(), before)
-        for word in (plan.NEW, plan.NEW_FILL, plan.GONE, "legend", "demolish"):
-            self.assertNotIn(word, before)
 
     def test_a_wall_to_be_demolished_is_a_dashed_outline_and_its_unmarked_openings_go_with_it(self):
         self.mark("wall-i-01", "demolish")

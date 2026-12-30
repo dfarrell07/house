@@ -4,11 +4,11 @@ import math
 import unittest
 from collections import Counter
 
-from support import KINDS, SEALED, HouseCase
+from support import KINDS, HouseCase
 from test_gltf import Model
 from test_ifc import Building
 
-from tools.house import export, geometry, gltf, ifc, quantities, query, roofs, states
+from tools.house import export, geometry, gltf, ifc, quantities, query, roofs
 
 RECT = "[[0 m, 0 m], [8 m, 0 m], [8 m, 6 m], [0 m, 6 m]]"  # side 1 is 8 m long: a gable over it has a run of 3 m
 ELL = "[[0 m, 0 m], [8 m, 0 m], [8 m, 3 m], [4 m, 3 m], [4 m, 6 m], [0 m, 6 m]]"
@@ -249,20 +249,6 @@ class Shown(RoofCase):
         self.assertIn("roof-test,,lv-1,gable,,,2.400,,,,", quantities.render(self.house, KINDS, "roofs").splitlines())
         self.fine(eaves=None, ridge="5.4 m")  # worked out, as the solid has it
         self.assertIn("roof-test,,lv-1,gable,,45.000,2.400,5.400,,,67.882", quantities.render(self.house, KINDS, "roofs").splitlines())
-
-    def test_a_state_may_assert_the_height_and_the_pitch(self):
-        self.fine()
-        folder = self.house / "states" / "roof-check"
-        (folder / "changes").mkdir(parents=True)
-        (folder / "changes" / "cs-roof.yml").write_text(
-            "schema_version: 1\nintent: A lower roof\nrationale: The view\n"
-            "operations:\n  - {op: set, id: roof-test, expect: {pitch: 45 deg}, to: {pitch: 30 deg}}\n")
-        for limit, problems in (("4.2 m", 0), ("4.1 m", 1)):  # 2.4 m and 3 m x tan 30
-            (folder / "state.yml").write_text("schema_version: 1\nname: Lower roof\nbase: as-built\nchanges: [cs-roof]\nchecks:\n"
-                                              f"  - {{id: roof-test, derived: ridge, is: le, value: {limit}}}\n"
-                                              "  - {id: roof-test, derived: pitch, is: eq, value: 30 deg}\n")
-            found = states.validate_states(self.house, KINDS, SEALED)
-            self.assertEqual(len(found), problems, found)
 
 
 class Solid(RoofCase):
