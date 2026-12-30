@@ -258,10 +258,10 @@ class Show(WaterCase):
         self.assertEqual(self.shown("eq-water-heater"), [
             f"shut off pipe-heater-cold (cold) at: vlv-heater, or {self.MAIN}", "feeds: pipe-hot-main, pipe-sink-hot, eq-sink-kitchen"])
 
-    def test_a_valve_names_all_it_feeds(self):
+    def test_a_valve_names_all_it_feeds_or_on_a_drain_what_it_holds_back(self):
         self.assertEqual(self.shown("vlv-sink-hot"), ["feeds: pipe-sink-hot, eq-sink-kitchen"])
         self.more("valves", "id: vlv-drain, pipe: pipe-sink-drain")
-        self.assertEqual(self.shown("vlv-drain"), [])
+        self.assertEqual(self.shown("vlv-drain"), ["closed, nothing runs out of: pipe-sink-drain, eq-sink-kitchen"])
         self.assertEqual(self.shown("vlv-main"), [
             "feeds: pipe-cold-main, pipe-heater-cold, pipe-sink-cold, eq-water-heater, eq-sink-kitchen, pipe-hot-main, pipe-sink-hot"])
 

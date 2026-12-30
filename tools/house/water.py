@@ -127,8 +127,9 @@ def lines(eid, items):
     start = data.get("pipe") if kind == "valves" else eid
     for supply in supplies.values():
         upstream("feeds", supply, start)
-    if start in drains and kind != "valves":
-        upstream("drains", drains, start)
+    if start in drains:
+        upstream("closed, nothing runs out of" if kind == "valves" else "drains", drains, start)
+    if eid in drains:
         way, vents = reach(drains, start), networks["vent"]
         run = [e for e in way if e != eid or kind == "pipes"]
         out += [f"runs out through: {', then '.join(map(leg, run))}"] if run else []
