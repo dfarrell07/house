@@ -373,14 +373,15 @@ class StudyCase(HouseCase):
         self.more("slabs", "id: slab-t, level: lv-1, form: floor, top: 2.3 m, thickness: 0.1 m, on: [beam-t], "
                            "outline: [[20 m, 0 m], [22 m, 0 m], [22 m, 2 m], [20 m, 2 m]]")
 
-    def pair_with(self, *loads):
+    def pair_with(self, *loads, densities=()):
         """The answer of a study of these loads on that floor."""
         self.pair()
         self.fine()
         self.study(*self.NARROW[:2], ("low: 8 MPa, best: 12 MPa, high: 16 MPa", "low: 12 MPa, high: 12 MPa"), ("low: 1 m, high: 2 m", "low: 1 m, high: 1 m"),
                    ("on: slab-deck, source", "on: slab-t, source"), ("states: [as-built, deck-post]", "states: [as-built]"))
         text = self.file.read_text()
-        self.file.write_text(text[:text.index("loads:")] + "loads:\n" + "".join(f"  - {{{load}, source: guess}}\n" for load in loads))
+        rows = [f"  - {{{row}{'' if 'weight' in row else ', source: guess'}}}\n" for row in (*densities, *loads)]
+        self.file.write_text(text[:text.index("loads:")] + "".join([*rows[:len(densities)], "loads:\n", *rows[len(densities):]]))
         return self.answer()
 
     NARROW = (("low: 6 GPa, best: 8 GPa, high: 11 GPa", "low: 8 GPa, high: 8 GPa"), ("low: 1 kN/mm, best: 5 kN/mm, high: 10 kN/mm", "low: 5 kN/mm, high: 5 kN/mm"),
@@ -413,7 +414,7 @@ class File(StudyCase):
                 (limit, "low: -8 MPa, high: 16 MPa, source: guess", "outside min"),
                 (limit, "low: 8 MPa, high: 16000 GPa, source: guess", "outside max"),
                 (limit, f"low: 8 MPa, high: {'9' * 400} GPa, source: guess", "outside max"),
-                ("name: joint_stiffness, low", "name: joint_stiffness, materials: [treated pine], low", "`materials` goes with stiffness and bending_limit"),
+                ("name: joint_stiffness, low", "name: joint_stiffness, materials: [treated pine], low", "`materials` goes with stiffness, bending_limit and density"),
                 ("name: bending_limit, materials: [treated pine]", "name: bending_limit", "`materials` goes with"),
                 ("name: bending_limit, materials: [treated pine]", "name: stiffness, materials: [oak, treated pine]", "stiffness is given twice"),
                 ("kind: down", "kind: lift", "is not one of down, up, push"),
@@ -421,6 +422,15 @@ class File(StudyCase):
                 ("kind: down,", "kind: down, case: [],", "`case` is empty"),
                 ("kind: down,", "kind: down, case: [storm, ''],", "`case` is empty"),
                 ("kind: down,", "kind: down, case: 3,", "study.loads[0].case: must be a list, got a number"),
+                ("name: bending_limit, materials: [treated pine]", "name: density, materials: [treated pine], of: [slab-deck]", "`materials` goes with"),
+                ("name: bending_limit, materials: [treated pine]", "name: bending_limit, of: [slab-deck]", "`materials` goes with"),
+                ("name: bending_limit, materials: [treated pine], low: 8 MPa, best: 12 MPa, high: 16 MPa", "name: density, of: [], low: 1 kg/m3, high: 2 kg/m3",
+                 "`of` is empty"),
+                ("name: bending_limit, materials: [treated pine], low: 8 MPa, best: 12 MPa, high: 16 MPa",
+                 "name: density, of: [beam-deck], low: 1 kg/m3, high: 2 kg/m3", "is `of` slabs, walls and roofs"),
+                ("loads:\n", "loads:\n  - {kind: weight, case: storm}\n", "a weight has nothing else"),
+                (self.text[self.text.index("loads:\n"):], "loads:\n  - {kind: weight}\n", "or a stiff floor is on"),
+                ("kind: down, on: slab-deck,", "kind: down,", "missing required field 'on'"),
                 ("kind: down, on: slab-deck", "kind: down, on: slab-dock", "no element 'slab-dock'"),
                 ("kind: down, on: slab-deck", "kind: down, on: slab-footing-3", "'slab-footing-3' is not there in 'as-built'"),
                 ("kind: down, on: slab-deck", "kind: down, on: rm-living", "is `on` a slab, a wall or a roof"),
@@ -513,6 +523,41 @@ class Loading(StudyCase):
         state = self.state()
         loads = state.loads(self.doc, self.given, {}, None)
         self.assertEqual({name.split(":")[0]: round(-f[2]) for name, f in loads.nodes.items()}, dict.fromkeys(("post-a", "post-b", "post-c", "post-d"), 10000))
+
+    def test_the_supports_carry_all_the_weight_of_the_example(self):
+        """In m3: three joists of 3 x 0.045 x 0.145 m, a beam of 2.9 x 0.09 x 0.195 m, two posts of 0.09 x 0.09 x 0.512 m, two braces of
+        0.045 x 0.045 x 0.2546 m and boards of 2.9 x 3 x 0.028 m, in all 0.362545. At 500 kg/m3 that is 1777.7 N."""
+        self.edit("slabs.yml", "ties: [post-deck-2, beam-deck]", "ties: [post-deck-2, beam-deck]\n    pulls_only: true")  # it hangs on its ends
+        self.study(("loads:\n", "  - {name: density, materials: [treated pine], low: 500 kg/m3, high: 500 kg/m3, source: guess}\n"
+                                 "  - {name: density, of: [slab-deck], low: 500 kg/m3, high: 500 kg/m3, source: guess}\nloads:\n  - {kind: weight}\n"),
+                   ("kind: down,", "kind: down, case: party,"), ("kind: push,", "kind: push, case: party,"))
+        state = self.state()
+        model = state.model(self.given, {})
+        weight = state.weight(model, self.given, {})
+        loads = state.loads(self.doc, self.given, {}, None, None, weight)
+        long = {bar.name: math.dist(model.at[bar.a], model.at[bar.b]) for bar in model.bars}
+        self.assertFalse([name for name in loads.bars if name.startswith("brace-deck-2")])
+        self.assertAlmostEqual(sum(weight[0].values()) + sum(size * long[name] for name, size in weight[1].items()), 1777.7, delta=0.1)
+        _, moved, _ = solve.settled(model, loads, solve.OWN)
+        self.assertAlmostEqual(sum(solve.hold(k, model.at, moved)[2] for k in model.links if k.ends), -1777.7, delta=0.1)
+        self.assertLess(max(abs(v) for six in moved.values() for v in six[:3]), 0.002)
+        self.assertEqual(state.look, [])  # nor the walls of the house, which are beside the deck
+
+    def test_the_weight_of_a_wall_and_a_roof(self):
+        """The wall is 4 x 3 m less a door of 1 x 2 m, 0.1 m thick: 1 m3. The roof covers 4 x 4 m at 45 deg: 16 x 1.41421 m2, 0.2 m thick, 4.5255 m3."""
+        self.tower("3 m", load="{kind: weight}")
+        self.more("openings", "id: op-t, wall: wall-t, form: door, offset: 1 m, width: 1 m, head: 2 m")
+        self.more("roofs", "id: roof-t, level: lv-2, form: shed, low_side: 4, eaves: 1 m, pitch: 45 deg, thickness: 0.2 m, on: [wall-t], "
+                           "outline: [[20 m, 1 m], [24 m, 1 m], [24 m, 5 m], [20 m, 5 m]]")
+        self.fine()
+        self.file.write_text(self.file.read_text().replace("loads:\n", "".join(
+            f"  - {{name: density, {what}, low: 100 kg/m3, high: 100 kg/m3, source: guess}}\n" for what in (
+                "materials: [treated pine]", "of: [slab-t, wall-t, roof-t]")) + "loads:\n"))
+        state = self.state()
+        self.assertEqual({eid: [round(volume, 4) for _, volume in made_of] for eid, made_of in state.solids.items()},
+                         {"slab-t": [0.32], "wall-t": [1.0], "roof-t": [4.5255]})
+        self.edit("walls-more.yml", ", on: [slab-t]", "")
+        self.assertEqual(self.answer()["warnings"], ["as-built: the weight of wall-t is not counted: it has no `on`, and may lie on beam-j, slab-t"])
 
     def test_a_push_has_the_moment_of_its_height(self):
         """What the frame gets comes to the push at half the height of the wall: the same force, and the same moment about any point."""
@@ -888,7 +933,6 @@ class Cases(StudyCase):
         for figure, best, case in ((self.PULL, 10, "storm: down and up"), (self.HELD, 10, "storm: down and up"), (self.PRESS, 15, "party: down")):
             self.assertAlmostEqual(found[figure]["best"], best, 2)
             self.assertEqual(found[figure]["case"], case)
-        self.assertNotIn("warnings", answer)
 
     def test_the_loads_without_a_case_are_also_solved_alone(self):
         """The boards push 5 kN on each pile, which the storm takes off; a load that has a case is not there without it."""
@@ -903,20 +947,105 @@ class Cases(StudyCase):
         self.close([self.found(answer)[figure]["best"] for figure in (self.PULL, self.PRESS)], (0, 0), 1e-3)
         self.assertNotIn("uplift", " ".join(answer["not_covered"]))
 
-    def test_a_case_with_nothing_that_goes_down_is_named(self):
-        answer = self.pair_with("kind: push, on: slab-t, toward: [90 deg], low: 1 kN, high: 1 kN", f"{self.BOARDS}, case: party", f"{self.SUCTION}, case: storm")
-        self.assertEqual([re.match("(.*): no load down is in it, not even the weight of the house", line)[1] for line in answer["warnings"]],
-                         ["without a `case`", "storm"])
+    def test_a_case_without_the_weight_of_the_house_is_named(self):
+        """A load down may stand for it where nothing goes up; that the people hold the roof down is to be seen."""
+        push = "kind: push, on: slab-t, toward: [90 deg], low: 1 kN, high: 1 kN"
+        answer = self.pair_with(f"{self.PEOPLE}, case: [party, storm]", f"{self.SUCTION}, case: storm", push)
+        self.assertEqual([re.match("(.*): the weight of the house .* is not in it", line)[1] for line in answer["warnings"]], ["without a `case`", "storm"])
 
     def test_one_range_at_a_time_finds_the_largest_pull_and_push(self):
         """Up to 20 kN go up against 2 down, 9 kN at each pile, and as little as 10 against 40, 15 kN on each."""
         with mock.patch.object(studies, "ALL", 0):
             answer = self.pair_with("kind: down, on: slab-t, low: 2 kN, high: 40 kN", "kind: up, on: slab-t, low: 10 kN, high: 20 kN")
         self.close([self.found(answer)[figure]["high"] for figure in (self.PULL, self.PRESS)], (9, 15), 0.01)
-        self.assertIn("loads down low, for the pulls", answer["runs"]["how"])
+        self.assertIn("loads down and the weight low, for the pulls", answer["runs"]["how"])
         for loads in (self.BOARDS, self.SUCTION), ("kind: down, on: slab-t, low: 2 kN, high: 40 kN",):  # no range of a load, no load up
             with mock.patch.object(studies, "ALL", -1):
                 self.assertNotIn("also tried", self.pair_with(*loads)["runs"]["how"])
+
+    PINE, BLOCK = "name: density, materials: [treated pine], low: 500 kg/m3, high: 500 kg/m3", "name: density, of: [slab-t], low: 2400 kg/m3, high: 2400 kg/m3"
+
+    def test_the_weight_of_a_block_against_a_load_up(self):
+        """The floor of 2 x 2 x 0.1 m at 2400 kg/m3 is 960 kg, 9.414 kN. The beam, 2 x 0.1 x 0.2 m at 500 kg/m3, is 20 kg, 0.196 kN, and each pile,
+        0.2 x 0.2 m and 3 m down to where it is held, 60 kg, 0.588 kN: in all 1100 kg, 10.787 kN. 30 kN up leave a pull of (30 - 10.787) / 2 at
+        the foot of each pile and of (30 - 9.414 - 0.196) / 2 where the beam rests on it."""
+        answer = self.pair_with("kind: weight", f"{self.SUCTION}, case: storm", f"{self.PEOPLE}, case: party", densities=(self.PINE, self.BLOCK))
+        found = self.found(answer)
+        self.assertEqual((answer["cases"], answer.get("warnings")), (["weight", "storm: weight and up", "party: weight and down"], None))
+        self.assertEqual(found["weight of all parts"], {"figure": "weight of all parts", "unit": "kN", "low": 10.8, "best": 10.8, "high": 10.8})
+        for figure, best in ((self.PULL, 9.6063), (self.HELD, 10.195), (self.PRESS, (10.787 + 20) / 2)):
+            self.assertAlmostEqual(found[figure]["best"], best, delta=0.01 + best * 5e-3)
+        self.assertNotIn("weight of the parts themselves", " ".join(answer["not_covered"]))
+        self.assertIn("water in the wood", answer["not_covered"][-1])
+        self.assertEqual([row["unit"] for row in answer["assumptions"][-2:]], ["kg/m3"] * 2)
+
+    def test_a_low_weight_goes_with_a_high_load_up(self):
+        """The floor of 0.4 m3 at 500 kg/m3 is 1.961 kN and the rest 1.373 kN, so (30 - 3.334) / 2 at each pile."""
+        with mock.patch.object(studies, "ALL", 0):
+            answer = self.pair_with("kind: weight", "kind: up, on: slab-t, low: 0 kN, high: 30 kN",
+                                    densities=(self.PINE, self.BLOCK.replace("low: 2400", "low: 500")))
+        self.assertAlmostEqual(self.found(answer)[self.PULL]["high"], 13.333, delta=0.05)
+
+    def test_the_largest_pull_may_be_at_either_end_of_fixed_depth(self):
+        """A pile held less deep weighs less, but where a brace makes a frame of the two, a push pulls harder at deeper ones."""
+        for push in (0, 15):
+            with self.subTest(push):
+                self.doCleanups(), self.setUp()
+                self.pair_with("kind: weight", "kind: up, on: slab-t, low: 3 kN, high: 9 kN", densities=(self.PINE, self.BLOCK.replace("low: 2400", "low: 500")))
+                self.more("braces", "id: brace-t, level: lv-1, path: [[20 m, 1 m], [22 m, 1 m]], heights: [0.3 m, 2.1 m], width: 0.1 m, depth: 0.1 m, "
+                                    "ties: [post-a, post-b], material: treated pine")
+                text = self.file.read_text().replace("low: 1 m, high: 1 m", "low: 1 m, high: 3 m")
+                self.file.write_text(f"{text}  - {{kind: push, on: slab-t, toward: [0 deg], low: {push} kN, high: {push} kN, source: guess}}\n")
+                most = self.found(self.answer())[self.PULL]["high"]
+                with mock.patch.object(studies, "ALL", 0):
+                    self.assertEqual(self.found(self.answer())[self.PULL]["high"], most)
+
+    def test_a_brace_that_sags_or_slips_is_no_movement_of_the_house(self):
+        """One of 140 x 38 mm, laid flat, 2 m along and 1.7 m up. Its own 26.09 N/m bend it as a beam on two pins, w l^2 / 8 of what goes across it."""
+        push, stress = "kind: push, on: slab-t, toward: [0 deg], low: 1 kN, high: 1 kN", "largest bending stress in brace-t"
+        for loads, densities, bent in ((("kind: weight", push), (self.PINE, self.BLOCK), 26.09 * 2 * math.hypot(2, 1.7) / 8 / (0.14 * 0.038**2 / 6) / 12e6),
+                                       ((push,), (), 0)):
+            with self.subTest(loads):
+                self.doCleanups(), self.setUp()
+                bare = self.found(self.pair_with(*loads, densities=densities))
+                self.more("braces", "id: brace-t, level: lv-1, path: [[20 m, 1 m], [22 m, 1 m]], heights: [0.2 m, 1.9 m], width: 0.14 m, depth: 0.038 m, "
+                                    "ties: [post-a, post-b], material: treated pine")
+                found = self.found(self.answer())
+                self.assertLess(found["largest sideways movement"]["best"], bare["largest sideways movement"]["best"] / 2)
+                self.assertAlmostEqual(found["largest movement down"]["best"], bare["largest movement down"]["best"], delta=0.02)
+                self.assertAlmostEqual(found[stress]["best"], bent, delta=bent * 5e-3)
+
+    def test_a_layer_of_the_beams_under_it_is_named(self):
+        self.pair_with("kind: weight", self.SUCTION, densities=(self.PINE, self.BLOCK))
+        self.edit("slabs-more.yml", "on: [beam-t]", "on: [beam-t], layers: [{material: treated pine, thickness: 0.1 m}]")
+        self.assertNotIn("warnings", self.answer())  # the study gives the density of all of it
+        self.file.write_text("".join(line for line in self.file.read_text().splitlines(True) if "of: [slab-t]" not in line))
+        said, = self.answer()["warnings"]
+        self.assertRegex(said, "^as-built: slab-t has a layer of the same material as beam-t, .* weighed twice")
+
+    def test_what_a_floor_is_made_of(self):
+        """20 mm at 1000 and 80 mm at 200 kg/m3 on 4 m2 are 80 and 64 kg; with the 140 kg of the wood 2.785 kN."""
+        boards, felt = ("name: density, materials: [{}], low: {} kg/m3, high: {} kg/m3".format(*row) for row in (("boards", 1000, 1000), ("felt", 200, 200)))
+        layers = "layers: [{material: boards, thickness: 20 mm}, {material: felt, thickness: 80 mm}]"
+        for made_of, densities, why in (
+                (layers, (boards, felt), None), (layers, (boards,), "the study gives no density of felt"),
+                (layers.replace("80", "76"), (boards, felt), None),  # rounded
+                (layers.replace("80", "60"), (boards, felt), "slab-t: no layer says what 20 mm of it is, so the study must give the density `of` it"),
+                ("", (), "slab-t: no layer says what 100 mm of it is"), ("", (self.BLOCK,), None)):
+            with self.subTest(made_of, densities=densities):
+                self.doCleanups(), self.setUp()
+                self.pair_with("kind: weight", self.SUCTION, densities=(self.PINE, *densities))
+                self.edit("slabs-more.yml", "on: [beam-t]", f"on: [beam-t], {made_of}" if made_of else "on: [beam-t]")
+                state = self.answer()["states"]["as-built"]
+                if why:
+                    self.assertIsNone(state["figures"])
+                    self.assertIn(why, state["no_figures_because"][0])
+                else:
+                    self.assertTrue(state["figures"])
+                    if "80" in made_of:
+                        self.assertEqual(self.found({"states": {"as-built": state}})["weight of all parts"]["best"], 2.79)
+        self.edit("slabs-more.yml", "thickness: 0.1 m, ", "")
+        self.assertEqual(self.answer()["states"]["as-built"]["no_figures_because"], ["slab-t: its thickness, which its weight needs, is not known"])
 
 
 class Runs(unittest.TestCase):
@@ -929,6 +1058,7 @@ class Runs(unittest.TestCase):
             self.assertIn(dict(zip(names, ("low", "high", "high"), strict=True)), runs)  # a pile held deeper is a longer one
             self.assertIn(dict(zip(names, ("high", "low", "low"), strict=True)), runs)
             self.assertEqual(studies._runs([], every), [{}])
+        self.assertIn({"stiffness of pine": "low", "density of pine": "high"}, studies._runs(["stiffness of pine", "density of pine"], False))
 
     def test_an_order_that_changes_says_when(self):
         runs = studies._runs(["r0", "r1"], True)

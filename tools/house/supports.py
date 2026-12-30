@@ -405,6 +405,13 @@ def may_hold(eid, part, elements):
     return not _off(one, two, elements) and bool(_near(one, two, elements, _reach(one, two, elements)))
 
 
+def may_lie_on(eid, part, elements):
+    """Whether a slab, a wall or a roof is over a part of its building and near enough in height to lie on it."""
+    boxes = _boxes(_ground(part, elements)) if _one_building(eid, part, elements) else []
+    over = any(geometry.common(one, two) for one in _ground(eid, elements) for two in _meeting(one, boxes))
+    return over and not _off(eid, part, elements) and (elements[eid][0] == "roofs" or bool(lies_on(eid, part, elements)))
+
+
 def _ends(eid, elements):
     """Whether the way down stops there for a reason: on the ground, in it, or at a brace, which nothing carries."""
     kind, item, *_ = elements[eid]

@@ -29,7 +29,7 @@ direction.
   optional. Write the same number twice for one that is known. Nothing has a default: a state that needs an assumption the file
   does not give gets no figures.
 - Its units, beside those of the [spec](spec-format.md#units): `Pa`, `kPa`, `MPa`, `GPa`, `psi` and `psf`; `N`, `kN` and `lbf`; `kN/m`,
-  `kN/mm` and `lbf/in`.
+  `kN/mm` and `lbf/in`; `kg/m3` and `lb/ft3`.
 - `stiffness` and `bending_limit` are of the wood or the steel, for the `materials` listed, as `material` has them in the spec.
   `joint_stiffness` is the force that shifts the two parts of a bolted joint a certain way against each other. `fixed_depth` is how far
   below the ground a pile is held as if cast in, which stands for the soil. A pile known to end above that depth gets no figures.
@@ -40,14 +40,38 @@ direction.
 - All loads act together, but for pushes toward different directions. Where some never do, as a storm and a party, give them a `case`: a
   name, or a list such as `[party, storm]`. Loads with a name in common act together. One without a `case` acts in every case, as what
   always lies there should, and those without are also solved by themselves, for a day with neither storm nor party. A name spelled in two
-  ways makes two cases: look at `cases` in the answer. `warnings` names a case in which nothing goes down: without at least the weight of
-  the house, its pulls are too large. These cases are not the load combinations of a building code, which multiply each load by a factor
-  of its own: that is for the engineer.
+  ways makes two cases: look at `cases` in the answer. `warnings` names a case that lacks the weight of the house where something goes up
+  or nothing goes down, for its pulls are too large. These cases are not the load combinations of a building code, which multiply each load
+  by a factor of its own: that is for the engineer.
+- `kind: weight` is the weight of the house's own parts: of the posts, beams and braces in the model along their length, and of the slabs,
+  walls and roofs that come down on these, by their area less holes and openings, a roof's along its slope. It acts in every case and
+  names nothing else, for its numbers are the assumptions `density`: one for each `material` of a part or of a layer, a layer of studs and
+  air counted as one, or else `of` a slab, wall or roof for all of its `thickness`. That is how a roof counts, which has no layers in the
+  spec, and a wall that nobody has looked into.
+- A state in which such a part has no density or no known size, has layers that leave some of its thickness open, or also rests on
+  something outside the model gets no figures, and says which part it is. Without that part the push on the posts would be too small and
+  the pull too large, and the comparison with another state unfair. `warnings` names a slab, wall or roof that seems to lie on the model
+  but has no `on`, and so is not counted.
+- Windows, doors, stairs, ceilings, water in the wood, furniture, people and snow are loads `down` of their own. Count nothing twice: no
+  load `down` for the boards as well, nor the joists in a layer of the floor when they are beams in the spec. `warnings` names a floor with
+  a layer of the same material as a beam it is on: boards on joists of the same wood are fine.
 - Two loads of a kind on the same element each need a `name`, such as `boards` and `people`, or a push from the left and a larger one from
   the right.
 - `stiff_floors` keep the places where their beams rest together, as a sheet of plywood would. Without one, each beam gets its share of
   a push and hands on none, so that braces under one side of the house help the other side too little. If in doubt, make a study
   with and one without.
+
+The same deck by its own weight, with people on it or with a storm under it:
+
+```yaml
+assumptions:
+  - {name: density, materials: [treated pine], low: 450 kg/m3, high: 700 kg/m3, source: "guess: dry wood"}
+  - {name: density, of: [slab-deck], low: 450 kg/m3, high: 700 kg/m3, source: "guess: boards of the same wood"}
+loads:
+  - {kind: weight}
+  - {kind: down, on: slab-deck, case: party, low: 0 kPa, high: 4 kPa, source: "guess: people"}
+  - {kind: up, on: slab-deck, case: storm, low: 0.5 kPa, high: 1.5 kPa, source: "guess: wind under the boards"}
+```
 
 ```text
 .venv/bin/python -m tools.house study --house example --study deck-post
@@ -74,14 +98,16 @@ It then says for each state between which numbers each figure lies, and at `best
 
 - With up to twelve ranges all combinations of their ends are solved, unless that takes too long. Otherwise it is one range at a time,
   all low, all high, and the two that are likely the worst and the mildest: high loads with low assumptions, but a high `fixed_depth`, for a
-  pile held deeper bends more, and the reverse. With a load up, high loads are also tried with those down low, and with those up low.
-  The ends of a figure may then lie further out than it says. `runs` tells which it was. In rare cases a figure goes below its `low`
-  between the ends of the ranges: a load on an overhang lifts the span behind it, which bends least under one of middling size.
-- The figures are the largest movement sideways and down, the largest bending stress for each kind of part and each element as a share of
+  pile held deeper bends more, and the reverse. With a load up or a weight, high loads are also tried with all that goes
+  down low, at both ends of `fixed_depth`, and with all that goes up low. The ends of a figure may then lie further out than it says.
+  `runs` tells which it was. In rare cases a figure goes below its `low` between the ends of the ranges: a load on an overhang lifts the
+  span behind it, which bends least under one of middling size.
+- The figures are the largest movement sideways and down of the posts and beams, not of the braces, which sag and slip in their bolts
+  where the house does not move; the largest bending stress for each kind of part, braces too, and each element as a share of
   `bending_limit` (above 1 the assumed load goes past the assumed limit), the largest force along a brace, the largest push along a post,
-  and the largest pull on a support. The largest pull and the largest sideways force where a part only rests say how hard something must be
-  held down or kept from sliding there: the model holds it, and the house may not. Each is for one place, the
-  worst, and not the sum: a beam rests on each of its posts, and along a wall about every half metre.
+  the largest pull on a support and, where the study has a weight, that of all parts. The largest pull and the largest sideways force where
+  a part only rests say how hard something must be held down or kept from sliding there: the model holds it, and the house may not. Each is
+  for one place, the worst, and not the sum: a beam rests on each of its posts, and along a wall about every half metre.
 - `ranking` has the order of the states for each figure, smallest first, `=` for less than 1% apart, and in how many runs. More than
   one order means that the guesses decide it: `when`, where all combinations were solved, names the ends that go with each. That is what to
   measure first.

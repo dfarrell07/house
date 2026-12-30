@@ -51,6 +51,8 @@ UNITS = {
     "deg": ("angle", Fraction(1)),  # base unit of angle is the degree, not the radian (see the module docstring)
     "kg": ("mass", Fraction(1)),
     "lb": ("mass", Fraction(45359237, 100000000)),
+    "kg/m3": ("density", Fraction(1)),
+    "lb/ft3": ("density", Fraction(45359237, 100000000) / Fraction(3048, 10000) ** 3),
 }
 
 _OFFSET = {"degC": Fraction(27315, 100), "degF": Fraction(45967, 100)}  # added to the written value before the factor

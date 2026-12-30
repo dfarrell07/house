@@ -82,8 +82,13 @@ def _walls(found):
         yield wid, w.get("name"), w["level"], rooms, status, length, height, units.size(w, "thickness"), gross, cuts, net
 
 
+def areas(found):
+    """id -> the area of a wall less its openings, of a slab less its holes or of a roof along its slope, None where it is not known."""
+    return {row[0]: row[n] for rows, n in ((_walls, -1), (_slabs, -2), (_roofs, -1)) for row in rows(found)}
+
+
 def _materials(found):
-    net = {**{row[0]: row[-1] for row in _walls(found)}, **{row[0]: row[-2] for row in _slabs(found)}}
+    net = areas(found)
     totals = {}  # (material, thickness, status of the wall or slab) -> [area, ids counted, ids with no known area]
     for wid, w, status in _of_kind(found, "slabs") + _of_kind(found, "walls"):
         for layer in w.get("layers", []):
