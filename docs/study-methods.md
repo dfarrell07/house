@@ -80,10 +80,13 @@ proof that a support is safe. With d the depth of the still water in metres, g 9
 - The current pushes on what is under water with 1/2 Cd rho V2 A, A as wide as the wider side and as long as the water sees it (P-550,
   3.5). Cd is 2.0, or 1.2 for what is round. The sources have these for piles; that they do for a brace is a guess.
 - A breaking wave is 0.78 d high, by the depth beside each post, and hits it with 1/2 Cdb rho g D H2 at the height of the still water
-  (P-550, 3.4.1). Cdb is 1.75 for a round post, and 2.25 for a square one, with D 1.4 times its width: cornerwise it is so wide.
-- All posts are hit at once, and there the wave takes the place of the current. So has it FEMA 55 of 2000 for its V zone, table 11.6.
-  Its edition of 2011, table 8-5, has the wave on the front row alone and the current on the others, which is less; the supplement adds
-  the current to the wave, by these numbers about a quarter more on a post.
+  (P-550, 3.4.1). Cdb is 1.75 for a round post and 2.25 for a square one.
+- The sources differ by about 1.75 on what that does to a square post, so it goes with `water_speed` from their least to their most, as
+  one range, though the two do not hang together. The least is FEMA 55 of 2000: D is the side of the post, and the wave takes the place
+  of the current. The most has D as 1.4 times the side, the diagonal, as the edition of 2011 and the supplement do, and the current on
+  the post as well, which the supplement adds: by these numbers about a quarter more. For a round post only the current differs.
+- All posts are hit at once: so has it FEMA 55 of 2000 for its V zone, table 11.6. Its edition of 2011, table 8-5, has the wave on the
+  front row alone and the current on the others, which is less.
 - 0.7 of the height of the wave is above the still water, so that crests reach 1.55 d (P-550, chapter 3). The current pushes on braces up to
   there: a guess, for no source has braces. The foot, 0.3 m, that a beam should be above the crests is that of the US code for houses:
   <https://www.fema.gov/sites/default/files/2020-07/i_code_summary_flood_changes_2015.pdf>.
@@ -97,7 +100,9 @@ Where these were read:
   <https://www.cedengineering.com/userfiles/S05-013%20-%20Coastal%20Construction%20-%20Determining%20Site-Specific%20Loads%20-%20US.pdf>.
   The formulas here give these numbers at that speed.
 - FEMA P-550: <https://www.fema.gov/sites/default/files/documents/fema_p550-recommended-residential-construction-coastal-areas.pdf>.
-- The supplement could not be read itself, only what is said of it:
+- The supplement could not be read itself, only what is said of it. That it takes a square pile by its diagonal is from the list of
+  symbols of FEMA P-2345, a guide to it:
+  <https://www.fema.gov/sites/default/files/documents/fema_p-2345-building-designers-guide-to-calculating-flood-loads.pdf>. The rest:
   <https://www.structuremag.org/article/major-changes-to-asce-7-22-flood-loads/> and
   <https://iccsafe.org/wp-content/uploads/is_stm/2023_02_28_ASCE-7-22-Ch5-Flood-Loads-proposed-changes-Dr-Cox.pdf>.
 

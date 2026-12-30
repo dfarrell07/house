@@ -18,12 +18,13 @@ ROD = ("brace-1, level: lv-1, path: [[1 m, 1 m], [5 m, 1 m]], heights: [-2.5 m, 
 
 
 class Formulas(unittest.TestCase):
-    def pile(self, shape, waves, fast=0.0, inches=10, deep=6):
-        """In lbf, on a pile so wide in water so many feet deep that moves so many m/s, and how high in feet it acts."""
+    def pile(self, shape, waves, fast=0.0, inches=10, deep=6, most=1.0, row=0):
+        """In lbf, on a pile so wide in water so many feet deep that moves so many m/s, and how high in feet it acts; with `most` above 0
+        the current is the second row under a breaking wave."""
         wide = inches * FT / 12
         bar = solve.Bar("p", "post-a", 1, "pile", "wood", False, "a", "b", (shape, wide, wide), (1, 0, 0))
-        (_, force, place), = flood.forces([bar], {"a": (0, 0, -1), "b": (0, 0, 9 * FT)}, {"post-a": 0.0}, deep * FT, flood.crest(deep * FT, waves), fast,
-                                          (1, 0, 0))
+        _, force, place = list(flood.forces([bar], {"a": (0, 0, -1), "b": (0, 0, 9 * FT)}, {"post-a": 0.0}, deep * FT, flood.crest(deep * FT, waves),
+                                            fast, (1, 0, 0), most))[row]
         return force / LBF, place[2] / FT
 
     def test_a_pile_by_hand(self):
@@ -37,14 +38,17 @@ class Formulas(unittest.TestCase):
             found = self.pile(shape, waves, fast)
             self.assertAlmostEqual(found[0] / force, 1, delta=0.002)
             self.assertAlmostEqual(found[1], high)
+        self.assertEqual(self.pile("rect", "breaking", fast, row=1), self.pile("rect", "none", fast))  # the most adds the current to the wave
+        self.assertEqual(self.pile("rect", "breaking", fast, most=0.5, row=1)[0], self.pile("rect", "none", fast)[0] / 2)
 
     def test_a_published_example(self):
         """FEMA 55, a square pile of 8 in in 4.6 ft of water: 909 lb of current at the whole sqrt(g d) of 12.2 ft/s, twice ours, and a wave of
-        625 lb in the edition of 2000 (example in chapter 11). That of 2011 (example 8.4) takes a square pile as 1.4 times as wide: 868 lb."""
+        625 lb in the edition of 2000 (example in chapter 11), the least. That of 2011 (example 8.4) takes a square pile as 1.4 times as wide:
+        868 lb, the most."""
         fast = 2 * flood.speed(4.6 * FT, 1)
         self.assertAlmostEqual(fast / FT, 12.2, delta=0.05)
-        for waves, force in (("none", 909), ("breaking", 868), ("breaking", 625 * 1.4)):
-            self.assertAlmostEqual(self.pile("rect", waves, fast, 8, 4.6)[0] / force, 1, delta=0.015)
+        for waves, most, force in (("none", 0, 909), ("breaking", 1, 868), ("breaking", 0, 625)):
+            self.assertAlmostEqual(self.pile("rect", waves, fast, 8, 4.6, most)[0] / force, 1, delta=0.015)
 
     def test_the_wave_as_another_source_has_it(self):
         # floridadep.gov FishingPierDesignGuidance-Part2, eq. 4: 2.5 Cd 1/2 rho g D Hb^2, which is 1.75 with a Cd of 0.7
@@ -115,21 +119,24 @@ class Study(BoxCase):
         self.assertIn("the weight of the house", answer["warnings"][0])
 
     def test_the_ground_holds_what_waves_do(self):
-        """They hit each pile at the surface, and the current what of the brace is under the crests."""
+        """They hit each pile at the surface, and the current what of the brace is under the crests; at the most, each pile gets the current too."""
         answer, found = self.answer(self.house(WATER.format("1.2 m", "breaking")))
         force, turn = found["water toward 0 deg", "high"]
         top = 1.2 * (1 + 0.7 * 0.78)
         waves, brace = 4 * 2.25 / 2 * SALT * G * 1.4 * 0.3 * (0.78 * 1.2) ** 2, SALT * G * 1.2 / 4 * 0.1 * top
-        self.assertAlmostEqual(force[0], waves + brace, delta=0.5)
-        self.assertAlmostEqual(turn[1], waves * 1.2 + brace * top / 2, delta=0.5)
-        self.assertAlmostEqual(self.figure(answer, "largest push of the water on all posts")["high"], waves / 1e3, delta=0.05)
+        current = 4 * SALT * G * 1.2 / 4 * 0.3 * 1.2
+        self.assertAlmostEqual(force[0], waves + current + brace, delta=0.5)
+        self.assertAlmostEqual(turn[1], waves * 1.2 + current * 0.6 + brace * top / 2, delta=0.5)
+        posts = self.figure(answer, "largest push of the water on all posts")
+        for end, push in (("low", waves / 1.4), ("high", waves + current)):
+            self.assertAlmostEqual(posts[end], push / 1e3, delta=0.05)
 
     def test_on_a_slope_the_water_is_level(self):
         house = self.house(WATER.format("1.2 m", "breaking"))
         edit(house, "ground: -2.5 m", "ground: -1.5 m", 3)  # but for the last pile
         force, _ = self.answer(house)[1]["water toward 90 deg", "low"]
         brace = SALT * 1.2**2 * 0.1 * math.hypot(4, 2.3) * 1.2 * (1 + 0.7 * 0.78) / 2.3
-        self.assertAlmostEqual(-force[1], 2.25 / 2 * SALT * G * 1.4 * 0.3 * 0.78**2 * (1.2**2 + 3 * 0.2**2) + brace, delta=0.5)
+        self.assertAlmostEqual(-force[1], 2.25 / 2 * SALT * G * 0.3 * 0.78**2 * (1.2**2 + 3 * 0.2**2) + brace, delta=0.5)
 
     def test_scour_leaves_a_pile_free_for_longer(self):
         """Each pile of a row without a brace is held 1 m under what is washed out; the wave acts 1.2 m above the old ground."""
@@ -141,9 +148,9 @@ class Study(BoxCase):
             self.assertAlmostEqual(self.deepest, -1 - scour)
             bends[scour] = self.figure(answer, "largest bending stress in a pile")["high"]
         # held at its foot, its top kept by the other piles from nothing but turning apart: four alike, so each is a cantilever
-        wave = 2.25 / 2 * SALT * G * 1.4 * 0.3 * (0.78 * 1.2) ** 2
+        wave, current = 2.25 / 2 * SALT * G * 1.4 * 0.3 * (0.78 * 1.2) ** 2, SALT * G * 1.2 / 4 * 0.3 * 1.2
         for scour, share in bends.items():
-            self.assertAlmostEqual(share, wave * (2.2 + scour) / (0.3**3 / 6) / 12e6, delta=0.01 * share)
+            self.assertAlmostEqual(share, (wave * (2.2 + scour) + current * (1.6 + scour)) / (0.3**3 / 6) / 12e6, delta=0.01 * share)
         house = self.house(WATER.format("1.2 m", "breaking"), scour="0.8 m")
         edit(house, "ground: -2.5 m", "ground: -2.5 m, base: -4 m", 1)
         answer = studies.build(house, KINDS, SEALED, "flood")
