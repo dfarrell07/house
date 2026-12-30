@@ -445,10 +445,10 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
     doc = spec.load_yaml(path)
     given = {label: study_file.levels(row) for label, row in study_file.labels(doc)}
     first = query.plain_index(states.derived_house(house_dir, kinds, sealed, doc["states"][0]), kinds)
-    blows, bed = study_loads.blowing(doc, first), study_loads.bed(doc, first)
+    (doc, blows), bed = study_loads.blowing(doc, first), study_loads.bed(doc, first)
     ours = [*(wind.RANGES if blows else ()), *([flood.RANGE] if bed is not None else [])]
     given |= dict.fromkeys(ours, {"low": 0.0, "best": 0.5, "high": 1.0})
-    cornered = blows is not None and any(wind.diagonal(blows[2], way) for way in blows[3])
+    cornered = blows is not None and any(wind.diagonal(blows.square, way) for way in blows.ways)
     held = {s: study_loads.State(house_dir, kinds, sealed, s, doc, given, blows, bed) for s in doc["states"]}
     lacks = [state.lacks.items() for state in held.values() if not state.why]
     for state in (state for state in held.values() if not state.why):  # only where all lack the same are they fair to compare

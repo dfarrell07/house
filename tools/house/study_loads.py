@@ -3,6 +3,7 @@
 import math
 from bisect import bisect
 from itertools import accumulate, pairwise
+from typing import NamedTuple
 
 from . import flood, frame, gaps, geometry, quantities, query, solve, states, study_file, supports, units, wind
 from .frame import dot, less
@@ -18,6 +19,15 @@ UNNAMED_M = 0.005  # layers, each rounded by its maker, may add up to this much 
 def short(value, digits=3, least=1e-6):
     """A number without the noise of the last digits, and 0 below `least`, so that the same study gives the same bytes."""
     return 0.0 if abs(value) < least else float(f"{value:.{digits}g}")
+
+
+class Blowing(NamedTuple):
+    """The winds of a study, for all of its states."""
+
+    building: str
+    ground: float  # the elevation from which the height of the house counts
+    square: float  # a way square to its walls, in degrees on the plan
+    ways: list  # all that a wind of the study goes
 
 
 class _Line:
@@ -209,9 +219,9 @@ class State:
     def _blow(self, elements, model, blows, linked, loose):
         """Find what the wind does to the outside of this state from each way, where that comes down on the model as shares of 1, and in
         `lacks` what is outside and has no figures."""
-        building, ground, square, ways = blows
-        here, lacks = wind.parts(elements)[building]
-        self.high, self.blown = wind.height(here, ground), {way: wind.blow(here, ground, square, way) for way in ways}
+        here, lacks = wind.parts(elements)[blows.building]
+        self.high = wind.height(here, blows.ground)
+        self.blown = {way: wind.blow(here, blows.ground, blows.square, way) for way in blows.ways}
         self.lacks = {part["element"]: loose[part["element"]] for part in here if part["element"] in loose}
         self.lacks |= {eid: why for eid, why in lacks.items() if eid in {*linked, *loose} or elements[eid][0] in ("levels", "buildings")}
         for n, part in enumerate(here):
@@ -413,21 +423,23 @@ def _buildings(doc, elements):
 
 
 def blowing(doc, elements):
-    """The building that a wind blows on, the ground from which its height counts and a way square to its walls, as in the first state,
-    and the ways that the wind goes, or None. A wind that names none goes toward the four that the building faces and its diagonals."""
-    if not (rows := [row for row in doc["loads"] if row["kind"] == "wind"]):
-        return None
+    """(the study with the ways of every wind written out, its `Blowing` as in the first state, None without a wind). A wind that names
+    none goes toward the four that the building faces and its diagonals."""
+    if not any(row["kind"] == "wind" for row in doc["loads"]):
+        return doc, None
     if len(buildings := _buildings(doc, elements)) > 1:
         raise StudyError(f"a wind blows on one building: make a study for each of {', '.join(sorted(buildings))}")
     if not (place := wind.place(elements).get(*buildings)):
         raise StudyError(f"a wind needs a measured outer wall of {', '.join(buildings)}, and a post with the `ground` beside it")
-    able = wind.ways(place[1])
-    for row in rows:
-        row["toward"] = row.get("toward") or [f"{way} deg" for way in able]
-        if odd := [way for way in study_file.directions(row) if way not in able]:
-            raise StudyError(f"a wind toward {odd[0]:g} deg: it goes square to the house or along a diagonal, toward "
-                             f"{', '.join(f'{way:g}' for way in able)} deg")
-    return *buildings, place[0][2], place[1], sorted({way for row in rows for way in study_file.directions(row)})
+    (*_, ground), square = place
+    able = wind.ways(square)
+    every = [f"{way} deg" for way in able]
+    loads = [{**row, "toward": every} if row["kind"] == "wind" and not row.get("toward") else row for row in doc["loads"]]
+    ways = [way for row in loads if row["kind"] == "wind" for way in study_file.directions(row)]
+    if odd := [way for way in ways if way not in able]:
+        raise StudyError(f"a wind toward {odd[0]:g} deg: it goes square to the house or along a diagonal, toward "
+                         f"{', '.join(f'{way:g}' for way in able)} deg")
+    return {**doc, "loads": loads}, Blowing(*buildings, ground, square, sorted({*ways}))
 
 
 def bed(doc, elements):
