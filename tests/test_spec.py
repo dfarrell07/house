@@ -294,7 +294,3 @@ class WholeCheck(HouseCase):
         for only, found in ((None, wrong), ("", wrong), ("example", wrong), ("second", []), ("third", ["check --house: no such house"])):
             with self.subTest(only=only):
                 self.assertEqual([p for p in self.checked(only) if "layout is undecided" not in p], found)
-
-
-if __name__ == "__main__":
-    unittest.main()

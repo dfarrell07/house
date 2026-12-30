@@ -226,7 +226,3 @@ class ExampleBay(HouseCase):
         for (x, y), along in ((gap[0], 0.49), (gap[-1], 2.09)):
             turn = along / 2 - math.asin(0.6)  # from the middle of the bay
             self.assertAlmostEqual(math.dist((x, y), (6.2 + 2 * math.sin(turn), 1.6 - 2 * math.cos(turn))), 0, delta=0.001)
-
-
-if __name__ == "__main__":
-    unittest.main()

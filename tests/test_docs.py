@@ -115,7 +115,3 @@ class Examples(HouseCase):
         self.assertGreaterEqual(len(shown), 2)
         for eid, text in shown:
             self.assertTrue(query.show(self.house, KINDS, eid).endswith(text.strip()), eid)
-
-
-if __name__ == "__main__":
-    unittest.main()

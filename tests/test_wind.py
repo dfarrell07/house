@@ -581,7 +581,3 @@ class Command(HouseCase):
             code, _, err = self.run_wind(*more)
             self.assertEqual(code, 1, more)
             self.assertIn(why, err)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -657,7 +657,3 @@ class Braces(SupportCase):
             for (bx, by, bz), (cx, cy, cz) in zip(rest, rest[1:], strict=False):
                 found += (ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx)) / 6
         return found
-
-
-if __name__ == "__main__":
-    unittest.main()

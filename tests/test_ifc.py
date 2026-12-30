@@ -3,7 +3,6 @@
 import math
 import os
 import re
-import unittest
 import uuid
 from collections import Counter
 from unittest import mock
@@ -596,7 +595,3 @@ class Command(HouseCase):
         self.assertEqual((code, out), (1, ""))
         self.assertIn("op-n-window", err)
         self.assertFalse((self.tmp / "root" / "build").exists())
-
-
-if __name__ == "__main__":
-    unittest.main()

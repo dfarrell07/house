@@ -189,7 +189,3 @@ class List(Repo):
         self.commit("a.md", "clean\n")
         git(self.root, "worktree", "add", "-q", "side")
         self.assertTrue(words.list_path(self.root / "side").samefile(words.init(self.root)[0]))
-
-
-if __name__ == "__main__":
-    unittest.main()

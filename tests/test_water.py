@@ -2,7 +2,6 @@
 
 import json
 import tomllib
-import unittest
 
 from support import KINDS, ROOT, SEALED
 from test_states import StateCase
@@ -416,7 +415,3 @@ class Slope(WaterCase):
         path.write_text(path.read_text() + "checks:\n  - {id: pipe-sink-drain, derived: slope, is: ge, value: 0.02}\n")
         self.refused("states/flat:", "check failed", "pipe-sink-drain", "slope")
         self.assertEqual(spec.validate_house(self.house, KINDS, SEALED), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

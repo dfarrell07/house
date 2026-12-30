@@ -5,20 +5,15 @@ import io
 import math
 import random
 import shutil
-import sys
 import unittest
 from collections import Counter
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, ROOT, SEALED, HouseCase
+from test_gltf import Model, overlaid
+from test_ifc import Building
+from test_roofs import ELL, SIX, roof
 
-from support import KINDS, SEALED, HouseCase  # noqa: E402
-from test_gltf import Model, overlaid  # noqa: E402
-from test_ifc import Building  # noqa: E402
-from test_roofs import ELL, SIX, roof  # noqa: E402
-
-from tools.house import geometry, gltf, ifc, quantities, states, walls  # noqa: E402
+from tools.house import geometry, gltf, ifc, quantities, states, walls
 
 TAN = math.tan(math.radians(30))
 END, EAVES = "[[0.07 m, 0.07 m], [0.07 m, 5.93 m]]", "[[0.07 m, 0.07 m], [7.93 m, 0.07 m]]"  # under the 8 m x 6 m of `roof`
@@ -390,7 +385,3 @@ class InABuildingModel(GableCase):
             self.assertEqual(self.build(item, **fields), [])
             b = Building(ifc.render(self.house, KINDS))
             self.assertEqual([v[3] for v in b.of("IfcQuantityLength").values() if v[0] == "Height"], high, (item, fields))
-
-
-if __name__ == "__main__":
-    unittest.main()

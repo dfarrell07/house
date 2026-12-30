@@ -106,7 +106,3 @@ class AgentSettings(unittest.TestCase):
 
     def test_no_duplicates(self):
         self.assertEqual(len(self.deny), len(set(self.deny)))
-
-
-if __name__ == "__main__":
-    unittest.main()

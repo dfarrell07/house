@@ -1,7 +1,6 @@
 """The agent commands: show, refs, list and new (a stub that fails validation until it is filled in)."""
 
 import shutil
-import unittest
 
 from support import KINDS, ROOT, HouseCase
 
@@ -222,7 +221,3 @@ class Query(HouseCase):
             with self.assertRaisesRegex(query.QueryError, why, msg=eid):
                 query.new(self.house, KINDS, kind, eid)
             self.assertEqual((self.house / "spec" / "structure.yml").read_text(), before)
-
-
-if __name__ == "__main__":
-    unittest.main()

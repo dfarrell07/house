@@ -3,18 +3,12 @@
 import csv
 import io
 import math
-import sys
-import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from support import KINDS, SEALED, HouseCase
+from test_gltf import Model, overlaid
+from test_ifc import Building
 
-from support import KINDS, SEALED, HouseCase  # noqa: E402
-from test_gltf import Model, overlaid  # noqa: E402
-from test_ifc import Building  # noqa: E402
-
-from tools.house import export, gltf, ifc, quantities, query, states  # noqa: E402
+from tools.house import export, gltf, ifc, quantities, query, states
 
 OUTLINE = "    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]\n"  # of the kitchen: 4 m along its side 1 and 3 m deep
 SHED = {"id": "ceil-test", "room": "rm-kitchen", "form": "shed", "low_side": 1, "height": "1 m", "pitch": "45 deg"}  # 1 m to 4 m
@@ -423,7 +417,3 @@ class InABuildingModel(CeilingCase):
         self.no_height()
         b = self.built({**FLAT, "outline": STRIP})
         self.assertEqual(b.shape(b.one("IfcSpace", "rm-kitchen", 2)[1]), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

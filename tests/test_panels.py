@@ -1,6 +1,5 @@
 """The breaker directory: which slot a breaker is in, what feeds a panel, what to turn off before work, and what is refused."""
 
-import unittest
 
 from support import KINDS, HouseCase
 
@@ -302,7 +301,3 @@ class Legs(PanelCase):
         self.edit("systems.yml", "    voltage: 120 V\n    panel: pnl-main", "    voltage: 240 V\n    panel: pnl-main")
         self.more("circuits", "id: cir-20, panel: pnl-main, breaker: 30 A, voltage: 240 V, poles: 2, slots: [7, 11]")
         self.assertEqual(self.likely(), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

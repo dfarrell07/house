@@ -1,6 +1,5 @@
 """A value typed into the wrong place of a plain file never appears in a problem: problems reach the CI log of a public repository."""
 
-import unittest
 from unittest import mock
 
 from support import KINDS, HouseCase
@@ -81,7 +80,3 @@ class Redaction(HouseCase):
         with mock.patch.object(checks, "_run", side_effect=OverflowError("Hunter2Secret")):
             checks.run({"rm-x": ("rooms", {}, "f.yml")}, lambda f, item, key, msg: found.append(msg), {})
         self.assertEqual(found, ["cross-element checks stopped: OverflowError"])
-
-
-if __name__ == "__main__":
-    unittest.main()

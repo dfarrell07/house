@@ -2,7 +2,6 @@
 
 import io
 import shutil
-import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -120,7 +119,3 @@ class NewHouse(HouseCase):
         with mock.patch.object(cli, "ROOT", self.root), redirect_stdout(io.StringIO()) as out:
             cli.main(["new-house", "third"])
         self.assertNotIn("add nothing", out.getvalue())
-
-
-if __name__ == "__main__":
-    unittest.main()

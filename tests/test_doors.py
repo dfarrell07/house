@@ -211,7 +211,3 @@ class Opens(HouseCase):
         self.piece("    width: 0.4 m\n    depth: 0.4 m\n", room="rm-loft")
         self.fine()
         self.assertEqual(self.opens()["si"], 90)
-
-
-if __name__ == "__main__":
-    unittest.main()

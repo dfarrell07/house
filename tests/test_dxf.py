@@ -693,7 +693,3 @@ class Command(Drawing):
         with redirect_stdout(out):
             self.assertEqual(cli.main(["dxf", "--house", "example", "--level", "lv-1", "--state", "as-built"]), 0)
         self.assertEqual(out.getvalue(), self.text())
-
-
-if __name__ == "__main__":
-    unittest.main()

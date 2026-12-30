@@ -4,7 +4,6 @@ import json
 import math
 import random
 import time
-import unittest
 from collections import defaultdict
 
 from support import KINDS
@@ -388,7 +387,3 @@ class Speed(FrameCase):
         d = frame.build(self.house, KINDS)
         self.assertGreater(len(d["joints"]), 11000)
         self.assertLess(time.monotonic() - begun, 30)
-
-
-if __name__ == "__main__":
-    unittest.main()

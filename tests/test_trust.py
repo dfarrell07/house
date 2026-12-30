@@ -350,7 +350,3 @@ class Guard(Repo):
         self.branch("b", {READERS: "age1b\n"})
         with self.assertRaisesRegex(trust.TrustError, "hardware"):
             trust.check(self.root, "main", "HEAD")
-
-
-if __name__ == "__main__":
-    unittest.main()

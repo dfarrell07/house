@@ -219,7 +219,3 @@ class KindsFile(unittest.TestCase):
         fields = {"door_code": {"type": "text"}, "f": {"items": {"fields": {"zip": {"type": "text"}}}}, "g": "not a table"}
         self.assertEqual(spec.sealed_word_fields(self.kinds(fields=fields), SEALED), ["kind c.door_code", "kind c.f.zip"])
         self.assertEqual(spec.sealed_word_fields(self.kinds(fields=fields, sealed=True), SEALED), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

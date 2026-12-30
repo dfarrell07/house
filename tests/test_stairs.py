@@ -303,7 +303,3 @@ class Solid(StairCase):
     def placed(self):
         elements = query.index(self.house)
         return elements["st-main"][1], elements
-
-
-if __name__ == "__main__":
-    unittest.main()
