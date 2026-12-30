@@ -144,56 +144,32 @@ def warnings(root, paths):
     return [f"WARN {w}" for w in found]
 
 
-def _write(house, kinds, args, root):
-    """Run one of OUTPUTS on a house, or on a future state of it."""
-    sealed = _sealed_fields(policy.load(root / "policy.toml"))
-    if problems := spec.validate_house(house, kinds, sealed):  # output from a spec that fails its checks would hide the problem: refuse
-        print("\n".join(problems), file=sys.stderr)
-        return 1
+def _text(house, kinds, args, root, sealed):
+    """What a command makes of a house, or of a future state of it, as text; a model goes to a file, and the text is its name."""
+    if args.cmd == "study":
+        return studies.render(house, kinds, sealed, args.study, args.members, args.verify)
     state = None if args.state == states.AS_BUILT else args.state
     view = states.derived_house(house, kinds, sealed, state)
+    if args.cmd == "wind":
+        if min(speeds := [float(units.to_si(speed, "speed")) for speed in args.speed]) <= 0:
+            raise wind.WindError("a speed is above 0")
+        return wind.render(query.plain_index(view, kinds), speeds, args.terrain, query.plain_index(house, kinds))
     if args.cmd in ("plan", "dxf"):
         name = str(query.meta(view).get("name", house.name))
-        text = (plan if args.cmd == "plan" else dxf).render(view, name, kinds, args.level, state)
-    elif args.cmd in MODELS:
+        return (plan if args.cmd == "plan" else dxf).render(view, name, kinds, args.level, state)
+    if args.cmd in MODELS:
         made, form = MODELS[args.cmd]
         # `_` is in no slug, so a house and state cannot share a default name with another pair
         path = Path(args.out) if args.out else root / "build" / f"{house.name}{'_' + state if state else ''}{form[0]}"
         output.write(root, path, made.render(view, kinds, state), *form)
-        text = f"{path}\n"
-    elif args.cmd == "quantities":
-        text = quantities.render(view, kinds, args.table)
-    elif args.cmd == "unmeasured":
-        text = unmeasured.render(view, kinds)
-    elif args.cmd == "state-diff":
-        text = "".join(f"{line}\n" for line in states.diff(house, kinds, state, view))
-    else:
-        text = (frame if args.cmd == "frame" else export).render(view, kinds, state)
-    sys.stdout.write(text)
-    return 0
-
-
-def _study(house, kinds, args, root):
-    """The answer of a study, on a house whose spec and states pass their checks."""
-    sealed = _sealed_fields(policy.load(root / "policy.toml"))
-    if problems := spec.validate_house(house, kinds, sealed) or states.validate_states(house, kinds, sealed):
-        print("\n".join(problems), file=sys.stderr)
-        return 1
-    sys.stdout.write(studies.render(house, kinds, sealed, args.study, args.members, args.verify))
-    return 0
-
-
-def _wind(house, kinds, args, root):
-    """The wind on a house or a future state of it, whose spec passes its checks."""
-    sealed = _sealed_fields(policy.load(root / "policy.toml"))
-    if problems := spec.validate_house(house, kinds, sealed):
-        print("\n".join(problems), file=sys.stderr)
-        return 1
-    if min(speeds := [float(units.to_si(speed, "speed")) for speed in args.speed]) <= 0:
-        raise wind.WindError("a speed is above 0")
-    view = states.derived_house(house, kinds, sealed, args.state)
-    sys.stdout.write(wind.render(query.plain_index(view, kinds), speeds, args.terrain, query.plain_index(house, kinds)))
-    return 0
+        return f"{path}\n"
+    if args.cmd == "quantities":
+        return quantities.render(view, kinds, args.table)
+    if args.cmd == "unmeasured":
+        return unmeasured.render(view, kinds)
+    if args.cmd == "state-diff":
+        return "".join(f"{line}\n" for line in states.diff(house, kinds, state, view))
+    return (frame if args.cmd == "frame" else export).render(view, kinds, state)
 
 
 def _refused(e):
@@ -205,12 +181,16 @@ def run_query(args, root=ROOT):
     """A command about one house: prints its answer and returns the exit code."""
     try:
         house, kinds, code = query.find_house(root, args.house), _kinds(root), 0
-        if args.cmd in OUTPUTS:
-            return _write(house, kinds, args, root)
-        if args.cmd == "study":
-            return _study(house, kinds, args, root)
-        if args.cmd == "wind":
-            return _wind(house, kinds, args, root)
+        if args.cmd in (*OUTPUTS, "study", "wind"):
+            sealed = _sealed_fields(policy.load(root / "policy.toml"))
+            problems = spec.validate_house(house, kinds, sealed)  # output from a spec that fails its checks would hide the problem: refuse
+            if args.cmd == "study":
+                problems = problems or states.validate_states(house, kinds, sealed)
+            if problems:
+                print("\n".join(problems), file=sys.stderr)
+                return 1
+            sys.stdout.write(_text(house, kinds, args, root, sealed))
+            return 0
         if args.cmd == "show":
             lines = [query.show(house, kinds, args.id)]
         elif args.cmd == "refs":
