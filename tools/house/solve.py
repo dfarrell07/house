@@ -19,6 +19,7 @@ from .frame import dot, less
 
 BAR_M = 0.5  # no bar is longer, so that a sag shows between two joints
 FIRM = 1e11, 1e10  # N/m and N m/rad of what does not give: a hundred times a thick pile, and no more, or the digits run out
+PLATE = 0, 0, 1, 1, 1, 0  # what holds a stiff floor: it goes and turns in its plane alone
 TWIST = 16  # wood is about this much softer in shear than along the grain
 SLACK = 1e-8  # what is left of the resistance of a rod that is pushed, along its length; it stays as stiff as it was against bending
 FAR_M = 0.5  # a frame that moves farther has nothing that holds it, or is past what sums on small movements can say
@@ -219,7 +220,7 @@ def assemble(frame, stiffness, joint=0.0, depth=0.0, floors=(), scour=0.0):
         if len({at[n][:2] for n in nodes}) < 2:
             raise Unsolved(f"{floor} rests on one place only, so it cannot be taken as stiff")
         plate = f"{floor}|plate"
-        at[plate], held[plate] = tuple(sum(at[n][k] for n in nodes) / len(nodes) for k in range(3)), (0, 0, 1, 1, 1, 0)
+        at[plate], held[plate] = tuple(sum(at[n][k] for n in nodes) / len(nodes) for k in range(3)), PLATE
         links += [Link(plate, n, (0.0, 0.0, 1.0), (0.0, FIRM[0]), (0.0, 0.0), floor) for n in nodes]
     return Model(at, held, bars, links)
 

@@ -173,11 +173,12 @@ It then says for each state between which numbers each figure lies, and at `best
   down low, at both ends of `fixed_depth`, and with all that goes up low. The ends of a figure may then lie further out than it says.
   `runs` tells which it was. In rare cases a figure goes below its `low` between the ends of the ranges: a load on an overhang lifts the
   span behind it, which bends least under one of middling size.
-- The figures are the largest movement sideways and down of the posts and beams, not of the braces, which sag and slip in their bolts
-  where the house does not move; the largest bending stress for each kind of part, braces too, and each element as a share of
-  `bending_limit` (above 1 the assumed load goes past the assumed limit), the largest force along a brace, the largest push along a post,
-  the same along a post and a brace as a share of what buckles it, the largest pull on a support and, where the study has a weight, that of all parts. The largest pull and the largest sideways force where
-  a part only rests say how hard something must be held down or kept from sliding there: the model holds it, and the house may not. Each is
+- The figures are the largest movement sideways and down of the posts and beams, not of the braces, which sag and slip in their bolts where
+  the house does not move; the largest sideways of each stiff floor, for the most may be that of a porch beam; the largest bending stress
+  for each kind of part, braces too, and each element as a share of `bending_limit` (above 1 the assumed load goes past the assumed limit),
+  the largest force along a brace, the largest push along a post, the same along a post and a brace as a share of what buckles it, the
+  largest pull on a support and, where the study has a weight, that of all parts. The largest pull and the largest sideways force where a
+  part only rests say how hard something must be held down or kept from sliding there: the model holds it, and the house may not. Each is
   for one place, the worst, and not the sum: a beam rests on each of its posts, and along a wall about every half metre.
 - What buckles a post or a brace is Euler's load, pi^2 E I / L^2, about its weaker axis, with the `stiffness` of the run as E and, as L,
   what is free between two places where it meets other parts or is held, with its ends taken as pinned. That reads high for a post whose
