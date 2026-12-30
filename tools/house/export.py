@@ -17,8 +17,6 @@ import math
 from . import ceilings, doors, geometry, links, panels, phase, query, roofs, slabs, stairs, supports, units, water
 
 SCHEMA_VERSION = 1
-_SI_UNIT = {"length": "m", "area": "m2", "current": "A", "voltage": "V", "power": "W", "flow": "m3/s", "apparent_power": "VA",
-            "pressure": "Pa", "volume": "m3", "temperature": "K", "angle": "deg", "mass": "kg"}
 # The unit of a derived value, by its name: a name means the same on every kind that has it.
 UNIT = {"area": "m2", "volume": "m3", "pitch": "deg", "angle": "deg", "opens": "deg", "load": "W", "capacity": "VA", "utilisation": "1",
         "slope": "1", **dict.fromkeys(("length", "rise", "going", "ridge", "lowest", "highest", "clear_span", "overhang", "free",
@@ -39,7 +37,7 @@ def _value(v, fs):
         return [_value(x, {**fs, "many": False}) for x in v]
     if "items" in fs:
         return element(v, fs["items"])
-    return {"text": v, "si": _number(units.to_si(v, fs["dim"])), "unit": _SI_UNIT[fs["dim"]]} if "dim" in fs else v
+    return {"text": v, "si": _number(units.to_si(v, fs["dim"])), "unit": units.DIMENSIONS[fs["dim"]]} if "dim" in fs else v
 
 
 def element(item, schema):

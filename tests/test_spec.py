@@ -19,32 +19,26 @@ class Units(unittest.TestCase):
     def test_a_size_is_exact_in_si(self):
         for text, dim, si in (
                 ("36 in", "length", 36 * INCH), ("1/2 in", "length", INCH / 2), ("3 1/2 in", "length", INCH * Fraction(7, 2)),
-                ("-1/4 in", "length", -INCH / 4), ("1.5 m", "length", Fraction(3, 2)),
-                ("0 degC", "temperature", Fraction(27315, 100)), ("32 degF", "temperature", Fraction(27315, 100)),
-                ("212 degF", "temperature", Fraction(37315, 100))):
+                ("-1/4 in", "length", -INCH / 4), ("1.5 m", "length", Fraction(3, 2))):
             self.assertEqual(units.to_si(text, dim), si, text)
 
     def test_each_unit_is_the_size_its_definition_says(self):
-        si = units.to_si
+        si, pound = units.to_si, Fraction("0.45359237")
         defined = {
             "length": {"m": 1, "cm": si("10 mm"), "mm": si("1 m") / 1000, "in": si("25.4 mm"), "ft": si("12 in")},
             "area": {"m2": 1, "ft2": si("1 ft") ** 2},
             "volume": {"m3": 1, "L": Fraction(1, 1000), "gal": 231 * si("1 in") ** 3},
             "flow": {"L/min": si("1 L") / 60, "gpm": si("1 gal") / 60},
-            "mass": {"kg": 1, "lb": Fraction("0.45359237")},
             "pressure": {"Pa": 1, "kPa": 1000, "MPa": 10**6, "GPa": 10**9, "bar": 100000, "psi": si("1 lbf") / si("1 in") ** 2,
                          "psf": si("1 lbf") / si("1 ft") ** 2},
-            "force": {"N": 1, "kN": 1000, "lbf": si("1 lb") * Fraction("9.80665")},
+            "force": {"N": 1, "kN": 1000, "lbf": pound * Fraction("9.80665")},
             "stiffness": {"kN/m": 1000, "kN/mm": 10**6, "lbf/in": si("1 lbf") / si("1 in")},
-            "density": {"kg/m3": 1, "lb/ft3": si("1 lb") / si("1 ft") ** 3},
+            "density": {"kg/m3": 1, "lb/ft3": pound / si("1 ft") ** 3},
             "speed": {"m/s": 1, "km/h": Fraction(1000, 3600), "mph": 5280 * si("1 ft") / 3600},
-            "current": {"A": 1}, "voltage": {"V": 1}, "power": {"W": 1, "kW": 1000}, "apparent_power": {"VA": 1, "kVA": 1000}, "angle": {"deg": 1},
-            "temperature": {"K": 1, "degC": 1 + Fraction("273.15"), "degF": (1 + Fraction("459.67")) / Fraction("1.8")}}
+            "current": {"A": 1}, "voltage": {"V": 1}, "power": {"W": 1, "kW": 1000}, "apparent_power": {"VA": 1, "kVA": 1000}, "angle": {"deg": 1}}
         self.assertEqual({dim: {unit: si(f"1 {unit}") for unit, (its, _) in units.UNITS.items() if its == dim} for dim in units.DIMENSIONS}, defined)
-
-    def test_a_tolerance_in_degrees_is_a_difference(self):
-        self.assertEqual(units.delta_si("0.5 degC", "temperature"), units.to_si("0.5 K", "temperature"))
-        self.assertEqual(units.delta_si("9 degF", "temperature"), 5)
+        written = {its for its in units.DIMENSIONS.values() if its in units.UNITS}
+        self.assertEqual(({si(f"1 {its}") for its in written}, set(units.DIMENSIONS.values()) - written), ({1}, {"m3/s", "N/m"}))
 
     def test_anything_else_is_refused(self):
         for bad in ("0.91", "3 furlongs", 5, "m 3", "3 7/2 in", "3 2/2 in", "1/0 in", "1/ in", "3 1 in", ".5 m", "2.4m", "1e-3 m", "- 3 m",

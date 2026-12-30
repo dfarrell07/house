@@ -465,7 +465,7 @@ class Check:
         except units.UnitError as e:
             self.err(line, label, str(e))
             return
-        if "min" not in fs and si < 0:  # in SI, so -5 degC (268 K) passes and -500 degC does not
+        if "min" not in fs and si < 0:
             self.err(line, label, "the value is negative (declare min to allow it)")
         self.bounds(line, label, si, fs)
 
