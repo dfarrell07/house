@@ -444,7 +444,7 @@ class Answer(StudyCase):
     def test_the_third_post_against_the_deck_as_it_is(self):
         self.study(*self.NARROW)
         answer = self.answer()
-        self.assertEqual((answer["runs"]["count"], answer["cases"]), (5, ["down", "down and push toward 0 deg"]))
+        self.assertEqual((answer["runs"]["count"], answer["cases"]), (9, ["down", "down and push toward 0 deg"]))
         before, after = (self.figures(answer, s) for s in ("as-built", "deck-post"))
         beam = "largest bending stress in beam-deck"
         for row in (*before.values(), *after.values()):
@@ -453,8 +453,8 @@ class Answer(StudyCase):
         self.assertLess(after[beam]["best"], before[beam]["best"] / 2)
         self.assertEqual(before["largest bending stress in a beam"]["element"], "beam-deck-joists")
         self.assertAlmostEqual(before[beam]["high"] / before[beam]["low"], 3 * 2, delta=0.3)  # three times the load, half the limit, the same push
-        ranking = {row["figure"]: row["orders"] for row in answer["ranking"]}
-        self.assertEqual(ranking[beam], [{"order": "deck-post < as-built", "runs": 5}])
+        ranking = {row["figure"]: row["order"] for row in answer["ranking"]}
+        self.assertEqual(ranking[beam], "deck-post < as-built")
         self.assertIn("largest push along a post against what buckles it", before)  # but it says nothing of which braces are best
         self.assertNotIn("largest push along a post against what buckles it", ranking)
         self.assertNotIn("largest bending stress in beam-deck-joists", before)  # it would repeat that of its kind
@@ -565,8 +565,6 @@ class Answer(StudyCase):
         with mock.patch.object(studies, "ALL", 0):
             answer = self.answer()
         self.assertIn("the ends of each figure may lie further out, and the states may come in another order", answer["runs"]["how"])
-        self.assertIn("is no probability", answer["runs"]["counts"])
-        self.assertNotIn('"when"', json.dumps(answer["ranking"]))
 
     def test_one_range_at_a_time_still_finds_the_worst_of_a_plain_frame(self):
         self.tower(load="{kind: down, on: slab-t, low: 1 kPa, high: 3 kPa, source: guess}\n"
@@ -587,10 +585,10 @@ class Answer(StudyCase):
         12/8 - 12/16 and 8/6 - 8/11 of what they are at the best."""
         self.tower()
         self.file.write_text(self.file.read_text().replace("low: 8 GPa, high: 8 GPa", "low: 6 GPa, best: 8 GPa, high: 11 GPa"))
-        self.assertNotIn("measure_first", self.answer())
+        rows = self.answer()["measure_first"]
+        self.assertNotIn("measure_first", self.answer(members=True))
         with mock.patch.object(studies, "ALL", 0):
-            rows = self.answer()["measure_first"]
-            self.assertNotIn("measure_first", self.answer(members=True))
+            self.assertEqual(self.answer()["measure_first"], rows)
         self.assertEqual([row["of"] for row in rows], ["bending_limit of treated pine", "stiffness of treated pine"])
         self.assertEqual([row["largest bending stress in a pile"] for row in rows], [0.75, 0.0])
         self.assertEqual(rows[0]["largest sideways movement"], 0.0)
@@ -726,7 +724,7 @@ class Answer(StudyCase):
         self.assertEqual(state["missing"], [{"element": f"post-{n}", "field": "base"} for n in "ab"])
         self.assertIn("nobody gave the `base` of post-a, post-b: ", answer["warnings"][-1])
         pile, stiff = self.figures(answer, "as-built"), 8e9 * 0.2**4 / 12
-        self.assertEqual(answer["runs"]["count"], 5)  # the depth and the limit
+        self.assertEqual(answer["runs"]["count"], 9)  # the depth and the limit
         share = [1000 * (2.8 + d) / (0.2**3 / 6) / limit for d, limit in ((1, 16e6), (1.5, 12e6), (2, 8e6))]  # up to the middle of the wall
         self.close([pile["largest bending stress in a pile"][k] for k in ("low", "best", "high")], share, 0.002)
         # the pile up to 2 m, its load 0.8 m above that; what moves farthest is the beam, 0.1 m above it
@@ -820,13 +818,13 @@ class Answer(StudyCase):
 
     def test_the_example_in_the_docs(self):
         answer = studies.build(ROOT / "fixtures" / "example", KINDS, SEALED, "deck-post")
-        self.assertEqual(answer["runs"]["count"], 33)
+        self.assertEqual(answer["runs"]["count"], 43)
         shown = re.search(r'(?s)\{"figure".*?\}', (ROOT / "docs" / "spec-studies.md").read_text())[0]
         self.assertIn(json.loads(shown), answer["states"]["as-built"]["figures"])
 
     @unittest.skipUnless(len(SOLVERS) > 1, "OpenSees is not installed")
     def test_the_example_with_opensees(self):
-        run = subprocess.run([sys.executable, "-m", "tools.house", "study", "--house", "example", "--study", "deck-post", "--verify"], cwd=ROOT,
+        run = subprocess.run([sys.executable, "-m", "tools.house", "study", "--house", "example", "--study", "deck-post", "--verify", "--json"], cwd=ROOT,
                              capture_output=True, text=True, check=False)
         self.assertEqual((run.returncode, run.stderr), (0, ""))  # nor does OpenSees say good-bye
         self.assertEqual(json.loads(run.stdout)["checked_with"], "OpenSees 3.8.0.0")
@@ -984,7 +982,7 @@ class Cases(StudyCase):
 class Runs(unittest.TestCase):
     def test_every_combination_or_one_range_at_a_time(self):
         names = ["stiffness of pine", "fixed_depth", "down on slab-a"]
-        for every, count in ((True, 1 + 2**3), (False, 1 + 4 + 2 * 3)):
+        for every, count in ((True, 1 + 2 * 3 + 2**3), (False, 1 + 4 + 2 * 3)):
             runs = studies._runs(names, every)
             self.assertEqual((len(runs), len({tuple(run.items()) for run in runs})), (count, count))
             self.assertEqual((runs[0], runs[1], runs[-1]), tuple(dict.fromkeys(names, end) for end in ("best", "low", "high")))
@@ -992,14 +990,6 @@ class Runs(unittest.TestCase):
             self.assertIn(dict(zip(names, ("high", "low", "low"), strict=True)), runs)
             self.assertEqual(studies._runs([], every), [{}])
         self.assertIn({"stiffness of pine": "low", "density of pine": "high"}, studies._runs(["stiffness of pine", "density of pine"], False))
-
-    def test_an_order_that_changes_says_when(self):
-        runs = studies._runs(["r0", "r1"], True)
-        columns = {"one": [(1.0 if run["r0"] != "high" else 3.0, None) for run in runs], "two": [(2.0, None)] * 5,
-                   "three": [(2.019, None)] * 5, "four": [(2.041, None)] * 5}
-        some = [{"order": "one < three = two < four", "runs": 3, "when": {"r0": "low"}}, {"order": "three = two < four < one", "runs": 2, "when": {"r0": "high"}}]
-        self.assertEqual(studies._orders(columns, runs, True), some)
-        self.assertEqual(studies._orders(columns, runs, False), [{k: v for k, v in row.items() if k != "when"} for row in some])
 
     def test_the_order_that_no_run_turns_round(self):
         """Crosses and knees change places, and both are below the house without braces in each run, but for one in which all are alike."""
@@ -1023,7 +1013,7 @@ class Runs(unittest.TestCase):
         row = studies._row("largest bending stress in a beam", [share["largest bending stress in a beam"] for share in shares])
         self.assertEqual(row, {"figure": "largest bending stress in a beam", "unit": "share of the assumed limit", "low": 0.6, "best": 1.2, "high": 2.4,
                                "element": "beam-b", "case": "x"})
-        self.assertEqual([share["largest bending stress in beam-a"][0] for share in shares], [1.0, 2.0, 2.0, 0.5, 0.5])
+        self.assertEqual([share["largest bending stress in beam-a"][0] for share in shares], [1.0, 2.0, 2.0, 0.5, 1.0, 1.0, 2.0, 0.5, 0.5])
 
     def test_a_study_too_large_to_solve_is_refused_at_once(self):
         case = StudyCase()

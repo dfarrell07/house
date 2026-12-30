@@ -89,30 +89,30 @@ WADED = ("water has one level and one speed for all posts and braces (docs/study
          "wide as its side and no current to one as wide as its diagonal with the current too",
          "scour lowers the ground that holds every pile alike, in every case, and fixed_depth counts from there; the water is as deep as "
          "without it")
-EVERY = ("every combination of the low and the high ends. In rare cases a figure goes below its `low` between them: a load on an overhang "
-         "lifts the span behind it, which bends least under one of middling size")
+EVERY = ("every combination of the low and the high ends, and one range at a time with the others at best. In rare cases a figure goes "
+         "below its `low` between them: a load on an overhang lifts the span behind it, which bends least under one of middling size")
 NOT_EVERY = ("one range at a time at its low and its high end with the others at best, all low, all high, and high loads with low "
              "assumptions but a high fixed_depth, and the reverse. Not every combination was tried: the ends of each figure may lie "
              "further out, and the states may come in another order in a combination that was not tried")
-COUNTED = "In how many runs an order holds is no probability: a run is a corner of the ranges, not something that is likely"
 AGAINST = (". The high loads were also tried with the loads down and the weight low, for the pulls, at both ends of fixed_depth, and with "
            "the loads up low")
 
 
 def _runs(labels, every, against=()):
-    """Which end each range is at in every run: all at their best, then every combination of low and high or, if not `every`, all low, one
-    at a time, the two that are likely the worst and the mildest, the worst again with each group of `against` low, and all high."""
+    """Which end each range is at in every run: all at their best, all low, one at a time, then every combination of low and high or, if not
+    `every`, the two that are likely the worst and the mildest and the worst again with each group of `against` low; and all high."""
     best, low, high = (dict.fromkeys(labels, end) for end in ("best", "low", "high"))
-    if not labels:
-        return [best]
     if every:
-        return [best, *(dict(zip(labels, picked, strict=True)) for picked in product(("low", "high"), repeat=len(labels)))]
-    # a pile held deeper bends more
-    helps = {label for label in labels
-             if label.startswith(tuple(study_file.ASSUMED)) and not label.startswith(("fixed_depth", "density", "scour"))}
-    worst, mildest = ({label: one if label in helps else other for label in labels} for one, other in (("low", "high"), ("high", "low")))
-    return [best, low, *({**best, label: end} for label in labels for end in ("low", "high")), worst, mildest,
-            *({**worst, **dict.fromkeys(group, "low")} for group in against), high]
+        more = [dict(zip(labels, picked, strict=True)) for picked in product(("low", "high"), repeat=len(labels))]
+    else:
+        # a pile held deeper bends more
+        helps = {label for label in labels
+                 if label.startswith(tuple(study_file.ASSUMED)) and not label.startswith(("fixed_depth", "density", "scour"))}
+        worst, mildest = ({label: one if label in helps else other for label in labels}
+                          for one, other in (("low", "high"), ("high", "low")))
+        more = [worst, mildest, *({**worst, **dict.fromkeys(group, "low")} for group in against)]
+    runs = [best, low, *({**best, label: end} for label in labels for end in ("low", "high")), *(run for run in more if run != high), high]
+    return list({tuple(run.items()): run for run in runs}.values())
 
 
 def _solution(run):
@@ -279,26 +279,6 @@ def _shares(found, given, run):
     return out
 
 
-def _orders(columns, runs, every):
-    """How the states rank in a figure, smallest first and `=` for less than 1% apart, and in how many runs; `when` names the ends that all
-    runs of an order share, which says something only where every combination was tried."""
-    ranked = {}
-    for k, run in enumerate(runs):
-        alike = []
-        for value, sid in sorted((short(column[k][0]), sid) for sid, column in columns.items()):
-            if alike and value <= alike[-1][0] * 1.01:
-                alike[-1][1].append(sid)
-            else:
-                alike.append((value, [sid]))
-        ranked.setdefault(" < ".join(" = ".join(sorted(same)) for _, same in alike), []).append(run)
-    out = []
-    for text, some in sorted(ranked.items(), key=lambda kv: (-len(kv[1]), kv[0])):
-        ends = [set(run.items()) for run in some if "best" not in run.values()]
-        shared = dict(sorted(set.intersection(*ends))) if every and ends and len(ranked) > 1 else {}
-        out.append({"order": text, "runs": len(some), **({"when": shared} if shared else {})})
-    return out
-
-
 def _measure_first(results, runs, labels, floors):
     """What each assumption alone does between its low and its high end, as a share of the figure at the best numbers, in the state where
     that is most; the one that does most first, and none that does less than 1%. A figure that is 0 at the best numbers in a state has no
@@ -397,7 +377,7 @@ def _by_case(alone, left):
 def _order(columns):
     """The states in a line, the smallest at the best numbers first: `<` where there it is smaller by more than 1% and in no run larger by
     as much than any that comes later, a comma where the assumptions decide or nothing does."""
-    names = sorted(columns, key=lambda s: (short(columns[s][0][0]), s))
+    names = sorted(columns, key=lambda s: (columns[s][0][0], s))
     line = names[0]
     for n, s in enumerate(names[1:], 1):
         apart = columns[s][0][0] > columns[names[n - 1]][0][0] * 1.01
@@ -407,16 +387,15 @@ def _order(columns):
     return line
 
 
-def _ranking(results, runs, every, left):
-    """For each figure in which the states differ, their order, and which orders they have over the runs, each state in its worst case.
+def _ranking(results, left):
+    """For each figure in which the states differ by more than 1% in some run, their order, each state in its worst case.
     What buckles a post is no figure to compare by: braces push harder on it and hold its top, and only the first is counted."""
     out = []
     for figure in sorted({figure for found in results.values() for figure in found[0]} - left - {BUCKLING["post"]}):
         if all(figure in found[0] for found in results.values()):
-            columns = {s: [run[figure] for run in found] for s, found in results.items()}
-            orders = _orders(columns, runs, every)
-            if len(orders) > 1 or "<" in orders[0]["order"]:
-                out.append({"figure": figure, "order": _order(columns), "orders": orders})
+            columns = {s: [(short(run[figure][0]),) for run in found] for s, found in results.items()}
+            if any(max(run)[0] > min(run)[0] * 1.01 for run in zip(*columns.values(), strict=True)):
+                out.append({"figure": figure, "order": _order(columns)})
     return out
 
 
@@ -506,7 +485,7 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
             **({"above_the_water": {s: state.clear for s, state in held.items()}} if bed is not None else {}),
             **({"past_a_limit": past} if past else {}), **({"warnings": said} if said else {}),
             **({"measure_first": _measure_first(results, runs, own, [row["on"] for row in doc.get("stiff_floors", [])])}
-               if results and not every and not members else {})}
+               if results and not members else {})}
     notes = {"touches_without_a_link": {s: state.touching for s, state in held.items()},
              **({"gaps_with_braces": {s: state.gaps for s, state in held.items()}} if any(state.gaps for state in held.values()) else {}),
              "cases": list(study_file.cases(doc)), **_listed(doc, given, used),
@@ -527,6 +506,6 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
     for s in told:
         told[s]["figures"] = [row for figure, row in rows[s].items() if figure not in left] if s in rows else None
     how = {"count": len(runs), "how": EVERY if every else NOT_EVERY + (AGAINST if against else ""),
-           "best": "`best` where the study gives it, else the middle", **({"counts": COUNTED} if len(results) > 1 else {})}
-    return head | {"ranking": _ranking(results, runs, every, left) if len(results) > 1 else [], "states": told,
+           "best": "`best` where the study gives it, else the middle"}
+    return head | {"ranking": _ranking(results, left) if len(results) > 1 else [], "states": told,
                    **({"by_case": _by_case(alone, left)} if len(notes["cases"]) > 1 else {}), "runs": how} | notes

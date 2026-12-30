@@ -80,7 +80,8 @@ def text(a):
         if (told := [*(f"{figure} is 0 at best and not at an end" for figure in row.get("appears", [])),
                      *(f"{names[figure]} {row[figure]:.0%}" for figure in names if row.get(figure, 0) >= 0.05)])])
     part("Not covered:", [f"  - {line}" for line in a["not_covered"]])
-    return "\n".join([*out, "", f"The runs: {a['runs']['how']}.", MORE]) + "\n"
+    part(f"The runs: {a['runs']['how']}.", [f"Solved with {a['checked_with']} too, to the same."] * bool(a["checked_with"]) + [MORE])
+    return "\n".join(out) + "\n"
 
 
 def render(house_dir, kinds, sealed, sid, members=False, verify=False, whole=False):

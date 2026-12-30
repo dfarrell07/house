@@ -181,9 +181,7 @@ states are alike. No line of it says that anything holds. In this order:
 
 In `--json` alone are how it is worked out (`method`), the numbers as they were used (`assumptions`, `loads`), the figures of every part,
 where each is largest, and those that say why a figure is what it is: the weight of all parts, the sum of the loads sideways, the push of
-the water and the push along a post. There `orders` of the `ranking` gives each order that the states have in some run, `=` for less than
-1% apart, and in how many: `when`, where all combinations were solved, names the ends that go with each, and that is what to measure first.
-In how many runs an order holds is no probability: a run is a corner of the ranges, not something that is likely.
+the water and the push along a post.
 
 In the figures and the ranking each state is in its own worst case, and that may be one in which the states are alike: braces along the
 house do nothing for a wind across it, which may sway it most. So look at the cases too. `by_case` has the low, best and high number of
@@ -216,8 +214,8 @@ A figure of a state in `--json`:
  "low": 0.0153, "best": 0.0829, "high": 0.255, "element": "beam-deck", "case": "down and push toward 0 deg"}
 ```
 
-- With up to twelve ranges all combinations of their ends are solved, unless that takes too long. Otherwise it is one range at a time,
-  all low, all high, and the two that are likely the worst and the mildest: high loads with low assumptions, but a high `fixed_depth`, for a
+- What is solved is one range at a time, all low and all high. With up to twelve ranges it is also every combination of their ends, unless
+  that takes too long, and otherwise the two that are likely the worst and the mildest: high loads with low assumptions, but a high `fixed_depth`, for a
   pile held deeper bends more, and the reverse. With a load up or a weight, high loads are also tried with all that goes
   down low, at both ends of `fixed_depth`, and with all that goes up low. The ends of a figure may then lie further out than it says,
   and the states may come in another order in a combination that was not tried. `runs` tells which it was. In rare cases a figure goes below its `low` between the ends of the ranges: a load on an overhang lifts the
@@ -244,7 +242,7 @@ A figure of a state in `--json`:
   all its posts sway together. Braces push harder on a post and hold its top, and only the first is counted, so `ranking` leaves this
   figure out: by it a house without braces would look best. A post that stands loose on a footing has braces alone to keep it upright.
   Past 1 `past_a_limit` names the worst post or brace, for the model lets it carry on.
-- `measure_first`, in a study with too many ranges for that, lists the assumptions by how much each alone changes the sway, the bending of
+- `measure_first` lists the assumptions by how much each alone changes the sway, the bending of
   the piles and posts and the pull where a part only rests: 0.7 means that between its `low` and its `high` the figure changes by 70% of
   what it is at `best`, in the state where that is most. What changes none of them by 1% is left out. The loads, the wind and the water
   are not in it, nor what two ranges do only together. A figure that is 0 at `best` in one of the states has no share: `appears` names it
