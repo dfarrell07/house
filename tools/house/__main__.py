@@ -255,7 +255,7 @@ def run_codeowners(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="tools.house")
+    ap = argparse.ArgumentParser(prog="tools.house", epilog=f"{', '.join(OUTPUTS)} refuse a spec that fails its checks")
     ap.set_defaults(run=run_query)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -278,7 +278,7 @@ def main(argv=None):
     command("list", "elements, all or of one kind").add_argument("kind", nargs="?")
     command("new", "append a stub element that fails check until filled in", "kind", "id")
     for name, (what, option) in OUTPUTS.items():
-        c = command(name, what + " (refuses a spec that fails its checks)")
+        c = command(name, what)
         c.add_argument("--state", required=name == "state-diff")
         if option:
             c.add_argument(option, **({"required": True, "choices": quantities.TABLES} if option == "--table" else {}))
