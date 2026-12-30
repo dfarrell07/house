@@ -305,9 +305,8 @@ class Gltf(Built):
         edges = [e for h in holes for e in zip(h, h[1:] + h[:1], strict=True)]
         total = 0.0
         for corners in geometry.convex([outline, *holes]):
-            size = geometry.convex_area(corners)
-            self.assertGreater(size, 0)
-            total += size
+            self.assertEqual(geometry.turn(corners), 1)
+            total += geometry.area(corners)
             centre = (sum(p[0] for p in corners) / len(corners), sum(p[1] for p in corners) / len(corners))
             self.assertTrue(geometry.within(centre, outline) and not any(geometry.within(centre, h) for h in holes), (corners, centre))
             for (p, q), (r, s) in ((e, f) for e in zip(corners, corners[1:] + corners[:1], strict=True) for f in edges):

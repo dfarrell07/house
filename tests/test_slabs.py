@@ -140,7 +140,7 @@ class Pieces(unittest.TestCase):
             if geometry.polygon_problem(star) or geometry.holes_problems(star, [hole]):
                 continue
             pieces = geometry.convex([star, hole])
-            self.assertAlmostEqual(sum(map(geometry.convex_area, pieces)), geometry.net_area([star, hole]), places=9)
+            self.assertAlmostEqual(sum(map(geometry.area, pieces)), geometry.net_area([star, hole]), places=9)
             x, y, z = (rng.uniform(-1, 1) for _ in range(3))
             ground, top = [(x - 1, y), (x + 1, y - 0.2), (x + 1.2, y + 0.4)], (z + 1, 0.3, rng.uniform(-1, 1))
             after = walls.outside([(None, ground, z, top)], [(None, piece, 0, 0.5) for piece in pieces])
@@ -154,8 +154,8 @@ class Pieces(unittest.TestCase):
         corners = ((-1426.790095, 1166.516776), (-1415.262299, 1166.516776), (-1415.262299, 1169.319197), (-1421.026197, 1169.319197),
                    (-1421.026197, 1172.121618), (-1426.790095, 1172.121618))  # its triangles include one of no width
         pieces = geometry.convex([corners])
-        self.assertGreater(min(map(geometry.convex_area, pieces)), 1)
-        self.assertAlmostEqual(sum(map(geometry.convex_area, pieces)), geometry.area(corners), places=5)
+        self.assertGreater(min(map(geometry.area, pieces)), 1)
+        self.assertAlmostEqual(sum(map(geometry.area, pieces)), geometry.area(corners), places=5)
 
     def test_a_whole_block_stays_one(self):
         block = (None, [(0, 0), (4, 0), (4, 1), (0, 1)], 0, (3, 0.1, 0))

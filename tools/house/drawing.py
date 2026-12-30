@@ -161,15 +161,6 @@ def _level_in_stack(item, elements):
         hops, item = hops + 1, elements[item["on"]][1]
 
 
-def _centre(pts):
-    """Area centroid of a simple polygon."""
-    ox, oy = pts[0]
-    rel = [(x - ox, y - oy) for x, y in pts]
-    cross = [(x1 * y2 - x2 * y1, x1 + x2, y1 + y2) for (x1, y1), (x2, y2) in geometry.sides(rel)]
-    total = 3 * sum(c for c, _, _ in cross)
-    return ox + sum(c * x for c, x, _ in cross) / total, oy + sum(c * y for c, _, y in cross) / total
-
-
 def _floor(rings, at):
     """The (left, right) stretches of floor on the row `at` of an outline and its holes: even-odd, so between crossings 0-1, 2-3, ..."""
     crossings = sorted(x1 + (at - y1) * (x2 - x1) / (y2 - y1) for ring in rings
@@ -180,7 +171,7 @@ def _floor(rings, at):
 def _label_at(rings):
     """Where the name of a room goes, and the floor that it has there: the middle of the widest stretch on the row of the centroid, as
     (y, (left, right), (top, bottom))."""
-    y = _centre(rings[0])[1]
+    y = geometry.middle(rings[:1])[1]
     across = max(_floor(rings, y), key=lambda s: s[1] - s[0])
     turned = [[(y, x) for x, y in ring] for ring in rings]
     return y, across, min(_floor(turned, sum(across) / 2), key=lambda s: max(s[0] - y, y - s[1]))
