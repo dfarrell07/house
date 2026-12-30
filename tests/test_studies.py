@@ -220,7 +220,7 @@ class Formulas(unittest.TestCase):
                 self.assertEqual(of, "brace-0")
 
     def test_what_buckles_a_post_or_a_brace(self):
-        """Each stretch between two places where it is held, about its weaker side; a rod and a beam have none."""
+        """A brace between two places where it is held, a post over twice its whole length, each about its weaker side; a rod and a beam have none."""
         d = made(("post-a", "pile", [(0, 0, 0), (0, 0, 1), (0, 0, 4)], 0.2, 0.1, {}), ("brace-a", "brace", [(3, 0, 0), (0, 0, 1)], 0.05, 0.15, {}),
                  ("brace-r", "brace", [(3, 0, 0), (0, 0, 4)], 0.02, 0.02, {"pulls_only": True}), ("beam-a", "beam", [(0, 0, 4), (2, 0, 4)], 0.1, 0.1, {}),
                  joints=[("brace-a:1", "post-a:1", "tied"), ("beam-a:0", "post-a:2", "rests")], supports=[("post-a:0", GROUND)])
@@ -230,8 +230,8 @@ class Formulas(unittest.TestCase):
             if bar.name in found:
                 by.setdefault(bar.of, []).append(found[bar.name])
         self.assertEqual({of: len(rows) for of, rows in by.items()}, {"post-a": 10, "brace-a": 7})
-        for value, wide, deep, long in ((by["post-a"][0], 0.2, 0.1, 2), (by["post-a"][3], 0.2, 0.1, 2), (by["post-a"][4], 0.2, 0.1, 3),
-                                        (by["post-a"][9], 0.2, 0.1, 3), (by["brace-a"][3], 0.15, 0.05, math.sqrt(10))):  # from 1 m below the ground
+        # the brace holds the pile along x alone, so that it is no pin: 5 m from 1 m below the ground, with a top that sways
+        for value, wide, deep, long in ((min(by["post-a"]), 0.2, 0.1, 10), (max(by["post-a"]), 0.2, 0.1, 10), (by["brace-a"][3], 0.15, 0.05, math.sqrt(10))):
             self.near(value, math.pi**2 * E * wide * deep**3 / 12 / long**2)
 
     def test_rods_that_a_heavy_load_slackens_pull_again(self):
@@ -474,6 +474,16 @@ class Answer(StudyCase):
         row = self.figures(self.answer(), "as-built")["largest push along a post"]
         self.close([row[k] for k in ("low", "best", "high")], (10, 15, 20), 0.05)
         self.assertEqual(row["unit"], "kN")
+
+    def test_a_thin_post_whose_top_may_sway_is_named(self):
+        """Posts of 0.1 m, 3 m from where they are held, under 10 to 20 kN: half of what buckles them on pins, twice that if their tops sway."""
+        self.tower(load="{kind: down, on: slab-t, low: 40 kN, high: 80 kN, source: guess}")
+        posts = self.house / "spec" / "posts-more.yml"
+        posts.write_text(posts.read_text().replace("0.25 m", "0.1 m"))
+        answer = self.answer()
+        row = self.figures(answer, "as-built")["largest push along a post against what buckles it"]
+        self.assertAlmostEqual(row["high"], 20e3 / (math.pi**2 * 8e9 * 0.1**4 / 12 / 6**2), delta=0.01)
+        self.assertRegex("\n".join(answer["warnings"]), "as-built: post-[a-d] is pushed with up to 1.1 times what buckles it, .*free to sway at its top")
 
     def test_loose_posts_get_no_figures_though_the_load_is_even(self):
         self.tower(foot="on: [slab-pad], ground: 0 m", load="{kind: down, on: slab-t, low: 1 kPa, high: 1 kPa, source: guess}")
