@@ -19,7 +19,7 @@ OUTPUTS = {  # command -> (what it writes, its own option beside --house and --s
     "gltf": ("a 3D model (.glb) in build/ or --out", "--out"),
     "ifc": ("a building model (IFC4) in build/ or --out", "--out"),
     "quantities": ("rooms, walls, openings, materials, roofs, slabs, ceilings, posts or beams as CSV on stdout", "--table"),
-    "state-diff": ("ids a future state adds, changes, removes and touches", None),
+    "state-diff": ("ids a future state adds, changes, removes and touches, and the figures it changes", None),
 }
 MODELS = {"gltf": (gltf, (".glb", b"glTF", "a glTF")), "ifc": (ifc, (".ifc", ifc.MAGIC, "an IFC"))}  # written to a file
 
@@ -113,7 +113,7 @@ def _write(house, kinds, args, root):
         elif args.cmd == "quantities":
             text = quantities.render(view, kinds, args.table)
         elif args.cmd == "state-diff":
-            text = "".join(f"{line}\n" for line in states.diff(house, kinds, state))
+            text = "".join(f"{line}\n" for line in states.diff(house, kinds, state, view))
         else:
             text = export.render(view, kinds, state)
     sys.stdout.write(text)

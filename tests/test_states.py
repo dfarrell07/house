@@ -59,6 +59,37 @@ class States(StateCase):
             "touched\tsys-power\tsys-kitchen-power.parent", "touched\twall-i-01\top-i-passage.wall",
             "touched\twall-n-01\top-n-window.wall", "touched\tzn-kitchen-reno\tsys-kitchen-power.serves"])
 
+    def figures(self, sid):
+        with states.derived_house(self.house, KINDS, SEALED, sid) as view:
+            lines = states.diff(self.house, KINDS, sid, view)
+        count = len(states.diff(self.house, KINDS, sid))
+        self.assertTrue(all(line.startswith(("derived\t", "open\t")) for line in lines[count:]))
+        return [line.split("\t", 1)[1] for line in lines[count:]]
+
+    def test_diff_gives_the_derived_values_that_change(self):
+        self.assertEqual(self.figures("kitchen-reno"), ["pnl-main\tload 700 W -> 1900 W, utilisation 0.0292 -> 0.0792"])
+        self.assertEqual(self.figures("deck-post"), ["beam-deck\tclear_span 2.01 m -> 0.96 m"])
+        self.make("unknown", "  - {op: set, id: post-deck-1, expect: {width: 90 mm}, to: {width: null}}\n")
+        self.assertEqual(self.figures("unknown"), [
+            "beam-deck\tclear_span 2.01 m -> not worked out, overhang 0.355 m -> not worked out", "post-deck-1\tnot measured: width"])
+        self.make("fewer", "  - {op: set, id: beam-deck, expect: {on: [post-deck-1, post-deck-2]}, to: {on: [post-deck-2]}}\n"
+                  "  - {op: add, kind: beams, element: {id: beam-mid, level: lv-1, path: [[5.5 m, 6.4 m], [8.4 m, 6.4 m]], width: 90 mm,"
+                  " height: 195 mm, top: -193 mm}}\n")
+        self.assertEqual(self.figures("fewer"), [
+            "beam-deck\tclear_span 2.01 m -> not worked out, overhang 0.355 m -> not worked out",
+            "beam-deck\trests on fewer than two places of what it is on", "beam-mid\tnothing says what carries beam-mid",
+            "beam-mid\tnot measured: on"])
+        self.make("slope", "  - {op: set, id: pipe-sink-drain, expect: {fall: 50 mm}, to: {fall: 49 mm}}\n")
+        self.assertEqual(self.figures("slope"), ["pipe-sink-drain\tslope 0.025 -> 0.0245"])
+        self.make("notes", "  - {op: set, id: post-deck-1, expect: {notes: null}, to: {notes: x}}\n")
+        self.assertEqual(self.figures("notes"), [])
+        self.assertEqual(states.diff(self.house, KINDS, "as-built", self.house), [])
+
+    def test_the_words_in_the_docs(self):
+        text = (ROOT / "docs" / "spec-format.md").read_text()
+        shown = self.command("state-diff", state="deck-post")[1]
+        self.assertIn(f"$ make state-diff STATE=deck-post HOUSE=example\n{shown}```", text)
+
     def touched(self, sid, ops, base="as-built"):
         """id -> through, of a state made of `ops` that passes its checks."""
         self.make(sid, ops, base)

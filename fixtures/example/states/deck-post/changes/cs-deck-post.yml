@@ -1,0 +1,16 @@
+schema_version: 1
+intent: Halve the clear span of the deck beam.
+rationale: The beam gives when people stand at the table. A post on a footing of its own leaves the old ones as they are.
+operations:
+  - op: add
+    kind: slabs
+    element: {id: slab-footing-3, status: new, level: lv-1, form: footing, top: -0.9 m, thickness: 0.3 m,
+              outline: [[6.75 m, 7.57 m], [7.15 m, 7.57 m], [7.15 m, 7.97 m], [6.75 m, 7.97 m]]}
+  - op: add
+    kind: posts
+    element: {id: post-deck-3, status: new, level: lv-1, at: [6.95 m, 7.77 m], width: 90 mm, depth: 90 mm, top: -388 mm, ground: -0.6 m,
+              on: [slab-footing-3], material: treated pine}
+  - op: set
+    id: beam-deck
+    expect: {on: [post-deck-1, post-deck-2]}
+    to: {on: [post-deck-1, post-deck-3, post-deck-2]}
