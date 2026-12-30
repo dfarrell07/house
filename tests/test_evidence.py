@@ -59,6 +59,11 @@ class Measurements(HouseCase):
         self.edit(*self.reading("ms-a", "139 mm", "2026-12-05"))
         self.fine()
 
+    def test_a_reading_off_a_photo_or_a_scan(self):
+        for method in ("photo", "scan"):
+            with self.subTest(method), self.edited("structure.yml", "method: caliper", f"method: {method}"):
+                self.fine()
+
     def test_a_bad_date_does_not_hide_an_older_reading(self):
         self.edit("structure.yml", "value: 141 mm", "value: 150 mm")
         self.edit(*self.reading("ms-z", "140 mm", "2026-02-30"))

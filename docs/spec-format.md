@@ -263,3 +263,12 @@ and measured again.
   (plus or minus, in any unit of the same dimension) and `on` (its date), and may add `method`, `by` (a role, never a name) and
   `evidence` (media ids). All readings of the newest date must agree with the adopted value (of furniture, that of its `product`
   when it has none of its own) within their `tol`: else correct the element, or measure again.
+- `tol` is how far off the reading may be: of 100 such readings, each measured anew, about 95 would lie within `tol` of the true size.
+  It is not the finest mark on the tape, and a worn, tapered or rough piece needs a wider one. Repeats do not show an error that all of
+  them share, such as the scale of a scan: hold one length against a tape, and widen every `tol` in proportion to its length.
+- `method` is `tape`, `laser` (a laser meter), `caliper`, `level` (a height read from a level line), `photo` (worked out from a photo),
+  `scan` (a phone or a scanner), `plan` (a drawing), `label` (what is printed on the thing) or `estimate`. A photo or a scan is for
+  lengths and heights, [not for how thick a thing is](measuring-supports.md#with-a-scanner-or-a-drone).
+- A height such as the `top` or the `ground` of a post is one size and takes readings. A place (`at`, `path`, `outline`) and the `heights`
+  of a brace are several numbers and take none yet: say in `notes` how well they are known.
+- Only `make check` uses `tol` yet: a [study](spec-studies.md) takes every size, place and height in the spec as exact.

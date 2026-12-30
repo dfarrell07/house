@@ -185,7 +185,7 @@ required = ["of", "value", "tol", "on"]
 of = { type = "text" }  # <element id>.<field>; `value` and `tol` are of the dimension of that field
 value = { type = "text" }
 tol = { type = "text" }
-method = { enum = ["tape", "laser", "caliper", "level", "plan", "label", "estimate"] }
+method = { enum = ["tape", "laser", "caliper", "level", "photo", "scan", "plan", "label", "estimate"] }
 on = { type = "date" }
 by = { enum = ["owner", "family", "contractor", "inspector", "surveyor", "other"] }
 evidence = { ref = "med", many = true }
