@@ -213,14 +213,34 @@ class Box(BoxCase):
         (front, back), sides = square(high, 8.2), 0.8 + 0.5 + 0.2 * (high / 6.2 - 1) / 4
         for toward in (81.87, 351.87):  # to the right and down as the house is drawn, and to the right and up
             most, up = [0.0, 0.0], 0.0
-            for _, _, _, (x, y, z) in wind.blow(here, ground, angle, toward):
-                most, up = [most[0] + 0.8 * x + 0.6 * y, most[1] - 0.6 * x + 0.8 * y], up + z
+            blown = wind.blow(here, ground, angle, toward)
+            lifting = wind.stronger(blown, dict.fromkeys(wind.RANGES, 1.0))
+            for _, _, _, (x, y, z), way in blown:
+                most, up = [most[0] + 0.8 * x + 0.6 * y, most[1] - 0.6 * x + 0.8 * y], up + z * (way == lifting)
             # as in the two tests above: the gable walls with 9 tan(15 deg) more each, the slopes, and the piles and the brace
             self.assertAlmostEqual(most[0], 0.75 * ((18 + 9 * tan) * (front - back) + 2 * (4 * 0.69 + 0.23)), 3)
             self.assertAlmostEqual(abs(most[1]), 0.75 * (24 * sides + 2 * (4 * 0.69 + 0.1 * math.hypot(4, 2.3)) + 24 * tan * 1.2), 3)
             # along the ridge both slopes are lifted with 0.6; across it the one in front is pressed with 0.2 and the other lifted with 1.0,
             # which is less; the floor is the same
             self.assertAlmostEqual(up, 48 * 0.6 + 0.8 * 48, 3)
+
+    def test_a_diagonal_lifts_as_much_as_the_stronger_of_the_winds_beside_it_at_every_corner(self):
+        house = self.house(roof=GABLE.format(15), up_to=(1, 3))
+        (*_, ground), angle = place(house)
+        here = parts(house)[0]
+
+        def lift(wind_toward, fraction):
+            return sum(pushes[0][2] + (pushes[1][2] - pushes[0][2]) * fraction[which] for *_, which, _, pushes in wind.forces(here, ground, wind_toward))
+
+        for toward in (angle + 45, angle + 135):
+            blown = wind.blow(here, ground, angle, toward)
+            for sideways, up in product((0.0, 1.0), repeat=2):
+                fraction = dict(zip(wind.RANGES, (sideways, up), strict=True))
+                chosen = wind.stronger(blown, fraction)
+                found = sum(least[2] + (most[2] - least[2]) * fraction[which] for _, which, least, most, way in blown if way == chosen)
+                beside = [lift(toward - 45, fraction), lift(toward + 45, fraction)]
+                with self.subTest(toward=toward, sideways=sideways, lift=up):
+                    self.assertAlmostEqual(found, max(beside), 6)
 
     def test_every_row_of_the_slopes(self):
         rows = {GABLE: {5: ((-0.6, 0.0), (-0.6, 0.2), (-0.7, -0.6)), 15: ((-0.3, 0.2), (-1.0, 0.0), (-0.6, -0.5)),
