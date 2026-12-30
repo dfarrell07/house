@@ -192,6 +192,16 @@ class Study(BoxCase):
             self.assertTrue(said.endswith(f"at a depth of {2.3 if waves == 'none' else 1.49:.2f} m"), said)
             self.assertIsNone(answer["states"]["as-built"]["figures"])
 
+    def test_water_at_the_underside_of_the_floor_is_refused_whatever_the_datum(self):
+        for elevation in ("2.5 m", "10 m", "7.3 m", "123.4 m", "-5.1 m"):
+            for depth, refused in (("2.3 m", True), ("2.299 m", False)):  # the underside is 2.3 m above the ground
+                house = self.house(WATER.format(depth, "none"))
+                edit(house, "elevation: 2.5 m", f"elevation: {elevation}")
+                said = studies.build(house, KINDS, SEALED, "flood")["states"]["as-built"]
+                with self.subTest(elevation=elevation, depth=depth):
+                    self.assertEqual(bool(said["no_figures_because"]), refused, said["no_figures_because"])
+                    self.assertEqual(said["figures"] is None, refused)
+
     def test_a_post_on_a_slab_on_the_ground_begins_there(self):
         house = self.house(WATER.format("1.2 m", "none"))
         plain = self.answer(house)[1]["water toward 0 deg", "high"][0][0]
