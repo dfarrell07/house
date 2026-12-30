@@ -17,7 +17,7 @@ import uuid
 from itertools import pairwise
 from typing import NamedTuple
 
-from . import ceilings, furnishings, geometry, phase, query, roofs, slabs, spec, stairs, supports, units, walls
+from . import ceilings, furnishings, geometry, phase, query, roofs, slabs, stairs, supports, units, walls
 from .geometry import micro
 
 MAGIC = b"ISO-10303-21;"
@@ -501,7 +501,7 @@ def _furnishing(out, eid, item, elements, floor):
 
 
 def _build(house_dir, kinds, state):
-    house = spec.load_yaml(house_dir / "house.yml")
+    house = query.meta(house_dir)
     elements = query.plain_index(house_dir, kinds)
 
     out = _File(house["uuid"], elements)

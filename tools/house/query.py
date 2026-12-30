@@ -6,6 +6,7 @@ a stub whose required fields hold `TODO`, so it fails `check` until every placeh
 
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 import yaml
 
@@ -41,10 +42,24 @@ def find_house(root, name=None):
     return found[0]
 
 
-def index(house_dir):
+class View(NamedTuple):
+    """A house that is in no folder, such as a future state. What reads a house takes its folder or one of these."""
+
+    meta: dict  # what its house.yml says
+    elements: dict  # as `index` gives them
+
+
+def meta(house):
+    """What the house.yml of a house says."""
+    return house.meta if isinstance(house, View) else spec.load_yaml(house / "house.yml")
+
+
+def index(house):
     """id -> (kind, element, file) for every element in the plain spec files of a house, as the checks hold them."""
+    if isinstance(house, View):
+        return dict(house.elements)
     found = {}
-    for f in spec.yaml_files(Path(house_dir) / "spec"):
+    for f in spec.yaml_files(Path(house) / "spec"):
         problems = []
         doc = spec.read(f, problems)
         if problems:
@@ -58,9 +73,9 @@ def index(house_dir):
     return found
 
 
-def plain_index(house_dir, kinds):
+def plain_index(house, kinds):
     """The `index` of what may leave the house in an export: declared kinds that are not sealed, sorted by id."""
-    return {e: found for e, found in sorted(index(house_dir).items()) if found[0] in kinds and not kinds[found[0]].get("sealed")}
+    return {e: found for e, found in sorted(index(house).items()) if found[0] in kinds and not kinds[found[0]].get("sealed")}
 
 
 def of(elements, kind, **where):

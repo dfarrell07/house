@@ -544,7 +544,15 @@ def validate_house(house_dir, kinds, sealed_fields=()):
                  if p.name.lower().endswith(".toml") and p.relative_to(house_dir).parts[0] != "unlocked"]
 
     docs = [(f, document(f, problems)) for f in yaml_files(house_dir / "spec")]
-    missing, rows, elements = [], list(_elements(docs, kinds, sealed, problems)), {}
+    rows, gone = list(_elements(docs, kinds, sealed, problems)), retired(house_dir, kinds, sealed, problems)
+    check_elements(rows, gone, kinds, sealed, problems, unread=any(doc is None for _, doc in docs))
+    return sorted(problems)
+
+
+def check_elements(rows, gone, kinds, sealed, problems, unread=False):
+    """Report what is wrong with elements, wherever they are from: `rows` of (where it is, kind, place in its list, element), and the
+    ids `gone` that may not be used again. With `unread`, an id that is missing may be in a file that could not be read."""
+    missing, elements = [], {}
     for f, kind, _, item in rows:
         eid, prefix = item.get("id"), kinds[kind]["prefix"]
         if not is_id(eid, prefix):
@@ -553,7 +561,7 @@ def validate_house(house_dir, kinds, sealed_fields=()):
             problems.append(f"{at(f, item)}: duplicate id {shown_id(eid)} (also in {elements[eid][2]})")
         else:
             elements[eid] = (kind, item, f)
-    for eid in retired(house_dir, kinds, sealed, problems) & elements.keys():
+    for eid in gone & elements.keys():
         problems.append(f"{elements[eid][2]}: id {shown_id(eid)} is retired in {RETIRED} and cannot be used again")
     for f, kind, i, item in rows:
         eid = item.get("id") if is_id(item.get("id"), kinds[kind]["prefix"]) else None
@@ -562,7 +570,6 @@ def validate_house(house_dir, kinds, sealed_fields=()):
         missing += checked.missing
         if eid and elements[eid][1] is item:
             elements[eid] = (kind, sound, f)
-    if any(doc is None for _, doc in docs):  # an id that is missing may be in the file that could not be read
-        problems = [p for p in problems if p not in missing]
+    if unread:
+        problems[:] = [p for p in problems if p not in missing]
     checks.run(elements, lambda f, item, key, msg: problems.append(f"{at(f, item, key)}: {msg}"), kinds)
-    return sorted(problems)

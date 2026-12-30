@@ -260,8 +260,8 @@ class Command(QuantityCase):
         self.assertIn("op-i-passage,,wall-i-01,passage,,1.800,2.100,3.780,0.000\n", out)
         self.assertIn("op-i-passage,,wall-i-01,passage,,1.000,2.100,2.100,0.000\n", self.command("quantities", table="openings", state="as-built")[1])
         self.assertEqual(self.command("quantities", table="openings", state="nothing")[:2], (1, ""))
-        with states.derived_house(self.house, KINDS, SEALED, "kitchen-reno") as view:
-            found = self.table("materials", view)
+        view = states.derived_house(self.house, KINDS, SEALED, "kitchen-reno")
+        found = self.table("materials", view)
         self.assertEqual(found["drywall", "12.500", ""]["net_area_m2"], "29.548")
         self.assertEqual(found["timber frame", "75.000", ""]["net_area_m2"], "3.420")
 

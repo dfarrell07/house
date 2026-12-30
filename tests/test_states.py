@@ -1,10 +1,10 @@
 """Future states: compare-and-swap change sets, derived specs under the same validator, diff, export and refusals."""
 
 import json
-import math
 import shutil
 import unittest
 from functools import partial
+from unittest import mock
 
 from support import KINDS, ROOT, SEALED, HouseCase
 
@@ -60,8 +60,8 @@ class States(StateCase):
             "touched\twall-n-01\top-n-window.wall", "touched\tzn-kitchen-reno\tsys-kitchen-power.serves"])
 
     def figures(self, sid):
-        with states.derived_house(self.house, KINDS, SEALED, sid) as view:
-            lines = states.diff(self.house, KINDS, sid, view)
+        view = states.derived_house(self.house, KINDS, SEALED, sid)
+        lines = states.diff(self.house, KINDS, sid, view)
         count = len(states.diff(self.house, KINDS, sid))
         self.assertTrue(all(line.startswith(("derived\t", "open\t")) for line in lines[count:]))
         return [line.split("\t", 1)[1] for line in lines[count:]]
@@ -134,8 +134,8 @@ class States(StateCase):
         self.assertEqual(states.diff(self.house, KINDS, "as-built"), [])
 
     def test_export_of_a_state_is_marked_and_derived(self):
-        with states.derived_house(self.house, KINDS, SEALED, "kitchen-reno") as view:
-            data = json.loads(export.render(view, KINDS, "kitchen-reno"))
+        view = states.derived_house(self.house, KINDS, SEALED, "kitchen-reno")
+        data = json.loads(export.render(view, KINDS, "kitchen-reno"))
         self.assertEqual(data["state"], "kitchen-reno")
         self.assertEqual(data["derived"]["cir-08"]["load"]["si"], 1200.0)
         self.assertEqual(data["derived"]["pnl-main"]["load"]["si"], 1900.0)
@@ -274,8 +274,7 @@ class States(StateCase):
         self.refused("states/kitchen-reno:", "dev-dishwasher.load")
         self.change(FITTINGS, "load: 1200 A", "load: 1200 W")
         self.make("gone", "  - {op: remove, id: cir-07, expect: {breaker: 20 A, voltage: 120 V, panel: pnl-main, slots: [1], traced: all}}\n")
-        problems = self.refused("states/gone:", "dev-fridge.circuit")
-        self.assertFalse([p for p in problems if "house-state." in p], "a temporary path reached a message")
+        self.refused("states/gone:", "dev-fridge.circuit")
 
     def test_removed_and_retired_ids_are_not_reused(self):
         add = "  - {op: add, kind: equipment, element: {id: eq-sink-kitchen, room: rm-kitchen}}\n"
@@ -408,16 +407,12 @@ class States(StateCase):
             self.assertEqual([x for x in problems if "Hunter" in x or "7731" in x], [], new)
             p.write_text(text)
 
-    def test_awkward_scalars_survive_the_derived_spec(self):
-        values = '{x-a: "no", x-b: "2026-01-01", x-c: "0 m", x-d: 0.0000001, x-e: "a: b", x-f: "12", x-g: true, x-h: -0.5, ' \
-                 f'x-i: 1{"0" * 400}.0, x-j: -1{"0" * 400}.0, x-k: 1{"0" * 20}.0, x-l: 1{"0" * 20}}}'
-        self.make("odd", f"  - {{op: add, kind: circuits, element: {{id: cir-09, breaker: 1 A, voltage: 1 V, notes: \"1.5\", x-v: {values}}}}}\n")
-        with states.derived_house(self.house, KINDS, SEALED, "odd") as view:
-            written = next(c for c in spec.load_yaml(view / "spec" / "circuits.yml")["circuits"] if c["id"] == "cir-09")
-        self.assertEqual(repr(dict(written["x-v"])), repr({
-            "x-a": "no", "x-b": "2026-01-01", "x-c": "0 m", "x-d": 1e-7, "x-e": "a: b", "x-f": "12", "x-g": True, "x-h": -0.5,
-            "x-i": math.inf, "x-j": -math.inf, "x-k": 1e20, "x-l": 10**20}))
-        self.assertEqual(written["notes"], "1.5")
+    def test_a_state_is_held_in_memory(self):
+        before = sorted(self.tmp.rglob("*"))
+        with mock.patch("tempfile.mkdtemp", side_effect=AssertionError), mock.patch("tempfile.mkstemp", side_effect=AssertionError):
+            view = states.derived_house(self.house, KINDS, SEALED, "kitchen-reno")
+        self.assertEqual((view.meta["id"], view.elements["cir-08"][2]), ("example", f"{self.house}/states/kitchen-reno"))
+        self.assertEqual(sorted(self.tmp.rglob("*")), before)
 
 
 class Commands(StateCase):

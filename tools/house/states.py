@@ -2,21 +2,16 @@
 
 `states/<state-id>/state.yml` names a base (`as-built` or another state) and its change sets in order;
 `states/<state-id>/changes/<cs-id>.yml` holds `add`, `set` and `remove` operations by element id. `set` and `remove` record
-what they expect to find and fail on a mismatch. The derived spec is written to a temporary folder only, so the same
-validator (`spec.validate_house`) and the same readers serve it. Sealed words are refused by that validator, which scans
-every YAML file of a house. A problem never repeats a value from a file.
+what they expect to find and fail on a mismatch. The derived spec is held in memory only (`query.View`): the checks of a
+spec file (`spec.check_elements`) and the readers of a house folder serve it. Sealed words in the files of a state are refused by
+`spec.validate_house`, which scans every YAML file of a house. A problem never repeats a value from a file.
 """
 
-import contextlib
 import math
 import operator
 import re
-import tempfile
-from decimal import Decimal
 from functools import partial
 from pathlib import Path
-
-import yaml
 
 from . import export, query, spec, supports, units
 from .redact import known_prefixes, shown_id, shown_name, shown_value
@@ -242,52 +237,26 @@ def apply(house_dir, kinds, sid):
     return elements, gone
 
 
-class _Dumper(yaml.SafeDumper):
-    """Writes what `spec.Loader` reads back unchanged: no aliases, and floats without an exponent."""
-
-    def ignore_aliases(self, data):
-        return True
-
-
-def _float(dumper, x):
-    text = format(Decimal(repr(x)), "f") if math.isfinite(x) else ("-" if x < 0 else "") + "1" + "0" * 400
-    return dumper.represent_scalar("tag:yaml.org,2002:float", text if "." in text else text + ".0")
-
-
-_Dumper.add_representer(float, _float)
-
-
-def _write(path, doc):
-    path.write_text(yaml.dump(doc, Dumper=_Dumper, sort_keys=False, allow_unicode=True), encoding="utf-8")
-
-
-@contextlib.contextmanager
 def derived_house(house_dir, kinds, sealed, sid):
-    """A house folder holding the state `sid`, validated; the real folder for no state or `as-built`."""
+    """The state `sid` of a house as a `query.View`, checked; the folder itself for no state or `as-built`."""
     house_dir = Path(house_dir)
     if sid in (None, AS_BUILT):
-        yield house_dir
-        return
+        return house_dir
     elements, gone = apply(house_dir, kinds, sid)
-    label = f"{house_dir}/states/{sid}"
-    with tempfile.TemporaryDirectory(prefix="house-state.") as tmp:
-        folder = Path(tmp) / house_dir.name
-        (folder / "spec").mkdir(parents=True)
-        (folder / "house.yml").write_bytes((house_dir / "house.yml").read_bytes())
-        _write(folder / spec.RETIRED, {"schema_version": 1, "retired": [{"id": e} for e in sorted(gone)]})
-        for kind in sorted({k for k, _ in elements.values()}):
-            _write(folder / "spec" / f"{kind}.yml", {"schema_version": 1, kind: [d for _, (k, d) in sorted(elements.items()) if k == kind]})
-        problems = spec.validate_house(folder, kinds, sealed)
-        if problems:  # the temporary file and line mean nothing to a reader: name the state instead
-            where = re.compile("^" + re.escape(str(folder)) + r"[^:]*(:[0-9]+)?: ")
-            raise StateError(*sorted(f"{label}: {where.sub('', p).replace(str(folder), str(house_dir))}" for p in problems))
-        state = _document(house_dir / "states" / sid / "state.yml", STATE_KEYS, {"base", "changes"})
-        if "checks" in state:
-            sides = partial(_worked_out, export.build(folder, kinds)["derived"])
-            found = [(n, _check(check, "derived", sides)) for n, check in enumerate(state["checks"], 1)]
-            if bad := [f"{label}: check {n}: {why}" for n, why in found if why]:
-                raise StateError(*bad)
-        yield folder
+    label, problems = f"{house_dir}/states/{sid}", []  # what is wrong with the state as a whole is in no one file of it
+    held = {eid: (kind, data, label) for eid, (kind, data) in sorted(elements.items())}
+    spec.check_elements([(label, kind, place, data) for place, (kind, data, _) in enumerate(held.values())], gone, kinds,
+                        {s.lower() for s in sealed}, problems)
+    if problems:
+        raise StateError(*sorted(problems))
+    view = query.View(query.meta(house_dir), held)
+    state = _document(house_dir / "states" / sid / "state.yml", STATE_KEYS, {"base", "changes"})
+    if "checks" in state:
+        sides = partial(_worked_out, export.build(view, kinds)["derived"])
+        found = [(n, _check(check, "derived", sides)) for n, check in enumerate(state["checks"], 1)]
+        if bad := [f"{label}: check {n}: {why}" for n, why in found if why]:
+            raise StateError(*bad)
+    return view
 
 
 def validate_states(house_dir, kinds, sealed):
@@ -308,8 +277,7 @@ def validate_states(house_dir, kinds, sealed):
             problems.add(f"{entry}: needs a state.yml")
             continue
         try:
-            with derived_house(house_dir, kinds, sealed, entry.name):
-                pass
+            derived_house(house_dir, kinds, sealed, entry.name)
         except StateError as e:
             problems.update(e.problems)
     return sorted(problems)
@@ -340,7 +308,7 @@ def _figure(value):
 def _worked_out_anew(house_dir, view, kinds):
     """Lines `derived<TAB>id<TAB>name before -> after` for each derived value of an element that stays, where the two read differently, then
     `open<TAB>id<TAB>what` for what is newly in doubt about a post, a beam or a brace."""
-    before, after = (export.build(folder, kinds) for folder in (house_dir, view))
+    before, after = (export.build(house, kinds) for house in (house_dir, view))
     ids = [{item["id"] for items in found["elements"].values() for item in items} for found in (before, after)]
     out = []
     for eid in sorted(set.intersection(*ids)):
@@ -348,7 +316,7 @@ def _worked_out_anew(house_dir, view, kinds):
         said = [(name, _figure(old.get(name)), _figure(new.get(name))) for name in sorted({**old, **new})]
         if said := [f"{name} {one} -> {other}" for name, one, other in said if one != other]:
             out.append(f"derived\t{eid}\t{', '.join(said)}")
-    old, new = (query.index(folder) for folder in (house_dir, view))
+    old, new = (query.index(house) for house in (house_dir, view))
     for eid in sorted(new):
         known = supports.doubts(eid, old) if eid in old else []
         out += [f"open\t{eid}\t{doubt}" for doubt in supports.doubts(eid, new) if doubt not in known]
@@ -357,7 +325,7 @@ def _worked_out_anew(house_dir, view, kinds):
 
 def diff(house_dir, kinds, sid, view=None):
     """Lines `added|changed|removed<TAB>id<TAB>kind or changed fields`, comparing the state with as-built, then `_touched`, and with `view`,
-    the folder that holds the state, what comes of it."""
+    which holds the state, what comes of it."""
     if sid in (None, AS_BUILT):
         return []
     before, after = as_built(house_dir, kinds), apply(house_dir, kinds, sid)[0]
