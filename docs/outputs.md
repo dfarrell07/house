@@ -94,6 +94,7 @@ lv-1/wall-n-01/op-n-window-2	sill
 - [measuring-supports.md](measuring-supports.md) says how to read off posts, beams and braces.
 - `(measured)`: a measurement of the element or its `product` has it (`make refs ID=<id>` of either names it). Do not measure it again
   but write it into the element. An `estimate` does not count.
+  A reading is of the house as it is: do not write it into what a future state changes.
 - Left out is what may rightly be absent (`overhang`, `layers`, the `top` of a slab other than a footing, the `base` of a piece), what
   the `product` of a piece gives, `material`, what is `new` and so not there to be measured, and what has no position on the plan, such
   as pipes and panels.
