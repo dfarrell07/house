@@ -98,8 +98,8 @@ lv-1/wall-n-01/op-n-window-2	sill
   but write it into the element. An `estimate` does not count.
   A reading is of the house as it is: do not write it into what a future state changes.
 - Left out is what may rightly be absent (`overhang`, `layers`, the `top` of a slab other than a footing, the `base` of a piece), what
-  the `product` of a piece gives, `material`, what is `new` and so not there to be measured, and what has no position on the plan, such
-  as pipes and panels.
+  the `product` of a piece gives, `material` and the `base` of a pile, which no tape tells, what is `new` and so not there to be
+  measured, and what has no position on the plan, such as pipes and panels.
 - A line stays for a door that hangs on no hinge, a room without a ceiling and a yard: the spec has no word for them.
 
 ## Floor plans

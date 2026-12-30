@@ -2,9 +2,11 @@
 "Unmeasured").
 
 It names the fields without which the drawings, models and tables leave an element out or have to stop short. What the checks require is
-never among them, nor what may rightly be absent, as an overhang or layers."""
+never among them, nor what may rightly be absent, as an overhang or layers, nor what no visit tells, as how deep a pile goes."""
 
 from . import ceilings, checks, frame, furnishings, phase, query, roofs, slabs
+
+PAPER = ("material", "base")  # what a stamp on the wood or the pile driver's log says, not a tape
 
 
 def _without(*fields):
@@ -20,7 +22,7 @@ FIELDS = {  # kind -> the fields that an element lacks
     "slabs": lambda item, _: slabs.unmeasured(item),
     "ceilings": lambda item, elements: [k for k in ceilings.unmeasured(item, elements[item["room"]][1]) if k != "outline"],  # the room's
     "furnishings": furnishings.unmeasured,
-    **{kind: lambda item, elements, kind=kind: [k for k in frame.lacks(kind, item, elements) if k != "material"] for kind in frame.KIND},
+    **{kind: lambda item, elements, kind=kind: [k for k in frame.lacks(kind, item, elements) if k not in PAPER] for kind in frame.KIND},
 }
 
 
