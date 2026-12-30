@@ -115,9 +115,9 @@ quarter circle its leaf passes over. A stair shows every riser, on both levels i
 A name is kept on its piece: turned a quarter or drawn a little smaller when that makes it fit, else left out, as it is
 where another piece lies over it (the shape and its id stay). A room always keeps its name, clear of stairs and furniture where it can be.
 Under it is the area of its outline less the holes, in ft2 when that is written in feet or inches, else in m2; it is left out where it would
-be too small to read or run over a piece, and of a room to be demolished. The scale bar is in feet when most rooms are.
+be too small to read or run over a piece, and of a room that goes. The scale bar is in feet when most rooms are.
 
-Of a future state, a level that holds anything new, changed or to be demolished shows it, with a legend:
+Of a future state, a level that holds anything new, changed or to be removed shows it, with a legend:
 
 - What is new, or [changed](spec-states.md#what-comes-and-what-goes) in size, place or form, is green, furniture and stairs with a thick
   outline, to stand out in grey too.

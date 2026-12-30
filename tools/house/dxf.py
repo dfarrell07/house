@@ -197,7 +197,7 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     for eid, item in view.pieces:
         out += _marked(_furnishing(eid, item, view), marks[eid])
     found = [s for s in MARK_LAYERS if s in marks.values()]
-    legend = " ".join(f"Layer {MARK_LAYERS[s][0]}: {'to be demolished' if s == 'demolish' else 'new or changed'}." for s in found)
+    legend = " ".join(f"Layer {MARK_LAYERS[s][0]}: {'to be removed' if s == 'demolish' else 'new or changed'}." for s in found)
     lines = [line for line in (view.title, NOTE, legend) if line]
     out += [_text("TEXT", line, left, bottom + k * font, font * 0.6, centred=False) for k, line in enumerate(lines, 2)]
     low = -bottom - (1 + len(lines)) * font
