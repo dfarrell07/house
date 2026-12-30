@@ -37,7 +37,8 @@ direction.
 - A load `down` is so much on each square metre of a slab (`kPa`, `psf`), or a force in all (`kN`, `lbf`) on a slab, a wall or a roof. A
   load `up` is the same the other way: wind that sucks at a roof or gets under a floor. A `push` is a force in all, at half the height of
   what it is `on`, `toward` each direction in turn: 0 deg to the right on the plan, 90 deg down the page. What a load is `on` must rest, by
-  way of its `on`, on posts and beams alone.
+  way of its `on`, on posts and beams alone. How a push would tip a wall over goes into forces up and down where its beams rest and,
+  under a floor in `stiff_floors`, where that floor's do: so a wall linked to the one beam under it counts like one linked to the floor.
 - All loads act together, but for pushes toward different directions. Where some never do, as a storm and a party, give them a `case`: a
   name, or a list such as `[party, storm]`. Loads with a name in common act together. One without a `case` acts in every case, as what
   always lies there should, and those without are also solved by themselves, for a day with neither storm nor party. A name spelled in two

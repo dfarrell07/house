@@ -174,16 +174,16 @@ class State:
         self.why += [f"the study gives no {label}" for label in sorted(self.needs - given.keys())]
         self.why += [f"{eid}: how high it is, which a push needs, is not known"
                      for eid in sorted({row["on"] for row in doc["loads"] if row["kind"] == "push"}) if None in covers[eid][1:]]
-        self.bars, self.rods, self.lacks, self.blown = 0, {}, {}, {}
+        self.bars, self.rods, self.lacks, self.blown, self.under = 0, {}, {}, {}, []
         if not self.why:
             try:
                 model = self.model(given, {})
                 self.bars, self.rods = len(model.bars), _hung(model)
+                self.floors = [self._stiff(row["on"], model) for row in doc.get("stiff_floors", [])]
                 for eid in sorted(lying):
                     self._lay(eid, eid, rings[eid], covers[eid][1:], model)
                 if blows:
                     self._blow(elements, model, blows, {*carried, *parts}, loose)
-                self.floors = [self._stiff(row["on"], model) for row in doc.get("stiff_floors", [])]
             except (solve.Unsolved, wind.WindError) as e:
                 self.why.append(str(e))
 
@@ -304,11 +304,17 @@ class State:
             sunk = [sum(share * math.dist(*ends[name]) * (ends[name][0][k] + ends[name][1][k]) / 2 for name, share in bars.items())
                     + sum(share * model.at[node][k] for node, share in tops.items()) for k in range(3)]
             middle = *geometry.middle(rings), sum(heights) / 2
-            self.push[what] = nodes, (less(middle, pushed), less(middle, sunk)), {n: model.at[n] for one in lines for n in one.rests}
+            # a wall on one beam under a stiff floor tips on the places of that floor: on its own, all in one line, it would twist the beam
+            wide = [held for (_, held), under in zip(self.floors, self.under, strict=False) if under & {one.bars[0].of for one in lines}]
+            places = {n for one in lines for n in one.rests}.union(*wide)
+            self.push[what] = nodes, (less(middle, pushed), less(middle, sunk)), {n: model.at[n] for n in sorted(places)}
 
     def _stiff(self, eid, model):
-        """A floor with the places that it holds together."""
-        return eid, sorted({n for one in self._carriers(eid, model) for n in one.rests})
+        """A floor with the places that it holds together; `under` gets the beams that carry it, by way of other beams too."""
+        beams, lines = {m["of"] for m in self.frame["members"] if m["kind"] == "beam"}, self._carriers(eid, model)
+        on = {of: [x["to"] for x in self.frame["joints"] if x["of"] == of and x["to"] in beams] for of in beams}
+        self.under.append({to for one in lines for to in reach(on, one.bars[0].of)})
+        return eid, sorted({n for one in lines for n in one.rests})
 
     def steady(self, given, run):
         """Refuse a state that nothing holds, and name the floors that would hold it if the study took them as stiff."""

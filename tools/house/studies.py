@@ -47,7 +47,7 @@ METHOD = (
     "stands loose on a footing has these alone to keep it upright",
     "a load down goes to the nearest beam or post that carries the floor, a push to the nearest place where that rests on something",
     "a push acts at half the height of what it is on; how it would tip that over goes into forces up and down on all places where what "
-    "carries it rests, as if the floor there did not bend",
+    "carries it rests, and on those of a stiff floor over the same beams, as if the floor there did not bend",
     "whether a small push moves a state far, so that it gets no figures, is judged at the best numbers alone",
     "only what is linked to what the loads and the stiff floors are on is in the model; not_connected names the other parts, and "
     "touches_without_a_link what may hold a part without a link that says so",
