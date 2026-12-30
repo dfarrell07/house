@@ -28,7 +28,8 @@ valves:
   `source` nor a hot pipe before it (when it comes from outside the house, write the equipment where it enters), a drain among the
   `supply` or a supply as the `drain`, a `fall` greater than the `length`, and a fixture with a `drain` whose water only goes
   round, since something must fill that loop. Hot water that circulates is fine, and so is a sealed heating loop.
-- Not described: traps, two pipes that join to feed one, and where pipes run.
+- Not described: traps, cleanouts, check and backwater valves, two pipes that join to feed one, and where pipes run.
+  Write what you see in `notes`.
 
 `make show` answers from there. For a fixture, a heater or a pipe it names every known valve that alone stops the water, nearest
 first (through the heater to its cold supply; a valve on one of two ways in does not count). For a heater, a valve or a pipe it
