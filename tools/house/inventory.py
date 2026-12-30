@@ -1,4 +1,4 @@
-"""`make inv`: what is stored where (docs/spec-format.md "Inventory").
+"""`make inv`: what is stored where (docs/spec-inventory.md "Inventory").
 
 Containers and items are sealed kinds. They live in one file, `inventory.yml`: in an unlocked bundle for a real house
 (`houses/<id>/unlocked/inventory/`), and in `fixtures/example/inventory/` for the fictional one, the only plain copy allowed.
@@ -41,7 +41,7 @@ def folder(house):
         where = house / "unlocked" / "inventory"
         if not where.is_dir():
             raise InventoryError(f"there is no unlocked inventory for {house.name}: a real house's inventory is only ever sealed "
-                                 "(the inventory bundle comes with a newer template; docs/spec-format.md)")
+                                 "(the inventory bundle comes with a newer template; docs/spec-inventory.md)")
         _refuse_agents()
     if where.is_symlink() or where.parent.is_symlink() or (where / FILE).is_symlink():
         raise InventoryError(f"{where}: must not be a symlink")

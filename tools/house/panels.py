@@ -1,4 +1,4 @@
-"""Breaker panels as a graph: which breaker turns what off, and what is on each (docs/spec-format.md "Panels").
+"""Breaker panels as a graph: which breaker turns what off, and what is on each (docs/spec-panels.md "Panels").
 
 A device names its circuit, a circuit its panel, and a panel the circuit or the panel that feeds it; a device and a panel may name more that
 feeds them. Only contradictions are refused; no electrical code is checked. A field with a problem of its own is None here, in the checks as

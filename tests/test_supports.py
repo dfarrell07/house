@@ -288,7 +288,7 @@ class Spans(SupportCase):
 
     def test_the_words_in_the_docs(self):
         text = "\n".join(self.shown("post-deck-1"))
-        self.assertIn(f"$ make show ID=post-deck-1 HOUSE=example\n{text}\n```", (ROOT / "docs" / "spec-format.md").read_text())
+        self.assertIn(f"$ make show ID=post-deck-1 HOUSE=example\n{text}\n```", (ROOT / "docs" / "spec-supports.md").read_text())
 
 
 class Solids(SupportCase):

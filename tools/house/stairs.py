@@ -1,4 +1,4 @@
-"""Stairs between two levels: where every riser stands, its steps and landings, and the checks (docs/spec-format.md "Stairs").
+"""Stairs between two levels: where every riser stands, its steps and landings, and the checks (docs/spec-shell.md "Stairs").
 
 The `path` is the centreline of the walking line, from the first riser at the foot to the last riser, the edge of the upper floor,
 drawn in the foot level's frame. Each segment is a straight flight and each vertex between two of them a landing that runs half

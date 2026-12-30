@@ -86,7 +86,7 @@ class States(StateCase):
         self.assertEqual(states.diff(self.house, KINDS, "as-built", self.house), [])
 
     def test_the_words_in_the_docs(self):
-        text = (ROOT / "docs" / "spec-format.md").read_text()
+        text = (ROOT / "docs" / "spec-supports.md").read_text()
         shown = self.command("state-diff", state="deck-post")[1]
         self.assertIn(f"$ make state-diff STATE=deck-post HOUSE=example\n{shown}```", text)
 

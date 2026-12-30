@@ -1,4 +1,4 @@
-"""Pipes as graphs: what feeds what, which valve shuts it off, where a drain runs and where it is vented (docs/spec-format.md "Water").
+"""Pipes as graphs: what feeds what, which valve shuts it off, where a drain runs and where it is vented (docs/spec-water.md "Water").
 
 Every pipe names the next one toward the street (`branch_of`), or the device or equipment it comes out of (`source`) or, for a drain,
 empties into (`into`). Only contradictions are refused; no plumbing code is checked. The answers are for `show`,

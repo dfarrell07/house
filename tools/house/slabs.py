@@ -1,4 +1,4 @@
-"""Slabs: the flat structure of a floor over an `outline` less its `holes` (docs/spec-format.md "Slabs"). The checks are those of a
+"""Slabs: the flat structure of a floor over an `outline` less its `holes` (docs/spec-shell.md "Slabs"). The checks are those of a
 room's outline and a wall's layers (checks.py)."""
 
 from fractions import Fraction

@@ -1,4 +1,4 @@
-"""The docs say what is so: their links lead somewhere, the make targets they name exist, and the examples in docs/spec-format.md pass the
+"""The docs say what is so: their links lead somewhere, the make targets they name exist, and the examples in docs/spec-*.md pass the
 checks beside the example house."""
 
 import re
@@ -11,7 +11,8 @@ from tools.foundation import policy
 from tools.house import query, spec, states
 
 DOCS = {ROOT / name: (ROOT / name).read_text() for name in policy.tracked(ROOT) if re.fullmatch(r"(docs/)?[^/]+\.md", name)}
-TEXT = DOCS[ROOT / "docs" / "spec-format.md"]
+SPEC = {page.name: text for page, text in DOCS.items() if page.name.startswith("spec-")}
+TEXT = "\n".join(SPEC.values())
 YAML = re.findall(r"(?ms)^```ya?ml\n(.*?)^```$", TEXT)
 OTHER = {"retired", "changes", "operations", "checks"}  # what a block holds that is no example of a kind; each has a test below
 UPSTAIRS = """\
@@ -48,10 +49,13 @@ class Pages(unittest.TestCase):
                 self.assertTrue(target.exists(), f"{page.name}: {link}")
                 self.assertTrue(not anchor or anchor in anchors(DOCS[target]), f"{page.name}: {link}")
 
-    def test_the_code_names_a_heading_of_the_spec_format(self):
+    def test_the_code_names_a_heading_of_a_spec_page(self):
         for path in (*(ROOT / "tools" / "house").glob("*.py"), ROOT / "schemas" / "kinds.toml"):
-            for heading in re.findall(r'spec-format\.md "([^"]+)"', path.read_text()):
-                self.assertRegex(TEXT, rf"(?m)^#+ {re.escape(heading)}$", path.name)
+            for page, heading in re.findall(r'docs/(spec-\w+\.md)(?: "([^"]+)")?', path.read_text()):
+                self.assertIn(heading, ("", *re.findall(r"(?m)^#+ (.+)$", SPEC[page])), path.name)
+
+    def test_what_a_first_edit_needs_stays_short(self):
+        self.assertLess(len(SPEC["spec-format.md"].split()), 4000, "give a big part a page of its own")
 
     def test_a_make_target_exists(self):
         rules = {name for path in ("Makefile", "foundation.mk") for name in re.findall(r"(?m)^([a-z-]+):", (ROOT / path).read_text())}

@@ -1,4 +1,4 @@
-"""Roofs: the sloping planes over an outline, their heights, area and solid, and the checks (docs/spec-format.md "Roofs").
+"""Roofs: the sloping planes over an outline, their heights, area and solid, and the checks (docs/spec-shell.md "Roofs").
 
 A plane rises from a low side of the `outline` at the roof's one pitch, and the roof is the lowest of its planes at every point: one for
 a `shed`, two that face each other for a `gable`, one per side for a `hip`, a level one for a `flat` roof. `eaves` and `ridge` are
