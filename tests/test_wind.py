@@ -11,7 +11,7 @@ from unittest import mock
 
 from support import KINDS, SEALED, HouseCase
 
-from tools.house import query, solve, spec, studies, study_file, study_loads, wind
+from tools.house import geometry, query, solve, spec, studies, study_file, study_loads, supports, wind
 from tools.house.frame import less
 
 WAYS = {"as drawn": lambda x, y: (x, y), "mirrored": lambda x, y: (-x, y), "turned": lambda x, y: (-y, x),
@@ -467,6 +467,22 @@ class Study(BoxCase):
         self.assertIn({**row, "case": "wind toward 126.87 deg"}, turned["states"]["as-built"]["figures"])
         self.assertEqual([(a["of"], a["low"], a["best"], a["high"]) for a in answer["assumptions"][-2:]],
                          [("wind_sideways", 0, 0.5, 1), ("wind_lift", 0, 0.5, 1)])
+
+    def test_a_roof_with_an_opening_lays_its_load_only_where_it_is(self):
+        """40 kN down on a roof of which an opening takes 10 of the 48 m2, and so the load of the posts beside it."""
+        push = "largest push along a post"
+        down = "{kind: down, on: roof-1, low: 40 kN, high: 40 kN, source: guess}"
+        plain, holed = self.house(load=down), self.house(load=down)
+        edit(holed, "on: [wall-0, wall-2], form: flat", "holes: [[[0.5 m, 0.5 m], [2.5 m, 0.5 m], [2.5 m, 5.5 m], [0.5 m, 5.5 m]]], on: [wall-0, wall-2], form: flat")
+        self.assertEqual(spec.validate_house(holed, KINDS, SEALED), [])
+        elements = query.plain_index(holed, KINDS)
+        self.assertAlmostEqual(sum(map(geometry.area, supports.covers("roof-1", elements)[0])), 38)
+        found = []
+        for house in (plain, holed):
+            (row,) = (row for row in self.answer(house)["states"]["as-built"]["figures"] if row["figure"] == push)
+            found.append(row["high"])
+        self.assertAlmostEqual(found[0], 12.5, delta=0.05)
+        self.assertGreater(found[1], 16, found)
 
     def test_the_ground_holds_what_a_wind_along_a_diagonal_does_to_the_box(self):
         """Toward 45 deg: 0.75 of what the winds to the right and down the page do sideways, at the same heights, and the same lift, for all
