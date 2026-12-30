@@ -4,17 +4,25 @@ circuits:
     breaker: 20 A
     voltage: 120 V
     panel: pnl-main
+    slots: [1]
+    traced: all
+  - {id: cir-office, name: Feeder to the office, panel: pnl-main, breaker: 40 A, voltage: 240 V, poles: 2, slots: [2, 4]}
+  - {id: cir-12, name: Office outlets, panel: pnl-office, breaker: 15 A, voltage: 120 V, slots: [1], traced: some}
+  - {id: cir-13, name: Office lights, panel: pnl-office, breaker: 15 A, voltage: 120 V, slots: [3], traced: none, shares_neutral: [cir-12]}
+  - {id: cir-14, panel: pnl-office, breaker: 15 A, voltage: 120 V, slots: [4], traced: spare}
 panels:
   - id: pnl-main
     name: Main panel
     main: 100 A
     voltage: 240 V
     spaces: 20
+  - {id: pnl-office, name: Office panel, main: 40 A, voltage: 240 V, spaces: 8, room: rm-office, fed_from: cir-office}
 devices:
   - id: dev-fridge
     circuit: cir-07
     room: rm-kitchen
     load: 700 W
+  - {id: dev-printer, room: rm-office, circuit: cir-12}
 equipment:
   - id: eq-sink-kitchen
     room: rm-kitchen

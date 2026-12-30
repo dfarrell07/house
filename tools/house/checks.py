@@ -6,11 +6,11 @@ mistake is reported once. What only one kind has to check is in its own module (
 
 import math
 import re
-from collections import Counter, defaultdict
+from collections import defaultdict
 from fractions import Fraction
 from itertools import chain, combinations, pairwise
 
-from . import ceilings, doors, furnishings, geometry, links, phase, roofs, stairs, supports, units, walls, water
+from . import ceilings, doors, furnishings, geometry, links, panels, phase, roofs, stairs, supports, units, walls, water
 from .redact import shown_id, shown_name, shown_value
 
 AREA_TOLERANCE = Fraction(1, 100)  # a stated room area may differ from its outline by 1 % ...
@@ -26,8 +26,8 @@ SUNK_M = 0.25  # a ceiling may come out this far below the floor: a pitch is rea
 LAYER_SLACK_M = Fraction(5, 1000)  # layers, each rounded by its maker, may add up to 5 mm more than the whole read off a tape
 
 # The fields that name what an element hangs on: it can be there only as long as that is.
-HANGS_ON = {"openings": ("wall",), "furnishings": ("on",), "circuits": ("panel",), "panels": ("fed_from",),
-            "devices": ("circuit", "supply", "drain"), "equipment": ("supply", "drain"),
+HANGS_ON = {"openings": ("wall",), "furnishings": ("on",), "circuits": ("panel",), "panels": ("fed_from", "also_fed_by"),
+            "devices": ("circuit", "also_fed_by", "supply", "drain"), "equipment": ("supply", "drain"),
             "pipes": ("branch_of", "source", "into"), "valves": ("pipe",), **dict.fromkeys(supports.CARRIED, ("on",))}
 
 OF = re.compile(r"^([a-z]+(?:-[a-z0-9]+)+)\.([a-z][a-z0-9_]*)$", re.ASCII)
@@ -81,11 +81,13 @@ def _run(elements, err, kinds):
     _bounds(floors, paths, elements, err)
     _orders(of["levels"], err)
     _systems(of["systems"], err)
-    _panels(of["panels"], of["circuits"], err)
-    loops({**of["pipes"], **of["devices"], **of["equipment"]}, err, "branch_of", "into", "drain")
+    loops(elements, {"systems": "parent"}, err)
+    panels.check(elements, err)
+    loops(elements, {"panels": "fed_from", "circuits": "panel"}, err)
+    loops(elements, {"pipes": ("branch_of", "into"), **dict.fromkeys(water.FITTED, "drain")}, err)
     water.check(elements, err)
     supports.check(elements, err)
-    loops({eid: found for kind in supports.CARRIED for eid, found in of[kind].items()}, err, "on")
+    loops(elements, dict.fromkeys(supports.CARRIED, "on"), err)
     _measurements(of["measurements"], elements, err, kinds)
 
 
@@ -368,36 +370,25 @@ def _orders(levels, err):
 
 
 def _systems(systems, err):
-    """A system's `parent` is a system of the same domain, and parents never loop back."""
+    """A system's `parent` is a system of the same domain."""
     for sid, (item, f) in systems.items():
         if item.get("parent") is not None:
             own, above = item.get("domain"), systems[item["parent"]][0].get("domain")
             if None not in (own, above) and own != above:
                 err(f, item, "parent", f"{sid} is {own} but its parent {item['parent']} is {above}")
-    loops(systems, err, "parent")
 
 
-def _panels(panels, circuits, err):
-    """`fed_from` never loops back, and the circuits of a panel take no more spaces than it has. A feeder breaker is not counted, nor
-    a circuit to be demolished: what replaces it may already be written."""
-    loops(panels, err, "fed_from")
-    taken = Counter()
-    for item, _ in circuits.values():
-        if not _leaving(item):
-            taken[item.get("panel")] += item.get("poles") or 1
-    for pid, (item, f) in panels.items():
-        spaces = item.get("spaces")
-        if spaces is not None and spaces < taken[pid]:
-            err(f, item, "spaces", f"{pid} has {spaces} spaces but its circuits take {taken[pid]} (a tandem slot counts as two)")
-
-
-def loops(items, err, *keys):
-    """Report each loop that the reference fields `keys`, each one id or a list, make among `items` (id -> (item, file)), on its smallest
-    id."""
-    named = {eid: {to: key for key in keys for on in [item.get(key)] for to in (on if isinstance(on, list) else [on]) if to in items}
-             for eid, (item, _) in items.items()}
+def loops(elements, keys, err):
+    """Report each loop that reference fields make, on its smallest id. `keys`: the field of each kind, or several; one holds an id or a
+    list."""
+    named = {}  # id -> the ids it names -> by which field
+    for eid, (kind, item, _) in elements.items():
+        if kind in keys:
+            fields = [keys[kind]] if isinstance(keys[kind], str) else keys[kind]
+            named[eid] = {to: key for key in fields for on in [item.get(key)] for to in (on if isinstance(on, list) else [on])
+                          if to in elements and elements[to][0] in keys}
     for loop in links.circles(named):
-        item, f = items[loop[0]]
+        _, item, f = elements[loop[0]]
         key = named[loop[0]][loop[1 % len(loop)]]
         shown = loop if len(loop) <= 8 else [*loop[:8], "..."]
         err(f, item, key, f"{loop[0]}.{key} loops back through " + " -> ".join([*shown, loop[0]]))

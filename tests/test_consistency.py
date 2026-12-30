@@ -508,6 +508,7 @@ class HangsOn(HouseCase):
     """What stays may not hang on what goes, nor what goes on what is new."""
 
     PAIRS = (("dev-fridge", "circuit", "cir-07"), ("cir-07", "panel", "pnl-main"), ("pnl-sub", "fed_from", "pnl-main"),
+             ("pnl-sub", "also_fed_by", "cir-07"), ("dev-printer", "also_fed_by", "cir-13"),
              ("eq-sink-kitchen", "supply", "pipe-sink-hot"), ("eq-sink-kitchen", "drain", "pipe-sink-drain"),
              ("pipe-sink-drain", "branch_of", "pipe-drain-main"), ("pipe-hot-main", "source", "eq-water-heater"),
              ("pipe-pan-drain", "into", "dev-pan-pump"), ("dev-pan-pump", "drain", "pipe-pan-lift"),
@@ -516,7 +517,8 @@ class HangsOn(HouseCase):
 
     def setUp(self):
         super().setUp()
-        self.more("panels", "id: pnl-sub, main: 60 A, voltage: 240 V, fed_from: pnl-main")
+        self.more("panels", "id: pnl-sub, main: 60 A, voltage: 240 V, fed_from: pnl-main, also_fed_by: [cir-07]")
+        self.edit("systems.yml", "circuit: cir-12}", "circuit: cir-12, also_fed_by: [cir-13]}")
         self.edit("structure.yml", "    status: existing\n", "")
 
     def about(self, eid, key, **statuses):

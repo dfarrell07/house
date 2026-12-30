@@ -27,8 +27,8 @@ class WaterCase(StateCase):
 
     def basement(self, pump="drain: pipe-lift", **pipes):
         """A sink and a floor drain that a pump lifts to a sewer pipe, which ends in a septic tank; `pipes` replace or add to the pipes."""
-        self.more("circuits", "id: cir-12, breaker: 20 A, voltage: 120 V, panel: pnl-main")
-        self.more("devices", f"id: dev-ejector, room: rm-kitchen, circuit: cir-12, {pump}")
+        self.more("circuits", "id: cir-32, breaker: 20 A, voltage: 120 V, panel: pnl-main")
+        self.more("devices", f"id: dev-ejector, room: rm-kitchen, circuit: cir-32, {pump}")
         self.more("equipment", "id: eq-sink-low, room: rm-kitchen, drain: pipe-low", "id: eq-septic, room: rm-kitchen")
         found = {"low": "carries: drain, into: dev-ejector", "floor": "carries: drain, branch_of: pipe-low",
                  "lift": "carries: drain, branch_of: pipe-sewer, length: 3 m, rise: 2.4 m",
@@ -232,8 +232,10 @@ class Show(WaterCase):
     MAIN = "vlv-main (Main shut-off, rm-kitchen)"
 
     def shown(self, eid):
+        """What `show` adds, less what it says of breakers."""
         self.fine()
-        return query.show(self.house, KINDS, eid).split("referenced by: ")[1].splitlines()[1:]
+        return [line for line in query.show(self.house, KINDS, eid).split("referenced by: ")[1].splitlines()[1:]
+                if not line.startswith(("turn off", "or further", "  "))]
 
     def test_a_sink_names_its_valves_nearest_first_and_the_way_its_water_leaves(self):
         self.assertEqual(self.shown("eq-sink-kitchen"), [
@@ -284,32 +286,32 @@ class Show(WaterCase):
 
     def test_the_way_out_leads_through_a_pump_and_names_its_circuit(self):
         self.basement()
-        way = "dev-ejector (needs cir-12), then pipe-lift, then pipe-sewer (slope unknown), then eq-septic"
+        way = "dev-ejector (needs cir-32), then pipe-lift, then pipe-sewer (slope unknown), then eq-septic"
         self.assertEqual(self.shown("eq-sink-low"), [f"runs out through: pipe-low (slope unknown), then {way}"])
         self.assertEqual(self.shown("pipe-floor"), [
             "drains: nothing", f"runs out through: pipe-floor (slope unknown), then pipe-low (slope unknown), then {way}"])
         self.assertEqual(self.shown("dev-ejector"), ["drains: pipe-low, eq-sink-low, pipe-floor",
                                                      "runs out through: pipe-lift, then pipe-sewer (slope unknown), then eq-septic"])
         self.assertEqual(self.shown("eq-septic"), ["drains: pipe-sewer, pipe-lift, dev-ejector, pipe-low, eq-sink-low, pipe-floor"])
-        self.assertEqual(self.shown("cir-12"), ["without it nothing runs out of: dev-ejector, pipe-low, eq-sink-low, pipe-floor"])
+        self.assertEqual(self.shown("cir-32"), ["without it nothing runs out of: dev-ejector, pipe-low, eq-sink-low, pipe-floor"])
         self.more("devices", "id: dev-ejector, room: rm-kitchen")  # nobody wrote its circuit or its way out
         self.assertEqual(self.shown("eq-sink-low"), ["runs out through: pipe-low (slope unknown), then dev-ejector"])
-        self.assertEqual(self.shown("cir-12"), [])
+        self.assertEqual(self.shown("cir-32"), [])
 
     def test_only_what_is_pumped_up_needs_its_circuit(self):
         self.basement(lift="carries: drain, branch_of: pipe-sewer, length: 3 m, fall: 60 mm")  # a garbage disposal
         self.assertEqual(self.shown("eq-sink-low"), [
             "runs out through: pipe-low (slope unknown), then dev-ejector, then pipe-lift (slope 2.0%), then pipe-sewer (slope unknown), "
             "then eq-septic"])
-        self.assertEqual(self.shown("cir-12"), [])
+        self.assertEqual(self.shown("cir-32"), [])
 
     def test_a_circuit_names_the_devices_on_it_that_cannot_drain_without_it(self):
         self.basement(up="carries: drain, branch_of: pipe-sewer, rise: 1 m")
-        self.more("devices", "id: dev-ejector, room: rm-kitchen, circuit: cir-12, drain: pipe-lift",
-                  "id: dev-toilet, room: rm-kitchen, circuit: cir-12, drain: pipe-up",
-                  "id: dev-washer, room: rm-kitchen, circuit: cir-12, drain: pipe-low",
-                  "id: dev-dryer, room: rm-kitchen, circuit: cir-12, drain: pipe-sewer")
-        self.assertEqual(self.shown("cir-12"), [
+        self.more("devices", "id: dev-ejector, room: rm-kitchen, circuit: cir-32, drain: pipe-lift",
+                  "id: dev-toilet, room: rm-kitchen, circuit: cir-32, drain: pipe-up",
+                  "id: dev-washer, room: rm-kitchen, circuit: cir-32, drain: pipe-low",
+                  "id: dev-dryer, room: rm-kitchen, circuit: cir-32, drain: pipe-sewer")
+        self.assertEqual(self.shown("cir-32"), [
             "without it nothing runs out of: dev-ejector, dev-toilet, pipe-low, dev-washer, eq-sink-low, pipe-floor"])
 
     def test_vents_are_named_where_the_way_out_meets_them(self):
@@ -387,7 +389,7 @@ class Show(WaterCase):
             self.assertIn("referenced by", query.show(self.house, KINDS, eid))
 
     def test_what_has_no_water_shows_as_before(self):
-        for eid in ("dev-fridge", "rm-kitchen", "pnl-main"):
+        for eid in ("rm-kitchen", "sys-power"):
             self.assertEqual(self.shown(eid), [], eid)
 
 

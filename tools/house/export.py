@@ -14,7 +14,7 @@ import contextlib
 import json
 import math
 
-from . import ceilings, doors, geometry, phase, query, roofs, slabs, spec, stairs, supports, units, water
+from . import ceilings, doors, geometry, links, panels, phase, query, roofs, slabs, spec, stairs, supports, units, water
 
 SCHEMA_VERSION = 1
 _SI_UNIT = {"length": "m", "area": "m2", "current": "A", "voltage": "V", "power": "W", "flow": "m3/s", "apparent_power": "VA",
@@ -52,23 +52,17 @@ def _json_safe(node):
     return None if isinstance(node, float) and not math.isfinite(node) else node
 
 
-def _fed(near, pid):
-    """The panel `pid` and every panel it feeds, directly or through another, of what `_beside` found."""
-    found = [pid]
-    for at in found:
-        found += [e for e, (kind, p, _) in near.items() if kind == "panels" and p.get("fed_from") == at and e not in found]
-    return found
-
-
 def _beside(elements, own):
     """The electrical elements that are in the house together with one of status `own`: an old oven and the new one are not two loads."""
-    return {e: v for e, v in elements.items() if v[0] in ("panels", "circuits", "devices") and phase.meets(own, v[1].get("status"))}
+    return {e: v for e, v in elements.items() if v[0] in panels.FED and phase.meets(own, v[1].get("status"))}
 
 
-def _carried(near, circuits, amps, volts):
-    """Connected load of the devices on `circuits`, against what a breaker of `amps` at `volts` carries."""
-    capacity = units.to_si(amps, "current") * units.to_si(volts, "voltage")
-    load = sum(units.size(d, "load", "power") or 0 for kind, d, _ in near.values() if kind == "devices" and d.get("circuit") in circuits)
+def _carried(eid, item, amps, elements):
+    """Connected load of all that a circuit or a panel feeds, directly or through others, against what a breaker of `amps` carries."""
+    near = _beside(elements, item.get("status"))
+    capacity = units.to_si(amps, "current") * units.to_si(item["voltage"], "voltage")
+    fed = links.reach(links.turned(panels.toward_street(near)), eid)
+    load = sum(units.size(near[e][1], "load", "power") or 0 for e in fed if near[e][0] == "devices")
     return {"load": (load, "W"), "capacity": (capacity, "VA"), "utilisation": (load / capacity if capacity else None, "1")}
 
 
@@ -95,12 +89,9 @@ def _derived(eid, kind, item, elements):
         slope = water.slope(item)
         return {} if slope is None else {"slope": (slope, "1")}
     if kind == "circuits":
-        return _carried(_beside(elements, item.get("status")), [eid], item["breaker"], item["voltage"])
+        return _carried(eid, item, item["breaker"], elements)
     if kind == "panels":
-        near = _beside(elements, item.get("status"))
-        panels = _fed(near, eid)
-        circuits = [e for e, (k, c, _) in near.items() if k == "circuits" and c.get("panel") in panels]
-        return _carried(near, circuits, item["main"], item["voltage"])
+        return _carried(eid, item, item["main"], elements)
     return {}
 
 

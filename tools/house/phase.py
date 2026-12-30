@@ -17,3 +17,8 @@ def meets(own, other):
     """Whether a thing of status `own` has to do with one of status `other`. What stays or is new meets the house as it will stand, so
     nothing to be demolished; what is to be demolished meets the house until then, so nothing new."""
     return other != ("new" if own == "demolish" else "demolish")
+
+
+def together(one, other):
+    """Whether things of these two statuses are ever in the house at the same time."""
+    return meets(one, other) or meets(other, one)

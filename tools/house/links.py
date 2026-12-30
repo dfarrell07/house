@@ -1,6 +1,11 @@
 """Walks along the links between elements, given as id -> the ids next to it one way."""
 
 
+def target(items, ref, *kinds):
+    """`ref` when it names an element of one of these kinds in an index, else None, whatever it is."""
+    return ref if isinstance(ref, str) and ref in items and items[ref][0] in kinds else None
+
+
 def reach(links, start, closed=None):
     """`start` and everything the links lead to from it, nearest first, without going through `closed`."""
     queue = [start] if start != closed else []

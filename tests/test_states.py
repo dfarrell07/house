@@ -273,7 +273,7 @@ class States(StateCase):
         self.change(FITTINGS, "load: 1200 W", "load: 1200 A")
         self.refused("states/kitchen-reno:", "dev-dishwasher.load")
         self.change(FITTINGS, "load: 1200 A", "load: 1200 W")
-        self.make("gone", "  - {op: remove, id: cir-07, expect: {breaker: 20 A, voltage: 120 V, panel: pnl-main}}\n")
+        self.make("gone", "  - {op: remove, id: cir-07, expect: {breaker: 20 A, voltage: 120 V, panel: pnl-main, slots: [1], traced: all}}\n")
         problems = self.refused("states/gone:", "dev-fridge.circuit")
         self.assertFalse([p for p in problems if "house-state." in p], "a temporary path reached a message")
 

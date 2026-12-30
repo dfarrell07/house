@@ -149,12 +149,12 @@ def problems(house, kinds, data):
             sound = check.element(item, kinds[kind], eid)
             parent = sound.get("in")
             if kind == "containers":
-                boxes[eid] = (sound, where)
+                boxes[eid] = (kind, sound, where)
             if parent is not None and not parent.startswith(HOLDERS):
                 out.append(f"{where}: {eid}.in must name a room, a piece of furniture or a container")
             elif kind == "containers" and sound.get("fixed") and parent is not None and parent.startswith("box-"):
                 out.append(f"{where}: {eid} is fixed (a shelf or drawer): it sits in a room or furniture, not in a box")
-    checks.loops(boxes, lambda f, item, key, why: out.append(f"{f}: {why}"), "in")
+    checks.loops(boxes, {"containers": "in"}, lambda f, item, key, why: out.append(f"{f}: {why}"))
     return out
 
 
