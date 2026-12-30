@@ -24,7 +24,7 @@ mkdir -p build && make plan HOUSE=example > build/plan.svg   # and its floor pla
 
 | To | Read |
 | --- | --- |
-| write or change a spec | [docs/spec-format.md](docs/spec-format.md) |
+| describe a house: start here | [A first house](docs/spec-format.md#a-first-house), then the rest of that page |
 | plan a future state | [docs/spec-states.md](docs/spec-states.md) |
 | measure posts, beams and braces under a house | [docs/measuring-supports.md](docs/measuring-supports.md) |
 | get drawings, models and tables out of it | [docs/outputs.md](docs/outputs.md) |

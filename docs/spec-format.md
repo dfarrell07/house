@@ -18,6 +18,40 @@ read when you write that:
 
 What the tools make of a spec, from drawings and models to tables, is in [outputs.md](outputs.md).
 
+## A first house
+
+This is a whole house of one room, in one file. Each kind names one above it: a level its building, a room its level, a wall its level
+and the rooms it `bounds`, an opening its wall, furniture its room.
+
+```yaml
+schema_version: 1
+buildings:
+  - {id: bld-main, name: House}
+levels:
+  - {id: lv-1, building: bld-main, name: Ground floor, elevation: 0 m, order: 1}
+rooms:
+  - id: rm-kitchen
+    level: lv-1
+    name: Kitchen
+    height: 8 ft
+    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]   # corners: x to the right, y down the page
+walls:
+  - {id: wall-n, level: lv-1, bounds: [rm-kitchen], thickness: 140 mm, height: 8 ft, path: [[0 m, 0 m], [4 m, 0 m]]}   # its middle line
+  - {id: wall-e, level: lv-1, bounds: [rm-kitchen], thickness: 140 mm, height: 8 ft, path: [[4 m, 0 m], [4 m, 3 m]]}
+  - {id: wall-s, level: lv-1, bounds: [rm-kitchen], thickness: 140 mm, height: 8 ft, path: [[4 m, 3 m], [0 m, 3 m]]}
+  - {id: wall-w, level: lv-1, bounds: [rm-kitchen], thickness: 140 mm, height: 8 ft, path: [[0 m, 3 m], [0 m, 0 m]]}
+openings:
+  - {id: op-window, wall: wall-n, form: window, offset: 1 m, width: 1.2 m, sill: 0.9 m, head: 2.1 m}   # from the start of its path
+  - {id: op-door, wall: wall-s, form: door, offset: 0.5 m, width: 0.9 m, head: 2.1 m, hinge: start, swing: right}
+furnishings:
+  - {id: fur-table, room: rm-kitchen, form: table, at: [2 m, 1.5 m], width: 1.4 m, depth: 0.8 m, height: 75 cm}
+```
+
+To try it, copy this repository to a temporary folder. There, delete all in `fixtures/example` but `house.yml`, and put this in
+`fixtures/example/spec/house.yml`. `make check` says what is wrong with it, and `mkdir -p build && make plan HOUSE=example >
+build/plan.svg` draws it. Every command works on it so, and nothing of it gets into a commit here. A real house starts with
+[`make new-house`](#a-new-house).
+
 ## Recipe
 
 1. See what exists: `make list [KIND=rooms]`, `make show ID=rm-kitchen`, and `make refs ID=lv-1` for what refers to an id.
@@ -49,91 +83,12 @@ retired:
     by: cs-kitchen   # optional, for example the change set that removed it
 ```
 
-## Kinds
-
-Every element also takes `name` (text to show), `status` and `notes`. A text with a number sign needs quotes (`'Bedroom #2'`), else
-the rest is a comment; a comment has a space after its `#`. A field that points at another element holds its id, which must exist; a
-field with `many = true` holds a list. Add a kind or field to `schemas/kinds.toml` first, with its tests; never invent a key.
-
-| Kind | Prefix | What it is |
-| --- | --- | --- |
-| `buildings` | `bld` | what the levels belong to |
-| `levels` | `lv` | a floor at its `elevation`; `order` counts the levels of a building upward |
-| [`rooms`](#rooms) | `rm` | a floor area and its `height` |
-| [`walls`](#walls) | `wall` | a centreline with a `thickness` and a `height` |
-| [`openings`](#openings) | `op` | a [door](#doors), window or passage in a wall |
-| [`stairs`](spec-shell.md#stairs) | `st` | a stair from one level to a higher one |
-| [`roofs`](spec-shell.md#roofs) | `roof` | the planes over one simple shape |
-| [`slabs`](spec-shell.md#slabs) | `slab` | the flat structure of a floor |
-| [`posts`](spec-supports.md) | `post` | what stands upright and carries: a post, a pier, a pile |
-| [`beams`](spec-supports.md) | `beam` | what lies between supports and carries: a beam, a girder, a row of joists |
-| [`braces`](spec-supports.md) | `brace` | what ties posts, beams or walls at a slant: a diagonal, a knee brace, a rod or cable |
-| [`ceilings`](spec-shell.md#ceilings) | `ceil` | what hangs over a room, flat or sloped |
-| [`furnishings`](#furniture) | `fur` | what stands in a room |
-| [`products`](#furniture) | `pd` | an exact model whose published size was looked up |
-| `zones` | `zn` | rooms that belong together for a `purpose`: heating, fire, a Home Assistant area (`ha_area`), a work area |
-| [`panels`](spec-panels.md) | `pnl` | a breaker panel |
-| [`circuits`](spec-panels.md) | `cir` | what one `breaker` of a panel protects |
-| [`devices`](spec-panels.md) | `dev` | what draws power: its `load` and `circuit`; [water](spec-water.md) or gas too, if it has a `supply` or `drain` |
-| [`equipment`](spec-water.md) | `eq` | what water or gas runs through: its `flow`, `supply` and `drain` |
-| [`pipes`](spec-water.md) | `pipe` | a stretch of pipe with one kind of water, or with gas or air |
-| [`valves`](spec-water.md) | `vlv` | what shuts a pipe off |
-| [`systems`](#systems) | `sys` | what serves one purpose |
-| [`media`](#evidence-and-measurements) | `med` | the fingerprint of a photo, scan or document |
-| [`measurements`](#evidence-and-measurements) | `ms` | a reading of one size |
-| `cameras`, `alarms`, `safes`, `locks` | `cam`, `alm`, `sf`, `lck` | [sealed](#sealed-kinds): what guards the house |
-| [`containers`, `items`](spec-inventory.md) | `box`, `it` | [sealed](#sealed-kinds): what is stored where |
-
 ## Units
 
 A size is text, `<number> <unit>`, of the dimension its field has: `height: 8 ft`, `breaker: 20 A`, `diameter: 1 1/2 in`. It is
 one number and one unit: 6 ft 8 in is `80 in`, and a decimal has a point (`2.4 m`). It stays as written and is converted exactly.
 A negative value is refused unless the schema allows one. The units are `mm`, `cm`, `m`, `in` and `ft`; `m2` and `ft2`; `deg`;
 `A`; `V`; `W` and `kW`; `L/min` and `gpm`. A [study](spec-studies.md) has units of its own too.
-
-## Free keys
-
-A key that starts with `x-` is allowed in any element and in `house.yml`, for what the schema does not model (`x-supplier: ...`). It
-is not typed, only scanned for sealed words, so it is no place for a private fact. Any other undeclared key is an error. A key made of
-a sealed word (`code`, `key`, `address`, `pin`: the list is `sealed_fields` in `policy.toml`), in its singular or its plural, also as in
-`x-gateCode` or `x-code2`, is refused, free or declared: name the field for what it is (`lock_ref`, `faces`, `mount_height`, `at`). Keys
-are read in YAML only, so a TOML file in the folder of a house is refused.
-
-## Sealed kinds
-
-A kind with `sealed = true` exists only inside a sealed bundle: a plain file may not hold one, `make new` refuses it, and a plain
-element may not refer to one. A sealed element may refer to plain ones. Sealing is the owners' step: say what is needed and let
-them run `make unlock` and `make seal` ([owners-guide.md](owners-guide.md)).
-
-## What goes and what comes
-
-`status` is `existing`, `new` or `demolish`; unmarked means it is there and stays. What is `new` and what is marked `demolish` are
-never in the house together, so they may take the same place. What stays or is new is measured against the house as it will stand,
-without what goes; what is to be demolished against the house until then, without what comes.
-
-An element without a `status` takes that of what it is part of: an opening its wall's; a ceiling its room's; a wall, room, stair,
-roof, slab, post, beam or brace its level's (a stair the level of its foot); a level its building's. Furniture takes none: that a room
-goes does not say what happens to the sofa.
-
-What stays or is new may not hang on what goes, nor what goes on what is new. That holds for an opening and its `wall`, a piece of
-furniture and what it stands `on`, a circuit and its `panel`, a panel and what it is `fed_from`, a device or equipment and its
-`circuit`, `supply` and `drain`, a panel or device and what it is `also_fed_by`, a pipe and its `branch_of`, `source` or `into`, a
-valve and its `pipe`, a part of the structure and what it is `on`, and a brace and its `ties`. When a circuit goes and the fridge on
-it stays, name the fridge's new circuit, or leave `circuit` out until there is one. In `schemas/kinds.toml` such a field has
-`hangs = true`.
-
-## A new house
-
-`make new-house ID=<label> [NAME="Plain words"]` writes `houses/<id>/` with a `house.yml` that has a fresh uuid, a `retired.yml`
-and an empty `spec/rooms.yml`: no data and no keys. Until the owners decide what of a real house may be plain
-([owner-decisions.md](owner-decisions.md) 1), `make check` refuses anything more in its plain files, whether git tracks them yet or
-not. The id is a working label, never an address. Besides `schema_version`, `id`
-and `uuid` a `house.yml` holds only a `name`, one to three words of letters, which may be left out, and [free keys](#free-keys).
-The owners then add the sealed bundles ([keys-runbook.md](keys-runbook.md)). The key commands (`seal`, `unlock`, `approve`, ...) call
-a house `UNIT=<id>`.
-
-To try things on a made-up house, copy this repository to a temporary folder and put yours there in place of `fixtures/example`, with
-`id: example` in its `house.yml`: every command works on it with `HOUSE=example`, and nothing of it gets into a commit here.
 
 ## Plan geometry
 
@@ -151,14 +106,6 @@ building one frame. Never write a latitude, an address or the direction of true 
 The checks refuse what cannot be true, never what is only unwise or against a building code: that is for a professional.
 
 ## Rooms
-
-```yaml
-rooms:
-  - id: rm-kitchen
-    level: lv-1
-    height: 8 ft
-    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]
-```
 
 - `outline` may follow the middle of the walls or their finished faces.
 - `holes` are polygons inside the outline that are not the room: a stairwell, a chimney, a courtyard. Each lies strictly inside
@@ -245,6 +192,58 @@ A real house says only what `furnishing_detail` allows (`policy.toml`; [owner-de
 and an id such as `ms-1` or `med-1`. Only those records are read: comments and the `intent` and `rationale` of a change set are
 yours to keep plain.
 
+## Kinds
+
+Every element also takes `name` (text to show), `status` and `notes`. A text with a number sign needs quotes (`'Bedroom #2'`), else
+the rest is a comment; a comment has a space after its `#`. A field that points at another element holds its id, which must exist; a
+field with `many = true` holds a list. Add a kind or field to `schemas/kinds.toml` first, with its tests; never invent a key.
+
+| Kind | Prefix | What it is |
+| --- | --- | --- |
+| `buildings` | `bld` | what the levels belong to |
+| `levels` | `lv` | a floor at its `elevation`; `order` counts the levels of a building upward |
+| [`rooms`](#rooms) | `rm` | a floor area and its `height` |
+| [`walls`](#walls) | `wall` | a centreline with a `thickness` and a `height` |
+| [`openings`](#openings) | `op` | a [door](#doors), window or passage in a wall |
+| [`stairs`](spec-shell.md#stairs) | `st` | a stair from one level to a higher one |
+| [`roofs`](spec-shell.md#roofs) | `roof` | the planes over one simple shape |
+| [`slabs`](spec-shell.md#slabs) | `slab` | the flat structure of a floor |
+| [`posts`](spec-supports.md) | `post` | what stands upright and carries: a post, a pier, a pile |
+| [`beams`](spec-supports.md) | `beam` | what lies between supports and carries: a beam, a girder, a row of joists |
+| [`braces`](spec-supports.md) | `brace` | what ties posts, beams or walls at a slant: a diagonal, a knee brace, a rod or cable |
+| [`ceilings`](spec-shell.md#ceilings) | `ceil` | what hangs over a room, flat or sloped |
+| [`furnishings`](#furniture) | `fur` | what stands in a room |
+| [`products`](#furniture) | `pd` | an exact model whose published size was looked up |
+| `zones` | `zn` | rooms that belong together for a `purpose`: heating, fire, a Home Assistant area (`ha_area`), a work area |
+| [`panels`](spec-panels.md) | `pnl` | a breaker panel |
+| [`circuits`](spec-panels.md) | `cir` | what one `breaker` of a panel protects |
+| [`devices`](spec-panels.md) | `dev` | what draws power: its `load` and `circuit`; [water](spec-water.md) or gas too, if it has a `supply` or `drain` |
+| [`equipment`](spec-water.md) | `eq` | what water or gas runs through: its `flow`, `supply` and `drain` |
+| [`pipes`](spec-water.md) | `pipe` | a stretch of pipe with one kind of water, or with gas or air |
+| [`valves`](spec-water.md) | `vlv` | what shuts a pipe off |
+| [`systems`](#systems) | `sys` | what serves one purpose |
+| [`media`](#evidence-and-measurements) | `med` | the fingerprint of a photo, scan or document |
+| [`measurements`](#evidence-and-measurements) | `ms` | a reading of one size |
+| `cameras`, `alarms`, `safes`, `locks` | `cam`, `alm`, `sf`, `lck` | [sealed](#sealed-kinds): what guards the house |
+| [`containers`, `items`](spec-inventory.md) | `box`, `it` | [sealed](#sealed-kinds): what is stored where |
+
+## What goes and what comes
+
+`status` is `existing`, `new` or `demolish`; unmarked means it is there and stays. What is `new` and what is marked `demolish` are
+never in the house together, so they may take the same place. What stays or is new is measured against the house as it will stand,
+without what goes; what is to be demolished against the house until then, without what comes.
+
+An element without a `status` takes that of what it is part of: an opening its wall's; a ceiling its room's; a wall, room, stair,
+roof, slab, post, beam or brace its level's (a stair the level of its foot); a level its building's. Furniture takes none: that a room
+goes does not say what happens to the sofa.
+
+What stays or is new may not hang on what goes, nor what goes on what is new. That holds for an opening and its `wall`, a piece of
+furniture and what it stands `on`, a circuit and its `panel`, a panel and what it is `fed_from`, a device or equipment and its
+`circuit`, `supply` and `drain`, a panel or device and what it is `also_fed_by`, a pipe and its `branch_of`, `source` or `into`, a
+valve and its `pipe`, a part of the structure and what it is `on`, and a brace and its `ties`. When a circuit goes and the fridge on
+it stays, name the fridge's new circuit, or leave `circuit` out until there is one. In `schemas/kinds.toml` such a field has
+`hangs = true`.
+
 ## Systems
 
 A system groups what serves one purpose: its `domain`, its `members` (any plain elements), the zones it `serves`, and a `parent`
@@ -272,3 +271,27 @@ and measured again.
 - A height such as the `top` or the `ground` of a post is one size and takes readings. A place (`at`, `path`, `outline`) and the `heights`
   of a brace are several numbers and take none yet: say in `notes` how well they are known.
 - Only `make check` uses `tol` yet: a [study](spec-studies.md) takes every size, place and height in the spec as exact.
+
+## Free keys
+
+A key that starts with `x-` is allowed in any element and in `house.yml`, for what the schema does not model (`x-supplier: ...`). It
+is not typed, only scanned for sealed words, so it is no place for a private fact. Any other undeclared key is an error. A key made of
+a sealed word (`code`, `key`, `address`, `pin`: the list is `sealed_fields` in `policy.toml`), in its singular or its plural, also as in
+`x-gateCode` or `x-code2`, is refused, free or declared: name the field for what it is (`lock_ref`, `faces`, `mount_height`, `at`). Keys
+are read in YAML only, so a TOML file in the folder of a house is refused.
+
+## Sealed kinds
+
+A kind with `sealed = true` exists only inside a sealed bundle: a plain file may not hold one, `make new` refuses it, and a plain
+element may not refer to one. A sealed element may refer to plain ones. Sealing is the owners' step: say what is needed and let
+them run `make unlock` and `make seal` ([owners-guide.md](owners-guide.md)).
+
+## A new house
+
+`make new-house ID=<label> [NAME="Plain words"]` writes `houses/<id>/` with a `house.yml` that has a fresh uuid, a `retired.yml`
+and an empty `spec/rooms.yml`: no data and no keys. Until the owners decide what of a real house may be plain
+([owner-decisions.md](owner-decisions.md) 1), `make check` refuses anything more in its plain files, whether git tracks them yet or
+not. The id is a working label, never an address. Besides `schema_version`, `id`
+and `uuid` a `house.yml` holds only a `name`, one to three words of letters, which may be left out, and [free keys](#free-keys).
+The owners then add the sealed bundles ([keys-runbook.md](keys-runbook.md)). The key commands (`seal`, `unlock`, `approve`, ...) call
+a house `UNIT=<id>`.
