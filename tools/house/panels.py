@@ -137,11 +137,16 @@ def _coming(item):
     return [s for s in ("new", "demolish") if s == item.get("status")]
 
 
+def _panel(eid, items):
+    """A panel by id, name and room, for who has yet to find it."""
+    return ", ".join([eid, *(items[eid][1][key] for key in ("name", "room") if items[eid][1].get(key))]) if eid else "an unknown panel"
+
+
 def _place(eid, items):
     kind, item, *_ = items[eid]
     if kind == "panels":
-        return f"an unknown breaker of {eid}"
-    about = [f"{_where(item)} of {item.get('panel') or 'an unknown panel'}" if kind == "circuits" else item.get("name"), *_coming(item),
+        return f"an unknown breaker of {_panel(eid, items)}"
+    about = [f"{_where(item)} of {_panel(item.get('panel'), items)}" if kind == "circuits" else item.get("name"), *_coming(item),
              TRACED["none"] if item.get("traced") == "none" else None]
     return f"{eid} ({', '.join(filter(None, about))})" if any(about) else eid
 

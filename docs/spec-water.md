@@ -91,6 +91,6 @@ runs out through: pipe-pan-drain (slope unknown), then dev-pan-pump (needs cir-0
 
 ```text
 $ make show ID=cir-07 HOUSE=example
-turn off at: cir-07 (slot 1 of pnl-main)
+turn off at: cir-07 (slot 1 of pnl-main, Main panel)
 without it nothing runs out of: dev-pan-pump, pipe-pan-drain
 ```
