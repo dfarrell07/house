@@ -145,14 +145,8 @@ def _gap(pieces, half):
 
 
 class _File:
-    def __init__(self, house, stays, new, gone, before):
-        self.house, self.stays, self.new, self.gone, self.before = house, stays, new, gone, before
-        self.elements, self.lines, self.seen, self.statuses = stays, [], {}, {}
-
-    def among(self, eid):
-        """The elements that one is in the house with, which the builders then read as `elements`: what goes, with the house as built."""
-        self.elements = self.before if eid in self.gone else self.stays
-        return self.elements
+    def __init__(self, house, marked):
+        self.house, self.marked, self.lines, self.seen, self.statuses = house, marked, [], {}, {}
 
     def add(self, entity, *values):
         text = f"{entity.upper()}{_value(values)}"
@@ -269,8 +263,8 @@ class _File:
             self.relate(f"{eid}#material", "IfcRelAssociatesMaterial", self.add("IfcMaterialLayerSet", found, None, None), [element])
 
     def status(self, kind, eid, element):
-        if eid in self.new or eid in self.gone:
-            self.statuses.setdefault((_STATUS_SETS.get(kind, _OWN_SET), "NEW" if eid in self.new else "DEMOLISH"), []).append(element)
+        if eid in self.marked:
+            self.statuses.setdefault((_STATUS_SETS.get(kind, _OWN_SET), self.marked[eid].upper()), []).append(element)
 
     def text(self, name):
         header = (f"FILE_DESCRIPTION(('ViewDefinition [DesignTransferView_V1.0]'),'2;1');\n"
@@ -343,10 +337,10 @@ def _solids(wall, pieces, half, high, cover):
                                                  for polygon, low, top in _flat(blocks)]
 
 
-def _wall(out, eid, wall, openings, storey):
+def _wall(out, eid, wall, openings, elements, storey):
     """The wall and what fills its openings. A wall without a path keeps its sizes and has no place."""
     at = shape = length = place = None
-    high, cover = units.size(wall, "height"), walls.cover(wall, out.elements)
+    high, cover = units.size(wall, "height"), walls.cover(wall, elements)
     if "path" in wall:
         pieces, half = walls.line(wall)
         frame, blocks = _Frame(pieces[1].a, pieces[1].u), _solids(wall, pieces, half, float(high), cover)
@@ -356,7 +350,7 @@ def _wall(out, eid, wall, openings, storey):
         shape = out.shape(eid, ("Axis", "Curve2D", [out.curve(frame, axis, closed=False)]), out.body(frame, blocks))
         place = at, frame, pieces, half
         length = geometry.wall_length(wall)
-    if walls.over(wall, out.elements) and not cover:  # it rises to a roof that is not measured yet
+    if walls.over(wall, elements) and not cover:  # it rises to a roof that is not measured yet
         high = None
     element = out.root(eid, "IfcWall", _name(eid, wall), None, None, at, shape, eid, None)
     out.quantities(eid, element, "Qto_WallBaseQuantities", [(name, "IfcQuantityLength", v) for name, v in (
@@ -375,10 +369,10 @@ def _below(rings, found, tops):
     return [(polygon, low, [top]) for piece, high in found for polygon, low, top in _flat(geometry.filled(piece, [0.0], [high]))]
 
 
-def _room(out, eid, room, storey):
+def _room(out, eid, room, elements, storey):
     """(the space, its placement). Without a height, or under a ceiling that is not measured, it is its outline on the floor."""
     at, shape, area, height = out.placement(storey), None, None, units.size(room, "height")
-    over = ceilings.of(eid, out.elements)
+    over = ceilings.of(eid, elements)
     if over and not ceilings.measured(room, over):
         height = None
     if "area" in room:
@@ -386,7 +380,7 @@ def _room(out, eid, room, storey):
     if "outline" in room:
         rings = geometry.room_rings(room)
         area = geometry.net_area(rings)
-        found = ceilings.heights(geometry.convex(rings), eid, out.elements) if ceilings.measured(room, over) else []
+        found = ceilings.heights(geometry.convex(rings), eid, elements) if ceilings.measured(room, over) else []
         rings = [[(float(x), float(y), 0.0) for x, y in ring] for ring in rings]
         tops = list(dict.fromkeys(high for _, high in found)) or [height or math.inf]
         shape = out.shape(eid, out.footprint(_PLAN, rings) if math.inf in tops else out.body(_PLAN, _below(rings, found, tops)))
@@ -394,7 +388,7 @@ def _room(out, eid, room, storey):
     space = out.root(eid, "IfcSpace", eid, None, None, at, shape, _name(eid, room), _Raw(".ELEMENT."), None, None)
     out.quantities(eid, space, "Qto_SpaceBaseQuantities", (
         ("Height", "IfcQuantityLength", height), ("NetFloorArea", "IfcQuantityArea", area),
-        ("NetVolume", "IfcQuantityVolume", ceilings.volume(eid, out.elements))))
+        ("NetVolume", "IfcQuantityVolume", ceilings.volume(eid, elements))))
     out.status("rooms", eid, space)
     return space, at
 
@@ -519,12 +513,11 @@ def _furnishing(out, eid, item, elements, floor):
 
 def render(house_dir, kinds, state=None):
     """The .ifc as bytes; `state` names the future state `house_dir` holds."""
-    house, stays, (new, gone) = query.meta(house_dir), query.plain_index(house_dir, kinds), query.changes(house_dir, kinds)
-    elements = dict(sorted({**gone, **stays}.items()))
-    out = _File(house["uuid"], stays, new, gone, getattr(house_dir, "before", {}))
+    house, shown = query.meta(house_dir), query.shown(house_dir, kinds)
+    elements, out = shown.elements, _File(house["uuid"], shown.status)
 
     def fits(oid, wid):
-        return oid not in gone or all(out.before[wid][1].get(key) == elements[wid][1].get(key) for key in ("path", "bulges", "thickness"))
+        return all(shown.among(oid)[wid][1].get(key) == elements[wid][1].get(key) for key in ("path", "bulges", "thickness"))
 
     project, ground = _project(out, house, state), out.placement(None)
     site = out.root("site", "IfcSite", "Site", None, None, ground, None, None, _Raw(".ELEMENT."), *[None] * 5)
@@ -536,21 +529,19 @@ def render(house_dir, kinds, state=None):
             high, spaces, holds = units.size(level, "elevation"), [], []
             floor = out.placement(base, z=high)
             for rid, room in query.of(elements, "rooms", level=lid):
-                out.among(rid)
-                space, at = _room(out, rid, room, floor)
+                space, at = _room(out, rid, room, shown.among(rid), floor)
                 spaces.append(space)
-                above = [_ceiling(out, eid, item, out.among(eid)[rid][1], at) for eid, item in query.of(elements, "ceilings", room=rid)]
+                above = [_ceiling(out, eid, item, shown.among(eid)[rid][1], at) for eid, item in query.of(elements, "ceilings", room=rid)]
                 out.relate(f"{rid}#covers", "IfcRelCoversSpaces", space, above)
                 out.relate(f"{rid}#holds", "IfcRelContainedInSpatialStructure", space, above + [
-                    _furnishing(out, eid, item, out.among(eid), at) for eid, item in query.of(elements, "furnishings", room=rid)])
+                    _furnishing(out, eid, item, shown.among(eid), at) for eid, item in query.of(elements, "furnishings", room=rid)])
             for wid, wall in query.of(elements, "walls", level=lid):
-                out.among(wid)
                 openings = [(oid, item) for oid, item in query.of(elements, "openings", wall=wid) if fits(oid, wid)]
-                holds += _wall(out, wid, wall, openings, floor)
-            holds += [_stair(out, sid, item, out.among(sid), floor) for sid, item in query.of(elements, "stairs", level=lid)]
+                holds += _wall(out, wid, wall, openings, shown.among(wid), floor)
+            holds += [_stair(out, sid, item, shown.among(sid), floor) for sid, item in query.of(elements, "stairs", level=lid)]
             holds += [_roof(out, rid, item, floor) for rid, item in query.of(elements, "roofs", level=lid)]
             holds += [_slab(out, sid, item, floor) for sid, item in query.of(elements, "slabs", level=lid)]
-            holds += [_support(out, sid, out.among(sid), floor)
+            holds += [_support(out, sid, shown.among(sid), floor)
                       for kind in supports.SIZES for sid, _ in query.of(elements, kind, level=lid)]
             storeys.append(out.root(lid, "IfcBuildingStorey", lid, None, None, floor, None, _name(lid, level), _Raw(".ELEMENT."), high))
             out.relate(f"{lid}#rooms", "IfcRelAggregates", storeys[-1], spaces)

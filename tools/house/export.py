@@ -42,15 +42,14 @@ def build(house_dir, kinds, state=None):
     """The export as a plain dict (`render` makes the text); `state` names the future state `house_dir` holds. The caller checks the
     spec first."""
     house = query.meta(house_dir)  # the loader `check` used, so a value reads the same in both
-    index, elements, derived = query.plain_index(house_dir, kinds), {}, {}
-    for eid, (kind, item, _) in index.items():
+    found, elements, derived = query.shown(house_dir, kinds), {}, {}
+    for eid, (kind, item, _) in found.after.items():
         elements.setdefault(kind, []).append(element(item, kinds[kind]))
-        if values := figures.of(eid, index):
+        if values := figures.of(eid, found.after):
             derived[eid] = {name: {"si": None if value is None else float(value), "unit": figures.UNIT[name]}
                             for name, value in values.items()}
-    new, gone = query.changes(house_dir, kinds)
-    # a future is marked, so it is never read as as-built
-    return _json_safe({**({"state": state, "new": list(new), "demolish": list(gone)} if state else {}),
+    marked = {status: [e for e in found.elements if found.status.get(e) == status] for status in ("new", "demolish")}
+    return _json_safe({**({"state": state, **marked} if state else {}),  # a future is marked, so it is never read as as-built
                        "export_version": SCHEMA_VERSION,
                        "house": {k: house.get(k) for k in ("id", "uuid", "name")},
                        "elements": elements,

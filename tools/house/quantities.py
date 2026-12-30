@@ -164,10 +164,10 @@ TABLES = {
 
 def render(house_dir, kinds, table):
     rows, header = TABLES[table]
-    after, (new, gone) = query.plain_index(house_dir, kinds), query.changes(house_dir, kinds)
-    place, found = header.index("status"), []
-    parts = ("", after, after.keys() - new.keys()), ("new", after, new), ("demolish", gone and house_dir.before, gone)
-    for status, elements, ids in parts:
+    shown, place, found = query.shown(house_dir, kinds), header.index("status"), []
+    for status in ("", "new", "demolish"):
+        ids = {e for e in shown.elements if shown.status.get(e, "") == status}
+        elements = shown.before if status == "demolish" else shown.after
         some = rows(elements, ids) if table == "materials" else (row for row in rows(elements) if row[0] in ids)
         found += [[*row[:place], status, *row[place:]] for row in some]
     out = io.StringIO()
