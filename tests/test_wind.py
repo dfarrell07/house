@@ -15,7 +15,7 @@ from tools.house import geometry, query, solve, spec, studies, study_file, study
 from tools.house.frame import less
 
 WAYS = {"as drawn": lambda x, y: (x, y), "mirrored": lambda x, y: (-x, y), "turned": lambda x, y: (-y, x),
-        "askew": lambda x, y: (0.8 * x - 0.6 * y, 0.6 * x + 0.8 * y)}
+        "askew": lambda x, y: (0.8 * x - 0.6 * y, 0.6 * x + 0.8 * y), "steep": lambda x, y: (round(0.6 * x - 0.8 * y, 6) + 0.0, round(0.8 * x + 0.6 * y, 6) + 0.0)}  # no 1e-16 for a 0
 ASKEW = math.degrees(math.atan2(0.6, 0.8))
 GABLE = "form: gable, low_side: 1, eaves: 3 m, pitch: {:g} deg"  # the ridge runs along x
 SHED = "form: shed, low_side: 4, eaves: 3 m, pitch: {:g} deg"  # rises along x
@@ -521,6 +521,15 @@ class Study(BoxCase):
                                ("askew", "36.87 deg, 80 deg", "a wind toward 80 deg: .* toward 36.87, 81.87, ")):
             with self.assertRaisesRegex(study_file.StudyError, why):
                 self.answer(self.house(way=way, load=row.replace("wind,", f"wind, toward: [{ways}],")))
+
+    def test_a_house_turned_a_little_takes_the_ways_it_names_itself(self):
+        """The ways of a house turned by 53.13 deg are those of 8.13 deg and the others 45 deg apart: all of them are asked for."""
+        row = "{kind: wind, toward: [%s], low: 40 m/s, high: 50 m/s, terrain: open, source: guess}"
+        for way, square in (("askew", 36.87), ("steep", 53.13)):
+            ways = wind.ways(square)
+            with self.subTest(way):
+                self.assertEqual(self.answer(self.house(way=way, load=row % ", ".join(f"{toward:g} deg" for toward in ways)))["cases"],
+                                 [f"wind toward {toward:g} deg" for toward in ways])
 
     def test_the_figures_of_each_case(self):
         """Side by side for the states; the largest of all cases is what the answer has for each state."""

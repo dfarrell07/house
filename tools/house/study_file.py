@@ -204,7 +204,7 @@ def levels(row):
 
 
 def directions(row):
-    return sorted({round(float(units.to_si(way)), 3) % 360 for way in row.get("toward", [])})
+    return sorted({round(float(units.to_si(way)) % 360, 3) % 360 for way in row.get("toward", [])})
 
 
 def case_names(row):
