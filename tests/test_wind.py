@@ -413,10 +413,10 @@ class Study(BoxCase):
         """As worked out by hand above, at each end of the three ranges; the box tips about the axis across the wind."""
         answer, found = self.reactions(self.house())
         found = found["as-built"]
-        self.assertEqual((answer["cases"], len(found), answer["runs"]["count"]), ([f"wind toward {way} deg" for way in range(0, 360, 45)], 9, 9))
+        self.assertEqual((answer["cases"], len(found), answer["runs"]["count"]), ([f"wind toward {way} deg" for way in range(0, 360, 45)], 15, 15))
         drag, both = 2 * (4 * 0.69 + 0.23), 18 * (BOX[0] - BOX[1])
         for (speed, sideways, lift), (force, turn) in found.items():
-            if speed != "best":
+            if "best" not in (speed, sideways, lift):
                 q = 0.613 * wind.exposure(5.5, "open") * {"low": 40, "high": 50}[speed] ** 2
                 walls = both * {"low": 0.85, "high": 1.0}[sideways]
                 with self.subTest(speed=speed, sideways=sideways, lift=lift):
@@ -442,7 +442,7 @@ class Study(BoxCase):
         ways = 18 * (BOX[0] - BOX[1]), 24 * (square(5.5, 6.2)[0] - square(5.5, 6.2)[1])
         drags = [2 * (4 * 0.69 + 0.1 * long) for long in (2.3, math.hypot(4, 2.3))]
         for (speed, sideways, lift), (force, turn) in found["as-built"].items():
-            if speed != "best":
+            if "best" not in (speed, sideways, lift):
                 q = 0.613 * wind.exposure(5.5, "open") * {"low": 40, "high": 50}[speed] ** 2
                 (x, tips), (y, rolls) = ((0.75 * (wall + drag), 0.75 * (wall * 4 + drag * 1.15)) for wall, drag in zip(
                     (way * {"low": 0.85, "high": 1.0}[sideways] for way in ways), drags, strict=True))
@@ -497,8 +497,8 @@ class Study(BoxCase):
         for (force, turn), wide in zip(others, (0.1, 0.02), strict=True):  # seen from the side, where it is 4.61 m long; the middle of it is 1.15 m up
             self.assertAlmostEqual((force[0] - plain[0][0]) / q, 2 * wide * math.hypot(4, 2.3), 3)
             self.assertAlmostEqual((turn[1] - plain[1][1]) / q, 2 * wide * math.hypot(4, 2.3) * 1.15, 3)
-        (orders,) = (row["orders"] for row in answer["ranking"] if row["figure"] == "largest sum of the loads sideways")
-        self.assertEqual(orders[0]["order"], "as-built = rod < braced")  # on the long sides the wind is the most
+        (order,) = (row["order"] for row in answer["ranking"] if row["figure"] == "largest sum of the loads sideways")
+        self.assertEqual(order, "as-built, rod < braced")  # on the long sides the wind is the most
 
     def test_braces_that_buckle_and_stiff_floors_are_named(self):
         """Both braces are 0.1 x 0.05 m of 8 GPa, bend about the 0.05 m, and are free for sqrt(4^2 + 2.3^2) m; the rod can only pull."""
