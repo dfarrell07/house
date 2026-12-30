@@ -44,16 +44,13 @@ another is held against the house as built too, so what its base adds and it rem
 
 - The checks run on what the state leaves. What goes is no longer there: what replaces it may take its place, and nothing that
   stays may still name it. So a wall goes with its openings, each a `remove` of its own; `make check` lists them.
-- `make plan` and `make dxf` with `STATE=id` draw what is new and, as it was, what goes, each [marked](outputs.md#floor-plans). An
-  opening that goes is drawn in its wall as built, also when the state moves that wall. What a `set` resizes, moves or gives
-  another form is drawn as it will be, and as new; a new name, new layers or another room marks nothing. To show the old one as
-  going too, remove it and add the new one under another id.
-- The tables, the 3D model and the building model say `new` and `demolish` in the same way ([outputs.md](outputs.md)), with what goes
-  as it was. What a `set` changes is there and stays in them.
+- The drawings, models and tables of a state say what is `new` and, as it was, what goes ([outputs.md](outputs.md)). A drawing shows
+  what a `set` resizes, moves or gives another form as it will be, and as new; a new name, new layers or another room marks nothing. To
+  show the old one as going too, remove it and add the new one under another id.
 
-To look at one element of a state, with what refers to it and its figures there:
-`.venv/bin/python -m tools.house show --house example --state kitchen-reno dev-dishwasher`. `refs` and `list` take `--state` too
-(`make show`, `make refs` and `make list` do not pass one on yet: they answer for the house as built).
+To look at one element of a state, with what refers to it and its figures there: `.venv/bin/python -m tools.house show --house example
+--state kitchen-reno dev-dishwasher`. `refs` and `list` take `--state` too (`make show`, `make refs` and `make list` do not pass one on yet:
+they answer for the house as built).
 
 `make state-diff STATE=id` lists the ids added, changed and removed compared with as-built, then what else to look at: one
 `touched` line per unchanged element that is directly tied to a listed one, with the reference that ties them.
