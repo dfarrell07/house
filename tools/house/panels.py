@@ -7,7 +7,7 @@ in `show`."""
 from collections import Counter, defaultdict
 from itertools import groupby
 
-from . import phase
+from . import phase, units
 from .links import reach, turned
 
 FED = {"devices": "circuit", "circuits": "panel", "panels": "fed_from"}  # kind -> the field that names what feeds it
@@ -91,7 +91,8 @@ def lines(eid, items):
     on = _feeds(items, up)
     for n, (breaker, root) in enumerate([*_breakers(eid, items, up)] or [(NOWHERE[kind], eid)]):
         out += [f"{'or further up' if n else 'turn off at'}: {breaker}", *_still_live(root, items, up, on, neutrals)]
-    return out + (_directory(eid, items, on, neutrals) if kind == "panels" else [])
+    out += _directory(eid, items, on, neutrals) if kind == "panels" else []
+    return out + (_one_leg(eid, items, neutrals) if kind in WIRED else [])
 
 
 def _breakers(eid, items, up):
@@ -155,6 +156,32 @@ def _neutrals(items):
 def _sharing(eid, items, neutrals):
     """The circuits on the neutral of one, that are there when it is."""
     return [e for e in sorted(reach(neutrals, eid)[1:]) if _together(eid, e, items)]
+
+
+def _one_leg(eid, items, neutrals):
+    """What is likely on one of the two legs of a US split-phase panel and should be on both: of a circuit, or of all in a panel."""
+    pid = eid if items[eid][0] == "panels" else items[eid][1].get("panel")
+    here = {e: item for e, (kind, item, *_) in sorted(items.items())
+            if kind == "circuits" and item.get("panel") == pid and item.get("slots")}
+    volts = {e: units.size(item, "voltage", "voltage") for e, item in here.items()}
+    if not pid or units.size(items[pid][1], "voltage", "voltage") != 240 or 120 not in volts.values():
+        return []
+    slots = {e: [n for n, _ in _halves(*item["slots"])] for e, item in here.items()}
+    # legs alternate from row to row; breakers of 240 V tell whether 2 is beside 1, as in most panels, or under it
+    apart = {e: max(slots[e]) - min(slots[e]) for e in here if volts[e] == 240}
+    beside = [e for e in apart if apart[e] == 1 and 2 not in apart.values()]
+    legs = {e: {(n if len(beside) > 1 else (n + 1) // 2) % 2 for n in slots[e]} for e in here}
+    one, odd = [e for e in here if len(legs[e]) == 1], beside if len(beside) == 1 else []  # such a panel, or a mistake
+    out = [f"{_where(here[e])} of {e} are likely {'on one leg, which gives no 240 V' if e in one else 'on opposite sides'}"
+           f"{', unless the panel is numbered down each side' if e in odd else ''}: check the numbers"
+           for e in apart if e in (*one, *odd) and eid in (e, pid) and len(here[e]["slots"]) == 2]
+    if odd:
+        return out
+    why = "are likely on one leg, so that wire carries the current of both, and no breaker guards it: ask an electrician"
+    for e in (e for e in one if volts[e] == 120 and eid in (e, pid)):
+        out += [f"{e} and {other} share a neutral and {why}" for other in _sharing(e, items, neutrals)
+                if other in one and volts[other] == 120 and legs[other] == legs[e] and (eid == e or e < other)]
+    return out
 
 
 def _directory(pid, items, on, neutrals):
