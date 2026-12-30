@@ -94,6 +94,18 @@ class Loading(StudyCase):
                 turns = [(cross(model.at[name], six[:3]), six[3:]) for name, six in loads.nodes.items()]
                 self.close([sum(a[k] + b[k] for a, b in turns) for k in range(3)], cross(middle, force), 1e-3)
 
+    def test_a_wall_on_one_beam_under_a_stiff_floor_tips_on_all_its_places(self):
+        """Linked to the beam under it or to the floor, it bends the piles alike; on the places of its beam alone it would twist that beam."""
+        bends = []
+        for on in ("slab-t", "beam-s"):
+            self.doCleanups(), self.setUp()
+            self.tower("3 m", load="{kind: push, on: wall-t, toward: [90 deg], low: 10 kN, high: 10 kN, source: guess}")
+            walls = self.house / "spec" / "walls-more.yml"
+            walls.write_text(walls.read_text().replace("[[22 m, 1 m], [22 m, 5 m]]", "[[20 m, 1 m], [24 m, 1 m]]").replace("on: [slab-t]", f"on: [{on}]"))
+            answer = self.answer()
+            bends.append(next(row["best"] for row in answer["states"]["as-built"]["figures"] if row["figure"] == "largest bending stress in a pile"))
+        self.assertAlmostEqual(bends[1] / bends[0], 1, delta=0.05)
+
     def test_a_push_needs_a_height(self):
         self.edit("slabs.yml", "    thickness: 28 mm\n", "")
         for state in self.answer()["states"].values():
