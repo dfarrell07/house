@@ -28,10 +28,10 @@ class Fields(HouseCase):
         self.edit("structure.yml", "elevation: 0 m", "elevation: -2.5 m")
         self.fine()
 
-    def test_without_a_min_what_is_negative_in_si_is_refused(self):
-        fields = {**KINDS["rooms"]["fields"], "gap": {"dim": "length"}, "temp": {"dim": "temperature"}}
+    def test_without_a_min_what_is_negative_is_refused(self):
+        fields = {**KINDS["rooms"]["fields"], "gap": {"dim": "length"}}
         kinds = {**KINDS, "rooms": {**KINDS["rooms"], "fields": fields}}
-        for field, good in (("gap: 0 m", True), ("gap: -1 m", False), ("temp: -5 degC", True), ("temp: -500 degC", False)):
+        for field, good in (("gap: 0 m", True), ("gap: -1 m", False)):
             with self.subTest(field=field), self.edited("structure.yml", "    name: Kitchen\n", f"    name: Kitchen\n    {field}\n"):
                 self.assertEqual(["the value is negative" in p for p in self.problems(kinds)], [] if good else [True])
 

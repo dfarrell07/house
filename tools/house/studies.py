@@ -43,7 +43,6 @@ STRIPS, STEPS = 1000, 12  # a load is laid out in this many strips along the bea
 NEAREST = 5_000_000  # but looks at no more than about this many beams in all, a second or two
 TURNS = 1e-4  # m2: what a place takes of a moment as a turn, next to what it takes as a force
 AGREE = 1e-3  # how far the second program may differ
-SI = {"pressure": "Pa", "force": "N", "stiffness": "N/m", "length": "m", "density": "kg/m3", "speed": "m/s"}
 G = 9.80665  # N/kg
 UNNAMED_M = 0.005  # layers, each rounded by its maker, may add up to this much less than what they make
 
@@ -853,9 +852,9 @@ def _listed(doc, given, used):
     """The numbers of a study as they were used, in SI."""
     out = {"assumptions": [], "loads": []}
     for label, row in _labels(doc):
-        unit = units.UNITS[units.parse(row["low"])[1]][0]
+        dim = units.parse(row["low"])[2]
         out["loads" if "kind" in row else "assumptions"].append({
-            "of": label, "unit": SI[unit], **{end: _short(v, 6) for end, v in given[label].items()}, "source": row["source"],
+            "of": label, "unit": units.DIMENSIONS[dim], **{end: _short(v, 6) for end, v in given[label].items()}, "source": row["source"],
             **({"toward": _directions(row)} if "toward" in row else {}), **({"case": _named(row)} if "case" in row else {}),
             **({"terrain": row["terrain"]} if "terrain" in row else {}),
             **({} if label in used else {"used": False})})

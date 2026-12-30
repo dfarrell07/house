@@ -434,7 +434,7 @@ def _reading(mid, item, f, elements, err, kinds):
     except units.UnitError as e:
         return err(f, item, "value", f"{mid}: {e}")
     try:
-        tol = units.delta_si(item["tol"], fs["dim"])
+        tol = units.to_si(item["tol"], fs["dim"])
     except units.UnitError as e:
         return err(f, item, "tol", f"{mid}: {e}")
     if tol < 0:
