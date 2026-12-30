@@ -37,8 +37,23 @@ class Screening(Repo):
 
     def test_a_phrase_is_found_as_an_address_or_a_link_writes_it(self):
         for word in (WORD, "Zyxwood, Lane", "zyxwood/lane"):
-            for text in ("Zyxwood, Lane", "?q=12+Zyxwood+Lane", "/12%20Zyxwood%20Lane", "zyxwood / lane"):
+            for text in ("Zyxwood, Lane", "?q=12+Zyxwood+Lane", "/12%20Zyxwood%20Lane", "zyxwood / lane", "?q=Zyxwood%2C+Lane", "Zyxwood (Lane)",
+                         "Zyxwood \u2013 Lane", "**Zyxwood** Lane", "Zyxwood&nbsp;Lane", "Zyxwood&#160;Lane", 'Zyxwood: "Lane"', "Zyxwood; Lane",
+                         "Zyxwood\u00a0Lane", "Zyxwood\\nLane", "| Zyxwood | Lane |", "Zyx\u00adwood Lane", "// Zyxwood\n// Lane"):
                 self.assertEqual(words.hits(text, words.patterns([word])), [1], (word, text))
+
+    def test_a_name_is_found_with_and_without_its_accents(self):
+        for one, other in (("Zyxw\u00f3d", "Zyxwod"), ("Zyx\u0142a", "Zyxla"), ("Zyxstra\u00dfe", "ZYXSTRASSE"), ("Z'Yxwood", "Z\u2019Yxwood")):
+            for listed, text in ((one, other), (other, one)):
+                self.assertEqual(words.hits(f"\nat {text}.", words.patterns([listed])), [2], (listed, text))
+        self.assertEqual(words.mask("docs/\u00e9t\u00e9.md", words.patterns([WORD])), "docs/\u00e9t\u00e9.md")  # what holds no word is shown as it is
+
+    def test_a_number_written_onto_a_word_does_not_hide_it_and_a_hash_does_not_hold_one(self):
+        pats = words.patterns(["Abe", WORD])
+        for text, there in (("rm-abe2", True), ("abe_12.yml", True), ("12abe", True), ("at 12zyxwood-lane4", True), ("ABE2026", True),
+                            ("abe25519", False), ("sha256:abe4f00d", False), ("c4104abe", False), ("abel2", False), ("2label", False)):
+            self.assertEqual(words.hits(text, pats), [1] if there else [], text)
+        self.assertEqual(words.mask("docs/rm-abe2.md", pats), "docs/rm-***.md")
 
     def test_any_one_of_the_words_is_enough(self):
         self.commit("a.md", f"at {WORD}\nwith Quennell\n")
