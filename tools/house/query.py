@@ -1,4 +1,4 @@
-"""Read and scaffold commands for agents: `show ID`, `refs ID`, `list [KIND]`, `new KIND ID`.
+"""Read and scaffold commands: `show ID`, `refs ID`, `list [KIND]`, `new KIND ID`.
 
 They read the plain spec of one house with the same loader the validator uses; they never write except `new`, which appends
 a stub whose required fields hold `TODO`, so it fails `check` until every placeholder is filled in.
@@ -121,7 +121,7 @@ def show(house_dir, kinds, eid):
         raise QueryError(f"no element {eid!r}")
     kind, item, f = idx[eid]
     sound, refused = _sound(idx, kinds)
-    out = [f"# {f}:{item.line} ({kind})", yaml.safe_dump(plain(item), sort_keys=False).rstrip()]
+    out = [f"# {spec.at(f, item)} ({kind})", yaml.safe_dump(plain(item), sort_keys=False).rstrip()]
     pointing = refs(house_dir, kinds, eid)
     out.append("referenced by: " + (", ".join(f"{o}.{w}" for o, w in pointing) if pointing else "nothing"))
     answers = {lines: {*about, *more} for lines, about, *more in ANSWERS if kind in about}
