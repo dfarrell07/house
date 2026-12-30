@@ -30,6 +30,12 @@ class Blowing(NamedTuple):
     ways: list  # all that a wind of the study goes
 
 
+class _StiffFloor(NamedTuple):
+    id: str
+    places: list  # the nodes that it holds together
+    beams: set  # that carry it, by way of other beams too
+
+
 class _Line:
     """One post or one beam of a row in the model: its bars in order, and where it rests; a post takes its load at its top."""
 
@@ -184,7 +190,7 @@ class State:
         self.why += [f"the study gives no {label}" for label in sorted(self.needs - given.keys())]
         self.why += [f"{eid}: how high it is, which a push needs, is not known"
                      for eid in sorted({row["on"] for row in doc["loads"] if row["kind"] == "push"}) if None in covers[eid][1:]]
-        self.bars, self.rods, self.lacks, self.blown, self.under = 0, {}, {}, {}, []
+        self.bars, self.rods, self.lacks, self.blown = 0, {}, {}, {}
         if not self.why:
             try:
                 model = self.model(given, {})
@@ -315,16 +321,14 @@ class State:
                     + sum(share * model.at[node][k] for node, share in tops.items()) for k in range(3)]
             middle = *geometry.middle(rings), sum(heights) / 2
             # a wall on one beam under a stiff floor tips on the places of that floor: on its own, all in one line, it would twist the beam
-            wide = [held for (_, held), under in zip(self.floors, self.under, strict=False) if under & {one.bars[0].of for one in lines}]
+            wide = [floor.places for floor in self.floors if floor.beams & {one.bars[0].of for one in lines}]
             places = {n for one in lines for n in one.rests}.union(*wide)
             self.push[what] = nodes, (less(middle, pushed), less(middle, sunk)), {n: model.at[n] for n in sorted(places)}
 
     def _stiff(self, eid, model):
-        """A floor with the places that it holds together; `under` gets the beams that carry it, by way of other beams too."""
         beams, lines = {m["of"] for m in self.frame["members"] if m["kind"] == "beam"}, self._carriers(eid, model)
         on = {of: [x["to"] for x in self.frame["joints"] if x["of"] == of and x["to"] in beams] for of in beams}
-        self.under.append({to for one in lines for to in reach(on, one.bars[0].of)})
-        return eid, sorted({n for one in lines for n in one.rests})
+        return _StiffFloor(eid, sorted({n for one in lines for n in one.rests}), {to for one in lines for to in reach(on, one.bars[0].of)})
 
     def steady(self, given, run):
         """Refuse a state that nothing holds, and name the floors that would hold it if the study took them as stiff."""
@@ -332,7 +336,7 @@ class State:
         try:
             solve.steady(model, solve.OWN)
         except solve.Unsolved as e:
-            parts, taken = {bar.of for bar in model.bars}, {eid for eid, _ in self.floors}
+            parts, taken = {bar.of for bar in model.bars}, {floor.id for floor in self.floors}
             on = {p["element"]: p["on"] for p in self.frame["load_paths"]}
             loose = [p["element"] for p in self.frame["load_paths"]
                      if p["form"] == "floor" and p["element"] not in taken and not parts.isdisjoint(reach(on, p["element"]))]
@@ -347,8 +351,8 @@ class State:
         """The model with the numbers of a run; a range that is not in `run` has one number only."""
         now = {label: given[label][run.get(label, "best")] for label in self.needs}
         by = {label.split(" of ", 1)[1]: v for label, v in now.items() if label.startswith("stiffness of ")}
-        return solve.assemble(self.frame, by, now.get("joint_stiffness", 0.0), now.get("fixed_depth", 0.0), [*self.floors, *more],
-                              now.get("scour", 0.0))
+        floors = [(floor.id, floor.places) for floor in (*self.floors, *more)]
+        return solve.assemble(self.frame, by, now.get("joint_stiffness", 0.0), now.get("fixed_depth", 0.0), floors, now.get("scour", 0.0))
 
     def loads(self, doc, given, run, toward, case=None, weight=({}, {}), model=None):
         """The loads of a run that act in a case, with the pushes, winds and water that go `toward` this direction in degrees."""
