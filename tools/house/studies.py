@@ -60,10 +60,10 @@ WEIGHED = ("the weight of a post, a beam or a brace lies along it, of a pile dow
 SWAYS = 2  # times its length: what a post buckles over that is held at its foot and free to sway at its top
 SWAYING = ", taken as free to sway at its top: where braces or a stiff floor hold that both ways it carries four to eight times as much"
 SLENDER = (": if it is bolted to the other of a cross where they meet, tie the two there; else try braces that slender as `pulls_only`")
-UNBLOWN = ("a wind along a diagonal of the house, which can bend square posts about a third more than those tried, and what a wind does "
+UNBLOWN = ("a wind along a diagonal of the house, which can bend square posts up to half more than those tried, and what a wind does "
            "across its way",
-           "the edges and corners of walls, roofs and floors, where a wind sucks hardest; open decks, eaves, stairs, beams and joists; and "
-           "gusts that shake the house")
+           "the edges and corners of walls, roofs and floors, where a wind sucks hardest; open decks, eaves, stairs, beams and joists; the "
+           "pressure inside the house, which lifts the roof as much as it presses on the floor; and gusts that shake the house")
 UNTWISTED = "what a wind does across its way, and the twist of one that blows harder on one half of the house than on the other"
 CORNERED = ("a wind along a diagonal is that of the two ways beside it at once, each with 0.75 of its force sideways, as the US standard "
             "ASCE 7 takes it, and with all that the one of them that lifts the house more does up and down")
@@ -75,8 +75,10 @@ BLOWN = ("the wind has one pressure for the whole house and a coefficient for ea
 UNWADED = ("water on walls below the floor, such as those of a store under the house, and on the beams and the floor: a state in which it "
            "reaches these two gets no figures",
            "what floats in the water, such as a log that hits a pile or a brace, or what catches on the braces and dams the water up",
-           "the blow of a wave that breaks on a brace, which gets the current alone, and the lift of water under what is in it",
+           "the blow of a wave that breaks on a brace, which gets the current alone",
+           "the lift of water under what is in it",
            "soil that yields or turns liquid, sand that goes from the whole beach, and a footing that is washed out")
+CALM = "waves, for the study has none (`waves: none`)"
 WADED = ("water has one level and one speed for all posts and braces (docs/study-methods.md, Water around the piles): water_speed goes "
          "from the least to the most for its depth, and none stands in the lee of another",
          "a breaking wave hits all posts at once, at the height of the still water, in place of the current, which pushes on the braces up "
@@ -129,7 +131,8 @@ def _warnings(doc, held, results):
                        "and with it may be the worst: give the water these ways too")
     for eid, high in dict.fromkeys((state.clear["lowest"], state.clear["above_the_water"]) for state in held.values() if state.clear):
         if 0 < high < CLOSE_M:
-            out.append(f"{eid} is only {high:.2f} m above the deepest water and its waves, and the US code for houses asks for "
+            waves = " and its waves" * any(row.get("waves") == "breaking" for row in doc["loads"])
+            out.append(f"{eid} is only {high:.2f} m above the deepest water{waves}, and the US code for houses asks for "
                        f"{CLOSE_M} m: a little more water than assumed hits the house itself")
     for s, found in results.items():
         for figure in (SIDEWAYS, SAG):
@@ -162,11 +165,12 @@ def _said(doc, cornered):
     left = [line.replace(", its suction and uplift", "") if "up" in kinds else line for line in NOT_COVERED]
     if "wind" in kinds:
         left[2:3] = UNTWISTED if cornered else UNBLOWN[0], UNBLOWN[1]
+    breaks = any(row.get("waves") == "breaking" for row in doc["loads"])
     if "water" in kinds:
-        left[:2] = UNWADED
+        left[:2] = UNWADED if breaks else (*UNWADED[:2], CALM, *UNWADED[3:])
     if "weight" in kinds:
         left[-1] = UNWEIGHED
-    more = ("weight", [WEIGHED]), ("wind", (*BLOWN, *[CORNERED] * cornered)), ("water", WADED)
+    more = ("weight", [WEIGHED]), ("wind", (*BLOWN, *[CORNERED] * cornered)), ("water", WADED if breaks else WADED[::2])
     return left, [*METHOD, *(line for kind, lines in more if kind in kinds for line in lines)]
 
 
