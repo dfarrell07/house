@@ -234,6 +234,14 @@ class Study(BoxCase):
                                  "material: pine}\nbraces:\n")
         self.assertEqual(studies.build(house, KINDS, SEALED, "flood")["above_the_water"]["as-built"]["lowest"], "slab-1")
 
+    def test_a_floor_that_crosses_the_ground_is_in_the_water(self):
+        """The floor is from 0.2 m under the ground to 0.0 m, 0.1 m above it, and is a floor on the ground in none of them."""
+        house = self.house(WATER.format("0.1 m", "none"))
+        edit(house, "ground: -2.5 m", "ground: -0.1 m, base: -4 m")
+        state = studies.build(house, KINDS, SEALED, "flood")["states"]["as-built"]
+        self.assertIsNone(state["figures"])
+        self.assertIn("slab-1 is only 0.00 m above it", state["no_figures_because"][0])
+
     def test_a_beam_that_crosses_the_ground_is_in_the_water(self):
         """One from 0.1 m below the ground to 0.2 m above it is hit by the least water; one that ends at the ground is not."""
         for top, said in (("-2.3 m", "beam-g is only 0.00 m above it: it hits the house itself"), ("-2.5 m", None)):
