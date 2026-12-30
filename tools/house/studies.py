@@ -118,7 +118,7 @@ def _warnings(doc, held, results):
     out, rest = [], "without a `case`: " if any("case" in row for row in doc["loads"]) else ""
     for name, rows in study_file.together(doc).items():
         kinds = {row["kind"] for row in rows}
-        if "weight" not in kinds and (kinds & {"up", "wind", "water"} or rest and "down" not in kinds):
+        if "weight" not in kinds and (kinds & {"up", "wind", "water"} or "down" not in kinds):
             out.append(f"{f'{name}: ' if name else rest}the weight of the house (`kind: weight`) is not in it, so the pulls it gives are "
                        "too large, unless a load down stands for it")
         blows, flows = ({way for row in rows if row["kind"] == kind for way in study_file.directions(row)} for kind in study_file.OWN)
