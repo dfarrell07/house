@@ -22,7 +22,7 @@ FIRM = 1e11, 1e10  # N/m and N m/rad of what does not give: a hundred times a th
 TWIST = 16  # wood is about this much softer in shear than along the grain
 SLACK = 1e-8  # what is left of the resistance of a rod that is pushed, along its length; it stays as stiff as it was against bending
 FAR_M = 0.5  # a frame that moves farther has nothing that holds it, or is past what sums on small movements can say
-AWAY = f"it would move more than {FAR_M} m, so nothing in the model holds it that way, or far too little"
+AWAY = "it would move more than {} m, so nothing in the model holds it that way, or far too little"
 PUSH_N = 10.0  # on every node, to see whether anything holds the frame
 SOFT = 1.0  # N/m at every node then: next to nothing, but what nothing else holds runs away against it instead of having no solution
 ROUNDS = 30
@@ -440,7 +440,7 @@ def settled(model, loads, solver, far=FAR_M):
         pushed = frozenset(bar.name for bar in now.bars if bar.pulls_only and forces[bar.name][6] < -1e-9 * grip(bar))  # no rounding
         if pushed == slack:  # only now does it say how far it moves: on the way there a rod that has to pull may still be slack
             if not all(abs(v) <= far for six in moved.values() for v in six[:3]):  # nan is not either
-                raise Unsolved(AWAY)
+                raise Unsolved(AWAY.format(far))
             return now, moved, forces
         slack = pushed
     raise Unsolved("its rods go slack and tight in turn, and no state of rest was found")
@@ -475,7 +475,7 @@ def steady(model, solver):
             raise Unsolved(f"under a small {what}: {e}") from None
         far[what] = float(f"{max(once, twice):.3g}")  # of two alike the first
     if far[worst := max(far, key=far.get)] > FAR_M:
-        raise Unsolved(f"under a small {worst}: {AWAY}")
+        raise Unsolved(f"under a small {worst}: {AWAY.format(FAR_M)}")
 
 
 def bend(bar, at, force, spread=(0.0, 0.0, 0.0)):

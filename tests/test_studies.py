@@ -712,6 +712,25 @@ class Answer(StudyCase):
                 self.assertIsNone(state["figures"])
                 self.assertRegex(state["no_figures_because"][0], "under a small push toward .* deg: .*nothing in the model holds it")
 
+    def test_a_state_that_its_loads_move_far_keeps_its_figures_and_is_named(self):
+        """Else one run too many at the high end of the loads takes a state, and most often the house as it is, out of the comparison."""
+        push = "{{kind: push, on: slab-t, toward: [0 deg], low: 10 kN, high: {} kN, source: guess}}"
+        self.tower(load=push.format(20))
+        self.assertNotIn("moves up to", json.dumps(self.answer()))
+        self.doCleanups(), self.setUp()
+        self.tower(load=push.format(800))
+        answer = self.answer()
+        row = self.figures(answer, "as-built")["largest sideways movement"]
+        self.assertGreater(row["high"], 500)
+        runs = answer["runs"]["count"]
+        self.assertTrue([text for text in answer["warnings"] if re.match(
+            rf"as-built: {row['element']} moves up to 0\.\d+ m, and more than 0\.5 m in \d of {runs} runs: take that as far too much", text)])
+        self.doCleanups(), self.setUp()
+        self.tower(load=push.format(20000))
+        state = self.answer()["states"]["as-built"]
+        self.assertIsNone(state["figures"])
+        self.assertRegex(state["no_figures_because"][0], "^under push toward 0 deg.*: it would move more than 5 m, so nothing")
+
     def test_two_loads_of_a_kind_on_one_element(self):
         """What always lies there and what comes and goes, and a push of another size for another direction."""
         load = "{{name: {}, kind: down, on: slab-t, low: {}, high: {}, source: guess}}"

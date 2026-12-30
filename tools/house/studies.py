@@ -46,6 +46,7 @@ STRIPS, STEPS = 1000, 12  # a load is laid out in this many strips along the bea
 NEAREST = 5_000_000  # but looks at no more than about this many beams in all, a second or two
 TURNS = 1e-4  # m2: what a place takes of a moment as a turn, next to what it takes as a force
 AGREE = 1e-3  # how far the second program may differ
+LOST_M = 5  # a state that a load moves farther than this gets no figures; from solve.FAR_M on `warnings` names it
 CLOSE_M = 0.3  # a foot above the crests is what the International Residential Code, R322.3.2, asks of the lowest beam
 UNNAMED_M = 0.005  # layers, each rounded by its maker, may add up to this much less than what they make
 
@@ -694,6 +695,11 @@ def _warnings(doc, held, results):
             out.append(f"{eid} is only {high:.2f} m above the deepest water and its waves, and the US code for houses asks for "
                        f"{CLOSE_M} m: a little more water than assumed hits the house itself")
     for s, found in results.items():
+        for figure in (SIDEWAYS, SAG):
+            if far := sum(run[figure][0] > solve.FAR_M for run in found):
+                row = _row(figure, [run[figure] for run in found])
+                out.append(f"{s}: {row['element']} moves up to {row['high'] / 1e3:.2g} m, and more than {solve.FAR_M} m in {far} of "
+                           f"{len(found)} runs: take that as far too much, not as a number, for these sums hold for small movements only")
         for kind, figure in BUCKLING.items():
             if figure in found[0] and (row := _row(figure, [run[figure] for run in found]))["high"] > 1:
                 out.append(f"{s}: {row['element']} is pushed with up to {row['high']:.2g} times what buckles it, and the figures of this "
@@ -873,13 +879,13 @@ def _solve(state, doc, given, run):
     for case, (name, toward) in _cases(doc).items():
         loads = state.loads(doc, given, run, toward, name, weight, model)
         try:
-            out[case] = found = solve.settled(model, loads, solve.OWN, math.inf if loads.water else solve.FAR_M), loads
+            out[case] = found = solve.settled(model, loads, solve.OWN, math.inf if loads.water else LOST_M), loads
             # a brace that water bends as far as this is what the study is to show; without one of the others nothing stands
             stands = {node for bar in model.bars if loads.water and bar.kind != "brace" for node in (bar.a, bar.b)}
-            if not all(abs(v) <= solve.FAR_M for node in stands for v in found[0][1][node][:3]):
-                raise solve.Unsolved(solve.AWAY)
+            if not all(abs(v) <= LOST_M for node in stands for v in found[0][1][node][:3]):
+                raise solve.Unsolved(solve.AWAY.format(LOST_M))
         except solve.Unsolved as e:
-            ends = ", ".join(f"{label} at {end}" for label, end in run.items())
+            ends = ", ".join(f"{label} at {end}" for label, end in run.items() if end != "best")
             raise solve.Unsolved(f"under {case}{f' with {ends}' if ends else ''}: {e}") from None
     return out, sum(nodes.values()) + sum(bars.get(bar.name, 0.0) * math.dist(model.at[bar.a], model.at[bar.b]) for bar in model.bars)
 
