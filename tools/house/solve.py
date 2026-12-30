@@ -27,6 +27,7 @@ FAR_M = 0.5  # a frame that moves farther has nothing that holds it, or is past 
 AWAY = "{} would move more than {} m, so nothing in the model holds it that way, or far too little"
 PUSH_N = 10.0  # on every node, to see whether anything holds the frame
 SOFT = 1.0  # N/m at every node then: next to nothing, but what nothing else holds runs away against it instead of having no solution
+NOISE = 1e-9, 1e-3  # m (or radians) and N (or N m): less than this is what floats make of nothing
 ROUNDS = 30
 BARS = 20_000
 OPENSEES = "3.8.0.0"
@@ -520,9 +521,10 @@ def bend(bar, at, force, spread=(0.0, 0.0, 0.0)):
 
 
 def apart(one, two):
-    """The largest difference between two solutions, (movements, forces) each, as a share of the largest movement, turn, force or moment."""
+    """The largest difference between two solutions, (movements, forces) each, as a share of the largest movement, turn, force or moment, or
+    of `NOISE` where that is larger, as where a load goes straight into a support and no bar carries anything."""
     out = []
-    for first, second in zip(one, two, strict=True):
+    for first, second, noise in zip(one, two, NOISE, strict=True):
         kinds = [[], []]  # the first three of six are along the axes, the others about them
         for name, row in first.items():
             for n, pair in enumerate(zip(row, second[name], strict=True)):
@@ -531,5 +533,5 @@ def apart(one, two):
             return math.inf
         sizes = [max(abs(p) for p, _ in pairs) for pairs in kinds]
         for size, pairs in zip(sizes, kinds, strict=True):  # moments that are next to nothing beside the forces are noise
-            out.append(max(abs(p - q) for p, q in pairs) / (max(size, 1e-3 * max(sizes)) or 1.0))
+            out.append(max(abs(p - q) for p, q in pairs) / max(size, 1e-3 * max(sizes), noise))
     return max(out)
