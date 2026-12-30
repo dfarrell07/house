@@ -9,7 +9,7 @@ import math
 from itertools import pairwise
 from operator import mul
 
-from . import geometry, phase, query, supports, units
+from . import geometry, query, supports, units
 
 SCHEMA_VERSION = 1
 KIND = {"posts": "post", "beams": "beam", "braces": "brace"}
@@ -169,10 +169,8 @@ def _doubts(eid, own, elements):
 
 def build(house_dir, kinds, state=None):
     """The frame as a plain dict (`render` makes the text); `state` names the future state `house_dir` holds. The caller checks the spec
-    first; a link to what is to be demolished is one that is missing."""
-    house, every = query.meta(house_dir), query.plain_index(house_dir, kinds)
-    gone = {eid for eid, (kind, item, _) in every.items() if kind in supports.LINKS and phase.status(item, every) == "demolish"}
-    elements = {eid: found for eid, found in every.items() if eid not in gone}
+    first."""
+    house, elements = query.meta(house_dir), query.plain_index(house_dir, kinds)
     lines, missing, joints, ends, linked = {}, [], [], [], set()
     for eid, (kind, item, _) in elements.items():
         if kind in KIND:
@@ -211,7 +209,7 @@ def build(house_dir, kinds, state=None):
             "doubts": [{"element": eid, "doubt": doubt} for eid, own in lines.items() for doubt in _doubts(eid, own, elements)],
             "left_out": [eid for eid, own in lines.items() if not own],
             "touches_without_a_link": {eid: beams for eid in lines if (beams := supports.unlinked(eid, elements))},
-            "demolish": [eid for eid in every if eid in gone and every[eid][0] in KIND]}
+            "demolish": [eid for eid, (kind, *_) in query.changes(house_dir, kinds)[1].items() if kind in KIND]}
 
 
 def _drawn(lines, joints, ends, elements):

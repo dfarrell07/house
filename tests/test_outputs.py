@@ -89,13 +89,9 @@ class Outputs(HouseCase):
         self.assertEqual(len(found[0]), len(OUTPUTS))
         self.assertEqual(*found)
 
-    def test_what_is_marked_as_there_already_is_drawn_as_when_nothing_is_said(self):
-        before = {cmd: OUTPUTS[cmd](self.house, KINDS) for cmd in ("plan", "dxf", "gltf", "frame")}
-        for eid in ("wall-n-02", "op-front-door", "rm-kitchen", "fur-desk"):
-            self.mark(eid, "existing")
-        self.assertEqual({cmd: OUTPUTS[cmd](self.house, KINDS) for cmd in before}, before)
+    def test_the_house_as_built_has_nothing_new_and_nothing_that_goes(self):
         for word in (plan.NEW, plan.NEW_FILL, plan.GONE, "legend", "demolish"):
-            self.assertNotIn(word, before["plan"])
+            self.assertNotIn(word, OUTPUTS["plan"](self.house, KINDS))
 
     def test_a_spec_or_a_state_that_fails_its_checks_gives_nothing(self):
         for name, old, new, state in ((LAYOUT, "width: 1.2 m, sill", "width: 1.3 m, sill", "kitchen-reno"),

@@ -8,7 +8,7 @@ from support import KINDS, ROOT, HouseCase
 from test_gltf import Model
 from test_ifc import Building
 
-from tools.house import export, frame, gltf, ifc, links, quantities, query
+from tools.house import export, frame, gltf, ifc, links, quantities, query, states
 
 PAD = "[[19.8 m, {y0} m], [20.2 m, {y0} m], [20.2 m, {y1} m], [19.8 m, {y1} m]]"
 FLOOR = "[[19 m, 0 m], [25 m, 0 m], [25 m, 8 m], [19 m, 8 m]]"
@@ -71,8 +71,6 @@ class Links(SupportCase):
         self.assertIn("right under beam-u, whose `on` does not name it: add it there if it carries that", self.shown("post-b"))
         self.build(other.format(20.1, 0, "post-c"), other.format(19.9, 0, "post-c").replace("-u", "-v"))  # a line each, for `make state-diff`
         self.assertEqual(len([line for line in self.shown("post-b") if line.startswith("right under")]), 2)
-        self.build(other.format(20.1, 0, "post-c") + ", status: new", posts={"b": {"status": "demolish"}}, on="[post-a, post-c]")
-        self.assertFalse([line for line in self.shown("post-b") if "right under" in line])
         self.build(path="[[20 m, 3.09 m], [20 m, 6 m]]", on="[post-c]")  # it ends 1 cm over the edge of the post, and there is room for error
         self.assertFalse([line for line in self.shown() if "right over" in line])
         self.build(path="[[19 m, 0 m], [19 m, 6 m]]", spacing="0.5 m", count="4", on="[post-c]")  # the third of a row is over all three
@@ -92,7 +90,7 @@ class Links(SupportCase):
                 ("thin and in hangers", False, {"height": "40 mm", "top": "0 m", "path": "[[20 m, 2 m], [22 m, 2 m]]"}, {}),
                 ("ends on the edge", False, {"path": "[[20.045 m, 2 m], [22 m, 2 m]]"}, {}),
                 ("doubled", False, {"path": "[[20.07 m, 0 m], [20.07 m, 6 m]]", "count": None, "spacing": None, "top": "0 m"}, {}),
-                ("another building", False, {"level": "lv-s", "on": None}, {}), ("not there together", False, {"status": "new"}, {"status": "demolish"}),
+                ("another building", False, {"level": "lv-s", "on": None}, {}),
                 ("hangs from them", False, {}, {"on": "[post-a, post-b, post-c, beam-j]"})):
             with self.subTest(name):
                 self.build(", ".join(f"{k}: {v}" for k, v in {**joists, **fields}.items() if v is not None), **girder)
@@ -169,10 +167,11 @@ class Links(SupportCase):
         self.assertIn("carries: beam-u", self.shown())
 
     def test_what_stays_is_not_on_what_goes(self):
-        self.build(posts={"b": {"status": "demolish"}})
-        self.one("beam-t.on: 'post-b' is to be demolished")
-        self.build(on="[post-a, post-c]", posts={"b": {"status": "demolish"}})
-        self.assertAlmostEqual(self.derived()["clear_span"], 5.6)
+        self.build()
+        with self.assertRaisesRegex(states.StateError, "beam-t.on"):
+            self.state("post-b")
+        gone = self.state("post-b", {"op": "set", "id": "beam-t", "expect": {"on": ["post-a", "post-b", "post-c"]}, "to": {"on": ["post-a", "post-c"]}})
+        self.assertAlmostEqual(export.build(gone, KINDS)["derived"]["beam-t"]["clear_span"]["si"], 5.6)
 
     def test_a_footing_may_stand_on_piles(self):
         self.build(posts={"b": {"form": "pile", "base": None, "ground": "0 m"}})
@@ -359,7 +358,7 @@ class Spans(SupportCase):
 class Solids(SupportCase):
     def test_the_models_and_tables_hold_posts_beams_and_rows(self):
         self.build("id: beam-row, level: lv-1, path: [[19 m, 0 m], [19 m, 2 m]], spacing: 0.5 m, count: 3, width: 0.1 m, height: 0.2 m, top: 1 m",
-                   posts={"b": {"shape": "round", "ground": "-0.5 m", "form": "pile"}, "c": {"rotation": "45 deg", "status": "new"}})
+                   posts={"b": {"shape": "round", "ground": "-0.5 m", "form": "pile"}, "c": {"rotation": "45 deg"}})
         self.fine()
         m, b = Model(gltf.render(self.house, KINDS)), Building(ifc.render(self.house, KINDS))
         round_ = math.pi / 4 * 0.04 * 0.8
@@ -551,7 +550,6 @@ class Braces(SupportCase):
                 ([slab.format("t", "ground", -3.2, 19, 24)], None, None, under),
                 ([slab.format("t", "floor", -0.4, 19, 24)], "[post-p1, post-p2, slab-t]", None, under),  # over it
                 (["id: slab-t, level: lv-1, form: ground, top: -2.6 m"], None, None, None),  # nobody knows where it is
-                ([slab.format("t", "ground", -2.6, 19, 24) + ", status: demolish"], None, None, under),
                 ([slab.format("t", "ground", -2.6, 19, 24)], post, None, under - 0.4),
                 ([slab.format("t", "footing", -2.6, 19, 24)], post, None, None)):  # how high the ground is nobody says
             with self.subTest(slabs, ties=ties, on=on):
@@ -574,12 +572,11 @@ class Braces(SupportCase):
         self.one("beam-t.on[2]: 'brace-t' is not a beam-, post-, slab- or wall- id")
 
     def test_what_stays_is_not_tied_to_what_goes(self):
-        self.tie(posts={"b": {"status": "demolish"}})
+        self.tie()
         self.edit("beams-more.yml", "post-b, ", "")
-        self.one("brace-t.ties: 'post-b' is to be demolished")
-        self.tie(posts={"b": {"status": "demolish"}}, status="demolish")
-        self.edit("beams-more.yml", "post-b, ", "")
-        self.fine()
+        with self.assertRaisesRegex(states.StateError, "brace-t.ties"):
+            self.state("post-b")
+        self.state("post-b", "brace-t")
 
     def test_anything_but_the_level_may_be_left_out(self):
         for key in ("path", "heights", "width", "depth", "ties"):

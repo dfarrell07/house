@@ -191,19 +191,11 @@ class Opens(HouseCase):
                 self.assertEqual(self.opens()["si"] < 90, blocked)
                 (self.house / "spec" / "structure.yml").write_text(before)
 
-    def test_a_piece_counts_only_while_the_door_is_there(self):
-        clean = (self.house / "spec" / "structure.yml").read_text()
-        for door in (None, "existing", "new", "demolish"):
-            for piece in (None, "existing", "new", "demolish"):
-                with self.subTest(door=door, piece=piece):
-                    (self.house / "spec" / "structure.yml").write_text(clean)
-                    self.piece("    width: 0.4 m\n    depth: 0.4 m\n" + (f"    status: {piece}\n" if piece else ""))
-                    self.edit("structure.yml", HUNG, HUNG + (f"    status: {door}\n" if door else ""))
-                    self.fine()
-                    self.assertEqual(self.opens()["si"], 90 if piece == ("new" if door == "demolish" else "demolish") else 45)
-        self.edit("structure.yml", HUNG + "    status: demolish\n", HUNG)
-        self.edit("structure.yml", "    building: bld-main\n", "    building: bld-main\n    status: demolish\n")  # the door goes with its level
+    def test_a_piece_that_a_state_removes_no_longer_counts(self):
+        self.piece("    width: 0.4 m\n    depth: 0.4 m\n")
+        self.fine()
         self.assertEqual(self.opens()["si"], 45)
+        self.assertEqual(export.build(self.state("fur-test"), KINDS)["derived"]["op-office-door"]["opens"]["si"], 90)
 
     def test_a_piece_on_another_level_is_left_out(self):
         self.edit("structure.yml", "rooms:\n",

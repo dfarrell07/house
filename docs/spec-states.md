@@ -27,7 +27,7 @@ operations:
     expect: {pipe: pipe-heater-cold}
   - op: add
     kind: valves
-    element: {id: vlv-heater-kitchen, status: new, pipe: pipe-heater-cold, room: rm-kitchen}
+    element: {id: vlv-heater-kitchen, pipe: pipe-heater-cold, room: rm-kitchen}
 ```
 
 `expect` is compared as written (`36 in` does not match `914.4 mm`), so when the as-built spec or an earlier change set has moved
@@ -35,6 +35,20 @@ on, the later one fails instead of silently overwriting it. A removed or retired
 same checks as the as-built spec, so remove or update whatever refers to a removed element, and remove a measurement that a
 planned change contradicts. `make check` tries every state of every house. A move is a `set` of the position; a git tag as base is
 not built.
+
+## What comes and what goes
+
+Nothing is marked as new or to be demolished, in the spec or in a state: it follows from the state, held against the house as built.
+What the state adds is `new`, what it removes is `demolish`, and all else is there and stays, also what it only changes. A state built on
+another is held against the house as built too, so what its base adds and it removes is in neither.
+
+- The checks run on what the state leaves. What goes is no longer there: what replaces it may take its place, and nothing that stays may
+  still name it.
+- `make plan` and `make dxf` with `STATE=id` draw what is new and, as it was, what goes, each [marked](outputs.md#floor-plans). An opening
+  that goes is drawn in its wall as built, also when the state moves that wall. What a `set` changes is drawn as it will be, and is
+  not marked. To show the old one as going and the new one as coming, remove it and add the new one under another id.
+- The tables, the 3D model and the building model say `new` and `demolish` in the same way ([outputs.md](outputs.md)), with what goes
+  as it was. What a `set` changes is there and stays in them.
 
 To look at one element of a state, with what refers to it and its figures there:
 `.venv/bin/python -m tools.house show --house example --state kitchen-reno dev-dishwasher`. `refs` and `list` take `--state` too
@@ -68,7 +82,7 @@ A change set may end with `checks:` on the fields as written, which must hold af
 ```yaml
 checks:
   - {id: op-i-passage, field: width, is: ge, value: 70 in}   # is: lt, le, eq, ge or gt
-  - {id: vlv-heater-kitchen, field: status, is: eq, value: new}
+  - {id: vlv-heater-kitchen, field: room, is: eq, value: rm-kitchen}
 ```
 
 `state.yml` may have `checks:` on the derived values of the finished state:

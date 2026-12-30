@@ -58,10 +58,6 @@ class Checks(WaterCase):
         self.water(SINK_HOT.replace("hot-main", "cold-main"), "  - id: pipe-sink-hot\n    carries: hot\n")
         self.one("systems.yml:", "pipe-sink-hot carries hot water from nowhere")
 
-    def test_an_old_hot_pipe_may_outlive_its_heater(self):
-        self.more("pipes", "id: pipe-old, carries: hot, status: demolish")
-        self.fine()
-
     def test_what_feeds_a_heater_may_be_unknown_or_outside(self):
         self.water(HEATER, "")
         self.fine()
@@ -258,11 +254,6 @@ class Show(WaterCase):
         self.assertIn("shut off pipe-mixed (cold) at: no valve known; water that goes round", self.shown("eq-sink-kitchen")[0])
         self.assertTrue(self.shown("pipe-sink-cold")[0].endswith("rm-kitchen)"))  # nothing goes round there
 
-    def test_a_valve_that_comes_or_goes_says_so(self):
-        self.water("  - id: vlv-sink-hot\n", "  - {id: vlv-new, pipe: pipe-sink-hot, status: new}\n  - id: vlv-sink-hot\n    status: demolish\n")
-        self.assertIn("(hot) at: vlv-new (new), or vlv-sink-hot (Hot stop under the sink, rm-kitchen, demolish), or vlv-heater",
-                      "\n".join(self.shown("eq-sink-kitchen")))
-
     def test_a_drain_names_what_empties_into_it(self):
         self.assertEqual(self.shown("pipe-drain-main"), [
             "drains: pipe-pan-lift, pipe-sink-drain, dev-pan-pump, eq-sink-kitchen, pipe-pan-drain",
@@ -299,9 +290,9 @@ class Show(WaterCase):
             "without it nothing runs out of: dev-ejector, dev-toilet, pipe-low, dev-washer, eq-sink-low, pipe-floor"])
 
     def test_vents_are_named_where_the_way_out_meets_them(self):
-        self.basement(a="carries: vent, branch_of: pipe-sewer, status: new", b="carries: vent, branch_of: pipe-a",
+        self.basement(a="carries: vent, branch_of: pipe-sewer", b="carries: vent, branch_of: pipe-a",
                       c="carries: vent, source: dev-ejector", d="carries: vent, branch_of: pipe-floor")
-        beyond = "pipe-c (off dev-ejector), pipe-a (off pipe-sewer, new), pipe-b (off pipe-a)"
+        beyond = "pipe-c (off dev-ejector), pipe-a (off pipe-sewer), pipe-b (off pipe-a)"
         self.assertEqual(self.shown("eq-sink-low")[-1], f"vents on the way out: {beyond}")
         self.assertEqual(self.shown("pipe-floor")[-1], f"vents on the way out: pipe-d (off pipe-floor), {beyond}")
         self.assertEqual(self.shown("pipe-d"), [])

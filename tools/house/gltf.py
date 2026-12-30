@@ -4,8 +4,8 @@ Plan `(x, y, height)` becomes glTF `(x, height, y)` in metres (Y up). The plan's
 is drawn, not mirrored. Each level is a node at its elevation; under it one node per room, slab, post, beam, brace, wall, opening, stair,
 roof, ceiling and furnishing, named by element id, so a renderer can swap a better model in: a piece's mesh is in its own frame (origin at
 the centre of its footprint at the underside, front toward +Z), an opening's node runs +X along its wall from the middle of its sill. Names,
-notes and other free text stay out. The model is the house as it will stand: what is to be demolished keeps its node but has no mesh and
-cuts nothing. A size nobody has measured is not invented. The caller checks the spec first.
+notes and other free text stay out. The model is the house as it will stand: what a future state removes keeps its node, as it was, but has
+no mesh and cuts nothing. A size nobody has measured is not invented. The caller checks the spec first.
 """
 
 import json
@@ -13,7 +13,7 @@ import math
 import struct
 from itertools import pairwise
 
-from . import ceilings, furnishings, geometry, phase, query, roofs, slabs, stairs, supports, units, walls
+from . import ceilings, furnishings, geometry, query, roofs, slabs, stairs, supports, units, walls
 from .geometry import micro
 
 MATERIALS = ("wall", "floor", "furniture", "roof", "slab", "support")
@@ -179,23 +179,23 @@ def _room_node(eid, room, lift):
 
 
 def _slab_blocks(building, elements):
-    """The blocks of every slab of a building that stays, (id, plan polygon, underside, top) in heights of the house; one gives way to
+    """The blocks of every slab of a building, (id, plan polygon, underside, top) in heights of the house; one gives way to
     those before it. What stands in another building may be drawn in another frame, so it never gives way."""
     out = []
     for eid, item in sorted(query.of(elements, "slabs"), key=lambda found: found[1].get("form") == "footing"):  # it gives way
-        if elements[item["level"]][1]["building"] == building and not slabs.unmeasured(item) and phase.status(item, elements) != "demolish":
+        if elements[item["level"]][1]["building"] == building and not slabs.unmeasured(item):
             low, high = (float(units.size(elements[item["level"]][1], "elevation") + at) for at in slabs.heights(item))
             out += walls.outside([(eid, piece, low, high) for piece in geometry.convex(geometry.room_rings(item))], out)
     return out
 
 
 def _wall_blocks(level, elements, solid):
-    """The blocks of every wall of a level that stays, no two in one place and none in the blocks of `solid`: id -> blocks. One that lies
+    """The blocks of every wall of a level, no two in one place and none in the blocks of `solid`: id -> blocks. One that lies
     wholly inside others has none."""
     found = {}
     for eid, wall in query.of(elements, "walls", level=level):
-        if "path" in wall and phase.status(wall, elements) != "demolish":
-            openings = [o for _, o in query.of(elements, "openings", wall=eid) if phase.status(o, elements) != "demolish"]
+        if "path" in wall:
+            openings = [o for _, o in query.of(elements, "openings", wall=eid)]
             found[eid] = walls.blocks(wall, _si(wall["thickness"]) / 2, _si(wall["height"]), openings, walls.cover(wall, elements))
     out = {eid: [] for eid in found}
     for eid, *block in walls.outside(walls.apart([(eid, *block) for eid, blocks in found.items() for block in blocks]), solid):
@@ -255,9 +255,9 @@ def _roof_node(eid, item, elements):
 
 
 def _ceiling_blocks(rooms, elements):
-    """The blocks of every ceiling of the rooms that stays, (id, plan polygon, underside, top), no two in one place."""
+    """The blocks of every ceiling of the rooms, (id, plan polygon, underside, top), no two in one place."""
     return walls.apart([(eid, *block) for rid, room in rooms for eid, item in query.of(elements, "ceilings", room=rid)
-                        if phase.status(item, elements) != "demolish" for block in ceilings.blocks(item, room, 0.001)])
+                        for block in ceilings.blocks(item, room, 0.001)])
 
 
 def _ceiling_node(eid, item, room, blocks):
@@ -274,40 +274,43 @@ def _ceiling_node(eid, item, room, blocks):
 
 def render(house_dir, kinds, state=None):
     """The .glb as bytes; `state` names the future state `house_dir` holds."""
-    elements, out, roots = query.plain_index(house_dir, kinds), _Document(), []
-    solid = {building: _slab_blocks(building, elements) for building, _ in query.of(elements, "buildings")}
+    stays, (new, gone), out, roots = query.plain_index(house_dir, kinds), query.changes(house_dir, kinds), _Document(), []
+    elements = dict(sorted({**gone, **stays}.items()))
+    solid = {building: _slab_blocks(building, stays) for building, _ in query.of(elements, "buildings")}
     tops = [high for blocks in solid.values() for *_, high in blocks]
-    tops += [_si(elements[wall["level"]][1]["elevation"]) + _si(wall["height"]) for _, wall in query.of(elements, "walls")
-             if "path" in wall and phase.status(wall, elements) != "demolish"]
+    tops += [_si(stays[wall["level"]][1]["elevation"]) + _si(wall["height"]) for _, wall in query.of(stays, "walls") if "path" in wall]
+
+    def among(eid):
+        """The elements that one is in the house with: what goes, with the house as built."""
+        return house_dir.before if eid in gone else stays
 
     def add(eid, node, mesh=None, material=None):
-        kind, item, _ = elements[eid]
-        extras, status = {**node.get("extras", {}), "kind": kind}, phase.status(item, elements)
-        if status in ("new", "demolish"):
-            extras["status"] = status
-        return out.node(eid, {**node, "extras": extras}, None if status == "demolish" else mesh, material)
+        extras = {**node.get("extras", {}), "kind": elements[eid][0]}
+        if eid in new or eid in gone:
+            extras["status"] = "new" if eid in new else "demolish"
+        return out.node(eid, {**node, "extras": extras}, None if eid in gone else mesh, material)
 
     for level, data in query.of(elements, "levels"):
         at = _si(data["elevation"])
         here = [(eid, ground, low - at, high - at) for eid, ground, low, high in solid[data["building"]]]
-        rooms, blocks = query.of(elements, "rooms", level=level), _wall_blocks(level, elements, here)
+        rooms, blocks = query.of(elements, "rooms", level=level), _wall_blocks(level, stays, here)
         lift = FLOOR_LIFT if any(abs(top - at) < 1e-5 for top in tops) else 0.0
         children = [add(eid, *_room_node(eid, room, lift), FLOOR) for eid, room in rooms]
         children += [add(eid, *_slab_node(eid, item, [block for own, *block in here if own == eid]), SLAB)
                      for eid, item in query.of(elements, "slabs", level=level)]
-        children += [add(eid, *_support_node(eid, elements), SUPPORT)
+        children += [add(eid, *_support_node(eid, among(eid)), SUPPORT)
                      for kind in supports.SIZES for eid, _ in query.of(elements, kind, level=level)]
         for eid, wall in query.of(elements, "walls", level=level):
-            children.append(add(eid, *_wall_node(eid, wall, blocks.get(eid, []), elements), WALL))
-            children += [add(oid, _opening_node(opening, wall)) for oid, opening in query.of(elements, "openings", wall=eid)]
-        children += [add(eid, *_stair_node(eid, item, elements, here), FLOOR) for eid, item in query.of(elements, "stairs", level=level)]
-        children += [add(eid, *_roof_node(eid, item, elements), ROOF) for eid, item in query.of(elements, "roofs", level=level)]
-        hung = _ceiling_blocks(rooms, elements)
-        children += [add(eid, *_ceiling_node(eid, item, room, [block for own, *block in hung if own == eid]), WALL)
-                     for rid, room in rooms for eid, item in query.of(elements, "ceilings", room=rid)]
-        children += [add(eid, *_furnishing_node(item, elements), FURNITURE)
+            children.append(add(eid, *_wall_node(eid, wall, blocks.get(eid, []), among(eid)), WALL))
+            children += [add(oid, _opening_node(opening, among(oid)[eid][1])) for oid, opening in query.of(elements, "openings", wall=eid)]
+        children += [add(eid, *_stair_node(eid, item, among(eid), here), FLOOR) for eid, item in query.of(elements, "stairs", level=level)]
+        children += [add(eid, *_roof_node(eid, item, among(eid)), ROOF) for eid, item in query.of(elements, "roofs", level=level)]
+        hung = _ceiling_blocks(query.of(stays, "rooms", level=level), stays)
+        children += [add(eid, *_ceiling_node(eid, item, among(eid)[rid][1], [block for own, *block in hung if own == eid]), WALL)
+                     for rid, _ in rooms for eid, item in query.of(elements, "ceilings", room=rid)]
+        children += [add(eid, *_furnishing_node(item, among(eid)), FURNITURE)
                      for eid, item in query.of(elements, "furnishings") if item["room"] in dict(rooms)]
         roots.append(add(level, {"translation": [0.0, micro(at), 0.0], **({"children": children} if children else {})}))
     if not out.meshes:
-        raise GltfError("nothing to draw: nothing that stays has enough sizes for a shape")
+        raise GltfError("nothing to draw: nothing has enough sizes for a shape")
     return out.glb(roots, {"state": state} if state else {})

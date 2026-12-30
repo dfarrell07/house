@@ -48,7 +48,9 @@ def build(house_dir, kinds, state=None):
         if values := figures.of(eid, index):
             derived[eid] = {name: {"si": None if value is None else float(value), "unit": figures.UNIT[name]}
                             for name, value in values.items()}
-    return _json_safe({**({"state": state} if state else {}),  # a future is marked, so it is never read as as-built
+    new, gone = query.changes(house_dir, kinds)
+    # a future is marked, so it is never read as as-built
+    return _json_safe({**({"state": state, "new": list(new), "demolish": list(gone)} if state else {}),
                        "export_version": SCHEMA_VERSION,
                        "house": {k: house.get(k) for k in ("id", "uuid", "name")},
                        "elements": elements,

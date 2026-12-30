@@ -4,7 +4,7 @@ level's local frame, x to the right and y down the page (only `lines`, the walls
 import math
 from types import SimpleNamespace
 
-from . import doors, furnishings, geometry, phase, query, stairs, units, walls
+from . import doors, furnishings, geometry, query, stairs, units, walls
 
 NOTE = "Schematic only: not for construction."
 LEAST = 0.45  # the smallest label, in font heights
@@ -30,8 +30,14 @@ def _level(levels, level):
 
 
 def view(house_dir, house_name, kinds, level=None, state=None):
-    """What a drawing of one level shows; raises `DrawingError` when there is nothing."""
-    elements = query.plain_index(house_dir, kinds)
+    """What a drawing of one level shows; raises `DrawingError` when there is nothing. Of a future state that is also what it removes, as
+    it was: an opening in its wall as built, which the state may have moved (`around`)."""
+    new, gone = query.changes(house_dir, kinds)
+    elements = dict(sorted({**gone, **query.plain_index(house_dir, kinds)}.items()))
+
+    def wall_of(eid, opening):
+        return (house_dir.before if eid in gone else elements)[opening["wall"]][1]
+
     level = _level([e for e, _ in query.of(elements, "levels")], level)
     here = query.of(elements, "rooms", level=level)
     rooms = {e: [mm(ring) for ring in geometry.room_rings(d)]
@@ -40,8 +46,9 @@ def view(house_dir, house_name, kinds, level=None, state=None):
     flights = [(e, d) for e, d in query.of(elements, "stairs") if level in (d["level"], d["to"])]
     if not (rooms or lines or flights):
         raise DrawingError(f"level {level} has nothing to draw: no wall has a `path`, no room an `outline` and no stair meets it")
-    openings = sorted(((e, d) for e, d in query.of(elements, "openings") if d["wall"] in lines),
+    openings = sorted(((e, d) for e, d in query.of(elements, "openings") if d["wall"] in lines and "path" in wall_of(e, d)),
                       key=lambda o: -(units.size(o[1], "sill") or 0))  # a door is drawn over the window above it
+    around = {e: walls.line(wall_of(e, d)) for e, d in openings}
     # rugs lie under everything, then from the floor up, so a piece on a desk is drawn over the desk
     pieces = sorted(((e, d) for e, d in query.of(elements, "furnishings") if d["room"] in dict(here)),
                     key=lambda p: (p[1]["form"] != "rug", _level_in_stack(p[1], elements), p[0]))
@@ -50,8 +57,8 @@ def view(house_dir, house_name, kinds, level=None, state=None):
         ends = [end for piece in run[1:-1] for stretch in piece.stretches() for end in stretch[:2]]
         corners += mm((x + s * half, y + s * half) for x, y in ends for s in (-1, 1))
         corners += mm(p[:2] for p in walls.outline(run, half))  # the tip of a bend and the corner of a slanted end reach past those
-    for _, d in openings:
-        if hung := doors.hang(d, *lines[d["wall"]]):
+    for e, d in openings:
+        if hung := doors.hang(d, *around[e]):
             corners += mm(doors.reach(hung))
     wells = []
     for _, d in flights:
@@ -62,9 +69,9 @@ def view(house_dir, house_name, kinds, level=None, state=None):
     solid = [furnishings.footprint(d, elements) for _, d in pieces if d["form"] != "rug"]
     title = [house_name, str(elements[level][1].get("name", level)), *([f"future state {state}"] if state else [])]
     drawn = (*rooms, *lines, *dict(flights), *dict(openings), *dict(pieces))
-    status = {e: phase.status(elements[e][1], elements) for e in drawn}
+    status = {e: "demolish" if e in gone else "new" if e in new else None for e in drawn}
     found = SimpleNamespace(title=" - ".join(title), level=level, elements=elements, rooms=rooms, lines=lines, openings=openings,
-                            pieces=pieces, flights=flights, status=status, stays=lambda e: status[e] != "demolish",
+                            around=around, pieces=pieces, flights=flights, status=status, stays=lambda e: status[e] != "demolish",
                             boxes=[_box(c) for c in solid + wells if c], extent=(left, top, right, bottom),
                             font=max(max(right - left, bottom - top) / 45, 100.0))
     found.boxes += [_name_box(d, found) for _, d in pieces if d["form"] == "rug"]  # the name of a room may lie on a rug, not on its name

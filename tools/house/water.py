@@ -92,7 +92,6 @@ def lines(eid, items):
     supplies, drains = {own: networks[own] for own in ("water", "gas")}, networks["drain"]
 
     def noted(one, *words):
-        words += tuple(s for s in ("new", "demolish") if s == items[one][1].get("status"))
         return one + (f" ({', '.join(words)})" if words else "")
 
     def valve(vid):
@@ -188,7 +187,7 @@ def _pipe(eid, item, items, say):
         hint = {"hot": "hot water comes out of a heater (`source`)", "vent": "a vent branches off a drain or another vent"}.get(
             own, "correct one of them")
         say("branch_of", f"{eid} carries {own} but {main} carries {_carries(items, main)}: {hint}")
-    elif own == "hot" and "branch_of" not in item and "source" not in item and item.get("status") != "demolish":
+    elif own == "hot" and "branch_of" not in item and "source" not in item:
         say("carries", f"{eid} carries hot water from nowhere: name its heater (`source`) or the hot pipe it is a `branch_of`")
     if None not in (item.get("fall"), item.get("rise")):
         say("rise", f"{eid} has both `fall` and `rise`: a drain runs down by itself or is pumped up")

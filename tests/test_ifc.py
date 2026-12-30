@@ -174,7 +174,7 @@ def arc(a, b, c, steps):
 class Built(HouseCase):
     def blob(self, **kw):
         self.fine()
-        return ifc.render(self.house, KINDS, **kw)
+        return ifc.render(self.view, KINDS, **kw)
 
     def built(self):
         return Building(self.blob())
@@ -311,11 +311,10 @@ class Tree(Built):
         self.assertEqual((kind, window[2], window[7:]), ("IFCWINDOW", "Kitchen window", ["op-n-window", 1.2, 1.2, None, None, None]))
         self.assertAlmostEqual(b.one("IfcDoor", "op-i-door")[1][8], 2.1)
 
-    def test_status_is_in_the_standard_property_set(self):
-        self.edit("structure.yml", "  - id: rm-office\n", "  - id: rm-office\n    status: new\n")
-        self.edit("structure.yml", "  - id: op-i-door\n", "  - id: op-i-door\n    status: demolish\n")
-        self.edit("structure.yml", "  - id: op-i-passage\n", "  - id: op-i-passage\n    status: demolish\n")
-        self.edit("structure.yml", "  - id: fur-desk\n", "  - id: fur-desk\n    status: new\n")
+    def test_what_a_state_adds_and_removes_says_so_in_the_standard_property_set(self):
+        self.state("op-i-door", "op-i-passage", ("rooms", "id: rm-shed, level: lv-1, outline: [[10 m, 0 m], [14 m, 0 m], [14 m, 3 m], [10 m, 3 m]]"),
+                    ("furnishings", "id: fur-bench, room: rm-shed, form: table, at: [12 m, 1 m]"),
+                    {"op": "set", "id": "op-n-window", "expect": {"width": "1.2 m"}, "to": {"width": "1.8 m"}})
         b, found = self.built(), {}
         for v in b.of("IfcRelDefinesByProperties").values():
             kind, given = b.all[v[5]]
@@ -326,10 +325,17 @@ class Tree(Built):
                 found |= {(b.all[e][0], b.all[e][1][2 if b.all[e][0] == "IFCSPACE" else 7]): (given[2], status) for e in v[4]}
         void = "Pset_OpeningElementCommon"
         self.assertEqual(found, {
-            ("IFCWALL", "wall-n-01"): ("Pset_WallCommon", "EXISTING"), ("IFCWINDOW", "op-n-window"): ("Pset_WindowCommon", "EXISTING"),
-            ("IFCOPENINGELEMENT", "op-n-window"): (void, "EXISTING"), ("IFCDOOR", "op-i-door"): ("Pset_DoorCommon", "DEMOLISH"),
+            ("IFCDOOR", "op-i-door"): ("Pset_DoorCommon", "DEMOLISH"),
             ("IFCOPENINGELEMENT", "op-i-door"): (void, "DEMOLISH"), ("IFCOPENINGELEMENT", "op-i-passage"): (void, "DEMOLISH"),
-            ("IFCFURNITURE", "fur-desk"): ("Pset_FurnitureTypeCommon", "NEW"), ("IFCSPACE", "rm-office"): ("House_Common", "NEW")})
+            ("IFCFURNITURE", "fur-bench"): ("Pset_FurnitureTypeCommon", "NEW"), ("IFCSPACE", "rm-shed"): ("House_Common", "NEW")})
+        self.assertAlmostEqual(b.one("IfcWindow", "op-n-window")[1][9], 1.8)  # what the state only changes is as it will be
+
+    def test_an_opening_that_goes_from_a_wall_that_the_state_moves_is_left_out(self):
+        self.state("op-n-window", {"op": "set", "id": "wall-n-01", "expect": {"path": [["0 m", "0 m"], ["4 m", "0 m"]]},
+                                    "to": {"path": [["0 m", "0.2 m"], ["2 m", "0.2 m"]]}})  # too short for it now
+        b = self.built()
+        self.assertEqual([v for v in b.of("IfcOpeningElement").values() if "op-n-window" in v], [])
+        self.assertEqual(len(b.of("IfcOpeningElement")), len(Building(ifc.render(self.house, KINDS)).of("IfcOpeningElement")) - 1)
 
     def test_sizes_and_layers_are_given_as_quantities_and_materials(self):
         b, sizes = self.built(), {}
@@ -460,8 +466,11 @@ class Shape(Built):
                            ("[[0 m, -3 m], [4 m, -3 m], [4 m, -5 m], [2 m, -5 m], [2 m, -3.1 m]]", ""),  # it runs into itself
                            ("[[0 m, -3 m], [3 m, -3 m], [3.1 m, -3 m]]", "    bulges: [0 m, 0.05 m]\n")):  # a tight arc
             self.setUp()
-            b, wall, _ = self.north(path, WINDOW + "\n    status: demolish", more)  # so the model has the wall whole too
-            blocks, m = b.solids(wall), Model(gltf.render(self.house, KINDS))
+            self.north(path, more=more)
+            self.state("op-n-window")  # so the model has the wall whole too
+            b = self.built()
+            wall = b.one("IfcWall", "wall-n-01")[1]
+            blocks, m = b.solids(wall), Model(gltf.render(self.view, KINDS))
             self.assertGreater(len(blocks), 1)
             low, high = m.box("wall-n-01")
             self.close(sum(b.box(wall), []), [low[0], -high[2], low[1], high[0], -low[2], high[1]])
@@ -525,18 +534,19 @@ class Stairs(Built):
         self.close(flight[10:12], [0.28, 3 / 9])
         self.close(sum(b.box(flight), []), [5, -2.4, 0, 8, -1.6, 2.8 - 0.28])
 
-    def test_the_parts_of_a_stair_have_its_status_and_an_element_that_of_its_level(self):
-        for more, wanted in (("    status: demolish\n", {"DEMOLISH"}), ("", {"NEW"})):
-            self.setUp()
-            self.edit("structure.yml", "  - id: lv-1\n", "  - id: lv-1\n    status: new\n")
-            b, _, parts = self.stair("[[0 m, 0 m], [2 m, 0 m], [2 m, 2.2 m]]", 17, "    flights: [8, 9]\n" + more)
-            found = {}
+    def test_the_parts_of_a_stair_that_goes_or_comes_say_so_too(self):
+        self.stair("[[0 m, 0 m], [2 m, 0 m], [2 m, 2.2 m]]", 17, "    flights: [8, 9]\n")
+        new = ("stairs", "id: st-new, level: lv-1, to: lv-2, path: [[0 m, 0 m], [2 m, 0 m], [2 m, 2.2 m]], width: 0.8 m, risers: 17, flights: [8, 9]")
+        for eid, wanted in (("st-main", {"DEMOLISH"}), ("st-new", {"NEW"})):
+            self.state("st-main", new)
+            b, found = self.built(), {}
+            parts = [b.all[p] for p in b.related("IfcRelAggregates", 4, 5)[b.one("IfcStair", eid)[0]]]
             for v in b.of("IfcRelDefinesByProperties").values():
                 if b.all[v[5]][0] == "IFCPROPERTYSET":
                     [(_, [status])] = b.all[b.all[v[5]][1][4][0]][1][2]
                     found |= {b.all[e][1][0]: status for e in v[4]}
             self.assertEqual({found.get(v[0]) for _, v in parts}, wanted)
-            self.assertEqual(found.get(b.one("IfcWall", "wall-w-02")[1][0]), "NEW")
+            self.assertIsNone(found.get(b.one("IfcWall", "wall-w-02")[1][0]))
 
     def test_flights_and_landings_stand_as_in_the_gltf_model(self):
         for path, risers, flights, wanted in (

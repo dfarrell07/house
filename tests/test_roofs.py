@@ -231,8 +231,8 @@ class Shown(RoofCase):
             self.assertEqual(query.show(self.house, KINDS, "roof-test").splitlines()[-1], said, fields)
 
     def test_the_table_of_roofs(self):
-        self.fine(overhang="0.5 m", thickness="300 mm", name="=Main", status="new")
-        header, *rows = quantities.render(self.house, KINDS, "roofs").splitlines()
+        self.fine(overhang="0.5 m", thickness="300 mm", name="=Main")
+        header, *rows = quantities.render(self.marked(new=["roof-test"]), KINDS, "roofs").splitlines()
         self.assertEqual(header, "id,name,level,form,status,pitch_deg,eaves_m,ridge_m,overhang_m,thickness_m,area_m2")
         self.assertIn("roof-test,'=Main,lv-1,gable,new,45.000,2.400,5.400,0.500,0.300,89.095", rows)
         self.fine(pitch=None)
@@ -318,8 +318,9 @@ class Solid(RoofCase):
             self.assertNotIn("mesh", m.nodes["roof-test"])
             self.assertEqual(m.nodes["roof-test"]["extras"]["unmeasured"], missing)
 
-    def test_a_roof_to_be_demolished_has_no_mesh(self):
-        m = self.model(status="demolish", thickness="0.3 m")
+    def test_a_roof_that_goes_has_no_mesh(self):
+        self.fine(thickness="0.3 m")
+        m = Model(gltf.render(self.marked(gone=["roof-test"]), KINDS))
         self.assertNotIn("mesh", m.nodes["roof-test"])
         self.assertEqual(m.nodes["roof-test"]["extras"]["status"], "demolish")
 
@@ -350,7 +351,9 @@ class InABuildingModel(RoofCase):
                 self.assertAlmostEqual(max(p[i] for p in at), sign * z, delta=1e-5)
 
     def test_without_a_thickness_it_is_open_and_without_a_height_it_has_no_shape(self):
-        b, roof = self.roofs(status="new")
+        self.fine()
+        b = Building(ifc.render(self.marked(new=["roof-test"]), KINDS))
+        roof = b.one("IfcRoof", "roof-test")[1]
         [face] = b.shape(roof)
         self.assertEqual((b.all[face][1][1], len(b.all[face][1][2])), (".F.", 2))
         self.assertIn("IFCROOF", {b.all[e][0] for v in b.of("IfcRelDefinesByProperties").values() for e in v[4]})

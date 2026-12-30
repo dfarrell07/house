@@ -87,3 +87,6 @@ Owner choices a future agent should not undo without a new request, oldest first
   so that everyone gets the same bytes and CI tests what is used; `--verify` holds it against OpenSees, which is installed by hand. No
   number has a default, a state whose frame is incomplete or that nothing holds gets no figures, and an answer is an estimate to discuss
   with a structural engineer, never proof that a support is safe.
+- 2026-12-30: What comes and what goes is said in one way: a future state adds and removes elements, and nothing has a `status`. `new`
+  and `demolish` follow from the state, held against the house as built; the checks run on what a state leaves. This replaces the
+  decision of 2026-12-25 on an unmarked element.

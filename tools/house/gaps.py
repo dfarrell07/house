@@ -6,7 +6,7 @@ them. A gap is measured along the way from the middle of one post to that of the
 import math
 from itertools import pairwise
 
-from . import frame, geometry, phase, supports, units
+from . import frame, geometry, supports, units
 
 WALK_M = 2.0  # enough to walk upright
 SIZES = ("path", "heights", "width", "depth", "at", "top", "height", "ground")  # without one of these nobody can say how much room there is
@@ -15,7 +15,7 @@ SIZES = ("path", "heights", "width", "depth", "at", "top", "height", "ground")  
 def braced(elements, buildings):
     """One row for each gap that a brace of these buildings stands in, and one for each brace that stands in none or nobody knows where."""
     there = {eid: item for eid, (kind, item, *_) in elements.items() if kind in ("posts", "beams", "braces", "slabs")
-             and phase.status(item, elements) != "demolish" and elements[item["level"]][1]["building"] in buildings}
+             and elements[item["level"]][1]["building"] in buildings}
     posts, between, out = [eid for eid in there if elements[eid][0] == "posts"], {}, []
     placed = [eid for eid in posts if "at" in there[eid]]
     for eid in there:

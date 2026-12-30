@@ -7,8 +7,9 @@ mirrored.
 
 A body is a plan outline pulled upward, and cut off along the planes of the roof that a wall rises to or of the ceilings of a room; the arc
 of a curved wall stays an arc. A GlobalId is the UUIDv5 of an element's id in the namespace of the house's `uuid`, so it is the same in
-every export and state. The site has no coordinates, address or north, notes stay out, and a size nobody has measured is not invented. The
-caller checks the spec first.
+every export and state. Of a future state the model holds what it adds and, as it was, what it removes, each with its `Status`; an
+opening that goes from a wall that the state moves is left out. The site has no coordinates, address or north, notes stay out, and a
+size nobody has measured is not invented. The caller checks the spec first.
 """
 
 import math
@@ -17,7 +18,7 @@ import uuid
 from itertools import pairwise
 from typing import NamedTuple
 
-from . import ceilings, furnishings, geometry, phase, query, roofs, slabs, stairs, supports, units, walls
+from . import ceilings, furnishings, geometry, query, roofs, slabs, stairs, supports, units, walls
 from .geometry import micro
 
 MAGIC = b"ISO-10303-21;"
@@ -144,8 +145,14 @@ def _gap(pieces, half):
 
 
 class _File:
-    def __init__(self, house, elements):
-        self.house, self.elements, self.lines, self.seen, self.statuses = house, elements, [], {}, {}
+    def __init__(self, house, stays, new, gone, before):
+        self.house, self.stays, self.new, self.gone, self.before = house, stays, new, gone, before
+        self.elements, self.lines, self.seen, self.statuses = stays, [], {}, {}
+
+    def among(self, eid):
+        """The elements that one is in the house with, which the builders then read as `elements`: what goes, with the house as built."""
+        self.elements = self.before if eid in self.gone else self.stays
+        return self.elements
 
     def add(self, entity, *values):
         text = f"{entity.upper()}{_value(values)}"
@@ -261,9 +268,9 @@ class _File:
         if found:
             self.relate(f"{eid}#material", "IfcRelAssociatesMaterial", self.add("IfcMaterialLayerSet", found, None, None), [element])
 
-    def status(self, kind, item, element):
-        if status := phase.status(item, self.elements):
-            self.statuses.setdefault((_STATUS_SETS.get(kind, _OWN_SET), status.upper()), []).append(element)
+    def status(self, kind, eid, element):
+        if eid in self.new or eid in self.gone:
+            self.statuses.setdefault((_STATUS_SETS.get(kind, _OWN_SET), "NEW" if eid in self.new else "DEMOLISH"), []).append(element)
 
     def text(self, name):
         header = (f"FILE_DESCRIPTION(('ViewDefinition [DesignTransferView_V1.0]'),'2;1');\n"
@@ -306,7 +313,7 @@ def _opening(out, oid, item, wall, place):
     void = out.root(oid if form == "passage" else f"{oid}#void", "IfcOpeningElement", _name(oid, item), None, None, at, shape, oid,
                     _Raw(".OPENING."))
     out.root(f"{oid}#voids", "IfcRelVoidsElement", None, None, wall, void)
-    out.status("void", item, void)
+    out.status("void", oid, void)
     if form == "passage":
         return None
     operation = None
@@ -318,7 +325,7 @@ def _opening(out, oid, item, wall, place):
     found = out.root(oid, "IfcDoor" if form == "door" else "IfcWindow", _name(oid, item), None, None, at, None, oid, head - sill,
                      units.size(item, "width"), None, operation, None)
     out.root(f"{oid}#fills", "IfcRelFillsElement", None, None, void, found)
-    out.status(form, item, found)
+    out.status(form, oid, found)
     return found
 
 
@@ -355,7 +362,7 @@ def _wall(out, eid, wall, openings, storey):
     out.quantities(eid, element, "Qto_WallBaseQuantities", [(name, "IfcQuantityLength", v) for name, v in (
         ("Length", length), ("Width", units.size(wall, "thickness")), ("Height", high))])
     out.layers(eid, wall, element)
-    out.status("walls", wall, element)
+    out.status("walls", eid, element)
     fills = [_opening(out, oid, item, element, place) for oid, item in openings]
     return [element, *(f for f in fills if f)]
 
@@ -371,8 +378,7 @@ def _below(rings, found, tops):
 def _room(out, eid, room, storey):
     """(the space, its placement). Without a height, or under a ceiling that is not measured, it is its outline on the floor."""
     at, shape, area, height = out.placement(storey), None, None, units.size(room, "height")
-    own = phase.status(room, out.elements)
-    over = ceilings.of(eid, out.elements, own)
+    over = ceilings.of(eid, out.elements)
     if over and not ceilings.measured(room, over):
         height = None
     if "area" in room:
@@ -380,7 +386,7 @@ def _room(out, eid, room, storey):
     if "outline" in room:
         rings = geometry.room_rings(room)
         area = geometry.net_area(rings)
-        found = ceilings.heights(geometry.convex(rings), eid, out.elements, own) if ceilings.measured(room, over) else []
+        found = ceilings.heights(geometry.convex(rings), eid, out.elements) if ceilings.measured(room, over) else []
         rings = [[(float(x), float(y), 0.0) for x, y in ring] for ring in rings]
         tops = list(dict.fromkeys(high for _, high in found)) or [height or math.inf]
         shape = out.shape(eid, out.footprint(_PLAN, rings) if math.inf in tops else out.body(_PLAN, _below(rings, found, tops)))
@@ -389,7 +395,7 @@ def _room(out, eid, room, storey):
     out.quantities(eid, space, "Qto_SpaceBaseQuantities", (
         ("Height", "IfcQuantityLength", height), ("NetFloorArea", "IfcQuantityArea", area),
         ("NetVolume", "IfcQuantityVolume", ceilings.volume(eid, out.elements))))
-    out.status("rooms", room, space)
+    out.status("rooms", eid, space)
     return space, at
 
 
@@ -407,7 +413,7 @@ def _stair(out, eid, item, elements, storey):
     def part(key, entity, steps, *more):
         shape = out.shape(eid, out.body(frame, _flat(steps))) if steps else None  # a lone riser has no tread
         parts.append(out.root(f"{eid}#{key}", entity, f"{eid} {key}", None, None, out.placement(at), shape, eid, *more))
-        out.status(entity, item, parts[-1])
+        out.status(entity, eid, parts[-1])
 
     for n, risers in enumerate(flights, 1):
         if risers:
@@ -416,7 +422,7 @@ def _stair(out, eid, item, elements, storey):
         if n < len(flights):
             part(f"landing {n}", "IfcSlab", [next(blocks)], _Raw(".LANDING."))
     out.relate(f"{eid}#parts", "IfcRelAggregates", stair, parts)
-    out.status("stairs", item, stair)
+    out.status("stairs", eid, stair)
     return stair
 
 
@@ -436,7 +442,7 @@ def _roof(out, eid, item, storey):
     roof = out.root(eid, "IfcRoof", _name(eid, item), None, None, out.placement(storey, frame), shape, eid,
                     _Raw(f".{item['form'].upper()}_ROOF."))
     out.quantities(eid, roof, "Qto_RoofBaseQuantities", [("NetArea", "IfcQuantityArea", roofs.derived(item).get("area"))])
-    out.status("roofs", item, roof)
+    out.status("roofs", eid, roof)
     return roof
 
 
@@ -456,7 +462,7 @@ def _slab(out, eid, item, storey):
         sizes[:0] = [("Width", "IfcQuantityLength", thickness), ("NetArea", "IfcQuantityArea", known.get("area"))]
     out.quantities(eid, slab, f"Qto_{entity[3:]}BaseQuantities", sizes)
     out.layers(eid, item, slab)
-    out.status(entity, item, slab)
+    out.status(entity, eid, slab)
     return slab
 
 
@@ -481,7 +487,7 @@ def _support(out, eid, elements, storey):
         ("Length", "IfcQuantityLength", known.get("length")), ("NetVolume", "IfcQuantityVolume", volume)])
     if "material" in item:
         out.relate(f"{eid}#material", "IfcRelAssociatesMaterial", out.add("IfcMaterial", _label(item["material"]), None, None), [support])
-    out.status(entity, item, support)
+    out.status(entity, eid, support)
     return support
 
 
@@ -491,7 +497,7 @@ def _ceiling(out, eid, item, room, at):
     out.quantities(eid, ceiling, "Qto_CoveringBaseQuantities", (
         ("Width", "IfcQuantityLength", units.size(item, "thickness")),
         ("NetArea", "IfcQuantityArea", ceilings.derived(item, room).get("area"))))
-    out.status("ceilings", item, ceiling)
+    out.status("ceilings", eid, ceiling)
     return ceiling
 
 
@@ -507,16 +513,19 @@ def _furnishing(out, eid, item, elements, floor):
     at = out.placement(floor, _Frame((float(x), float(y)), (math.cos(turn), math.sin(turn))), low or 0.0)
     piece = out.root(eid, "IfcFurniture", _name(eid, item), None, item["form"], at, shape, eid,
                      _Raw(f".{_FURNITURE.get(item['form'], 'USERDEFINED')}."))
-    out.status("furnishings", item, piece)
+    out.status("furnishings", eid, piece)
     return piece
 
 
 def render(house_dir, kinds, state=None):
     """The .ifc as bytes; `state` names the future state `house_dir` holds."""
-    house = query.meta(house_dir)
-    elements = query.plain_index(house_dir, kinds)
+    house, stays, (new, gone) = query.meta(house_dir), query.plain_index(house_dir, kinds), query.changes(house_dir, kinds)
+    elements = dict(sorted({**gone, **stays}.items()))
+    out = _File(house["uuid"], stays, new, gone, getattr(house_dir, "before", {}))
 
-    out = _File(house["uuid"], elements)
+    def fits(oid, wid):
+        return oid not in gone or all(out.before[wid][1].get(key) == elements[wid][1].get(key) for key in ("path", "bulges", "thickness"))
+
     project, ground = _project(out, house, state), out.placement(None)
     site = out.root("site", "IfcSite", "Site", None, None, ground, None, None, _Raw(".ELEMENT."), *[None] * 5)
     out.relate("project#parts", "IfcRelAggregates", project, [site])
@@ -527,25 +536,29 @@ def render(house_dir, kinds, state=None):
             high, spaces, holds = units.size(level, "elevation"), [], []
             floor = out.placement(base, z=high)
             for rid, room in query.of(elements, "rooms", level=lid):
+                out.among(rid)
                 space, at = _room(out, rid, room, floor)
                 spaces.append(space)
-                above = [_ceiling(out, eid, item, room, at) for eid, item in query.of(elements, "ceilings", room=rid)]
+                above = [_ceiling(out, eid, item, out.among(eid)[rid][1], at) for eid, item in query.of(elements, "ceilings", room=rid)]
                 out.relate(f"{rid}#covers", "IfcRelCoversSpaces", space, above)
-                out.relate(f"{rid}#holds", "IfcRelContainedInSpatialStructure", space,
-                           above + [_furnishing(out, eid, item, elements, at) for eid, item in query.of(elements, "furnishings", room=rid)])
+                out.relate(f"{rid}#holds", "IfcRelContainedInSpatialStructure", space, above + [
+                    _furnishing(out, eid, item, out.among(eid), at) for eid, item in query.of(elements, "furnishings", room=rid)])
             for wid, wall in query.of(elements, "walls", level=lid):
-                holds += _wall(out, wid, wall, query.of(elements, "openings", wall=wid), floor)
-            holds += [_stair(out, sid, item, elements, floor) for sid, item in query.of(elements, "stairs", level=lid)]
+                out.among(wid)
+                openings = [(oid, item) for oid, item in query.of(elements, "openings", wall=wid) if fits(oid, wid)]
+                holds += _wall(out, wid, wall, openings, floor)
+            holds += [_stair(out, sid, item, out.among(sid), floor) for sid, item in query.of(elements, "stairs", level=lid)]
             holds += [_roof(out, rid, item, floor) for rid, item in query.of(elements, "roofs", level=lid)]
             holds += [_slab(out, sid, item, floor) for sid, item in query.of(elements, "slabs", level=lid)]
-            holds += [_support(out, sid, elements, floor) for kind in supports.SIZES for sid, _ in query.of(elements, kind, level=lid)]
+            holds += [_support(out, sid, out.among(sid), floor)
+                      for kind in supports.SIZES for sid, _ in query.of(elements, kind, level=lid)]
             storeys.append(out.root(lid, "IfcBuildingStorey", lid, None, None, floor, None, _name(lid, level), _Raw(".ELEMENT."), high))
             out.relate(f"{lid}#rooms", "IfcRelAggregates", storeys[-1], spaces)
             out.relate(f"{lid}#holds", "IfcRelContainedInSpatialStructure", storeys[-1], holds)
-            out.status("levels", level, storeys[-1])
+            out.status("levels", lid, storeys[-1])
         buildings.append(out.root(bid, "IfcBuilding", bid, None, None, base, None, _name(bid, building), _Raw(".ELEMENT."), *[None] * 3))
         out.relate(f"{bid}#levels", "IfcRelAggregates", buildings[-1], storeys)
-        out.status("buildings", building, buildings[-1])
+        out.status("buildings", bid, buildings[-1])
     out.relate("site#parts", "IfcRelAggregates", site, buildings)
     for (name, status), given_to in sorted(out.statuses.items()):
         value = out.add("IfcPropertyEnumeratedValue", "Status", None, [_Raw(f"IFCLABEL('{status}')")], None)

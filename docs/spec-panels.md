@@ -1,6 +1,6 @@
 # Panels
 
-What every kind shares, such as ids, units and `status`, is in [spec-format.md](spec-format.md).
+What every kind shares, such as ids and units, is in [spec-format.md](spec-format.md).
 
 A panel holds breakers, each breaker is a circuit, and a device names the circuit it is on. A subpanel is fed by a breaker of another
 panel: its feeder.

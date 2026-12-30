@@ -7,7 +7,7 @@ in `show`."""
 from collections import Counter, defaultdict
 from itertools import groupby
 
-from . import phase, units
+from . import units
 from .links import reach, turned
 
 FED = {"devices": "circuit", "circuits": "panel", "panels": "fed_from"}  # kind -> the field that names what feeds it
@@ -34,8 +34,8 @@ def _feeds(items, up):
 
 def check(elements, err):
     """What feeds a device or a panel, what a circuit says of its slots, its neutral and what is on it, and the spaces of a panel. Loops are
-    reported by the caller, and what has a problem with its own `status` is compared with nothing."""
-    known = {e: v for e, v in sorted(elements.items()) if v[0] in FED and v[1].get("status", "") is not None}
+    reported by the caller."""
+    known = {e: v for e, v in sorted(elements.items()) if v[0] in FED}
     up, there, taken = toward_street(known), defaultdict(list), Counter()
     on = _feeds(known, up)
     for eid, (kind, item, f) in known.items():
@@ -46,11 +46,9 @@ def check(elements, err):
                 err(f, item, "also_fed_by", f"{eid}.also_fed_by: {other} is itself fed by {eid}: name the generator or battery behind it")
         if kind != "circuits":
             continue
-        if item.get("status") != "demolish":  # what replaces it may already be written
-            taken[item.get("panel")] += item.get("poles") or len(set(item.get("slots") or [])) or 1
+        taken[item.get("panel")] += item.get("poles") or len(set(item.get("slots") or [])) or 1
         _slots(eid, item, f, there, err)
-        fed = [e for e in on.get(eid, []) if phase.meets(item.get("status"), known[e][1].get("status"))]
-        if item.get("traced") == "spare" and fed:
+        if item.get("traced") == "spare" and (fed := on.get(eid)):
             err(f, item, "traced", f"{eid}.traced is `spare`, so it feeds nothing, but {', '.join(fed[:8])} is on it: correct one")
         if eid in (item.get("shares_neutral") or []):
             err(f, item, "shares_neutral", f"{eid}.shares_neutral names itself: name the other circuit")
@@ -74,20 +72,20 @@ def _halves(*slots):
 
 
 def _slots(eid, item, f, there, err):
-    """A breaker takes one slot, or half of one, for each pole, unless only one number is printed for all, and shares it only with what is
-    not in the house when it is. `there` holds what is in each half so far."""
+    """A breaker takes one slot, or half of one, for each pole, unless only one number is printed for all, and shares it with nothing.
+    `there` holds what is in each half so far."""
     slots, poles, panel = item.get("slots") or [], item.get("poles"), item.get("panel")
     halves = _halves(*slots)
     if len(set(halves)) < len(halves):
         err(f, item, "slots", f"{eid}.slots names a slot twice")
     elif poles and len(slots) not in (0, 1, poles):
         err(f, item, "slots", f"{eid}.slots names {len(slots)} but its `poles` is {poles}: name one for each pole, or the only one printed")
-    met = [(n, other) for n, half in sorted(set(halves)) for other, its in there[panel, n, half] if phase.together(item.get("status"), its)]
+    met = [(n, other) for n, half in sorted(set(halves)) for other in there[panel, n, half]]
     if panel and met:
         n, other = met[0]
         err(f, item, "slots", f"{eid} and {other} are both in slot {n} of {panel}: correct one, or name its halves, `{n}a` and `{n}b`")
     for n, half in set(halves):
-        there[panel, n, half].append((eid, item.get("status")))
+        there[panel, n, half].append(eid)
 
 
 def lines(eid, items):
@@ -118,7 +116,7 @@ def _still_live(root, items, up, on, neutrals):
         kind, item, *_ = items[eid]
         for other in [*(up[eid] if eid != root else []), *(e for e in _others(item) if e != root)]:
             own = kind == "panels" and (items[other][0] not in WIRED or eid in reach(up, other))  # power that does not come through `root`
-            if (eid in dead and (own or other not in dead) or own and other in dead) and _together(eid, other, items):
+            if eid in dead and (own or other not in dead) or own and other in dead:
                 too.setdefault(other, f"it also feeds {eid}")
         if kind == "panels" and eid in dead and eid != root and not up[eid]:
             unknown.append(f"  what else feeds {eid} is not known, so it may stay live")
@@ -130,17 +128,9 @@ def _still_live(root, items, up, on, neutrals):
     return [f"  turn off {_place(e, items)} too: {why}" for e, why in too.items()] + unknown
 
 
-def _together(one, other, items):
-    return phase.together(items[one][1].get("status"), items[other][1].get("status"))
-
-
 def _where(item):
     slots = sorted(item.get("slots") or [], key=_halves)
     return f"slot{'s' * (len(slots) > 1)} {', '.join(map(str, slots))}" if slots else "unknown slot"
-
-
-def _coming(item):
-    return [s for s in ("new", "demolish") if s == item.get("status")]
 
 
 def _panel(eid, items):
@@ -152,7 +142,7 @@ def _place(eid, items):
     kind, item, *_ = items[eid]
     if kind == "panels":
         return f"an unknown breaker of {_panel(eid, items)}"
-    about = [f"{_where(item)} of {_panel(item.get('panel'), items)}" if kind == "circuits" else item.get("name"), *_coming(item),
+    about = [f"{_where(item)} of {_panel(item.get('panel'), items)}" if kind == "circuits" else item.get("name"),
              TRACED["none"] if item.get("traced") == "none" else None]
     return f"{eid} ({', '.join(filter(None, about))})" if any(about) else eid
 
@@ -165,8 +155,8 @@ def _neutrals(items):
 
 
 def _sharing(eid, items, neutrals):
-    """The circuits on the neutral of one, that are there when it is."""
-    return [e for e in sorted(reach(neutrals, eid)[1:]) if _together(eid, e, items)]
+    """The circuits on the neutral of one."""
+    return sorted(reach(neutrals, eid)[1:])
 
 
 def _one_leg(eid, items, neutrals):
@@ -212,7 +202,7 @@ def _directory(pid, items, on, neutrals):
         about = about or ["nothing written about what it feeds"]
         about += [f"shares a neutral with {', '.join(sharing)}"] if (sharing := _sharing(eid, items, neutrals)) else []
         named = f"{eid} ({item['name']})" if item.get("name") else eid
-        rows.append((halves or [(MOST + 1, "")], eid, f"{_where(item)}: {', '.join([*size, named, *_coming(item), *about])}"))
+        rows.append((halves or [(MOST + 1, "")], eid, f"{_where(item)}: {', '.join([*size, named, *about])}"))
     highest = max((n for n, _ in used), default=0)
     last = min(max(items[pid][1].get("spaces") or 0, highest), MOST)
     left = [(n, [h for h in "ab" if (n, h) not in used]) for n in range(1, last + 1)]

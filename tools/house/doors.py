@@ -5,7 +5,7 @@ drawn on the page (the left of a positive bulge). Both or neither: without them 
 
 import math
 
-from . import furnishings, geometry, phase, units, walls
+from . import furnishings, geometry, units, walls
 from .furnishings import SLACK_M
 
 OPEN = 90.0  # degrees: as far as a door is taken to turn
@@ -89,17 +89,15 @@ def turn(hung, shape):
 def opens(item, elements):
     """How far a door turns before its leaf meets a piece of furniture on its level, in degrees up to 90, or None when unknown.
 
-    Left out: rugs, a piece known to start at or above the door's head, one whose size nobody has measured, and one that is not in the
-    house together with the door (`phase.meets`)."""
+    Left out: rugs, a piece known to start at or above the door's head, and one whose size nobody has measured."""
     wall = elements[item["wall"]][1]
     if "path" not in wall or not (hung := hang(item, *walls.line(wall))):
         return None
     head = float(units.to_si(item["head"], "length")) - SLACK_M
     rooms = {e for e, (kind, room, _) in elements.items() if kind == "rooms" and room.get("level") == wall["level"]}
-    least, own = OPEN, phase.status(item, elements)
+    least = OPEN
     for kind, piece, _ in elements.values():
-        if (kind != "furnishings" or piece["form"] == "rug" or piece["room"] not in rooms
-                or not phase.meets(own, piece.get("status"))):
+        if kind != "furnishings" or piece["form"] == "rug" or piece["room"] not in rooms:
             continue
         base, shape = furnishings.base(piece, elements), furnishings.footprint(piece, elements)
         if shape and (base is None or base < head):

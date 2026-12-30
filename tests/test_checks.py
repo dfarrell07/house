@@ -98,14 +98,12 @@ class RoomsOverlap(HouseCase):
         self.edit("structure.yml", "0.1 m", "0.11 m")
         self.one("rm-pantry and rm-kitchen overlap")
 
-    def test_rooms_on_other_levels_and_rooms_to_be_demolished_do_not_count(self):
+    def test_rooms_on_other_levels_do_not_count(self):
         self.edit("structure.yml", "rooms:\n  - id", "  - {id: lv-2, building: bld-main, elevation: 3 m, order: 2}\nrooms:\n  - id")
         self.pantry("[[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]", level="lv-2")
         self.fine()
-        self.edit("structure.yml", "rm-pantry, level: lv-2", "rm-pantry, status: new, level: lv-1")
+        self.edit("structure.yml", "rm-pantry, level: lv-2", "rm-pantry, level: lv-1")
         self.one("overlap by 12 m2")
-        self.edit("structure.yml", "    name: Kitchen\n", "    name: Kitchen\n    status: demolish\n")
-        self.fine()
 
     def test_a_room_with_its_own_problem_is_reported_once(self):
         self.edit("structure.yml", self.KITCHEN, "outline: [[0 m, 0 m], [8 m, 0 m], [8 m, 3 m], [0 m, 3 m]]")
@@ -190,12 +188,6 @@ class Bounds(HouseCase):
         self.north("[[0 m, -9 m], [4 m, -9 m]]")
         self.one("wall-n-01.bounds: 'rm-kitchen' is on level 'lv-1'")
 
-    def test_a_wall_to_be_demolished_may_be_left_behind_by_the_new_outline(self):
-        self.north("[[0 m, -1 m], [4 m, -1 m]]")
-        self.one("wall-n-01 is nowhere near rm-kitchen")
-        self.edit("structure.yml", "    status: existing\n", "    status: demolish\n")
-        self.fine()
-
 
 class WallsTwice(HouseCase):
     AGAIN = "id: wall-x, level: lv-1, thickness: {thickness}, height: {height}, path: {path}{more}"
@@ -215,8 +207,7 @@ class WallsTwice(HouseCase):
         for given in ({"path": "[[4.0011 m, 0 m], [0 m, 0 m]]"}, {"path": "[[1 m, 0 m], [2 m, 0 m]]"}, {"path": "[[2 m, 0 m], [2 m, 1 m]]"},
                       {"path": "[[4 m, 1.3 m], [4 m, 1.8 m]]", "thickness": "100 mm", "height": "1 m"},  # a half wall in op-i-passage
                       {"thickness": "100 mm"}, {"thickness": "150 mm", "height": "1 m"}, {"height": "1 m"},  # a plinth under a wall
-                      {"path": self.CURVED, "more": ", bulges: [0 m, 0.4 m, 0 m]"}, {"path": self.CURVED},
-                      {"more": ", status: new"}, {"more": ", status: demolish"}):  # one that is raised, or the part of it that goes
+                      {"path": self.CURVED, "more": ", bulges: [0 m, 0.4 m, 0 m]"}, {"path": self.CURVED}):
             with self.subTest(given):
                 self.again(**given)
                 self.fine()
@@ -281,9 +272,9 @@ class Orders(HouseCase):
             self.edit("structure.yml", f"    order: {before}\n", f"    order: {after}\n")
             self.one("lv-1 has a higher `order` than")
 
-    def test_other_buildings_missing_orders_and_demolished_levels_do_not_count(self):
+    def test_other_buildings_and_missing_orders_do_not_count(self):
         self.edit("structure.yml", "levels:\n", "  - {id: bld-barn, name: Barn}\nlevels:\n")
-        self.levels(("lv-2", 2, "3 m"), ("lv-old", 2, "-2.5 m", ", status: demolish"))
+        self.levels(("lv-2", 2, "3 m"))
         self.edit("structure.yml", "rooms:\n  - id", "  - {id: lv-barn, building: bld-barn, order: 1, elevation: -1 m}\n"
                                                     "  - {id: lv-crawl, building: bld-main, elevation: -1 m}\nrooms:\n  - id")
         self.fine()
@@ -445,100 +436,22 @@ class DeviceRoom(HouseCase):
         self.fridge(device="eq-sink-kitchen")
         self.one("fur-fridge.device: 'eq-sink-kitchen' is in rm-kitchen")
 
-    def test_a_piece_to_be_demolished_may_keep_a_device_that_moves(self):
-        self.fridge(more=", status: demolish")
-        self.fine()
-
-
-class HangsOn(HouseCase):
-    """What stays may not hang on what goes, nor what goes on what is new."""
-
-    PAIRS = (("dev-fridge", "circuit", "cir-07"), ("cir-07", "panel", "pnl-main"), ("pnl-sub", "fed_from", "pnl-main"),
-             ("pnl-sub", "also_fed_by", "cir-07"), ("dev-printer", "also_fed_by", "cir-13"),
-             ("eq-sink-kitchen", "supply", "pipe-sink-hot"), ("eq-sink-kitchen", "drain", "pipe-sink-drain"),
-             ("pipe-sink-drain", "branch_of", "pipe-drain-main"), ("pipe-hot-main", "source", "eq-water-heater"),
-             ("pipe-pan-drain", "into", "dev-pan-pump"), ("dev-pan-pump", "drain", "pipe-pan-lift"),
-             ("pipe-sink-vent", "branch_of", "pipe-sink-drain"),
-             ("vlv-sink-hot", "pipe", "pipe-sink-hot"), ("op-n-window", "wall", "wall-n-01"), ("fur-lamp", "on", "fur-desk"), ("post-deck-1", "on", "slab-footing-1"),
-             ("brace-deck-1", "ties", "post-deck-1"))
-
-    def setUp(self):
-        super().setUp()
-        self.more("panels", "id: pnl-sub, main: 60 A, voltage: 240 V, fed_from: pnl-main, also_fed_by: [cir-07]")
-        self.edit("systems.yml", "circuit: cir-12}", "circuit: cir-12, also_fed_by: [cir-13]}")
-        self.edit("structure.yml", "    status: existing\n", "")
-
-    def about(self, eid, key, **statuses):
-        """The problems with the reference `key` of an element, for a status of it (`own`) and of what it names (`other`)."""
-        before = {p: p.read_text() for p in (self.house / "spec").iterdir()}
-        other = next(target for one, field, target in self.PAIRS if (one, field) == (eid, key))
-        for one, status in ((eid, statuses["own"]), (other, statuses["other"])):
-            for path in (self.house / "spec").iterdir() if status else ():
-                text = path.read_text()
-                path.write_text(text.replace(f"- id: {one}\n", f"- id: {one}\n    status: {status}\n")
-                                .replace(f"{{id: {one},", f"{{id: {one}, status: {status},"))
-        found = [p for p in self.problems() if f"{eid}.{key}: '{other}' is " in p]
-        for path, text in before.items():
-            path.write_text(text)
-        return found
-
-    def test_what_stays_does_not_hang_on_what_goes(self):
-        for eid, key, _ in self.PAIRS:
-            for own in ("existing", "new", *([None] if eid != "op-n-window" else [])):  # an opening that says nothing goes with its wall
-                with self.subTest(eid=eid, own=own):
-                    [found] = self.about(eid, key, own=own, other="demolish")
-                    self.assertIn("is to be demolished", found)
-
-    def test_what_goes_does_not_hang_on_what_is_new(self):
-        for eid, key, _ in self.PAIRS:
-            with self.subTest(eid=eid):
-                [found] = self.about(eid, key, own="demolish", other="new")
-                self.assertIn("is new", found)
-
-    def test_all_else_may(self):
-        for eid, key in (("dev-fridge", "circuit"), ("eq-sink-kitchen", "supply"), ("op-n-window", "wall")):  # one, a list, and what goes with it
-            for own, other in (("demolish", "demolish"), ("demolish", None), ("new", "existing"), ("new", "new"), ("existing", "new"), (None, "new")):
-                with self.subTest(eid=eid, own=own, other=other):
-                    self.assertEqual(self.about(eid, key, own=own, other=other), [])
-
-
-class OpeningStatus(HouseCase):
-    def statuses(self, wall, opening):
-        self.edit("structure.yml", "    status: existing\n", f"    status: {wall}\n")
-        self.edit("structure.yml", "    name: Kitchen window\n", f"    name: Kitchen window\n    status: {opening}\n")
-
-    def test_an_opening_that_stays_needs_a_wall_that_stays(self):
-        self.statuses("demolish", "existing")
-        self.one("op-n-window.wall: 'wall-n-01' is to be demolished but op-n-window is not", "mark it `demolish` too")
-        self.edit("structure.yml", "window\n    status: existing", "window\n    status: new")
-        self.one("op-n-window.wall: 'wall-n-01' is to be demolished")
-
-    def test_the_schema_says_which_field_an_element_hangs_on(self):
-        self.mark("rm-kitchen", "demolish")
-        self.fine()  # what is in a room does not go with it
-        room = {**KINDS["devices"]["fields"]["room"], "hangs": True}
-        found = self.problems({**KINDS, "devices": {**KINDS["devices"], "fields": {**KINDS["devices"]["fields"], "room": room}}})
-        self.assertEqual([p.split(": ", 1)[1].split(" is ")[0] for p in found], ["dev-fridge.room: 'rm-kitchen'", "dev-pan-pump.room: 'rm-kitchen'"])
-
-    def test_a_wall_goes_with_its_level(self):
-        self.edit("structure.yml", "    status: existing\n", "")
-        self.edit("structure.yml", "  - id: lv-1\n", "  - id: lv-1\n    status: demolish\n")
-        self.edit("structure.yml", "    name: Kitchen window\n", "    name: Kitchen window\n    status: new\n")
-        self.one("op-n-window.wall: 'wall-n-01' is to be demolished")
-
-    def test_an_opening_that_goes_or_says_nothing_is_fine(self):
-        self.statuses("demolish", "demolish")
-        self.fine()
-        self.edit("structure.yml", "window\n    status: demolish\n", "window\n")
-        self.fine()
-
-    def test_an_opening_may_go_while_its_wall_stays(self):
-        self.statuses("existing", "demolish")
-        self.fine()
-
 
 class FutureState(StateCase):
-    def test_a_future_state_runs_the_same_checks(self):
-        self.make("no-north-wall", "  - {op: set, id: wall-n-01, expect: {status: existing}, to: {status: demolish}}\n"
-                                   "  - {op: set, id: op-n-window, expect: {status: null}, to: {status: existing}}\n")
-        self.refused("op-n-window.wall: 'wall-n-01' is to be demolished")
+    def test_a_future_state_runs_the_same_checks_on_what_it_leaves(self):
+        window = "{name: Kitchen window, wall: wall-n-01, form: window, offset: 1 m, width: 1.2 m, sill: 0.9 m, head: 2.1 m}"
+        self.make("wider", "  - {op: set, id: op-n-window, expect: {width: 1.2 m}, to: {width: 3.2 m}}\n")
+        self.refused("op-n-window: offset + width", "runs past the end of wall-n-01")
+        self.make("no-window", f"  - {{op: remove, id: op-n-window, expect: {window}}}\n")
+        self.assertEqual([p for p in self.found() if "no-window" in p], [])
+
+    def test_what_stays_may_not_name_what_a_state_removes(self):
+        wall = "{level: lv-1, bounds: [rm-kitchen], thickness: 140 mm, height: 2.4 m, path: [[0 m, 0 m], [4 m, 0 m]]}"
+        self.make("no-north-wall", f"  - {{op: remove, id: wall-n-01, expect: {wall}}}\n")
+        self.refused("states/no-north-wall", "op-n-window.wall", "'wall-n-01'")
+
+    def test_a_status_is_never_written_and_the_message_names_states(self):
+        self.make("marked", "  - {op: set, id: wall-n-01, expect: {status: null}, to: {status: demolish}}\n")
+        self.refused("states/marked", "wall-n-01: unknown field 'status'", "a state adds and removes it (docs/spec-states.md)")
+        self.edit("structure.yml", "  - id: wall-n-01\n", "  - id: wall-n-01\n    status: new\n")
+        self.one("wall-n-01: unknown field 'status'", "a state adds and removes it (docs/spec-states.md)")

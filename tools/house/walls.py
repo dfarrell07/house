@@ -8,7 +8,7 @@ import math
 from itertools import combinations, pairwise
 from typing import NamedTuple
 
-from . import geometry, phase, roofs, units
+from . import geometry, roofs, units
 
 SAME = 1e-7  # points closer than this are one point
 LEAST = geometry.SLIVER_M  # shorter than this is nothing
@@ -237,14 +237,13 @@ def solids(pieces, spans):
         found = between(pieces, at, low) if low > at - 1e-9 else []
         if low - at > LEAST or (found and math.dist(found[0].u, found[-1].v) > 1e-6):
             out.append(found)
-        at = max(at, high)  # openings to be demolished may overlap
+        at = max(at, high)  # in a drawing, an opening that goes may overlap one that comes
     return out
 
 
 def over(wall, elements):
-    """The roof a wall rises to (`up_to`) when both are in the house at the same time, else None."""
-    _, roof, *_ = elements.get(wall.get("up_to"), (None, None))
-    return roof if roof and phase.meets(phase.status(wall, elements), phase.status(roof, elements)) else None
+    """The roof a wall rises to (`up_to`), else None."""
+    return elements.get(wall.get("up_to"), (None, None))[1]
 
 
 def cover(wall, elements):

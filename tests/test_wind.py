@@ -67,6 +67,14 @@ def edit(house, old, new, count=-1):
     path.write_text(text.replace(old, new, count))
 
 
+def drop(house, eid):
+    """Take an element out of the house."""
+    path = house / "spec" / "box.yml"
+    text, found = re.subn(rf"  - \{{id: {eid},.*?\}}\n", "", path.read_text(), flags=re.S)
+    assert found == 1, eid
+    path.write_text(text)
+
+
 def parts(house):
     return wind.parts(query.plain_index(house, KINDS))["bld-1"]
 
@@ -250,16 +258,6 @@ class Box(BoxCase):
         self.assertEqual(place(plain)[0], (4, 3, -1.5))
         self.assertAlmostEqual(wind.height(parts(self.house(roof=GABLE.format(30)))[0], 0), 5.5 + 3 * math.tan(math.radians(30)))  # to the ridge
 
-    def test_what_is_demolished_is_not_there(self):
-        house = self.house()
-        edit(house, "- {id: brace-1,", "- {id: brace-1, status: demolish,")
-        edit(house, "- {id: rm-1, level: lv-1, name: Room,", "- {id: rm-2, level: lv-1, name: Old, status: demolish, outline: [[8 m, 0 m], [9 m, 0 m], "
-                                                             "[9 m, 6 m], [8 m, 6 m]]}\n  - {id: rm-1, level: lv-1, name: Room,")
-        edit(house, "thickness: 0.2 m, outline: [[0 m, 0 m], [8 m, 0 m], [8 m, 6 m]", "thickness: 0.2 m, outline: [[0 m, 0 m], [9 m, 0 m], [9 m, 6 m]")
-        rows = whole(house, 0)[0]
-        self.assertNotIn("brace-1", {row["element"] for row in rows})
-        self.assertAlmostEqual(one(rows, "slab-1")["area"], 48)  # no more than the room that stays
-
     def test_a_wall_at_an_angle_counts_by_what_the_wind_sees_of_it(self):
         plain = whole(self.house(), 0)[1]["along"]
         for deep in (1, 2):  # the ends of the bay stand at 45 and at 27 deg to the wind
@@ -305,12 +303,12 @@ class Box(BoxCase):
         edit(bare, ", path: [[8 m, 0 m], [8 m, 6 m]]", "")
         self.assertEqual(parts(bare)[1]["lv-1"], MISSING.format(6))
         self.assertEqual(parts(bare)[1].keys(), {"wall-1", "lv-1"})
-        for way, out, gap in (("as drawn", (1, 3), 6), ("askew", (1, 3), 6), ("askew", (0, 2), 8), ("as drawn", (0, 1, 2, 3), 8)):  # face to face
+        for way, out, gap in (("as drawn", (1, 3), 6), ("askew", (1, 3), 6), ("askew", (0, 2), 8)):  # face to face
             bare = self.house(way)
             for n in out:
-                edit(bare, f"- {{id: wall-{n},", f"- {{id: wall-{n}, status: demolish,")
+                drop(bare, f"wall-{n}")
             self.assertEqual(parts(bare)[1], {"lv-1": MISSING.format(gap)}, (way, out))
-        edit(bare := self.house(), "{id: roof-1,", "{id: roof-1, status: demolish,")
+        drop(bare := self.house(), "roof-1")
         self.assertEqual(parts(bare)[1], {"bld-1": "no roof is in the spec"})
 
     def test_only_a_floor_on_posts_with_nothing_under_it_is_open_below(self):
@@ -359,10 +357,10 @@ class Box(BoxCase):
 
 class Study(BoxCase):
     """The box in a wind of 40 to 50 m/s over open ground."""
+    GONE = "  - {{op: remove, id: wall-{}, expect: {{level: lv-1, bounds: [rm-1], thickness: 0.2 m, height: 3 m, on: [slab-1], path: {}}}}}"
     STATES = {
-        "one-wall": "  - {op: set, id: wall-1, expect: {status: null}, to: {status: demolish}}",
-        "no-ends": "  - {op: set, id: wall-1, expect: {status: null}, to: {status: demolish}}\n"
-                   "  - {op: set, id: wall-3, expect: {status: null}, to: {status: demolish}}",
+        "one-wall": GONE.format(1, "[[8 m, 0 m], [8 m, 6 m]]"),
+        "no-ends": GONE.format(1, "[[8 m, 0 m], [8 m, 6 m]]") + "\n" + GONE.format(3, "[[0 m, 6 m], [0 m, 0 m]]"),
         "braced": "  - {op: add, kind: braces, element: {id: brace-2, level: lv-1, path: [[5 m, 5 m], [5 m, 1 m]], heights: [-2.5 m, -0.2 m], width: 0.1 m, "
                   "depth: 0.05 m, ties: [post-2, post-1], material: pine}}",
         "rod": "  - {op: add, kind: braces, element: {id: brace-2, level: lv-1, path: [[5 m, 5 m], [5 m, 1 m]], heights: [-2.5 m, -0.2 m], shape: round, "
@@ -512,7 +510,7 @@ class Study(BoxCase):
         self.assertRegex(said[1], "^braced: brace-[12] is pushed with [0-9.]+ times what buckles it at the best numbers and .*tie the two there; .*`pulls_only`$")
         self.assertEqual(rows["rod"][share]["element"], "brace-1")
         self.assertTrue([text for text in answer["warnings"] if "`stiff_floors`" in text])
-        edit(house, "- {id: brace-1,", "- {id: brace-1, status: demolish,")
+        drop(house, "brace-1")
         study = house / "studies" / "storm.yml"
         study.write_text(study.read_text().replace(", braced, rod", ""))
         self.assertNotIn("`stiff_floors`", " ".join(self.answer(house)["warnings"]))  # there is no brace to compare
@@ -524,7 +522,7 @@ class Study(BoxCase):
         for sid in ("one-wall", "no-ends"):
             self.assertEqual(answer["states"][sid]["no_figures_because"], [f"the wind on this is not counted, and in another state it is: {why}"])
         house = self.house("braced")  # both lack it
-        edit(house, "  - {id: wall-1,", "  - {id: wall-1, status: demolish,")
+        drop(house, "wall-1")
         answer = self.answer(house)
         self.assertEqual([state["no_figures_because"] for state in answer["states"].values()], [[], []])
         self.assertIn(f"the wind on this is counted in no state: {why}", answer["warnings"])

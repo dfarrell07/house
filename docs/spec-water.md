@@ -1,6 +1,6 @@
 # Water
 
-What every kind shares, such as ids, units and `status`, is in [spec-format.md](spec-format.md).
+What every kind shares, such as ids and units, is in [spec-format.md](spec-format.md).
 
 Each pipe names the next one toward the street (or the well, or the septic tank): `branch_of` is the pipe that feeds it or, for a
 drain, the pipe it empties into. A pipe that comes out of equipment names that instead, as `source`: hot water its heater,

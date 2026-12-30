@@ -4,7 +4,7 @@
 import math
 import re
 
-from . import ceilings, doors, geometry, links, panels, phase, roofs, slabs, stairs, supports, units, water
+from . import ceilings, doors, geometry, links, panels, roofs, slabs, stairs, supports, units, water
 
 # The unit of a derived value, by its name: a name means the same on every kind that has it.
 UNIT = {"area": "m2", "volume": "m3", "pitch": "deg", "angle": "deg", "opens": "deg", "load": "W", "capacity": "VA", "utilisation": "1",
@@ -13,17 +13,11 @@ UNIT = {"area": "m2", "volume": "m3", "pitch": "deg", "angle": "deg", "opens": "
 US = re.compile(r"-?[0-9][0-9 ./ft]* +(?:in|ft|ft2)")  # a size in feet or inches, not a name that ends like one
 
 
-def _beside(elements, own):
-    """The electrical elements that are in the house together with one of status `own`: an old oven and the new one are not two loads."""
-    return {e: v for e, v in elements.items() if v[0] in panels.FED and phase.meets(own, v[1].get("status"))}
-
-
 def _carried(eid, item, amps, elements):
     """Connected load of all that a circuit or a panel feeds, directly or through others, against what a breaker of `amps` carries."""
-    near = _beside(elements, item.get("status"))
     capacity = units.to_si(amps, "current") * units.to_si(item["voltage"], "voltage")
-    fed = links.reach(links.turned(panels.toward_street(near)), eid)
-    load = sum(units.size(near[e][1], "load", "power") or 0 for e in fed if near[e][0] == "devices")
+    fed = links.reach(links.turned(panels.toward_street(elements)), eid)
+    load = sum(units.size(elements[e][1], "load", "power") or 0 for e in fed if elements[e][0] == "devices")
     return {"load": load, "capacity": capacity, "utilisation": load / capacity if capacity else None}
 
 

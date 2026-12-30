@@ -325,24 +325,13 @@ class Unknown(FrameCase):
         self.assertEqual(d["left_out"], ["post-b"])
         self.assertIn({"element": "post-b", "field": "on", "link": "slab-t"}, d["missing"])
 
-    def test_what_goes_is_not_in_it(self):
-        self.build(on="[post-a, post-c]", posts={"b": {"status": "demolish"}})
-        self.brace({"ties": "[post-b]", "status": "demolish"})
-        d = self.frame()
+    def test_what_a_state_removes_is_not_in_it_and_is_named(self):
+        self.build(on="[post-a, post-c]")
+        self.brace({"ties": "[post-b]"})
+        self.assertEqual(self.frame()["demolish"], [])
+        d = json.loads(frame.render(self.state("brace-t", "post-b"), KINDS, "t"))
         self.assertEqual(d["demolish"], ["brace-t", "post-b"])
         self.assertFalse({x["of"] for x in d["members"]} & {"brace-t", "post-b"})
-        self.edit("structure.yml", "    elevation: 0 m\n", "    elevation: 0 m\n    status: demolish\n")
-        for name in ("beams", "posts", "braces"):
-            (self.house / "spec" / f"{name}-more.yml").unlink()
-        d = json.loads(frame.render(self.house, KINDS))
-        self.assertEqual((d["nodes"], d["members"], len(d["demolish"])), ([], [], 6))
-
-    def test_a_link_to_what_goes_does_no_harm_when_nobody_checked(self):
-        self.build(posts={"a": {"status": "demolish"}, "b": {"on": "[post-a]", "base": None}})
-        self.brace({})
-        d = json.loads(frame.render(self.house, KINDS))
-        self.assertEqual({(x["element"], x["link"]) for x in d["missing"] if "link" in x},
-                         {("beam-t", "post-a"), ("beam-t", "post-b"), ("post-b", "post-a"), ("brace-t", "post-a"), ("brace-t", "post-b")})
 
     def test_any_mix_of_what_is_known(self):
         draw = random.Random(3)

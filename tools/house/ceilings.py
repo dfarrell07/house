@@ -5,7 +5,7 @@ A ceiling is the underside of a roof (`roofs`) over all of its room, or over an 
 
 import math
 
-from . import geometry, phase, roofs, units
+from . import geometry, roofs, units
 
 KNOWN = 0.9  # of a floor with a known height over it gives its volume: an outline may follow the walls or, like the room's, their middle
 WORDS = {"height": "eaves", "high": "ridge"}  # a ceiling's field and the roof's
@@ -50,10 +50,9 @@ def derived(item, room):
     return {k: round(v, 9) + 0.0 for k, v in (out | ({"lowest": min(heights), "highest": max(heights)} if heights else {})).items()}
 
 
-def of(rid, elements, own):
-    """The ceilings of a room that are in the house together with something of status `own`."""
-    return [item for kind, item, *_ in elements.values()
-            if kind == "ceilings" and item.get("room") == rid and phase.meets(own, phase.status(item, elements))]
+def of(rid, elements):
+    """The ceilings of a room."""
+    return [item for kind, item, *_ in elements.values() if kind == "ceilings" and item.get("room") == rid]
 
 
 def over(ground, room, items):
@@ -69,12 +68,12 @@ def over(ground, room, items):
     return found
 
 
-def heights(ground, rid, elements, own):
-    """`over` for the ceilings that something of status `own` meets, where there is none with the height of the room, without end when
+def heights(ground, rid, elements):
+    """`over` for the ceilings of a room, where there is none with the height of the room, without end when
     nobody knows it."""
     room = elements[rid][1]
     top = math.inf if room.get("height") is None else float(units.size(room, "height"))
-    return [(piece, top if high is None else high) for piece, high in over(ground, room, of(rid, elements, own))]
+    return [(piece, top if high is None else high) for piece, high in over(ground, room, of(rid, elements))]
 
 
 def measured(room, items):
@@ -85,12 +84,11 @@ def measured(room, items):
 def volume(rid, elements):
     """The volume of a room under its ceilings in m3, None while it has none or their heights are not known."""
     room = elements[rid][1]
-    own = phase.status(room, elements)
-    items = of(rid, elements, own)
+    items = of(rid, elements)
     if not items or not measured(room, items):
         return None
     rings = geometry.room_rings(room)
-    known = [part for part in heights(geometry.convex(rings), rid, elements, own) if part[1] != math.inf]
+    known = [part for part in heights(geometry.convex(rings), rid, elements) if part[1] != math.inf]
     whole, area = float(geometry.net_area(rings)), sum(geometry.area(piece) for piece, _ in known)
     filled = sum(geometry.volume(ground, top) for piece, high in known for ground, _, top in geometry.filled(piece, [0.0], [high]))
     return round(filled / area * whole, 9) if area >= KNOWN * whole else None
