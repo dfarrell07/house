@@ -9,6 +9,7 @@ depth, in any plain file. A problem is always reported, never a traceback.
 import copy
 import datetime
 import difflib
+import functools
 import re
 import tomllib
 from pathlib import Path
@@ -83,8 +84,20 @@ Loader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construc
 Loader.compose_node = _compose_node
 
 
+@functools.lru_cache(maxsize=256)
+def _node(text):
+    """The parsed text of a file. This is most of the work of reading one, and a command reads the same files several times."""
+    loader = Loader(text)
+    try:
+        return loader.get_single_node()
+    finally:
+        loader.dispose()
+
+
 def load_yaml(path):
-    return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=Loader)  # noqa: S506 - Loader subclasses SafeLoader
+    """What a file holds, new at every call: the caller may change it."""
+    node = _node(Path(path).read_text(encoding="utf-8"))
+    return None if node is None else Loader("").construct_document(node)
 
 
 def is_yaml(name):
