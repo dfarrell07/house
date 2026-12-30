@@ -147,7 +147,7 @@ def _end(eid, to, at, elements):
     return found
 
 
-def _missing(kind, item, elements):
+def lacks(kind, item, elements):
     """The fields of an element that a model needs and nobody wrote."""
     footed = "on" not in item or any(elements[to][1].get("form") == "footing" for to in item["on"] if to in elements)
     more = ("material", *(["ground"] if kind == "posts" and footed else []))
@@ -182,7 +182,7 @@ def build(house_dir, kinds, state=None):
         if kind in KIND:
             axes = [[(x, -y, z) for x, y, z in axis] for axis in supports.axes(eid, elements)]
             lines[eid] = [_Line(f"{eid}/{n}" if len(axes) > 1 else eid, *axis) for n, axis in enumerate(axes, 1)]
-            missing += [{"element": eid, "field": key} for key in _missing(kind, item, elements)]
+            missing += [{"element": eid, "field": key} for key in lacks(kind, item, elements)]
     for eid, own in lines.items():
         kind, item, _ = elements[eid]
         key, held = supports.LINKS[kind], set()

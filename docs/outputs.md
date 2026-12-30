@@ -6,6 +6,7 @@ What the tools make of the spec of a house ([spec-format.md](spec-format.md)): d
 | --- | --- |
 | `make export` | the whole plain spec as JSON on stdout |
 | `make quantities TABLE=rooms` | one CSV table on stdout ([which](#quantities)) |
+| `.venv/bin/python -m tools.house unmeasured --house <id>` | [what nobody has measured yet](#unmeasured), on stdout |
 | `make plan [LEVEL=lv-1]` | one level as an SVG floor plan on stdout |
 | `make dxf [LEVEL=lv-1]` | the same level as a CAD drawing (DXF) on stdout |
 | `make gltf [OUT=file.glb]` | a 3D model, in `build/` when `OUT` is left out |
@@ -74,6 +75,29 @@ where the spec does not say. `status` is the one in force ([what goes and what c
 
 Text that a spreadsheet could run as a formula (it starts with `=`, `+`, `-` or `@`, full-width ones too, a tab or a line break)
 gets a `'` in front, and a line break becomes a space.
+
+## Unmeasured
+
+The list to take along on a visit, from `.venv/bin/python -m tools.house unmeasured --house <id>`: a line for each element that
+lacks a size, with where it is and the fields, room by room and wall by wall. Nothing is printed when all is there.
+
+```text
+lv-1/post-porch-1	width, depth, ground
+lv-1/rm-den	height
+lv-1/rm-den/fur-table	height (measured)
+lv-1/wall-n-01/op-n-window-2	sill
+```
+
+- These are the fields without which the drawings, models and tables leave the element out or stop short: a window without a `sill`
+  starts at the floor. For the `pitch` of a roof or a ceiling, the height at its highest does as well, and for a post's `on` its
+  `base`.
+- [measuring-supports.md](measuring-supports.md) says how to read off posts, beams and braces.
+- `(measured)`: a measurement of the element or its `product` has it (`make refs ID=<id>` of either names it). Do not measure it again
+  but write it into the element. An `estimate` does not count.
+- Left out is what may rightly be absent (`overhang`, `layers`, the `top` of a slab other than a footing, the `base` of a piece), what
+  the `product` of a piece gives, `material`, what is `new` and so not there to be measured, and what has no position on the plan, such
+  as pipes and panels.
+- A line stays for a door that hangs on no hinge, a room without a ceiling and a yard: the spec has no word for them.
 
 ## Floor plans
 
