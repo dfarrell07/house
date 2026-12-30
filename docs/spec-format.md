@@ -1,22 +1,12 @@
 # Spec format
 
-The spec of a house is plain YAML under `houses/<id>/spec/`, checked against the closed schema in
-[`schemas/kinds.toml`](../schemas/kinds.toml). That file is the list of all kinds and fields, which of them are required and their
-bounds; this page and those it links to say what they mean. The fictional house in `fixtures/example` shows most of them: add
-`HOUSE=example` to try a command on it. The reasons for the format are in [foundation.md](foundation.md) section 5.
+The spec of a house is plain YAML under `houses/<id>/spec/`. It says what is there; what is planned, to be built or to be demolished, is
+a [future state](spec-states.md), and `make check` refuses a `status` in the spec. The closed schema in
+[`schemas/kinds.toml`](../schemas/kinds.toml) lists all kinds and fields, which of them are required and their bounds; these pages say what
+they mean. The fictional house in `fixtures/example` shows most of them: add `HOUSE=example` to try a command on it.
 
-This page holds what is true of every kind, and all of rooms, walls, openings and furniture. The rest has pages of its own, each to be
-read when you write that:
-
-- [spec-shell.md](spec-shell.md): stairs, roofs, slabs and ceilings
-- [spec-supports.md](spec-supports.md): posts, beams and braces, what rests on what, and ways to make it stronger
-- [spec-panels.md](spec-panels.md): breaker panels and circuits, and what to turn off
-- [spec-water.md](spec-water.md): pipes, valves, drains, vents and gas
-- [spec-states.md](spec-states.md): plans for later, as changes to the spec
-- [spec-studies.md](spec-studies.md): how states compare under assumed loads
-- [spec-inventory.md](spec-inventory.md): what is stored where
-
-What the tools make of a spec, from drawings and models to tables, is in [outputs.md](outputs.md).
+This page holds what is true of every kind, and all of rooms, walls, openings and furniture. The table of [kinds](#kinds) leads to the page
+of each other kind, and the [README](../README.md#what-to-read) to all pages.
 
 ## A first house
 
@@ -62,11 +52,10 @@ build/plan.svg` draws it. Every command works on it so, and nothing of it gets i
    `.venv/bin/python -m tools.house unmeasured --house <id>` lists what was left out.
 4. `make gate`. An error names the file, line and element, and the closest valid name of a misspelled field.
 
-Every YAML file under `spec/` is read. It starts with `schema_version: 1` and may hold several kinds, each a list of elements.
-Besides `spec/` the folder of a house holds `house.yml`, `retired.yml`, its [states](spec-states.md) and [studies](spec-studies.md),
-and what is `sealed/`. `make check` refuses any other file there, such as notes in Markdown, since no check reads it: what is to be said
-of an element goes in its `notes`.
-With one real house `HOUSE` may be left out; with two the spec commands need `HOUSE=<id>`.
+Every YAML file under `spec/` is read. It starts with `schema_version: 1` and may hold several kinds, each a list of elements. Besides
+`spec/` the folder of a house holds `house.yml`, `retired.yml`, its [states](spec-states.md) and [studies](spec-studies.md), which compare
+them under assumed loads, and what is `sealed/`. `make check` refuses any other file there, such as notes in Markdown: what is to be said of
+an element goes in its `notes`. With one real house `HOUSE` may be left out; with two the spec commands need `HOUSE=<id>`.
 
 ## Ids
 
@@ -231,11 +220,6 @@ field with `many = true` holds a list. Add a kind or field to `schemas/kinds.tom
 | `cameras`, `alarms`, `safes`, `locks` | `cam`, `alm`, `sf`, `lck` | [sealed](#sealed-kinds): what guards the house |
 | [`containers`, `items`](spec-inventory.md) | `box`, `it` | [sealed](#sealed-kinds): what is stored where |
 
-## What goes and what comes
-
-The spec says what is there. What is planned, to be built or to be demolished, is not marked in it: a
-[future state](spec-states.md#what-comes-and-what-goes) adds and removes elements, and `make check` refuses a `status`.
-
 ## Systems
 
 A system groups what serves one purpose: its `domain`, its `members` (any plain elements), the zones it `serves`, and a `parent`
@@ -254,15 +238,15 @@ and measured again.
   (plus or minus, in any unit of the same dimension) and `on` (its date), and may add `method`, `by` (a role, never a name) and
   `evidence` (media ids). All readings of the newest date must agree with the adopted value (of furniture, that of its `product`
   when it has none of its own) within their `tol`: else correct the element, or measure again.
-- `tol` is how far off the reading may be: of 100 such readings, each measured anew, about 95 would lie within `tol` of the true size.
-  It is not the finest mark on the tape, and a worn, tapered or rough piece needs a wider one. Repeats do not show an error that all of
-  them share, such as the scale of a scan: hold one length against a tape, and widen every `tol` in proportion to its length.
+- `tol` is how far off the reading may be: of 100 such readings, each measured anew, about 95 would lie within `tol` of the true size. It is
+  not the finest mark on the tape, and a worn, tapered or rough piece needs a wider one. An error that all readings share, such as the scale
+  of a scan, needs one too, in proportion to the length.
 - `method` is `tape`, `laser` (a laser meter), `caliper`, `level` (a height read from a level line), `photo` (worked out from a photo),
   `scan` (a phone or a scanner), `plan` (a drawing), `label` (what is printed on the thing) or `estimate`. A photo or a scan is for
   lengths and heights, [not for how thick a thing is](measuring-supports.md#with-a-scanner-or-a-drone).
 - A height such as the `top` or the `ground` of a post is one size and takes readings. A place (`at`, `path`, `outline`) and the `heights`
   of a brace are several numbers and take none yet: say in `notes` how well they are known.
-- Only `make check` uses `tol` yet: a [study](spec-studies.md) takes every size, place and height in the spec as exact.
+- Only `make check` uses `tol` yet, not a study.
 
 ## Free keys
 
@@ -279,10 +263,9 @@ them run `make unlock` and `make seal` ([owners-guide.md](owners-guide.md)).
 
 ## A new house
 
-`make new-house ID=<label> [NAME="Plain words"]` writes `houses/<id>/` with a `house.yml` that has a fresh uuid, a `retired.yml`
-and an empty `spec/rooms.yml`: no data and no keys. Until the owners decide what of a real house may be plain
-([owner-decisions.md](owner-decisions.md) 1), `make check` refuses anything more in its plain files, whether git tracks them yet or
-not. The id is a working label, never an address. Besides `schema_version`, `id`
-and `uuid` a `house.yml` holds only a `name`, one to three words of letters, which may be left out, and [free keys](#free-keys).
-The owners then add the sealed bundles ([keys-runbook.md](keys-runbook.md)). The key commands (`seal`, `unlock`, `approve`, ...) call
-a house `UNIT=<id>`.
+`make new-house ID=<label> [NAME="Plain words"]` writes `houses/<id>/` with a `house.yml` that has a fresh uuid, a `retired.yml` and an
+empty `spec/rooms.yml`: no data and no keys. Until the owners decide what of a real house may be plain
+([owner-decisions.md](owner-decisions.md) 1), `make check` refuses anything more in its plain files, whether git tracks them yet or not. The
+id is a working label, never an address. Besides `schema_version`, `id` and `uuid` a `house.yml` holds only a `name`, one to three words of
+letters, which may be left out, and [free keys](#free-keys). The owners then add the sealed bundles ([keys-runbook.md](keys-runbook.md)).
+The key commands (`seal`, `unlock`, `approve`, ...) call a house `UNIT=<id>`.
