@@ -204,7 +204,6 @@ depth = { dim = "length", min = "1 mm" }
 height = { dim = "length", min = "1 mm" }
 base = { dim = "length", min = "0 mm" }
 on = { ref = "fur", hangs = true }
-hand = { enum = ["left", "right"] }
 shape = { enum = ["rect", "round"] }
 outline = { type = "polygon2" }
 shelves = { type = "int", min = 0, max = 50 }

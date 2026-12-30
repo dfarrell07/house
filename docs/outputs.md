@@ -152,8 +152,7 @@ y). It is the house as it will stand.
 - An opening has no mesh. Its node is the middle of the sill, +X along the wall; `hinge` and `swing` are in `extras`: `start` is
   its -X end, `left` its -Z side.
 - Furniture is a few boxes: a desk or table is a top and legs, shelving is uprights and `shelves` boards (top and bottom when left
-  out). With `outline` or `shape: round`, only desks, tables and lamps have parts and the rest is the shape filled. `hand` is not
-  modelled.
+  out). With `outline` or `shape: round`, only desks, tables and lamps have parts and the rest is the shape filled.
 - A stair is a solid block one riser high for each tread and landing, nothing below them, and the top one lies a riser below the
   upper floor.
 - A roof is one node with the material `roof`, a solid or more per plane, cut plumb at its edge; without a `thickness`
