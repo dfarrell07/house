@@ -129,21 +129,21 @@ def layout_problems(root, units, paths, layout):
     return out
 
 
-def _mappings(node):
+def mappings(node):
     """Every mapping in a document, at any depth, so elements added by a change set are covered too."""
     if isinstance(node, dict):
         yield node
         for value in node.values():
-            yield from _mappings(value)
+            yield from mappings(value)
     elif isinstance(node, list):
         for value in node:
-            yield from _mappings(value)
+            yield from mappings(value)
 
 
 def _plain_mappings(root, unit, paths):
     """(path, mapping) for all that the plain YAML files of a house hold. One that does not load is the validator's to report."""
     plain = sorted(p for p in paths if p.startswith(f"{unit}/") and not p.startswith((f"{unit}/sealed/", f"{unit}/unlocked/")))
-    return [(p, node) for p in plain if spec.is_yaml(p) for node in _mappings(spec.read(Path(root) / p, []))]
+    return [(p, node) for p in plain if spec.is_yaml(p) for node in mappings(spec.read(Path(root) / p, []))]
 
 
 def media_problems(root, unit, paths, choice):
@@ -222,7 +222,7 @@ def inventory_problems(root, units, paths):
             out.append(f"{path}: inventory is sealed data: only {PLAIN_INVENTORY} (fiction) may be plain")
             continue
         file, in_house = Path(root) / path, path.count("/") > 1 and path.startswith((units + "/", "fixtures/"))
-        for node in _mappings(spec.read(file, [] if in_house else out)) if spec.is_yaml(path) and file.is_file() else []:
+        for node in mappings(spec.read(file, [] if in_house else out)) if spec.is_yaml(path) and file.is_file() else []:
             if str(node.get("id")).startswith(("box-", "it-")):
                 out.append(f"{spec.at(path, node)}: a container or item belongs in sealed data only")
     return out

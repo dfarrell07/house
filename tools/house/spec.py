@@ -265,7 +265,7 @@ def sealed_word_fields(kinds, sealed):
 
     def walk(schema, where):
         for name, fs in schema.get("fields", {}).items():
-            if _is_sealed_key(name, sealed):
+            if is_sealed_key(name, sealed):
                 found.append(f"{where}.{name}")
             if isinstance(fs, dict) and isinstance(fs.get("items"), dict):
                 walk(fs["items"], f"{where}.{name}")
@@ -322,7 +322,7 @@ def _singular(word):
     return re.sub(r"(?<=..[^s])s$", "", word)
 
 
-def _is_sealed_key(key, sealed):
+def is_sealed_key(key, sealed):
     """A key is sealed-only when it is, or is made of, a sealed word: `address`, `street_address`, `homeaddress`. Short
     words (lat, lon, safe) match as a whole part only, one that `_`, `-`, a digit or a capital ends. A word counts in its singular and its
     plural, whichever is listed."""
@@ -355,7 +355,7 @@ def _sealed_keys(node, sealed, where, problems):
         for k, v in node.items():
             if not KEY.fullmatch(k.lower()):
                 problems.append(f"{at(where, node, k)}: a key must be ASCII letters, digits, _ or -, not {shown_value(k)}{_comma(v)}")
-            elif _is_sealed_key(k, sealed):
+            elif is_sealed_key(k, sealed):
                 problems.append(f"{at(where, node, k)}: key {shown_name(k.lower())} belongs in sealed data only")
             _sealed_keys(v, sealed, where, problems)
     elif isinstance(node, list):
