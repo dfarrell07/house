@@ -102,3 +102,8 @@ def _to_si(text, dimension):
 def size(item, key, dim="length"):
     """The field `key` of an element in SI, exact, or None when it is left out, or has a problem of its own (`spec.Check.element`)."""
     return to_si(item[key], dim) if item.get(key) is not None else None
+
+
+def metres(item, key):
+    """The same of a length, as a float for what is drawn and modelled."""
+    return None if (found := size(item, key)) is None else float(found)

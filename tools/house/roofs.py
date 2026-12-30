@@ -15,11 +15,6 @@ SLACK_DEG = 1.0  # ... or the pitch is
 DEEP_M = 1.0  # a roof whose thickness nobody measured may reach this far up from its underside
 
 
-def _size(item, key, dim="length"):
-    found = units.size(item, key, dim)
-    return None if found is None else float(found)
-
-
 def _outline(item):
     """The corners as exact metres; raises when the form does not fit them."""
     pts, form = geometry.points(item["outline"], 3, "polygon"), item["form"]
@@ -85,7 +80,7 @@ def layout(item):
     turn = geometry.turn(exact)
     sides = [(p, (turn * (p[1] - q[1]) / math.dist(p, q), turn * (q[0] - p[0]) / math.dist(p, q)))
              for p, q in geometry.sides(pts)]
-    ring, over = pts[::turn], _size(item, "overhang") or 0.0
+    ring, over = pts[::turn], units.metres(item, "overhang") or 0.0
     across = min(max(_depth(p, side) for p in pts) for side in sides)
     if across < 0.001:
         raise Misfit("outline", "is less than 1 mm wide")
@@ -115,9 +110,9 @@ def _slope(item, planes):
     """(metres up per metre inward, the greatest inward distance over the outline, the eaves); a slope or eaves that nobody says and the
     rest does not give is None. A stated ridge outranks a stated pitch, because it is read directly."""
     if item["form"] == "flat":
-        return 0.0, 0.0, _size(item, "eaves")
+        return 0.0, 0.0, units.metres(item, "eaves")
     run = max(_depth(p, side) for ring, side in planes for p in ring)
-    eaves, ridge, pitch = _size(item, "eaves"), _size(item, "ridge"), _size(item, "pitch", "angle")
+    eaves, ridge, pitch = units.metres(item, "eaves"), units.metres(item, "ridge"), units.size(item, "pitch", "angle")
     if eaves is not None and ridge is not None:
         return (ridge - eaves) / run, run, eaves
     slope = None if pitch is None else math.tan(math.radians(pitch))
@@ -141,7 +136,7 @@ def derived(item):
 
 def eaves(item):
     """The eaves in metres above the floor, stated or worked out from a ridge and a pitch, else None."""
-    return _slope(item, layout(item)[0])[2] if "outline" in item else _size(item, "eaves")
+    return _slope(item, layout(item)[0])[2] if "outline" in item else units.metres(item, "eaves")
 
 
 def unmeasured(item):
@@ -177,7 +172,7 @@ def underside(item, up=0.0, holes=()):
 
 def thick(surface, item, thin):
     """An underside as blocks (convex ground, underside, top): the `thickness` of the item square to the slope, else `thin` metres up."""
-    square = _size(item, "thickness") or thin
+    square = units.metres(item, "thickness") or thin
     return [(ground, low, geometry.lifted(low, square * math.hypot(1.0, *(low[1:] if isinstance(low, tuple) else ()))))
             for ground, low in surface]
 
@@ -208,8 +203,8 @@ def check(eid, item, f, err):
     if not _sound(item):
         return
     form = item["form"]
-    eaves, ridge, thick = (_size(item, key) for key in ("eaves", "ridge", "thickness"))
-    pitch = _size(item, "pitch", "angle")
+    eaves, ridge, thick = (units.metres(item, key) for key in ("eaves", "ridge", "thickness"))
+    pitch = units.size(item, "pitch", "angle")
     if form == "flat":
         for key in ("pitch", "ridge"):
             if key in item:

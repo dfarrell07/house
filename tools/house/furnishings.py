@@ -18,11 +18,6 @@ BOXES = {"appliance", "cabinet", "desk", "shelving", "table", "wardrobe"}  # as 
 RECESS_M = 0.1 + geometry.NOISE_M  # an underside this near the ceiling is a piece built into it (a downlight), which reaches above the room
 
 
-def _metres(item, key):
-    found = units.size(item, key)
-    return None if found is None else float(found)
-
-
 def product(item, elements, key):
     """The record of its product when that gives the piece's `key`, else nothing."""
     return elements[item["product"]][1] if key in SIZES and item.get("product") is not None else {}
@@ -30,8 +25,8 @@ def product(item, elements, key):
 
 def size(item, elements, key):
     """The piece's own `key`, else its product's, in metres, or None."""
-    own = _metres(item, key)
-    return _metres(product(item, elements, key), key) if own is None else own
+    own = units.metres(item, key)
+    return units.metres(product(item, elements, key), key) if own is None else own
 
 
 def own_outline(item):
@@ -94,12 +89,12 @@ def base(item, elements):
         if own is None:
             return None
         height += own
-    return height + (_metres(item, "base") or 0.0)
+    return height + (units.metres(item, "base") or 0.0)
 
 
 def _disputed(item, elements, key):
     """True when the piece's own `key` and its product's differ by more than rounding."""
-    own, maker = _metres(item, key), size({"product": item.get("product")}, elements, key)
+    own, maker = units.metres(item, key), size({"product": item.get("product")}, elements, key)
     return None not in (own, maker) and abs(own - maker) > PRODUCT_SLACK_M
 
 
@@ -212,7 +207,7 @@ def _headroom(item, elements):
         found = ceilings.heights(geometry.convex([ring]), item["room"], elements, item.get("status"))
         return [geometry.height(high, p) for piece, high in found for p in piece]
 
-    shape, whole = footprint(item, elements), _metres(elements[item["room"]][1], "height")
+    shape, whole = footprint(item, elements), units.metres(elements[item["room"]][1], "height")
     whole = math.inf if whole is None else whole
     if not shape:
         return [whole]
@@ -227,8 +222,8 @@ def _check_height(eid, item, f, room, elements, err):
     """The top of a piece is not above the room's height or its ceilings there: the lowest over a piece that is as high all over, the
     highest over any other. One on a piece that is itself too high, or in another room, is not reported again. Of a piece with a `base`
     only its own height counts: a maker's includes the whole cord of a hanging lamp."""
-    heights, own = _headroom(item, elements), _metres(item, "base")
-    high = _metres(item, "height") if "base" in item else size(item, elements, "height")
+    heights, own = _headroom(item, elements), units.metres(item, "base")
+    high = units.metres(item, "height") if "base" in item else size(item, elements, "height")
     if high is None or ("base" in item and ("on" in item or own is None)):
         return
     under, ceiling = base(item, elements), (min if item.get("form") in BOXES else max)(heights)
@@ -239,7 +234,7 @@ def _check_height(eid, item, f, room, elements, err):
     if below is None or (under <= ceiling + HEADROOM_SLACK_M and below.get("room") == item["room"]
                          and not _disputed(below, elements, "height")):
         there = f"{ceiling:.4g} m high there: correct its height or place, or the ceiling (one cut to a slope is `form: other`)"
-        whole = _metres(room, "height") == ceiling
+        whole = units.metres(room, "height") == ceiling
         err(f, item, "height", f"{eid} reaches {under + high:.4g} m but {item['room']} is " + (
             f"{room['height'][:60]} high: correct its height, what is under it or the room's height" if whole else there))
 
