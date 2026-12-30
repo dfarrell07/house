@@ -254,9 +254,13 @@ def _of_bar(bar, at):
     return _springs(a, b, middle, axes(bar, at), [k / long for k in shift], [k / long for k in turn])
 
 
-def _matrix(springs):
-    """Their 12 x 12 stiffness."""
-    return [[sum(k * (row[i] * row[j]) for k, row in springs) for j in range(12)] for i in range(12)]
+@lru_cache(maxsize=10_000)
+def _part(part, a, b):
+    """The springs of a bar or a link between nodes at `a` and `b`, and their 12 x 12 stiffness where it is not 0, as (row, column, N/m).
+    Between two solutions often no more than a rod has changed."""
+    springs = (_of_bar if isinstance(part, Bar) else _of_link)(part, {part.a: a, part.b: b})
+    stiff = ((i, j, sum(k * (row[i] * row[j]) for k, row in springs)) for i in range(12) for j in range(12))
+    return springs, [one for one in stiff if one[2]]
 
 
 def _held_back(springs, moved):
@@ -271,38 +275,55 @@ def hold(link, at, moved):
 
 
 @lru_cache(maxsize=8)
+def _order(rows):
+    """In which order to solve for the rows, each given by where it has something or None for what is held: next the one with the fewest
+    others, so that few are filled in."""
+    rows = [None if row is None else set(row) for row in rows]
+    heap, order = [(len(row), i) for i, row in enumerate(rows) if row is not None], []
+    heapify(heap)
+    while heap:
+        size, i = heappop(heap)
+        if rows[i] is None or size != len(rows[i]):
+            continue
+        order.append(i)
+        row, rows[i] = rows[i] - {i}, None
+        for j in row:
+            rows[j] = (rows[j] | row) - {i}
+            heappush(heap, (len(rows[j]), j))
+    return order, {i: n for n, i in enumerate(order)}
+
+
+@lru_cache(maxsize=8)
 def _factored(at, held, bars, links):
     """The parts of a model with their stiffness taken apart, for any load: (node -> its first row, bar -> its springs, and in the order in
     which they are solved (row, what is left on its diagonal, what it has in the later rows))."""
     at = dict(at)
     first = {name: 6 * n for n, name in enumerate(at)}
-    fixed, rows = {first[name] + k for name, flags in held for k in range(6) if flags[k]}, [{} for _ in range(6 * len(at))]
-    parts = [(bar, _of_bar(bar, at)) for bar in bars]
-    for part, springs in parts + [(link, _of_link(link, at)) for link in links]:
+    rows = [{} for _ in range(6 * len(at))]
+    for name, flags in held:
+        rows[first[name]:first[name] + 6] = [None if flag else {} for flag in flags]
+    springs = {}
+    for part in bars + links:
+        springs[part], stiff = _part(part, at[part.a], at[part.b])
         where = [first[name] + k for name in (part.a, part.b) for k in range(6)]
-        for i, line in zip(where, _matrix(springs), strict=True):
-            for j, v in zip(where, line, strict=True):
-                if v and i not in fixed and j not in fixed:
-                    rows[i][j] = rows[i].get(j, 0.0) + v
-    heap, order, done = [(len(row), i) for i, row in enumerate(rows) if i not in fixed], [], set()
-    heapify(heap)
-    while heap:  # the row with the fewest others next, so that few are filled in
-        size, i = heappop(heap)
-        if i in done or size != len(rows[i]):
-            continue
-        done.add(i)
-        row = rows[i]
-        left = row.pop(i, 0.0)
+        for i, j, v in stiff:
+            if (row := rows[where[i]]) is not None and rows[where[j]] is not None:
+                row[where[j]] = row.get(where[j], 0.0) + v
+    (order, turn), out = _order(tuple(None if row is None else tuple(row) for row in rows)), []
+    for i in order:  # what is before its diagonal only mirrors the rows above
+        rows[i] = {j: v for j, v in rows[i].items() if turn[j] >= turn[i]}
+    for i in order:
+        left = rows[i].pop(i, 0.0)
         if not left > 0:
             raise Unsolved("nothing in the model holds it")
-        order.append((i, left, tuple(row.items())))
-        for j, v in row.items():
+        row = [(j, rows[i][j]) for j in sorted(rows[i], key=turn.get)]
+        out.append((i, left, row))
+        for n, (j, v) in enumerate(row):
             other, share = rows[j], v / left
-            del other[i]
-            for m, w in row.items():
-                other[m] = other.get(m, 0.0) - share * w
-            heappush(heap, (len(other), j))
-    return first, {bar.name: springs for bar, springs in parts}, order
+            had = other.get
+            for m, w in row[n:]:
+                other[m] = had(m, 0.0) - share * w
+    return first, {bar.name: springs[bar] for bar in bars}, out
 
 
 def _own(model, loads):
@@ -409,7 +430,8 @@ def _opensees(ops, model, loads):
 
 
 def settled(model, loads, solver, far=FAR_M):
-    """Solve again until no rod is pushed: (the model with those that are slack, movements, forces at the ends of the bars)."""
+    """Solve again until no rod is pushed: (the model with those that are slack, movements, forces at the ends of the bars). All are tight
+    at first, not as the last loads left them: with next to nothing in a rod, both may be a state of rest."""
     slack, seen = frozenset(), set()
     while slack not in seen and len(seen) < ROUNDS:
         seen.add(slack)

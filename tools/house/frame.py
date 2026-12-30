@@ -7,6 +7,7 @@ is moved to make lines meet. What nobody measured is null and in `missing`, or i
 import json
 import math
 from itertools import pairwise
+from operator import mul
 
 from . import geometry, phase, query, supports, units
 
@@ -66,7 +67,7 @@ def less(p, q):
 
 
 def dot(p, q):
-    return sum(a * b for a, b in zip(p, q, strict=True))
+    return sum(map(mul, p, q))
 
 
 def _spread(low, high):
