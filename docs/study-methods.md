@@ -1,11 +1,86 @@
-# Where a study's wind and water come from
+# What a study works with: its frame, its wind and its water
 
-The sources of the numbers that a [study](spec-studies.md) takes for a `wind` and for `water`, what it simplifies, and what it does not
-cover: for whoever checks a study, or changes `tools/house/wind.py` or `tools/house/flood.py`. Writing a study needs none of it.
+The frame that a [study](spec-studies.md) solves, the sources of the numbers that it takes for a `wind` and for `water`, what it
+simplifies, and what it does not cover: for whoever checks a study, solves the frame with another program, or changes
+`tools/house/wind.py` or `tools/house/flood.py`. Writing a study needs none of it. All of it is an estimate to discuss with a structural
+engineer, never proof that a support is safe.
+
+## Frame
+
+```text
+.venv/bin/python -m tools.house frame --house example
+```
+
+The posts, beams and braces as straight members between nodes, as JSON, for a program that works out forces, such as OpenSees or PyNite.
+It is a start for comparing ways to brace a house, each written as a future state (`--state`). It is no result and proves nothing: it
+holds no strength or stiffness of the wood, no soil, no loads and no fastenings, because the spec does not. Whoever solves it has to
+assume or measure them, and should say which. What comes out is no reason to take a brace away.
+
+Units are metres, z up, and a plan point `[x, y]` is at `(x, -y)`, as in the [building model](outputs.md#building-model). It is the house as it will stand; what
+goes is only named, in `demolish`. Every piece keeps its real axis and nodes of its own. Where a beam lies over a post the two axes do
+not meet, and a joint says how far they are apart.
+
+- `nodes`: the ends of each piece, where it meets another, and where a post comes out of the ground. No node belongs to two pieces, even
+  at one place: two beams that end over one post are each joined to the post, and not to each other. Two buildings may be drawn in frames
+  of their own, so each node names its `building`.
+- `members`: the stretches between nodes. Those with the same `of` and `line` are one unbroken piece; a row of joists has a `line` for
+  each. The `width` of a `section` lies along `across`, its `depth` square to that and to the length: of a beam that is its height, of
+  a post the side that `depth` gives in the spec. `pulls_only` is a rod or a cable, which gives way when pushed.
+- `joints`: only what the spec links, by `on` or `ties`. `node` on `of` meets `to_node` on `to`, and `offset` leads from the second to
+  the first, all 0 where the axes meet. `how` is `rests` for a part that lies over its support and only pushes on it; `beside` for one
+  that reaches below the top of it, such as a girder bolted to the side of a pile or a joist in a hanger, and falls without its
+  fastening; `tied` for a brace, which pushes and pulls; and null while a height is not known. `fastening` is null: nobody wrote it. A
+  `gap` is there when the two do not touch: how far `of` is above `to`, or below it when negative.
+- A beam meets what it is on where the two axes pass nearest, or, lying along it for more than about 0.75 m, once for each half metre,
+  at most 20 times. A post stands on every beam of a row that is under it. A brace meets a post, a brace or a beam in the same way as a
+  beam does, so that its end may stick out past the joint, and of a row every beam within 15 cm. It meets a slab with the end that is
+  nearer in height.
+- `supports`: where the frame ends, on a slab or a wall (`on`, and its `form`), in the ground (`pile`), or on something the spec does
+  not name (both null, and `how` too, as for a pile). `how`, `fastening` and `gap` are as for a joint. `above` is how far the node is
+  above the top of what it is on; `carried_by` says what that is on in its turn, and with anything in it, it is no fixed point. Of a
+  post also the height of the `ground` beside it, its `base`, and how much of it is `in_ground`. A pile whose `base` nobody knows begins
+  at the ground.
+- `load_paths`: each slab, wall and roof with what it is `on`, and the `form` of a slab or a roof. They are no members, so what a floor
+  or a wall does to hold the house together is not in the model; this only says where their weight comes down, as far as the spec does.
+- `missing`: the fields that nobody measured, by element. One with a `link` is an `on` or a `ties` that has no place in the model,
+  because one of the two has none; one with a `line` is a beam of a row that rests on nothing. `left_out` lists the elements that are
+  not in it for want of a place.
+- `doubts`: in words, what may not be held up: beams that rest on fewer than two places, a post that nothing carries, a brace tied at one
+  end only. A model with anything in `missing`, `left_out` or `doubts` is not complete.
+- `touches_without_a_link`: each post or beam right under a beam to which no `on` links it, not even through others, with all such beams.
+  Its top is within 5 cm of the underside, and it is under the beam by more than 1 cm on the plan. There is no joint there, so that it
+  carries nothing of the beam: most likely a link was forgotten.
+
+To solve it: give each material a stiffness, and each `joint` a stiff link from `to_node` to `node`, with a hinge or a spring at the end
+that stands for the fastening; where the `offset` is 0, tie the two nodes to each other. Hold the frame at the `supports`; for a pile
+also let the soil along it give. Then add the loads. Solve it for a range of what is not known, not once, and with a second program too.
+A study does all this, except that the soil along a pile does not give: it holds the pile as if cast in, at a depth that
+the study assumes.
 
 ## Wind
 
-What `.venv/bin/python -m tools.house wind` prints, part by part, is in [outputs.md](outputs.md#wind).
+How to write a wind is in [spec-studies.md](spec-studies.md#wind). This prints what a study makes of it, to check it by: for each of the
+four ways square to the house the sideways force, the lift and the tipping of the whole house, then each outer wall, roof, raised floor,
+post and brace with its force, its coefficient and the table that this comes from.
+
+```text
+.venv/bin/python -m tools.house wind --house example --speed "45 m/s" "60 m/s" --terrain sea
+```
+
+- `--speed` and `--terrain` are those of the study's line: one speed, or the lowest and the highest. `--state` is a future state.
+- The ways are square to the longest outer wall, and heights count from the lowest `ground` beside a post. In a study both are those of
+  its first state, here those of the house as built, so that states differ by their wind alone. The tipping is about the middle of the
+  outer walls, above 0 when it lifts the side that the wind comes from. The diagonals are not printed.
+- A range goes over the speeds and the coefficients, with those that a study takes together (`wind_sideways` and `wind_lift`) taken
+  together here too. A wall along the wind gets no force and no line.
+- A raised floor is open below where beams carry it to posts with the `ground` beside them and no room of a lower level is under it. One
+  on walls or on another floor is inside. Clear of the ground by less than a third of the height of the house, its numbers shrink in
+  proportion, down to 0 on the ground.
+- `INCOMPLETE` names what has no figures, or too few, and why: a roof steeper than 30 deg or without its `eaves`, one that reaches more
+  than 1 m past the rooms under it, as over a porch, or covers a part of a room only, a gable end above the `height` of a wall that has no
+  `up_to`, a side or two without a wall, by the walls that face each other and by how wide the rooms of the level are, a house without a
+  roof, a floor with a room under a part of it, a post without a `ground`. An open deck is no lack: its posts and braces count, its
+  boards do not.
 
 Where the numbers come from. Those marked as read at a second place were not checked in the standard itself:
 
@@ -71,8 +146,7 @@ What it does not cover:
 
 ## Water around the piles
 
-What a [study](spec-studies.md#water-around-the-piles) with `water` in it counts. An estimate to discuss with a structural engineer, never
-proof that a support is safe. With d the depth of the still water in metres, g 9.81 m/s2 and salt water of 1025 kg/m3 (64 lb/ft3):
+What a [study](spec-studies.md#water-around-the-piles) with `water` in it counts. With d the depth of the still water in metres, g 9.81 m/s2 and salt water of 1025 kg/m3 (64 lb/ft3):
 
 - The speed is from d in a second to half of sqrt(g d), or to d in a second where that is more. The half is from the supplement of 2023
   to the US standard for loads, ASCE 7-22. FEMA 55 and P-550 have the whole sqrt(g d) as their upper bound and ask for it near the shore:

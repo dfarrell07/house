@@ -2,7 +2,7 @@
 
 Metres, z up, and a plan point (x, y) is at (x, -y), as in the IFC file. It is the house as it will stand. Each piece keeps its own axis
 where it is and nodes of its own, and where the spec links it to another, a joint names a node on both and how far they are apart: nothing
-is moved to make lines meet. What nobody measured is null and in `missing`, or its element in `left_out` (docs/outputs.md "Frame")."""
+is moved to make lines meet. What nobody measured is null and in `missing`, or its element in `left_out` (docs/study-methods.md "Frame")."""
 
 import json
 import math
