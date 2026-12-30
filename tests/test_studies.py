@@ -721,7 +721,19 @@ class Answer(StudyCase):
             with self.subTest(solver.name), mock.patch.object(solve, "OWN", solver):
                 state = self.answer()["states"]["as-built"]
                 self.assertIsNone(state["figures"])
-                self.assertRegex(state["no_figures_because"][0], "under a small push toward .* deg: .*nothing in the model holds it")
+                self.assertRegex(state["no_figures_because"][0], "under a small push toward .* deg: beam-j would .*nothing in the model holds it .*little$")
+
+    def test_a_deck_that_stands_once_its_floor_is_stiff(self):
+        """Braces on three of its four sides: without a stiff floor the posts of the fourth swing."""
+        brace = ("id: brace-{0}{1}, level: lv-1, path: [[{2} m, {3} m], [{4} m, {5} m]], heights: [0.2 m, 1.8 m], width: 0.05 m, depth: 0.15 m, "
+                 "ties: [post-{0}, post-{1}], material: treated pine")
+        self.tower(foot="on: [slab-pad], ground: 0 m")
+        self.more("braces", *(brace.format(*one) for one in (("a", "b", 20, 1.15, 24, 1.15), ("a", "c", 20.15, 1, 20.15, 5), ("b", "d", 24.15, 1, 24.15, 5))))
+        self.assertIsNotNone(self.answer()["states"]["as-built"]["figures"])
+        text = self.file.read_text()
+        self.file.write_text(text[:text.index("stiff_floors:")])
+        self.assertRegex(self.answer()["states"]["as-built"]["no_figures_because"][0],
+                         r"^under a small push toward .* deg: beam-\w would move more .* With slab-t in `stiff_floors` it is held$")
 
     def test_a_state_that_its_loads_move_far_keeps_its_figures_and_is_named(self):
         """Else one run too many at the high end of the loads takes a state, and most often the house as it is, out of the comparison."""
@@ -740,7 +752,7 @@ class Answer(StudyCase):
         self.tower(load=push.format(20000))
         state = self.answer()["states"]["as-built"]
         self.assertIsNone(state["figures"])
-        self.assertRegex(state["no_figures_because"][0], "^under push toward 0 deg.*: it would move more than 5 m, so nothing")
+        self.assertRegex(state["no_figures_because"][0], "^under push toward 0 deg.*: beam-j would move more than 5 m, so nothing")
 
     def test_two_loads_of_a_kind_on_one_element(self):
         """What always lies there and what comes and goes, and a push of another size for another direction."""
