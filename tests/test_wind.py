@@ -473,11 +473,9 @@ class Study(BoxCase):
                 self.answer(self.house(way=way, load=row.replace("wind,", f"wind, toward: [{ways}],")))
 
     def test_the_figures_of_each_case(self):
-        """Side by side for the states; the largest of all cases is what the answer has without them."""
-        house = self.house("braced")
-        plain, found = self.answer(house), studies.build(house, KINDS, SEALED, "storm", cases=True)
-        by_case = found.pop("by_case")
-        self.assertEqual(found, plain)
+        """Side by side for the states; the largest of all cases is what the answer has for each state."""
+        plain = self.answer(self.house("braced"))
+        by_case = plain["by_case"]
         self.assertIn("largest bending stress in a pile", by_case)
         self.assertNotIn("largest bending stress in post-0", by_case)
         rows = {(sid, row["figure"]): row for sid, state in plain["states"].items() for row in state["figures"]}
@@ -510,7 +508,7 @@ class Study(BoxCase):
         holds = math.pi ** 2 * 8e9 * 0.1 * 0.05 ** 3 / 12 / (4 ** 2 + 2.3 ** 2) / 1e3
         self.assertAlmostEqual(rows["braced"][share]["high"] / (rows["braced"][push]["high"] / holds), 1, delta=0.02)
         self.assertGreater(rows["braced"][share]["high"], 1)
-        said = [text for text in answer["warnings"] if "buckles" in text]
+        said = [text for text in answer["past_a_limit"] if "buckles" in text]
         self.assertRegex(said[1], "^braced: brace-[12] is pushed with up to [0-9.]+ times what buckles it, .*tie the two there; .*`pulls_only`$")
         self.assertEqual(rows["rod"][share]["element"], "brace-1")
         self.assertTrue([text for text in answer["warnings"] if "`stiff_floors`" in text])

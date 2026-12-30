@@ -25,8 +25,8 @@ from . import (
     query,
     spec,
     states,
-    studies,
     study_file,
+    study_text,
     unmeasured,
     units,
     wind,
@@ -147,9 +147,6 @@ def warnings(root, paths):
 
 def _text(house, kinds, args, root, sealed):
     """What a command makes of a house, or of a future state of it, as text; a model goes to a file, and the text is its name."""
-    if args.cmd == "study":
-        gc.disable()  # looking for what is no longer needed took a quarter of the time and found next to nothing
-        return studies.render(house, kinds, sealed, args.study, args.members, args.verify, args.cases)
     state = None if args.state == states.AS_BUILT else args.state
     view = states.derived_house(house, kinds, sealed, state)
     if args.cmd == "wind":
@@ -194,6 +191,11 @@ def run_query(args, root=ROOT):
             if problems:
                 print("\n".join(problems), file=sys.stderr)
                 return 1
+            if args.cmd == "study":
+                gc.disable()  # looking for what is no longer needed took a quarter of the time and found next to nothing
+                text, refused = study_text.render(house, kinds, sealed, args.study, args.members, args.verify, args.json)
+                sys.stdout.write(text)
+                return _refused(refused) if refused else 0
             if args.cmd not in LOOKS:
                 sys.stdout.write(_text(house, kinds, args, root, sealed))
                 return 0
@@ -289,11 +291,12 @@ def main(argv=None):
         c.add_argument("--state", required=name == "state-diff")
         if option:
             c.add_argument(option, **({"required": True, "choices": quantities.TABLES} if option == "--table" else {}))
-    c = command("study", "compare states of a house under the same loads, as JSON on stdout (never proof that a support is safe)")
+    c = command("study", "compare states of a house under the same loads, in words on stdout (never proof that a support is safe); "
+                         "the exit status is 1 when a state gets no figures")
     c.add_argument("--study", required=True, help="the name of a file in studies/, without .yml")
     more = c.add_mutually_exclusive_group()
+    more.add_argument("--json", action="store_true", help="the whole answer as JSON: every part and case, the numbers used, the method")
     more.add_argument("--members", action="store_true", help="how each part moves and bends under the best numbers, for a 3D viewer")
-    more.add_argument("--cases", action="store_true", help="also the figures of each case alone, such as each way that a wind goes")
     c.add_argument("--verify", action="store_true", help="solve a part of the runs with OpenSees too, and refuse if the two differ")
     c = command("wind", "what a study makes of a wind on a house on posts: on the whole and on each part, to check it by")
     c.add_argument("--state")

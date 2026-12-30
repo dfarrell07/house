@@ -2,9 +2,9 @@
 
 The answer of a study. `build` reads its file (tools/house/study_file.py), makes the frame of each state and lays the loads on it
 (tools/house/study_loads.py), solves it (tools/house/solve.py) for the ends of the ranges, and says between what each figure lies and
-whether the order of the states changes. A state whose frame is not complete gets no figures."""
+whether the order of the states changes, on the whole and in each case. A state whose frame is not complete gets no figures.
+tools/house/study_text.py puts the answer in words."""
 
-import json
 import math
 from itertools import product
 from pathlib import Path
@@ -13,7 +13,7 @@ from . import flood, query, solve, spec, states, study_file, study_loads, units,
 from .study_file import StudyError
 from .study_loads import short
 
-STUDY_VERSION = 1  # of the answer
+STUDY_VERSION = 2  # of the answer
 ALL = 12  # up to so many ranges every combination of their ends is tried, where that is not more than WORK
 WORK = 2_000_000  # bars times solutions: some minutes
 AGREE = 1e-3  # how far the second program may differ
@@ -90,7 +90,8 @@ EVERY = ("every combination of the low and the high ends. In rare cases a figure
          "lifts the span behind it, which bends least under one of middling size")
 NOT_EVERY = ("one range at a time at its low and its high end with the others at best, all low, all high, and high loads with low "
              "assumptions but a high fixed_depth, and the reverse. Not every combination was tried: the ends of each figure may lie "
-             "further out")
+             "further out, and the states may come in another order in a combination that was not tried")
+COUNTED = "In how many runs an order holds is no probability: a run is a corner of the ranges, not something that is likely"
 AGAINST = (". The high loads were also tried with the loads down and the weight low, for the pulls, at both ends of fixed_depth, and with "
            "the loads up low")
 
@@ -117,8 +118,8 @@ def _solution(run):
 
 
 def _warnings(doc, held, results):
-    """What an owner may not have meant, or not have seen among the figures."""
-    out, rest = [], "without a `case`: " if any("case" in row for row in doc["loads"]) else ""
+    """(What goes past an assumed limit, what else an owner may not have meant or not have seen among the figures)."""
+    past, out, rest = [], [], "without a `case`: " if any("case" in row for row in doc["loads"]) else ""
     for name, rows in study_file.together(doc).items():
         kinds = {row["kind"] for row in rows}
         if "weight" not in kinds and (kinds & {"up", "wind", "water"} or "down" not in kinds):
@@ -143,13 +144,12 @@ def _warnings(doc, held, results):
                            f"{len(found)} runs: take that as far too much, not as a number, for these sums hold for small movements only")
         for kind, figure in BUCKLING.items():
             if figure in found[0] and (row := _row(figure, [run[figure] for run in found]))["high"] > 1:
-                out.append(f"{s}: {row['element']} is pushed with up to {row['high']:.2g} times what buckles it, and the figures of this "
-                           f"state count on it as if it held{SLENDER if kind == 'brace' else SWAYING}")
-        own = [figure for figure in found[0] if figure.startswith(BENDING.format("")) and not figure.startswith(BENDING.format("a "))]
-        rows = sorted((_row(figure, [run[figure] for run in found]) for figure in own), key=lambda row: -row["high"])
-        if past := [f"{row['element']} (up to {row['high']:.2g} times)" for row in rows if row["high"] > 1]:
-            out.append(f"{s}: bent past the assumed limit, where it may break, while the figures of this state count on it as if it held: "
-                       + ", ".join(past))
+                past.append(f"{s}: {row['element']} is pushed with up to {row['high']:.2g} times what buckles it, and the figures of this "
+                            f"state count on it as if it held{SLENDER if kind == 'brace' else SWAYING}")
+        rows = sorted((_row(figure, [run[figure] for run in found]) for figure in filter(_single, found[0])), key=lambda row: -row["high"])
+        if bent := [f"{row['element']} (up to {row['high']:.2g} times)" for row in rows if row["high"] > 1]:
+            past.append(f"{s}: bent past the assumed limit, where it may break, while the figures of this state count on it as if it held: "
+                        + ", ".join(bent))
     if doc.get("stiff_floors") and any(m["kind"] == "brace" for state in held.values() for m in state.frame["members"]):
         out.append(BRACED)
     if deep := sorted({m["element"] for state in held.values() if not state.why for m in state.frame["missing"] if m["field"] == "base"}):
@@ -157,7 +157,7 @@ def _warnings(doc, held, results):
                    "ground, and below its scour")
     lacks = {f"{eid}: {why}" for state in held.values() if not state.why for eid, why in state.lacks.items()}
     out += [f"the wind on this is counted in no state: {text}" for text in sorted(lacks)]
-    return out + [f"{s}: {text}" for s, state in held.items() for text in state.look]
+    return past, out + [f"{s}: {text}" for s, state in held.items() for text in state.look]
 
 
 def _said(doc, cornered):
@@ -192,6 +192,11 @@ UNIT = {SIDEWAYS: ("mm", 1e3), SAG: ("mm", 1e3),
         **dict.fromkeys((FORCE_IN, PRESSED, PULL, HELD, SLIDE, OFF, WEIGHT, ASIDE, *WATER), ("kN", 1e-3)),
         **dict.fromkeys(BUCKLING.values(), ("share of the push that buckles it", 1.0))}
 SHARE = "share of the assumed limit"
+
+
+def _single(figure):
+    """Whether a figure is that of one part, not of all of a kind."""
+    return figure.startswith(BENDING.format("")) and not figure.startswith(BENDING.format("a "))
 
 
 def _more(value, than):
@@ -374,15 +379,45 @@ def _row(figure, column):
             **({key: v for key, v in zip(("element", "case"), most[1], strict=True) if v} if high and most[1] else {})}
 
 
-def _by_case(alone, elements):
-    """figure -> case -> state -> its low, best and high number there, but for the figures of single elements."""
+def _by_case(alone, left):
+    """figure -> case -> state -> its low, best and high number there, but for the figures of single parts and those in `left`."""
     out = {}
     for case in next(iter(alone.values()), {}):
         for s, cases in alone.items():
-            for figure in sorted(cases[case][0].keys() - {BENDING.format(eid) for eid in elements}):
+            for figure in sorted(figure for figure in cases[case][0].keys() - left if not _single(figure)):
                 row = _row(figure, [run[figure] for run in cases[case]])
                 out.setdefault(figure, {}).setdefault(case, {})[s] = [row[end] for end in ("low", "best", "high")]
     return dict(sorted(out.items()))
+
+
+def _hidden(orders, own):
+    """Whether a case has an order that those of the whole hide: two states apart there that are alike in every order of the whole, or
+    the other way round from what they are in all of these."""
+    whole, case = ([{s: n for n, same in enumerate(row["order"].split(" < ")) for s in same.split(" = ")} for row in rows]
+                   for rows in (orders, own))
+    for a, b in ((a, b) for a in whole[0] for b in whole[0] if a < b):
+        signs = {(rank[a] > rank[b]) - (rank[a] < rank[b]) for rank in whole}
+        if len(signs) == 1 and any((rank[a] > rank[b]) - (rank[a] < rank[b]) not in (*signs, 0) for rank in case):
+            return True
+    return False
+
+
+def _ranking(results, alone, runs, every, left):
+    """For each figure in which the states differ, their orders over the runs: on the whole, each state in its worst case, and in
+    `by_case` for every case whose order the whole hides. The worst case of all states may be one in which they are alike."""
+    out = []
+    for figure in sorted({figure for found in results.values() for figure in found[0]} - left):
+        if not all(figure in found[0] for found in results.values()):
+            continue
+        orders, apart = _orders({s: [run[figure] for run in found] for s, found in results.items()}, runs, every), {}
+        for case in () if _single(figure) else next(iter(alone.values())):
+            if all(figure in cases[case][0] for cases in alone.values()):
+                own = _orders({s: [run[figure] for run in cases[case]] for s, cases in alone.items()}, runs, every)
+                if _hidden(orders, own):
+                    apart[case] = own
+        if apart or len(orders) > 1 or "<" in orders[0]["order"]:
+            out.append({"figure": figure, "orders": orders, **({"by_case": apart} if apart else {})})
+    return out
 
 
 def _viewer(solved, given):
@@ -420,9 +455,10 @@ def _listed(doc, given, used):
     return {**out, "stiff_floors": [{"on": row["on"], "source": row["source"]} for row in doc.get("stiff_floors", [])]}
 
 
-def build(house_dir, kinds, sealed, sid, second=None, members=False, cases=False):
-    """The answer of a study as a plain dict (`render` makes the text): the figures, with `cases` also those of each case alone, or with
-    `members` what each part does in the first run.
+def build(house_dir, kinds, sealed, sid, second=None, members=False):
+    """The answer of a study as a plain dict: the figures and how the states rank in them, or with `members` what each part does in the
+    first run. What says nothing is left out: a figure that is 0 in every state, one of a part that repeats that of its kind, and the
+    ranking of a figure in which the states are alike.
     With `second`, another solver, the first run and the two at the ends are solved by both. The caller has checked spec and states."""
     path = study_file.find(house_dir, sid)
     if found := [p for p in study_file.validate_studies(house_dir, kinds, sealed) if p.startswith(f"{path}:")]:
@@ -463,39 +499,34 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False, cases=False
         except solve.Unsolved as e:
             state.why.append(str(e))
     house = spec.load_yaml(Path(house_dir) / "house.yml")
-    out = {"study_version": STUDY_VERSION, "house": {k: house.get(k) for k in ("id", "uuid", "name")}, "study": sid,
-           "name": doc.get("name"), "use": USE,
-           **({"above_the_water": {s: state.clear for s, state in held.items()}} if bed is not None else {}),
-           **({"warnings": said} if (said := _warnings(doc, held, results)) else {}),
-           **({"measure_first": _measure_first(
-               results, runs, [one for one, row in study_file.labels(doc) if one in wide and "kind" not in row],
-               [row["on"] for row in doc.get("stiff_floors", [])])} if results and not every and not members else {}),
-           "touches_without_a_link": {s: state.touching for s, state in held.items()},
-           **({"gaps_with_braces": {s: state.gaps for s, state in held.items()}} if any(state.gaps for state in held.values()) else {}),
-           **dict(zip(("not_covered", "method"), _said(doc, cornered), strict=True)), "solved_with": solve.OWN.name,
-           "checked_with": second.name if second and results else None, **_listed(doc, given, used), "cases": list(study_file.cases(doc)),
-           "states": {}}
-    for s, state in held.items():
-        out["states"][s] = state.about | {"no_figures_because": state.why}
-        if members:
-            out["states"][s] |= _viewer(firsts[s], given) if s in firsts else {"parts": [], "cases": {}}
-        else:
-            out["states"][s]["figures"] = [] if s in results else None
+    past, said = _warnings(doc, held, results)
+    own = [one for one, row in study_file.labels(doc) if one in wide and "kind" not in row]
+    head = {"study_version": STUDY_VERSION, "house": {k: house.get(k) for k in ("id", "uuid", "name")}, "study": sid,
+            "name": doc.get("name"), "use": USE,
+            **({"above_the_water": {s: state.clear for s, state in held.items()}} if bed is not None else {}),
+            **({"past_a_limit": past} if past else {}), **({"warnings": said} if said else {}),
+            **({"measure_first": _measure_first(results, runs, own, [row["on"] for row in doc.get("stiff_floors", [])])}
+               if results and not every and not members else {})}
+    notes = {"touches_without_a_link": {s: state.touching for s, state in held.items()},
+             **({"gaps_with_braces": {s: state.gaps for s, state in held.items()}} if any(state.gaps for state in held.values()) else {}),
+             "cases": list(study_file.cases(doc)), **_listed(doc, given, used),
+             **dict(zip(("not_covered", "method"), _said(doc, cornered), strict=True)), "solved_with": solve.OWN.name,
+             "checked_with": second.name if second and results else None}
+    told = {s: state.about | {"no_figures_because": state.why} for s, state in held.items()}
     if members:
-        return out | {"units": {"from": "m", "to": "m", "moved": "m", "bending": "Pa", "along": "Pa", "share": SHARE}}
-    ranking = []
-    for figure in sorted({figure for found in results.values() for figure in found[0]}):
-        columns = {s: [run[figure] for run in found] for s, found in results.items() if figure in found[0]}
-        for s, column in columns.items():
-            out["states"][s]["figures"].append(_row(figure, column))
-        if len(columns) == len(results) > 1:
-            ranking.append({"figure": figure, "orders": _orders(columns, runs, every)})
+        for s in told:
+            told[s] |= _viewer(firsts[s], given) if s in firsts else {"parts": [], "cases": {}}
+        units = {"from": "m", "to": "m", "moved": "m", "bending": "Pa", "along": "Pa", "share": SHARE}
+        return head | {"states": told, "units": units} | notes
+    rows = {s: {figure: _row(figure, [run[figure] for run in found]) for figure in sorted(found[0])} for s, found in results.items()}
+    names = {figure for found in rows.values() for figure in found}
+    left = {figure for figure in names if not any(found[figure]["high"] for found in rows.values() if figure in found)}
+    left |= {figure for figure in filter(_single, names) if all(
+        any({**found[figure], "figure": kind} == row for kind, row in found.items() if not _single(kind))
+        for found in rows.values() if figure in found)}
+    for s in told:
+        told[s]["figures"] = [row for figure, row in rows[s].items() if figure not in left] if s in rows else None
     how = {"count": len(runs), "how": EVERY if every else NOT_EVERY + (AGAINST if against else ""),
-           "best": "`best` where the study gives it, else the middle"}
-    parts = {bar.of for solved in firsts.values() for bar in next(iter(solved.values()))[0][0].bars}
-    return out | {"runs": how, "ranking": ranking} | ({"by_case": _by_case(alone, parts)} if cases else {})
-
-
-def render(house_dir, kinds, sealed, sid, members=False, verify=False, cases=False):
-    made = build(house_dir, kinds, sealed, sid, solve.opensees() if verify else None, members, cases)
-    return json.dumps(made, indent=None if members or cases else 2, sort_keys=False, ensure_ascii=True, allow_nan=False) + "\n"
+           "best": "`best` where the study gives it, else the middle", **({"counts": COUNTED} if len(results) > 1 else {})}
+    return head | {"ranking": _ranking(results, alone, runs, every, left) if len(results) > 1 else [], "states": told,
+                   **({"by_case": _by_case(alone, left)} if len(notes["cases"]) > 1 else {}), "runs": how} | notes

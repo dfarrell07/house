@@ -12,7 +12,7 @@ What the tools make of the spec of a house ([spec-format.md](spec-format.md)): d
 | `make gltf [OUT=file.glb]` | a 3D model, in `build/` when `OUT` is left out |
 | `make ifc [OUT=file.ifc]` | a building model for architects' programs, likewise |
 | `.venv/bin/python -m tools.house frame --house <id>` | the posts, beams and braces as a [frame](#frame) to work out forces with |
-| `.venv/bin/python -m tools.house study --house <id> --study <name>` | how states compare under assumed loads: a [study](spec-studies.md) |
+| `.venv/bin/python -m tools.house study --house <id> --study <name>` | how states compare under assumed loads, in words: a [study](spec-studies.md) |
 | `.venv/bin/python -m tools.house wind --house <id> --speed "50 m/s" --terrain sea` | what a study makes of a [wind](#wind) on a house on posts |
 
 They have this in common:
