@@ -182,7 +182,17 @@ def run_query(args, root=ROOT):
     """A command about one house: prints its answer and returns the exit code."""
     try:
         house, kinds, code = query.find_house(root, args.house), _kinds(root), 0
-        if args.cmd in (*OUTPUTS, "study", "wind"):
+        if args.cmd == "show":
+            lines = [query.show(house, kinds, args.id)]
+        elif args.cmd == "refs":
+            lines = [f"{other}\t{where}" for other, where in query.refs(house, kinds, args.id)]
+        elif args.cmd == "list":
+            lines = query.listing(house, kinds, args.kind)
+        elif args.cmd == "new":
+            lines = [f"added {args.id} to {query.new(house, kinds, args.kind, args.id)}: fill in every TODO, then run make check"]
+        elif args.cmd == "inv":
+            lines, code = inventory.run(house, kinds, args)
+        else:
             sealed = _sealed_fields(policy.load(root / "policy.toml"))
             problems = spec.validate_house(house, kinds, sealed)  # output from a spec that fails its checks would hide the problem: refuse
             if args.cmd == "study":
@@ -192,16 +202,6 @@ def run_query(args, root=ROOT):
                 return 1
             sys.stdout.write(_text(house, kinds, args, root, sealed))
             return 0
-        if args.cmd == "show":
-            lines = [query.show(house, kinds, args.id)]
-        elif args.cmd == "refs":
-            lines = [f"{other}\t{where}" for other, where in query.refs(house, kinds, args.id)]
-        elif args.cmd == "list":
-            lines = query.listing(house, kinds, args.kind)
-        elif args.cmd == "new":
-            lines = [f"added {args.id} to {query.new(house, kinds, args.kind, args.id)}: fill in every TODO, then run make check"]
-        else:
-            lines, code = inventory.run(house, kinds, args)
     except (OSError, ValueError) as e:
         return _refused(e)
     print("\n".join(lines))
