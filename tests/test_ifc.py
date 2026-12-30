@@ -440,6 +440,21 @@ class Shape(Built):
         [axis] = b.shape(wall, "Axis")
         self.assertEqual([b.world(wall[5], (*p, 0)) for p in b.line(axis)], [(0, 0, 0), (4, 0, 0), (4, 2, 0)])
 
+    def test_a_wall_at_an_angle_with_its_points_in_whole_mm_has_no_corner_on_a_straight_side(self):
+        for path, corners in (("[[0 m, 0 m], [2.819 m, 1.026 m], [6.578 m, 2.394 m]]", 4),  # along 20 deg
+                              ("[[0 m, 0 m], [2.819 m, 1.026 m], [6.578 m, 2.394 m], [4.919 m, 6.953 m]]", 6),
+                              ("[[0 m, 0 m], [2.819 m, 1.032 m], [6.578 m, 2.394 m]]", 6)):  # 6 mm off is a bend
+            self.setUp()
+            b, wall, _ = self.north(path)
+            [([ring], _, _)] = b.solids(wall)
+            self.assertEqual(len(ring), corners, path)
+
+    def test_many_little_bends_are_not_all_left_out(self):
+        ring = [(3 * math.sin(k / 60), 3 * math.cos(k / 60), 0.0) for k in range(60)] + [(0.0, 0.0, 0.0)]  # each 0.1 mm off its neighbours
+        found = ifc._straightened(ring)
+        self.assertLess(len(found), 30)
+        self.assertLess(max(min(geometry.point_gap(p, a, b) for a, b in geometry.sides(found)) for p in ring), 0.0026)
+
     def test_a_wall_that_one_outline_would_get_wrong_is_the_blocks_of_the_gltf_model(self):
         for path, more in (("[[0 m, -3 m], [4 m, -3 m], [4 m, -2.9 m], [1 m, -2.9 m]]", ""),  # it folds back within its own thickness
                            ("[[3.7 m, -4.835 m], [1.66 m, -2.633 m], [1.63 m, -2.633 m], [1.63 m, -2.433 m], [1.601 m, -2.439 m]]", ""),

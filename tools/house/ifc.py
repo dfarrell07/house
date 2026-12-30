@@ -21,6 +21,7 @@ from . import ceilings, furnishings, geometry, phase, query, roofs, slabs, stair
 from .geometry import micro
 
 MAGIC = b"ISO-10303-21;"
+STRAIGHT_M = 0.0025  # a corner this near to the line past it: up to 2.1 mm IfcOpenShell, which many viewers use, left out windows there
 MARGIN = 0.02  # metres an opening sticks out of each face of its wall: subtracting two faces in one place may leave a skin
 _DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
 _FURNITURE = {"desk": "DESK", "table": "TABLE", "chair": "CHAIR", "seating": "SOFA", "bed": "BED", "shelving": "SHELF"}
@@ -112,6 +113,17 @@ def _points(ring):
     return out
 
 
+def _straightened(ring):
+    """A closed line without its corners between sides that are nearly one line, as in a wall at an angle with its points in mm."""
+    out, past = ring[:1], []
+    for p, after in zip(ring[1:], ring[2:] + ring[:1], strict=True):
+        past.append(p)
+        if p[2] or out[-1][2] or any(geometry.point_gap(q, out[-1], after) > STRAIGHT_M for q in past):
+            out.append(p)
+            past = []
+    return out
+
+
 def _outline(pieces, half):
     """A wall as one closed line, `[x, y, sweep to the next point]`, or None where one line cannot be trusted to hold all of it: at a
     bend over the mitre limit, a stretch shorter than its bends need, or a line that meets itself (an arc tighter than half the wall)."""
@@ -119,7 +131,7 @@ def _outline(pieces, half):
     short = any(p.length() < a + b for p, (a, b) in zip(pieces, pairwise(needs), strict=True))
     if short or max(needs) > half * math.sqrt(walls.MITRE ** 2 - 1):
         return None
-    ring = walls.outline(pieces, half)
+    ring = _straightened(walls.outline(pieces, half))
     return None if geometry.polygon_problem(_points(ring)) else ring
 
 
