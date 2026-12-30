@@ -132,6 +132,9 @@ and `uuid` a `house.yml` holds only a `name`, one to three words of letters, whi
 The owners then add the sealed bundles ([keys-runbook.md](keys-runbook.md)). The key commands (`seal`, `unlock`, `approve`, ...) call
 a house `UNIT=<id>`.
 
+To try things on a made-up house, copy this repository to a temporary folder and put yours there in place of `fixtures/example`, with
+`id: example` in its `house.yml`: every command works on it with `HOUSE=example`, and nothing of it gets into a commit here.
+
 ## Plan geometry
 
 A point is `[x, y]`, two lengths with units. The points of a level share its local frame: x to the right and y down the page of
