@@ -115,7 +115,7 @@ def _solution(run):
 
 def _warnings(doc, held, results):
     """What an owner may not have meant, or not have seen among the figures."""
-    broken, out, rest = BENDING.format("a brace"), [], "without a `case`: " if any("case" in row for row in doc["loads"]) else ""
+    out, rest = [], "without a `case`: " if any("case" in row for row in doc["loads"]) else ""
     for name, rows in study_file.together(doc).items():
         kinds = {row["kind"] for row in rows}
         if "weight" not in kinds and (kinds & {"up", "wind", "water"} or rest and "down" not in kinds):
@@ -141,11 +141,16 @@ def _warnings(doc, held, results):
             if figure in found[0] and (row := _row(figure, [run[figure] for run in found]))["high"] > 1:
                 out.append(f"{s}: {row['element']} is pushed with up to {row['high']:.2g} times what buckles it, and the figures of this "
                            f"state count on it as if it held{SLENDER if kind == 'brace' else SWAYING}")
-        if WATER[0] in found[0] and (row := _row(broken, [run.get(broken, (0.0, None)) for run in found]))["high"] > 1:
-            out.append(f"{s}: {row['element']} bends up to {row['high']:.2g} times the assumed limit, so it would break, and the figures "
-                       "of this state count on it as if it held")
+        own = [figure for figure in found[0] if figure.startswith(BENDING.format("")) and not figure.startswith(BENDING.format("a "))]
+        rows = sorted((_row(figure, [run[figure] for run in found]) for figure in own), key=lambda row: -row["high"])
+        if past := [f"{row['element']} (up to {row['high']:.2g} times)" for row in rows if row["high"] > 1]:
+            out.append(f"{s}: bent past the assumed limit, where it may break, while the figures of this state count on it as if it held: "
+                       + ", ".join(past))
     if doc.get("stiff_floors") and any(m["kind"] == "brace" for state in held.values() for m in state.frame["members"]):
         out.append(BRACED)
+    if deep := sorted({m["element"] for state in held.values() if not state.why for m in state.frame["missing"] if m["field"] == "base"}):
+        out.append(f"nobody gave the `base` of {', '.join(deep)}: the figures take every such pile as reaching `fixed_depth` below the "
+                   "ground, and below its scour")
     lacks = {f"{eid}: {why}" for state in held.values() if not state.why for eid, why in state.lacks.items()}
     out += [f"the wind on this is counted in no state: {text}" for text in sorted(lacks)]
     return out + [f"{s}: {text}" for s, state in held.items() for text in state.look]

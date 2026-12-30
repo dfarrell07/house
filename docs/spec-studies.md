@@ -32,7 +32,8 @@ direction.
   `kN/mm` and `lbf/in`; `kg/m3` and `lb/ft3`; `m/s`, `km/h` and `mph`.
 - `stiffness` and `bending_limit` are of the wood or the steel, for the `materials` listed, as `material` has them in the spec.
   `joint_stiffness` is the force that shifts the two parts of a bolted joint a certain way against each other. `fixed_depth` is how far
-  below the ground a pile is held as if cast in, which stands for the soil. A pile known to end above that depth gets no figures.
+  below the ground a pile is held as if cast in, which stands for the soil. A pile known to end above that depth gets no figures; one
+  whose `base` nobody gave is taken as reaching it, and `warnings` names it.
 - A load `down` is so much on each square metre of a slab (`kPa`, `psf`), or a force in all (`kN`, `lbf`) on a slab, a wall or a roof. A
   load `up` is the same the other way: wind that sucks at a roof or gets under a floor. A `push` is a force in all, at half the height of
   what it is `on`, `toward` each direction in turn: 0 deg to the right on the plan, 90 deg down the page. What a load is `on` must rest, by
@@ -146,7 +147,6 @@ loads:
 - Its speed is one more range, `water_speed`, from the least to the most that goes with the depth. Older guides ask for twice the most
   near the shore: see [study-methods.md](study-methods.md#water-around-the-piles) before you trust braces that stand low in the water.
 - `largest push of the water on all braces` shows what the braces catch, beside that `on all posts`: with breaking waves up to the crests.
-  `warnings` names a brace that bends past its limit, for that would break while the figures count on it.
 - Below the still water there is no wind, to the nearest piece of up to half a metre. Between that and the crests a brace gets both, which
   reads high.
 
@@ -192,7 +192,8 @@ It then says for each state between which numbers each figure lies, and at `best
   span behind it, which bends least under one of middling size.
 - The figures are the largest movement sideways and down of the posts and beams, not of the braces, which sag and slip in their bolts where
   the house does not move; the largest sideways of each stiff floor, for the most may be that of a porch beam; the largest bending stress
-  for each kind of part, braces too, and each element as a share of `bending_limit` (above 1 the assumed load goes past the assumed limit),
+  for each kind of part, braces too, and each element as a share of `bending_limit` (above 1 the assumed load goes past the assumed limit,
+  and `warnings` names every such part of a state, for it may break while the figures count on it),
   the largest force along a brace, the largest push along a post, the same along a post and a brace as a share of what buckles it, the
   largest pull on a support and, where the study has a weight, that of all parts. The largest pull and the largest sideways force where a
   part only rests say how hard something must be held down or kept from sliding there: the model holds it, and the house may not. Each is
