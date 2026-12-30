@@ -229,8 +229,9 @@ A figure of a state in `--json`:
   the largest force along a brace, the largest push along a post, the same along a post and a brace as a share of what buckles it, the
   largest pull on a support and, where the study has a weight, that of all parts. The largest pull and the largest sideways force where a
   part only rests say how hard something must be held down or kept from sliding there: the model holds it, and the house may not. The
-  largest sideways force where a part is fastened `beside` its support, such as a ledger on a wall, is what its bolts must take. Each is
-  for one place, the worst, and not the sum: a beam rests on each of its posts, and along a wall about every half metre.
+  largest sideways force where a part is fastened `beside` its support, such as a ledger on a wall, is what its bolts must take beside the
+  weight that hangs on them, which no figure gives. Each is for one place, the worst, and not the sum: a beam rests on each of its posts,
+  and along a wall about every half metre.
 - What buckles a brace is Euler's load, pi^2 E I / L^2, about its weaker axis, with the `stiffness` of the run as E and, as L, what is
   free between two places where it meets other parts, with its ends taken as pinned. That is an upper bound: a bowed board that is bolted
   off its axis gives way sooner. Two diagonals that are bolted where they cross hold up to four times as much while the other one pulls,
@@ -239,9 +240,10 @@ A figure of a state in `--json`:
   which counts for nothing when pushed.
 - What buckles a post is the same load with twice its whole length as L, from where it is held (a pile at `fixed_depth`) to its top, as
   if it were cast in there and its top free to sway. A brace on one side does not keep it from buckling the other way, so no brace
-  shortens L. Where braces or a stiff floor do hold the top both ways the post carries four to eight times as much, and a post that
-  stands loose on a footing has these alone to keep it upright. Past 1 `past_a_limit` names the worst post or brace, for the model lets
-  it carry on.
+  shortens L. Where braces hold the top both ways the post carries four to eight times as much; a stiff floor alone does not hold it, for
+  all its posts sway together. Braces push harder on a post and hold its top, and only the first is counted, so `ranking` leaves this
+  figure out: by it a house without braces would look best. A post that stands loose on a footing has braces alone to keep it upright.
+  Past 1 `past_a_limit` names the worst post or brace, for the model lets it carry on.
 - `measure_first`, in a study with too many ranges for that, lists the assumptions by how much each alone changes the sway, the bending of
   the piles and posts and the pull where a part only rests: 0.7 means that between its `low` and its `high` the figure changes by 70% of
   what it is at `best`, in the state where that is most. What changes none of them by 1% is left out. The loads, the wind and the water

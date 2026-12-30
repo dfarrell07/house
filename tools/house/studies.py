@@ -43,8 +43,9 @@ METHOD = (
     "what buckles a brace is Euler's load, pi^2 E I / L^2, about its weaker axis, as if on pins at each place where it meets another "
     "part, L apart. That is an upper bound: a bowed board that is bolted off its axis gives way sooner",
     "what buckles a post is that load with twice its whole length as L, from where it is held to its top, as if cast in there and free "
-    "to sway at the top. Braces or a stiff floor that hold the top both ways let it carry four to eight times as much; a post that "
-    "stands loose on a footing has these alone to keep it upright",
+    "to sway at the top. Braces that hold the top both ways let it carry four to eight times as much, so this figure does not compare "
+    "states that are braced otherwise; a stiff floor alone does not hold it, for all its posts sway together. A post that stands loose "
+    "on a footing has braces alone to keep it upright",
     "a load down goes to the nearest beam or post that carries the floor, a push to the nearest place where that rests on something",
     "a push acts at half the height of what it is on; how it would tip that over goes into forces up and down on all places where what "
     "carries it rests, and on those of a stiff floor over the same beams, as if the floor there did not bend",
@@ -58,7 +59,8 @@ WEIGHED = ("the weight of a post, a beam or a brace lies along it, of a pile dow
            "the places where it is fastened; that of a floor, a wall or a roof evenly over what it covers on the plan, though walls would "
            "hand a roof on in lines")
 SWAYS = 2  # times its length: what a post buckles over that is held at its foot and free to sway at its top
-SWAYING = ", taken as free to sway at its top: where braces or a stiff floor hold that both ways it carries four to eight times as much"
+SWAYING = (", taken as free to sway at its top: where braces hold that both ways, and not a stiff floor alone, it carries four to eight "
+           "times as much")
 SLENDER = (": if it is bolted to the other of a cross where they meet, tie the two there; else try braces that slender as `pulls_only`")
 UNBLOWN = ("a wind along a diagonal of the house, which can bend square posts up to half more than those tried, and what a wind does "
            "across its way",
@@ -404,9 +406,10 @@ def _hidden(orders, own):
 
 def _ranking(results, alone, runs, every, left):
     """For each figure in which the states differ, their orders over the runs: on the whole, each state in its worst case, and in
-    `by_case` for every case whose order the whole hides. The worst case of all states may be one in which they are alike."""
+    `by_case` for every case whose order the whole hides. The worst case of all states may be one in which they are alike. What buckles
+    a post is no figure to compare by: braces push harder on it and hold its top, and only the first is counted."""
     out = []
-    for figure in sorted({figure for found in results.values() for figure in found[0]} - left):
+    for figure in sorted({figure for found in results.values() for figure in found[0]} - left - {BUCKLING["post"]}):
         if not all(figure in found[0] for found in results.values()):
             continue
         orders, apart = _orders({s: [run[figure] for run in found] for s, found in results.items()}, runs, every), {}
