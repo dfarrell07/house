@@ -2,6 +2,7 @@
 
 import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -55,19 +56,27 @@ def _sealed_fields(pol):
     return set(pol.get("spec", {}).get("sealed_fields", []))
 
 
-def screen(root, git_root):
-    """The private words in the content and names of tracked files (tools/house/words.py)."""
+def screen(root, git_root, paths):
+    """The private words in the content and names of these files (tools/house/words.py)."""
     try:
-        return words.screen_files(root, policy.tracked(git_root), foundation.scan_words(git_root))
+        return words.screen_files(root, paths, foundation.scan_words(git_root))
     except words.WordsError as e:
         return [str(e)]
+
+
+def _paths(root, git_root):
+    """The files to check: what is tracked, and in a checkout also what `git add` would take under houses/, to say what is wrong with it
+    before it is staged."""
+    new = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--others", "--exclude-standard", "--", "houses"],
+                         check=True, capture_output=True, text=True).stdout.split("\0")[:-1] if root == git_root else []
+    return policy.tracked(git_root) + new
 
 
 def check(root, only=None, git_root=None):
     """`root` holds the content to check; `git_root` (default: root) names the repository whose index lists the paths,
     so the hook can check the staged content exported to a temporary folder."""
     git_root = git_root or root
-    pol, paths = policy.load(root / "policy.toml"), policy.tracked(git_root)
+    pol, paths = policy.load(root / "policy.toml"), _paths(root, git_root)
     sealed = _sealed_fields(pol)
     problems = policy.violations(paths, pol["files"], root) + foundation.check_all(root)
     try:
@@ -92,7 +101,7 @@ def check(root, only=None, git_root=None):
                 problems += inventory.problems(h, kinds, inventory.load(h))
             except inventory.InventoryError as e:
                 problems.append(str(e))
-    return problems + decisions.problems(root, git_root, pol, paths) + screen(root, git_root)
+    return problems + decisions.problems(root, git_root, pol, paths) + screen(root, git_root, paths)
 
 
 def warnings(root, paths):
@@ -171,7 +180,7 @@ def run_query(args, root=ROOT):
 def run_check(args):
     root = Path(args.content_root).resolve() if args.content_root else ROOT
     problems = check(root, args.house, ROOT)
-    for line in warnings(root, policy.tracked(ROOT)) + problems:
+    for line in warnings(root, _paths(root, ROOT)) + problems:
         print(line, file=sys.stderr)
     print(f"check: {len(problems)} problem(s)")
     return 1 if problems else 0
@@ -186,7 +195,7 @@ def run_words(args):
     if not listed:
         print("words-check: the list is empty, so nothing is screened (make words-init, then add words)", file=sys.stderr)
         return 1
-    problems = sorted(set(screen(ROOT, ROOT) + words.screen_history(ROOT, listed)))
+    problems = sorted(set(screen(ROOT, ROOT, policy.tracked(ROOT)) + words.screen_history(ROOT, listed)))
     for p in problems:
         print(p, file=sys.stderr)
     print(f"words-check: {len(listed)} word(s), {len(problems)} problem(s)")
@@ -202,6 +211,8 @@ def run_new_house(args):
     path = newhouse.create(ROOT, args.id, args.name)
     print(f"created {path.relative_to(ROOT)}: the owners add the sealed bundles (docs/keys-runbook.md); "
           f"name it HOUSE={args.id} (spec) or UNIT={args.id} (keys) from now on")
+    if decisions.load(policy.load(ROOT / "policy.toml"))[0]["layout"] != "B":
+        print("add nothing to its files yet: make check refuses that while the layout is not B (docs/owner-decisions.md 1)")
     return 0
 
 

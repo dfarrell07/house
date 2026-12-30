@@ -1,6 +1,7 @@
 """`new-house`: an empty skeleton that passes validation, and refusals that keep a bad label out."""
 
 import io
+import shutil
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -8,8 +9,11 @@ from unittest import mock
 
 from support import KINDS, HouseCase, git
 
+from tools.foundation import policy
 from tools.house import __main__ as cli
 from tools.house import newhouse, query, spec
+
+LEVEL = "schema_version: 1\nbuildings:\n  - {id: bld-a, name: A}\nlevels:\n  - {id: lv-1, building: bld-a, elevation: 0 m, order: 1}\n"
 
 
 class NewHouse(HouseCase):
@@ -84,6 +88,38 @@ class NewHouse(HouseCase):
             rules.write_text(text.replace('layout = "open"', f'layout = "{layout}"'))
             git(self.root, "add", "-A", "-f")
             self.assertEqual(cli.check(self.root), [], layout)
+
+    def test_the_first_real_data_is_refused_before_it_is_staged_and_the_command_says_so(self):
+        git(self.root, "init", "-q")
+        with mock.patch.object(cli, "ROOT", self.root), redirect_stdout(io.StringIO()) as out:
+            cli.main(["new-house", "second"])
+        self.assertIn("add nothing to its files yet", out.getvalue())
+        git(self.root, "add", "-A")
+        (self.root / ".gitignore").write_text("*.swp\n")
+        spec_dir = self.root / "houses" / "second" / "spec"
+        (spec_dir / "x.exe").write_text("")
+        (spec_dir / "notes.md").write_text("Elm Street, 252 555 0123\n")
+        (self.root / ".git" / "info" / "scan-words").write_text("elm street\n")
+        found = cli.check(self.root)
+        for name, why in (("x.exe", "not allowed by policy.toml"), ("notes.md", "private word")):
+            self.assertTrue(any(name in p and why in p for p in found), found)
+        with mock.patch.object(cli, "ROOT", self.root), redirect_stderr(io.StringIO()) as err, redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["check"]), 1)
+        self.assertRegex(err.getvalue(), "WARN houses/second/spec/notes.md: looks like")
+        (spec_dir / "x.exe").unlink()
+        (spec_dir / "notes.md").unlink()
+        for name in ("levels.yml", "levels.yml.swp"):
+            (self.root / "houses" / "second" / "spec" / name).write_text(LEVEL)
+        found = cli.check(self.root)
+        self.assertEqual([p.split(": nothing from a real house")[0] for p in found], ["houses/second/spec/levels.yml"])
+        with mock.patch.object(policy, "tracked", return_value=[]):  # the hook checks what is staged and nothing else
+            self.assertEqual(cli.check(self.root, git_root=shutil.copytree(self.root, self.tmp / "staged")), [])
+        rules = self.root / "policy.toml"
+        rules.write_text(rules.read_text().replace('layout = "open"', 'layout = "B"'))
+        self.assertEqual(cli.check(self.root), [])
+        with mock.patch.object(cli, "ROOT", self.root), redirect_stdout(io.StringIO()) as out:
+            cli.main(["new-house", "third"])
+        self.assertNotIn("add nothing", out.getvalue())
 
 
 if __name__ == "__main__":
