@@ -130,12 +130,8 @@ file does not remove it from the history. It happens; the point is to act quickl
 
 ## Where to go next
 
-| I want to | Read |
-| --- | --- |
-| Set up keys for the first time | [keys-runbook.md](keys-runbook.md) |
-| Add or change items in the spec | [spec-format.md](spec-format.md) |
-| See what is still undecided | [owner-decisions.md](owner-decisions.md) |
-| Know what the checks and the guard do | [security.md](security.md), [guard.md](guard.md) |
+What is still yours to settle is in [owner-decisions.md](owner-decisions.md). The [README](../README.md#what-to-read) says which page to
+read for all else, from adding a room to measuring under the house.
 
 ## Glossary
 
