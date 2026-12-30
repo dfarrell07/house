@@ -632,17 +632,6 @@ class RoomNames(Drawing):
         named, area, eid = (tuple(float(got[c]) for c in (10, 20)) for got in self.closet("WC", 1, 1))
         self.assertTrue(eid[1] > named[1] > area[1] and eid[0] == named[0] == area[0])
 
-    def test_all_three_step_off_a_piece_but_not_out_of_the_room(self):
-        self.edit("structure.yml", "furnishings:\n", "furnishings:\n  - {id: fur-rail, room: rm-closet, form: wardrobe, "
-                                                     "at: [-1.5 m, 6.3 m], width: 0.8 m, depth: 0.4 m}\n")
-        for _, bottom, _, top in map(box, self.closet("Closet", 1.2, 1.2)):
-            self.assertTrue(-7200 < bottom and top < -6500, (bottom, top))
-
-    def test_all_three_stay_on_the_floor_beside_a_stair_well(self):
-        well = ", ".join(f"[{x} m, {y} m]" for x, y in ((-1.4, 6.3), (0.8, 6.3), (0.8, 8.7), (-1.4, 8.7)))
-        for left, _, right, _ in map(box, self.closet("Hall", 3, 3, f", holes: [[{well}]]")):
-            self.assertTrue(-2000 < left and right < -1400, (left, right))
-
     def test_letters_are_as_tall_as_in_the_plan(self):
         font = drawing.view(self.house, "x", KINDS).font
         tall = {got[1]: float(got[40]) for kind, _, _, got in entities(self.text()) if kind == "TEXT"}

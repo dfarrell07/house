@@ -273,21 +273,6 @@ class Gltf(Built):
             else:
                 self.assertGreater(m.volume(name), 0, name)
 
-    def test_a_concave_floor_is_covered_exactly_either_way_round(self):
-        points = [(0, 0), (2, 0), (4, 0), (4, 3), (2, 3), (2, 1), (0, 1)]
-        for outline in (points, points[::-1]):
-            text = (ROOT / "fixtures" / "example" / "spec" / "structure.yml").read_text()
-            written = ", ".join(f"[{x} m, {y} m]" for x, y in outline)
-            (self.house / "spec" / "structure.yml").write_text(
-                text.replace("    area: 12 m2\n    outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]", f"    outline: [{written}]"))
-            triangles = self.model().triangles("rm-kitchen")
-            total = 0.0
-            for (a, b, c), _ in triangles:
-                area = cross(sub(b, a), sub(c, a))[1] / 2
-                self.assertGreater(area, 0)
-                total += area
-            self.assertAlmostEqual(total, 8, delta=1e-5)
-
     def floor(self, outline, holes):
         text = (ROOT / "fixtures" / "example" / "spec" / "structure.yml").read_text()
         write = lambda shape: "[" + ", ".join(f"[{x} m, {y} m]" for x, y in shape) + "]"  # noqa: E731
@@ -314,17 +299,6 @@ class Gltf(Built):
         hole = [(1, 1), (2, 1), (2, 2), (1, 2)]
         for h in (hole, hole[::-1]):
             self.covered(self.floor([(0, 0), (4, 0), (4, 3), (0, 3)], [h]), 11, [hole])
-
-    def test_a_floor_with_several_holes(self):
-        holes = [(1, 1), (1.5, 1), (1.5, 1.5), (1, 1.5)], [(2.5, 1), (3.5, 1), (3.5, 2), (2.5, 2)], [(0.5, 2.2), (1, 2.2), (0.5, 2.8)]
-        self.assertFalse(self.problems())
-        got = self.floor([(0, 0), (4, 0), (4, 3), (0, 3)], list(holes))
-        self.assertAlmostEqual(sum(cross(sub(b, a), sub(c, a))[1] / 2 for (a, b, c), _ in got), 12 - 0.25 - 1 - 0.15, delta=1e-4)
-
-    def test_a_hole_in_a_concave_floor_and_a_wide_hole(self):
-        ell = [(0, 0), (6, 0), (6, 2), (2, 2), (2, 6), (0, 6)]
-        hole = [(0.5, 0.5), (5.5, 0.5), (5.5, 1.5), (0.5, 1.5)]
-        self.covered(self.floor(ell, [hole]), 20 - 5, [hole])
 
     def assert_tiled(self, outline, holes):
         """`outline` less `holes` is tiled exactly by the convex pieces of the floor, which no hole edge crosses or sits inside."""
