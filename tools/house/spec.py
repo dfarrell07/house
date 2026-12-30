@@ -399,7 +399,7 @@ class Check:
                 if key in ELSEWHERE and not near:
                     hint = f"; it goes in {ELSEWHERE[key]}, see docs/spec-panels.md \"An appliance\""
                 if key == "status":
-                    hint = ": what comes and what goes is not marked, a state adds and removes it (docs/spec-states.md)"
+                    hint = ": leave it out; what comes and what goes is said by a future state (docs/spec-states.md)"
                 if KEY.fullmatch(key.lower()):  # else reported as no key at all
                     self.err(at(self.path, item, key), label, f"unknown field {shown_name(key)}{hint}")
                 del sound[key]

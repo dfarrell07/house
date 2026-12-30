@@ -29,8 +29,8 @@ Owner choices a future agent should not undo without a new request, oldest first
   refer to plain. The sealed words of `policy.toml` guard undeclared and `x-` keys and the field names of plain kinds. Names such as
   `code_section`, `street_facing`, `pin_height` and `local_coordinates` stay refused: name the field
   [for what it is](spec-format.md#free-keys).
-- 2026-12-16: Every kind has a display `name`, separate from the id, which may go stale, and a `status`. An id in `retired.yml` is
-  never used again. The kind for fixtures is called `equipment` (prefix `eq`). Angles count in degrees, not radians.
+- 2026-12-16: Every kind has a display `name`, separate from the id, which may go stale. An id in `retired.yml` is never used
+  again. The kind for fixtures is called `equipment` (prefix `eq`). Angles count in degrees, not radians.
 - 2026-12-16: Geometry is lists of lengths in the level's local frame, with exact arithmetic and simple polygons only. An opening is
   placed by its `offset` along its wall. The rotation of a frame and north are sealed.
 - 2026-12-16: A reading is an element of its own (`measurements`), and the newest must agree with the adopted value within its
@@ -70,9 +70,6 @@ Owner choices a future agent should not undo without a new request, oldest first
   `ifc` is IFC4 text written with the standard library, so nothing new is pinned.
 - 2026-12-25: Roofs are planes of one pitch over an outline, and their heights are of the underside. Pipes are one `branch_of` tree
   toward the street. Checks refuse contradictions only, never a breach of a building code.
-- 2026-12-25: An unmarked element takes the status of its wall, level or building. What stays or is new is measured against the
-  house as it will stand, what is to be demolished against the house until then. The glTF is the house as it will stand; the plan,
-  DXF (own layers) and IFC (`Status`) show both.
 - 2026-12-26: A wall rises only to the roof it names in `up_to`; nothing is guessed from what is above it. In the 3D model a slab
   stays whole and the walls and stairs of its building give way. A stair that lacks a hole in a slab is shown, not refused. A
   ceiling is the underside of a roof over its room, the lower of two counts, and the room's volume and the check on furniture
@@ -87,6 +84,6 @@ Owner choices a future agent should not undo without a new request, oldest first
   so that everyone gets the same bytes and CI tests what is used; `--verify` holds it against OpenSees, which is installed by hand. No
   number has a default, a state whose frame is incomplete or that nothing holds gets no figures, and an answer is an estimate to discuss
   with a structural engineer, never proof that a support is safe.
-- 2026-12-30: What comes and what goes is said in one way: a future state adds and removes elements, and nothing has a `status`. `new`
-  and `demolish` follow from the state, held against the house as built; the checks run on what a state leaves. This replaces the
-  decision of 2026-12-25 on an unmarked element.
+- 2026-12-30: What comes and what goes is said in one way: a future state adds and removes elements, and nothing has a `status`.
+  `new` and `demolish` follow from the state, held against the house as built; the checks run on what a state leaves. The glTF is
+  the house as it will stand; the plan, DXF (own layers) and IFC (`Status`) show both.
