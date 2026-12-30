@@ -281,7 +281,7 @@ def forces(here, ground, toward):
 
 def ways(square):
     """The four ways square to the house and its four diagonals, in degrees on the plan."""
-    return sorted(round(square + 45 * n, 3) % 360 for n in range(8))
+    return sorted(round((square + 45 * n) % 360, 3) % 360 for n in range(8))  # as `study_file.directions`
 
 
 def diagonal(square, toward):
