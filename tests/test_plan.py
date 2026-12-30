@@ -278,11 +278,33 @@ class Status(HouseCase):
         self.assertEqual([by_id[e].get("class") for e in ("op-s-window", "op-office-door", "wall-n-03")],
                          ["opening door new", "opening door new", "wall"])
 
-    def test_a_wall_on_another_level_is_drawn_as_new_there(self):
+    def test_what_moves_to_another_level_goes_from_the_one_and_is_new_on_the_other(self):
+        self.edit("structure.yml", "furnishings:\n", "stairs:\nfurnishings:\n")
         self.add("levels", "id: lv-2, building: bld-main, name: Upper floor, elevation: 2.8 m")
-        self.add("walls", "id: wall-low, level: lv-1, thickness: 100 mm, height: 2.4 m, path: [[10 m, 0 m], [12 m, 0 m]]")
-        self.state({"op": "set", "id": "wall-low", "expect": {"level": "lv-1"}, "to": {"level": "lv-2"}})
-        self.assertEqual(self.drawn(level="lv-2")[1]["wall-low"].get("class"), "wall new")
+        self.add("levels", "id: lv-3, building: bld-main, name: Attic, elevation: 5.6 m")
+        self.add("rooms", "id: rm-up, level: lv-2, name: Up, outline: [[0 m, 0 m], [4 m, 0 m], [4 m, 3 m], [0 m, 3 m]]")
+        self.add("rooms", "id: rm-den, level: lv-1, name: Den, outline: [[10 m, 0 m], [14 m, 0 m], [14 m, 3 m], [10 m, 3 m]]")
+        self.add("walls", "id: wall-low, level: lv-1, thickness: 100 mm, height: 2.4 m, path: [[10 m, 0 m], [13 m, 0 m]]")
+        self.add("openings", "id: op-low, wall: wall-low, form: window, offset: 1 m, width: 1 m, sill: 1 m, head: 2 m")
+        self.add("openings", "id: op-old, wall: wall-low, form: passage, offset: 2.2 m, width: 0.5 m, head: 2 m")
+        self.add("furnishings", "id: fur-chest, room: rm-kitchen, form: other, at: [1 m, 1.5 m], width: 0.5 m, depth: 0.4 m")
+        self.add("stairs", "id: st-up, level: lv-1, to: lv-2, path: [[5 m, 2 m], [8 m, 2 m]], width: 0.8 m, risers: 16")
+
+        def put(eid, **fields):
+            return {"op": "set", "id": eid, "expect": {k: old for k, (old, _) in fields.items()}, "to": {k: new for k, (_, new) in fields.items()}}
+
+        self.state("op-old", put("wall-low", level=("lv-1", "lv-2")), put("rm-den", level=("lv-1", "lv-2")), put("fur-chest", room=("rm-kitchen", "rm-up")),
+                   put("st-up", to=("lv-2", "lv-3")))
+        moved = {"wall-low": "wall", "op-low": "opening window", "rm-den": "room", "fur-chest": "furnishing other"}
+        for level, mark, stairs, legend in (("lv-1", "demolish", "stairs up new", "to be demolished"), ("lv-2", "new", "stairs down demolish", "new or changed"),
+                                            ("lv-3", None, "stairs down new", "new or changed")):
+            with self.subTest(level):
+                root, by_id = self.drawn(level=level)
+                self.assertEqual({e: by_id[e].get("class") for e in moved if e in by_id}, {e: f"{what} {mark}" for e, what in moved.items()} if mark else {})
+                self.assertEqual(by_id["st-up"].get("class"), stairs)
+                self.assertEqual("op-old" in by_id, level == "lv-1")  # it goes from the wall where that was
+                self.assertIn(legend, [t.text for t in root.iter(f"{SVG}text")])
+                self.assertEqual("DEMOLISH" in self.command("dxf", state="t", level=level)[1].splitlines(), level != "lv-3")
 
     def test_a_door_that_goes_keeps_its_dashed_swing(self):
         self.state("op-office-door")
