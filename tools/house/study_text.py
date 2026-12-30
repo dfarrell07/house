@@ -46,6 +46,8 @@ def text(a):
     names = {figure: figure.removeprefix("largest ") for figure in units
              if figure not in LEFT and not studies.of_one_part(figure) and not (floors and figure == studies.SIDEWAYS)}
 
+    cells = {figure: [_cell(some.get(figure)) for some in found.values()] for figure in names}
+
     def part(title, lines):
         if lines:
             out.extend(["", title, *lines])
@@ -57,10 +59,10 @@ def text(a):
     if found:
         part(f"The figures, each state in its worst case: at the best numbers (least-most of {a['runs']['count']} runs). A share above 1 "
              "is past its limit, with `!` already at the best numbers.", _table([*found], [
-                 (f"{name}, {units[figure].split(' of ')[0]}", [_cell(some.get(figure)) for some in found.values()])
-                 for figure, name in names.items()]))
+                 (f"{name}, {units[figure].split(' of ')[0]}", cells[figure]) for figure, name in names.items()]))
         part("Where they differ, the smallest first: `<` where no run has it the other way, a comma where the assumptions decide.",
-             [f"  {names[row['figure']]}: {row['order']}" for row in a["ranking"] if row["figure"] in names])
+             [f"  {names[row['figure']]}: {row['order']}" for row in a["ranking"]
+              if row["figure"] in names and ("<" in row["order"] or len(set(cells[row["figure"]])) > 1)])
         part("Past an assumed limit, while the figures count on it as if it held:", [f"  {line}" for line in a.get("past_a_limit", [NONE])])
         for figure in names if "by_case" in a else ():
             if figure in floors or figure in (studies.BENDING["pile"], studies.BENDING["post"]):

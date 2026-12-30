@@ -1006,6 +1006,7 @@ class Runs(unittest.TestCase):
         self.assertEqual(order(as_built=(9, 5, 20), knees=(4, 5, 8), crosses=(3, 5, 9)), "crosses, knees < as-built")
         self.assertEqual(order(as_built=(9, 5, 20), knees=(4, 5, 21), crosses=(3, 5, 9)), "crosses < knees, as-built")
         self.assertEqual(order(b=(1.005, 2), a=(1, 1)), "a, b")
+        self.assertEqual(order(a=(0, 0, 6), b=(0, 0, 0)), "b < a")  # alike at best, and one of them is never worse
 
     def test_the_cases_that_are_told(self):
         """The worst first, those that are alike in one line, and none of less than half the worst."""
