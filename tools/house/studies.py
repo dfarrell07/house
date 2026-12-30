@@ -64,6 +64,7 @@ SWAYS = 2  # times its length: what a post buckles over that is held at its foot
 SWAYING = (", taken as free to sway at its top: where braces hold that both ways, and not a stiff floor alone, it carries four to eight "
            "times as much")
 SLENDER = (": if it is bolted to the other of a cross where they meet, tie the two there; else try braces that slender as `pulls_only`")
+CROSSED = ", though a brace is tied to it already: try braces that slender as `pulls_only`"
 UNBLOWN = ("a wind along a diagonal of the house, which can bend square posts up to half more than those tried, and what a wind does "
            "across its way",
            "the edges and corners of walls, roofs and floors, where a wind sucks hardest; open decks, eaves, stairs, beams and joists; the "
@@ -146,15 +147,18 @@ def _warnings(doc, held, results):
                 row = _row(figure, [run[figure] for run in found])
                 out.append(f"{s}: {row['element']} moves up to {row['high'] / 1e3:.2g} m, and more than {solve.FAR_M} m in {far} of "
                            f"{len(found)} runs: take that as far too much, not as a number, for these sums hold for small movements only")
+        braces = {m["of"] for m in held[s].frame["members"] if m["kind"] == "brace"}
         for kind, figure in BUCKLING.items():
             if figure in found[0] and (row := _row(figure, [run[figure] for run in found]))["high"] > 1:
+                tied = any(row["element"] in (x["of"], x["to"]) and {x["of"], x["to"]} <= braces for x in held[s].frame["joints"])
                 past.append(f"{s}: {row['element']} is pushed with {row['best']:.2g} times what buckles it at the best numbers and "
-                            f"{row['high']:.2g} at most{SLENDER if kind == 'brace' else SWAYING}")
+                            f"{row['high']:.2g} at most{SWAYING if kind == 'post' else CROSSED if tied else SLENDER}")
         bent = [_row(figure, [run[figure] for run in found]) for figure in filter(of_one_part, found[0])]
         for end, when in (("best", "at the best numbers"), ("high", "in some run")):
             if over := sorted((row for row in bent if row[end] > 1), key=lambda row: -row[end]):
                 past.append(f"{s}: {over[0]['element']} bends to {over[0][end]:.2g} times its limit {when}"
-                            + f", and {len(over) - 1} more parts past theirs" * (len(over) > 1))
+                            + f", and {len(over) - 1} more part{'s' * (len(over) > 2)} past {'theirs' if len(over) > 2 else 'its own'}"
+                            * (len(over) > 1))
     if doc.get("stiff_floors") and any(m["kind"] == "brace" for state in held.values() for m in state.frame["members"]):
         out.append(BRACED)
     if deep := sorted({m["element"] for state in held.values() if not state.why for m in state.frame["missing"] if m["field"] == "base"}):
