@@ -32,7 +32,9 @@ in m3/s). `derived` holds the [derived values](#derived-values) by element id, e
 
 ## Derived values
 
-They are shown, never enforced; a state that needs one to hold says so in its [checks](spec-states.md#checks-of-a-state).
+They are shown, never enforced; a state that needs one to hold says so in its [checks](spec-states.md#checks-of-a-state). `make show`
+gives those of its element, a length or an area also in feet when a size of that element is written in feet or inches:
+`derived: area 12 m2 (129.2 ft2)`.
 
 | Of a | Derived |
 | --- | --- |

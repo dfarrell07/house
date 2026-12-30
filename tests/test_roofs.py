@@ -220,9 +220,9 @@ class Shown(RoofCase):
     def test_show_says_what_a_roofer_asks(self):
         self.fine(overhang="0.5 m")
         self.assertEqual(query.show(self.house, KINDS, "roof-test").splitlines()[-1],
-                         "pitch 45.0 deg (12.0 in 12), underside up to 5.40 m above the floor, 89.1 m2 along the slope")
+                         "derived: pitch 45 deg (12.0 in 12), ridge 5.4 m, area 89.095 m2")
         self.fine(eaves=None)
-        self.assertEqual(query.show(self.house, KINDS, "roof-test").splitlines()[-1], "pitch 45.0 deg (12.0 in 12), 67.9 m2 along the slope")
+        self.assertEqual(query.show(self.house, KINDS, "roof-test").splitlines()[-1], "derived: pitch 45 deg (12.0 in 12), area 67.882 m2")
         broken = "the figures cannot be worked out: run `make check`"
         for fields, said in (({"outline": None}, "referenced by: nothing"), ({"outline": ELL}, broken), ({"form": None}, broken),
                              ({"pitch": "steep"}, "roof-test.pitch cannot be read: run `make check`"),

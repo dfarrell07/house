@@ -83,7 +83,7 @@ braces:
 
 ```text
 $ make show ID=post-deck-1 HOUSE=example
-0.51 m long, 0.21 m above the ground
+derived: length 0.512 m, free 0.212 m
 rests on: slab-footing-1
 carries: beam-deck; and through that maybe: beam-deck-joists, slab-deck
 without it beam-deck rests on fewer than two places

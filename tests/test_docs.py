@@ -9,7 +9,7 @@ import yaml
 from support import KINDS, ROOT, SEALED, HouseCase
 
 from tools.foundation import policy
-from tools.house import export, query, spec, states, study_file, unmeasured
+from tools.house import figures, query, spec, states, study_file, unmeasured
 
 DOCS = {ROOT / name: (ROOT / name).read_text() for name in policy.tracked(ROOT) if re.fullmatch(r"(docs/)?[^/]+\.md", name)}
 SPEC = {page.name: text for page, text in DOCS.items() if page.name.startswith("spec-")}
@@ -68,7 +68,7 @@ class Pages(unittest.TestCase):
     def test_every_derived_value_in_the_docs_has_a_unit_and_no_other(self):
         table = re.search(r"(?ms)^\| Of a \| Derived \|\n(.*?)\n\n", DOCS[ROOT / "docs" / "outputs.md"])[1]
         named = {name for row in table.splitlines()[1:] for name in re.findall(r"`(\w+)`", row.split("|")[2].split("(")[0])}
-        self.assertEqual(named - {"thickness"}, set(export.UNIT))  # a field that a slab's volume waits for
+        self.assertEqual(named - {"thickness"}, set(figures.UNIT))  # a field that a slab's volume waits for
 
 
 class Examples(HouseCase):

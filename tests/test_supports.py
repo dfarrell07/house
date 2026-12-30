@@ -178,7 +178,7 @@ class Links(SupportCase):
         self.build(posts={"b": {"form": "pile", "base": None, "ground": "0 m"}})
         self.more("slabs", f"id: slab-t, level: lv-1, form: footing, outline: {FLOOR}, top: 0.1 m, thickness: 0.3 m, on: [post-b]")
         self.fine()
-        self.assertEqual(self.shown("slab-t"), ["48.0 m2, 14.40 m3", "rests on: post-b"])
+        self.assertEqual(self.shown("slab-t"), ["derived: area 48 m2, volume 14.4 m3", "rests on: post-b"])
 
     def test_a_roof_is_held_against_what_is_under_it_there(self):
         roof = f"id: roof-t, level: lv-1, form: gable, low_side: 4, outline: {FLOOR}, eaves: 2.4 m, ridge: 4 m, overhang: 1 m, on: [beam-t]"
@@ -224,7 +224,7 @@ class Sizes(SupportCase):
             self.assertEqual(self.shown("post-b")[-1], f"not measured: {missing}")
         self.build(spacing="0.4 m")
         self.fine()
-        self.assertEqual((self.shown()[0], self.shown()[-1]), ("6.00 m long, longest clear span 2.70 m, longest overhang 0.00 m", "not measured: count"))
+        self.assertEqual((self.shown()[0], self.shown()[-1]), ("derived: length 6 m, overhang 0 m, clear_span 2.7 m", "not measured: count"))
         self.more("posts", "id: post-t, level: lv-1")
         self.more("beams", "id: beam-t, level: lv-1")
         self.fine()
@@ -237,9 +237,9 @@ class Sizes(SupportCase):
         self.more("slabs", f"id: slab-pad, level: lv-1, form: footing, outline: {PAD.format(y0=2.8, y1=3.2)}, top: -0.9 m, thickness: 0.3 m")
         self.build(posts={"b": {"on": "[slab-pad]", "base": None, "ground": "-0.5 m"}, "c": {"ground": "-0.6 m", "form": "pile"}})
         self.close(self.derived("post-b").values(), (0.7, 0.3))
-        self.assertEqual(self.shown("post-b"), ["0.70 m long, 0.30 m above the ground", "rests on: slab-pad", "carries: beam-t",
+        self.assertEqual(self.shown("post-b"), ["derived: length 0.7 m, free 0.3 m", "rests on: slab-pad", "carries: beam-t",
                                                 "without it beam-t has a clear span of 5.60 m there"])
-        self.assertEqual(self.shown("post-c")[0], "0.80 m long, 0.40 m above the ground")
+        self.assertEqual(self.shown("post-c")[0], "derived: length 0.8 m, free 0.4 m")
         self.assertNotIn("nothing says what carries post-c", self.shown("post-c"))  # a pile
         self.build(posts={"a": {"ground": "-1 m"}})
         self.assertIn("nothing says what carries post-a", self.shown("post-a"))  # it stands on the ground, on nothing that is written
@@ -272,7 +272,7 @@ class Spans(SupportCase):
         given = ", ".join(f"{k}: {v}" for k, v in {**self.BEAM, **up_the_page, "on": "[beam-u, beam-v, beam-w]"}.items())
         self.more("beams", given, *beams)
         self.close(self.derived().values(), (6, 4.7, 2.9))  # the one at 22 m past beam-w, those at 21 m and 20 m from beam-v to beam-u
-        self.assertEqual(self.shown()[0], "3 of them, each 6.00 m long, longest clear span 4.70 m, longest overhang 2.90 m")
+        self.assertEqual(self.shown()[0], "derived: length 6 m, overhang 2.9 m, clear_span 4.7 m")
         self.assertEqual(self.shown("beam-w")[-2], "without it 1 of the 3 beam-t rest on fewer than two places")
 
     def test_beams_of_a_row_that_rest_on_too_little_are_counted(self):
@@ -387,7 +387,7 @@ class Solids(SupportCase):
     def test_a_footing_gives_way_to_a_floor_and_is_not_guessed(self):
         self.edit("slabs.yml", "    top: -0.9 m\n", "")
         self.fine()
-        self.assertEqual(self.shown("slab-footing-1")[0], "0.2 m2, 0.05 m3")
+        self.assertEqual(self.shown("slab-footing-1")[0], "derived: area 0.16 m2, volume 0.048 m3")
         self.assertEqual(Model(gltf.render(self.house, KINDS)).nodes["slab-footing-1"]["extras"]["unmeasured"], ["top"])
         ifc.render(self.house, KINDS)
         self.more("slabs", "id: slab-a, level: lv-1, form: footing, outline: [[1 m, 1 m], [2 m, 1 m], [2 m, 2 m], [1 m, 2 m]], top: 0 m, thickness: 0.4 m")
@@ -465,7 +465,7 @@ class Braces(SupportCase):
         long = math.hypot(2.9, 0.8)
         under = 0.2 - 0.05 * long / 2.9  # its middle is at -0.6 m
         self.close(self.derived("brace-t").values(), (long, math.degrees(math.atan(0.8 / 2.9)), under))
-        self.assertEqual(self.shown("brace-t"), ["3.01 m long, rises at 15 deg, 0.15 m clear under its middle"])
+        self.assertEqual(self.shown("brace-t"), ["derived: length 3.008 m, angle 15.422 deg, clear_height 0.148 m"])
         self.tie(heights="[-0.2 m, -1 m]", path="[[20 m, 3 m], [20 m, 0.1 m]]", ties="[post-a, post-b, beam-t]", posts={"a": {"ground": "-0.9 m"}})
         self.close(self.derived("brace-t").values(), (long, math.degrees(math.atan(0.8 / 2.9))))  # drawn the other way; no ground at post-b
 
@@ -532,7 +532,7 @@ class Braces(SupportCase):
         rod = {"shape": "round", "width": "20 mm", "depth": "20 mm", "ties": "[post-p1]"}
         for path, heights in (("[[20.15 m, 0 m], [20.152 m, 0 m]]", "[-2 m, 0 m]"), ("[[20.15 m, 0.002 m], [20.15 m, 0 m]]", "[0 m, -2 m]")):
             self.between(path=path, heights=heights, **rod)
-            self.assertEqual(self.shown("brace-t"), ["2.00 m long, rises at 90 deg, 1.00 m clear under its middle"])
+            self.assertEqual(self.shown("brace-t"), ["derived: length 2 m, angle 89.943 deg, clear_height 1 m"])
         self.between(path="[[20.15 m, 0 m], [20.45 m, 0 m]]", heights="[-2 m, 0 m]", **{**rod, "depth": "0.5 m"})  # out through its square end
         self.assertAlmostEqual(self.derived("brace-t")["clear_height"], 3 - 1 - (4 + 0.09) / 2 / 2, delta=1e-6)
 

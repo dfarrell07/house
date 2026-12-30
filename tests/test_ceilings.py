@@ -170,8 +170,8 @@ class Figures(CeilingCase):
         self.assertEqual(found["rm-kitchen"], {"area": {"si": 12.0, "unit": "m2"}, "volume": {"si": 30.0, "unit": "m3"}})
         self.assertEqual(set(found["rm-office"]), {"area"})
         self.assertEqual({k: v["unit"] for k, v in found["ceil-test"].items()}, {"pitch": "deg", "lowest": "m", "highest": "m", "area": "m2"})
-        for fields, said in (({"holes": MIDDLE}, "pitch 45.0 deg (12.0 in 12), underside up to 4.00 m above the floor, 14.1 m2 along the slope"),
-                             ({"height": None}, "pitch 45.0 deg (12.0 in 12), 17.0 m2 along the slope"), ({"room": "rm-nowhere"}, "ceil-test.room cannot be read: run `make check`"),
+        for fields, said in (({"holes": MIDDLE}, "derived: pitch 45 deg (12.0 in 12), area 14.142 m2, lowest 1 m, highest 4 m"),
+                             ({"height": None}, "derived: pitch 45 deg (12.0 in 12), area 16.971 m2"), ({"room": "rm-nowhere"}, "ceil-test.room cannot be read: run `make check`"),
                              ({"outline": "[]"}, "ceil-test.outline cannot be read: run `make check`")):
             self.ceilings(fields)
             self.assertEqual(query.show(self.house, KINDS, "ceil-test").splitlines()[-1], said)

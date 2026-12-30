@@ -216,10 +216,10 @@ class Show(WaterCase):
     MAIN = "vlv-main (Main shut-off, rm-kitchen)"
 
     def shown(self, eid):
-        """What `show` adds, less what it says of breakers."""
+        """What `show` adds, less what it says of breakers and the figures."""
         self.fine()
         return [line for line in query.show(self.house, KINDS, eid).split("referenced by: ")[1].splitlines()[1:]
-                if not line.startswith(("turn off", "or further", "  "))]
+                if not line.startswith(("turn off", "or further", "  ", "derived"))]
 
     def test_a_sink_names_its_valves_nearest_first_and_the_way_its_water_leaves(self):
         self.assertEqual(self.shown("eq-sink-kitchen"), [

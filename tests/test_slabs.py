@@ -67,15 +67,15 @@ class Figures(SlabCase):
     def test_area_and_volume_are_less_the_holes_and_exact(self):
         found = slabs.derived({"outline": [p.split(", ") for p in RECT[2:-2].split("], [")], "thickness": "0.1 m"})
         self.assertEqual((found, type(found["volume"])), ({"area": 48, "volume": Fraction(48, 10)}, Fraction))
-        for fields, shown, derived in (({"holes": f"[{WELL}]"}, "44.0 m2, 11.00 m3", {"area": (44, "m2"), "volume": (11, "m3")}),
-                                       ({"thickness": None}, "48.0 m2", {"area": (48, "m2")}), ({"outline": None}, "referenced by: nothing", {})):
+        for fields, shown, derived in (({"holes": f"[{WELL}]"}, "derived: area 44 m2, volume 11 m3", {"area": (44, "m2"), "volume": (11, "m3")}),
+                                       ({"thickness": None}, "derived: area 48 m2", {"area": (48, "m2")}), ({"outline": None}, "referenced by: nothing", {})):
             self.built(**fields)
             self.assertEqual(self.last(), shown)
             self.assertEqual(export.build(self.house, KINDS)["derived"].get("slab-test", {}),
                              {name: {"si": value, "unit": unit} for name, (value, unit) in derived.items()})
         self.slab(thickness="thick")  # `check` reports it
         self.assertEqual(query.show(self.house, KINDS, "slab-test").splitlines()[-2:],
-                         ["slab-test.thickness cannot be read: run `make check`", "48.0 m2"])
+                         ["slab-test.thickness cannot be read: run `make check`", "derived: area 48 m2"])
 
     def test_show_names_a_stair_that_comes_up_where_there_is_no_hole(self):
         self.edit("structure.yml", "elevation: 0 m", "elevation: -2.7 m")
@@ -98,7 +98,7 @@ class Figures(SlabCase):
                             ((path, "flights: [3]"), "the figures cannot be worked out: run `make check`")):
             self.more("stairs", STAIR + ", ".join(stair))
             self.slab(level="lv-2")
-            self.assertEqual({*query.show(self.house, KINDS, "slab-test").splitlines()[-2:]}, {said, "48.0 m2, 12.00 m3"})
+            self.assertEqual({*query.show(self.house, KINDS, "slab-test").splitlines()[-2:]}, {said, "derived: area 48 m2, volume 12 m3"})
 
     def test_a_slab_keeps_to_its_own_building(self):
         self.more("buildings", "id: bld-shed, name: Shed")

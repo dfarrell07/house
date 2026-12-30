@@ -21,8 +21,6 @@ SIZES = {"posts": ("at", "top", "width", "depth"), "beams": ("path", "top", "wid
          "braces": ("path", "heights", "width", "depth")}
 ACROSS = {"posts": ("width", "depth"), "beams": ("width",), "braces": ("width",)}
 WORDS = {"clear_span": "clear span", "overhang": "overhang"}
-SAID = {"length": "{:.2f} m long", **{key: f"longest {words} {{:.2f}} m" for key, words in WORDS.items()},  # what `derived` gives
-        "free": "{:.2f} m above the ground", "angle": "rises at {:.0f} deg", "clear_height": "{:.2f} m clear under its middle"}
 
 
 def section(item):
@@ -441,10 +439,7 @@ def lines(eid, elements):
     """What `show` adds about the way down from an element, what it carries, the braces tied to it, and what is not measured."""
     kind, item, *_ = elements[eid]
     down = {e: _on(e, elements) for e in elements}
-    up, known, out, count = turned(down), derived(eid, elements), [], len(_members(item)) if kind == "beams" else 1
-    figures = ", ".join(words.format(known[k]) for k, words in SAID.items() if k in known)
-    out += [f"{count} of them, each {figures}" if count > 1 else figures] if figures else []
-    out += _loose(eid, elements) + _forgotten(eid, elements)
+    up, out = turned(down), _loose(eid, elements) + _forgotten(eid, elements)
     out += [f"right over {', '.join(below)}, which its `on` does not name: add each that carries this"] if (
         below := unlinked(eid, elements, below=True)) else []
     out += [f"{abs(apart):.2f} m {'above' if apart > 0 else 'below'} {on}, which carries it" for on in down[eid]

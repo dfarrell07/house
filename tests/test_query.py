@@ -4,7 +4,7 @@ import shutil
 
 from support import KINDS, ROOT, HouseCase
 
-from tools.house import query, spec
+from tools.house import export, figures, query, spec
 
 
 class Query(HouseCase):
@@ -25,6 +25,23 @@ class Query(HouseCase):
         self.assertIn("referenced by: dev-fridge.circuit", out)
         self.assertIn("referenced by: sys-kitchen-power.members[0]", query.show(self.house, KINDS, "dev-fridge"))
         self.assertIn("referenced by: nothing", query.show(self.house, KINDS, "sys-kitchen-power"))
+
+    def test_show_gives_the_derived_values_of_the_export_and_no_other(self):
+        for eid, values in export.build(self.house, KINDS)["derived"].items():
+            line = query.show(self.house, KINDS, eid).split("referenced by: ")[1].splitlines()[1]
+            self.assertEqual([part.split()[0] for part in line.removeprefix("derived: ").split(", ")], list(values), eid)
+        self.assertNotIn("derived", query.show(self.house, KINDS, "dev-fridge"))
+
+    def test_show_adds_feet_for_who_writes_feet(self):
+        def derived(eid):
+            return next(line for line in query.show(self.house, KINDS, eid).splitlines() if line.startswith("derived: "))
+
+        self.assertEqual(derived("rm-kitchen"), "derived: area 12 m2 (129.2 ft2)")
+        self.assertEqual(derived("wall-n-01"), "derived: length 4 m")
+        self.edit("structure.yml", "  - id: wall-n-01\n", "  - id: wall-n-01\n    layers: [{material: drywall, thickness: 1/2 in}]\n")
+        self.assertEqual(derived("wall-n-01"), "derived: length 4 m (13 ft 1.5 in)")
+        self.assertEqual([figures._us("ridge", inches * 0.0254) for inches in (7.25, 11.97, 12, -30)],
+                         [" (7.2 in)", " (1 ft 0 in)", " (1 ft 0 in)", " (-2 ft 6 in)"])
 
     def test_refs_cover_lists_and_single_fields(self):
         got = query.refs(self.house, KINDS, "rm-kitchen")

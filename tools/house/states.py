@@ -13,7 +13,7 @@ import re
 from functools import partial
 from pathlib import Path
 
-from . import export, query, spec, supports, units
+from . import export, figures, query, spec, supports, units
 from .redact import known_prefixes, shown_id, shown_name, shown_value
 
 AS_BUILT = "as-built"
@@ -298,13 +298,6 @@ def _touched(before, after, moved, kinds):
     return [f"touched\t{e}\t{', '.join(sorted(why))}" for e, why in sorted(through.items())]
 
 
-def _figure(value):
-    if value is None or value["si"] is None:
-        return "not worked out"
-    ratio = value["unit"] == "1"
-    return f"{value['si']:.{4 if ratio else 3}f}".rstrip("0").rstrip(".") + ("" if ratio else f" {value['unit']}")
-
-
 def _worked_out_anew(house_dir, view, kinds):
     """Lines `derived<TAB>id<TAB>name before -> after` for each derived value of an element that stays, where the two read differently, then
     `open<TAB>id<TAB>what` for what is newly in doubt about a post, a beam or a brace."""
@@ -312,8 +305,8 @@ def _worked_out_anew(house_dir, view, kinds):
     ids = [{item["id"] for items in found["elements"].values() for item in items} for found in (before, after)]
     out = []
     for eid in sorted(set.intersection(*ids)):
-        old, new = (found["derived"].get(eid, {}) for found in (before, after))
-        said = [(name, _figure(old.get(name)), _figure(new.get(name))) for name in sorted({**old, **new})]
+        old, new = ({name: value["si"] for name, value in found["derived"].get(eid, {}).items()} for found in (before, after))
+        said = [(name, figures.said(name, old.get(name)), figures.said(name, new.get(name))) for name in sorted({**old, **new})]
         if said := [f"{name} {one} -> {other}" for name, one, other in said if one != other]:
             out.append(f"derived\t{eid}\t{', '.join(said)}")
     old, new = (query.index(house) for house in (house_dir, view))

@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 import yaml
 
-from . import ceilings, checks, panels, roofs, slabs, spec, supports, water
+from . import checks, figures, panels, slabs, spec, supports, water
 
 
 class QueryError(ValueError):
@@ -137,9 +137,12 @@ def show(house_dir, kinds, eid):
 
 # (what `show` adds, the kinds it is about, more that it reads ...). Each gets the elements as the checks do, with None in the place of what
 # they refuse.
-ANSWERS = [(panels.lines, panels.FED), (water.lines, ("pipes", "valves", "circuits", *water.FITTED)), (roofs.lines, ("roofs",)),
-           (ceilings.lines, ("ceilings",), "rooms"), (slabs.lines, ("slabs",)), (slabs.uncut, ("slabs",), "stairs", "levels"),
-           (supports.lines, supports.LINKS, "levels")]
+ANSWERS = [
+    (figures.lines, ("walls", "roofs", "slabs", "pipes")), (figures.lines, ("rooms", "ceilings")), (figures.lines, ("stairs",), "levels"),
+    (figures.lines, ("openings",), "walls", "rooms", "furnishings", "products"), (figures.lines, ("circuits", "panels"), "devices"),
+    (figures.lines, supports.SIZES, *supports.LINKS, "levels"), (panels.lines, panels.FED),
+    (water.lines, ("pipes", "valves", "circuits", *water.FITTED)), (slabs.lines, ("slabs",), "stairs", "levels"),
+    (supports.lines, supports.LINKS, "levels")]
 
 
 def _sound(idx, kinds):

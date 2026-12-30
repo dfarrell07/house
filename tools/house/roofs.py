@@ -182,21 +182,6 @@ def blocks(item, thin):
     return thick(underside(item, holes=geometry.room_holes(item)), item, thin)
 
 
-def lines(eid, elements):
-    """What `show` adds for a roof."""
-    return said(derived(elements[eid][1]))
-
-
-def said(found):
-    """The `derived` figures of a roof or a ceiling in words."""
-    if not found:
-        return []
-    top = found.get("ridge", found.get("highest"))
-    ridge = "" if top is None else f", underside up to {top:.2f} m above the floor"
-    twelve = 12 * math.tan(math.radians(found["pitch"]))
-    return [f"pitch {found['pitch']:.1f} deg ({twelve:.1f} in 12){ridge}, {found['area']:.1f} m2 along the slope"]
-
-
 def check(eid, item, f, err):
     def wrong(key, why):
         err(f, item, key, f"{eid}.{key} {why}")
