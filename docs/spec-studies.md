@@ -198,8 +198,10 @@ It then says for each state between which numbers each figure lies, and at `best
   for one place, the worst, and not the sum: a beam rests on each of its posts, and along a wall about every half metre.
 - What buckles a post or a brace is Euler's load, pi^2 E I / L^2, about its weaker axis, with the `stiffness` of the run as E and, as L,
   what is free between two places where it meets other parts or is held, with its ends taken as pinned. That reads high for a post whose
-  top can sway: a quarter or less may do. Past 1 `warnings` names the worst part, for the model lets it carry on. Try a slender
-  diagonal as `pulls_only` then, which counts for nothing when pushed.
+  top can sway: a quarter or less may do. Past 1 `warnings` names the worst part, for the model lets it carry on. Two diagonals
+  that are bolted where they cross hold up to four times as much while the other one pulls, as in a wind, so let one tie the other, or a
+  short brace, the block between them, tie both. Where both are pushed, as under a weight alone, the bolt holds neither, and the figure
+  then reads up to four times too low. Try any other slender diagonal as `pulls_only`, which counts for nothing when pushed.
 - `ranking` has the order of the states for each figure, smallest first, `=` for less than 1% apart, and in how many runs. More than
   one order means that the guesses decide it: `when`, where all combinations were solved, names the ends that go with each. That is what to
   measure first.

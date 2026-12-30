@@ -54,6 +54,7 @@ UNWEIGHED = ("the weight of all but posts, beams, braces, slabs, walls and roofs
 WEIGHED = ("the weight of a post, a beam or a brace lies along it, of a pile down to fixed_depth; that of a rod or cable (pulls_only) at "
            "the places where it is fastened; that of a floor, a wall or a roof evenly over what it covers on the plan, though walls would "
            "hand a roof on in lines")
+SLENDER = (": if it is bolted to the other of a cross where they meet, tie the two there; else try braces that slender as `pulls_only`")
 UNBLOWN = ("a wind along a diagonal of the house, which can bend square posts about a third more than those tried, and what a wind does "
            "across its way",
            "the edges and corners of walls, roofs and floors, where a wind sucks hardest; open decks, eaves, stairs, beams and joists; and "
@@ -134,7 +135,7 @@ def _warnings(doc, held, results):
         for kind, figure in BUCKLING.items():
             if figure in found[0] and (row := _row(figure, [run[figure] for run in found]))["high"] > 1:
                 out.append(f"{s}: {row['element']} is pushed with up to {row['high']:.2g} times what buckles it, and the figures of this "
-                           f"state count on it as if it held{': try braces that slender as `pulls_only`' if kind == 'brace' else ''}")
+                           f"state count on it as if it held{SLENDER if kind == 'brace' else ''}")
         if WATER[0] in found[0] and (row := _row(broken, [run.get(broken, (0.0, None)) for run in found]))["high"] > 1:
             out.append(f"{s}: {row['element']} bends up to {row['high']:.2g} times the assumed limit, so it would break, and the figures "
                        "of this state count on it as if it held")
