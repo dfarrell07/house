@@ -282,7 +282,7 @@ def render(house_dir, kinds, state=None):
 
     def add(eid, node, mesh=None, material=None):
         extras = {**node.get("extras", {}), "kind": elements[eid][0], **({"status": status[eid]} if eid in status else {})}
-        return out.node(eid, {**node, "extras": extras}, None if status.get(eid) == "demolish" else mesh, material)
+        return out.node(eid, {**node, "extras": extras}, mesh if eid in stays else None, material)
 
     for level, data in query.of(elements, "levels"):
         at = _si(data["elevation"])
