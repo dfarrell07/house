@@ -219,6 +219,16 @@ class Formulas(unittest.TestCase):
                 self.near(value, FORCE * 5 / 4)
                 self.assertEqual(of, "brace-0")
 
+    def test_the_pull_off_a_ledger(self):
+        """A beam beside a wall at one end and on a post at the other, pushed away from the wall there: its fastening takes that."""
+        d = made(("beam-a", "beam", [(0, 0, 3), (0, 4, 3)], 0.05, 0.2, {}), ("post-a", "post", [(0, 4, 0), (0, 4, 3)], 0.2, 0.2, {}),
+                 joints=[("beam-a:1", "post-a:1", "rests")], supports=[("beam-a:0", {"how": "beside"}), ("post-a:0", {})])
+        loads = Loads({"beam-a:0": (0, FORCE, -FORCE, 0, 0, 0)}, {})
+        for solution in self.solved(solve.assemble(d, {"wood": E}, joint=5e6), loads):
+            found = studies._figures(solution, loads)
+            self.near(found[studies.OFF][0], FORCE)
+            self.assertEqual((found[studies.OFF][1], found[studies.SLIDE][0] < 1), ("beam-a", True))
+
     def test_what_buckles_a_post_or_a_brace(self):
         """A brace between two places where it is held, a post over twice its whole length, each about its weaker side; a rod and a beam have none."""
         d = made(("post-a", "pile", [(0, 0, 0), (0, 0, 1), (0, 0, 4)], 0.2, 0.1, {}), ("brace-a", "brace", [(3, 0, 0), (0, 0, 1)], 0.05, 0.15, {}),

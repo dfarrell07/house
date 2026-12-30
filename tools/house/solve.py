@@ -70,6 +70,7 @@ class Link(NamedTuple):
     of: str = ""
     ends: bool = False  # the frame ends there, on something that does not move
     rests: bool = False  # `b` lies on it and is not fastened
+    beside: bool = False  # `b` hangs beside it on its fastening
 
 
 class Model(NamedTuple):
@@ -205,7 +206,8 @@ def assemble(frame, stiffness, joint=0.0, depth=0.0, floors=(), scour=0.0):
 
     def link(x, a, b, last):
         give = joint if x["how"] in ("tied", "beside") else FIRM[0]
-        links.append(Link(a, b, unit(less(*ends[x["of"], b][::-1])), (give, give), (FIRM[1], 0.0), x["of"], last, x["how"] == "rests"))
+        links.append(Link(a, b, unit(less(*ends[x["of"], b][::-1])), (give, give), (FIRM[1], 0.0), x["of"], last, x["how"] == "rests",
+                          x["how"] == "beside"))
 
     for x in frame["joints"]:
         link(x, x["to_node"], x["node"], False)

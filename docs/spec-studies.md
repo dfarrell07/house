@@ -196,7 +196,8 @@ It then says for each state between which numbers each figure lies, and at `best
   and `warnings` names every such part of a state, for it may break while the figures count on it),
   the largest force along a brace, the largest push along a post, the same along a post and a brace as a share of what buckles it, the
   largest pull on a support and, where the study has a weight, that of all parts. The largest pull and the largest sideways force where a
-  part only rests say how hard something must be held down or kept from sliding there: the model holds it, and the house may not. Each is
+  part only rests say how hard something must be held down or kept from sliding there: the model holds it, and the house may not. The
+  largest sideways force where a part is fastened `beside` its support, such as a ledger on a wall, is what its bolts must take. Each is
   for one place, the worst, and not the sum: a beam rests on each of its posts, and along a wall about every half metre.
 - What buckles a brace is Euler's load, pi^2 E I / L^2, about its weaker axis, with the `stiffness` of the run as E and, as L, what is
   free between two places where it meets other parts, with its ends taken as pinned. That is an upper bound: a bowed board that is bolted
