@@ -116,11 +116,6 @@ def _building(eid, elements):
     return elements[elements[eid][1]["level"]][1]["building"]
 
 
-def _size(item, key):
-    found = units.size(item, key)
-    return None if found is None else round(float(found), 9)
-
-
 def _section(kind, item, line):
     """The width lies along `across`, the depth square to it and to the length: of a beam that is its height."""
     if kind != "posts":
@@ -129,8 +124,8 @@ def _section(kind, item, line):
     else:
         turn = math.radians(geometry.rotation(item))
         across = math.cos(turn), -math.sin(turn), 0.0
-    return {"shape": item.get("shape", "rect"), "width": _size(item, "width"),
-            "depth": _size(item, "height" if kind == "beams" else "depth"), "across": [round(v, 9) + 0.0 for v in across]}
+    return {"shape": item.get("shape", "rect"), "width": units.metres(item, "width"),
+            "depth": units.metres(item, "height" if kind == "beams" else "depth"), "across": [round(v, 9) + 0.0 for v in across]}
 
 
 def _end(eid, to, at, elements):

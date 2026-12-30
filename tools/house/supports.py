@@ -25,14 +25,9 @@ SAID = {"length": "{:.2f} m long", **{key: f"longest {words} {{:.2f}} m" for key
         "free": "{:.2f} m above the ground", "angle": "rises at {:.0f} deg", "clear_height": "{:.2f} m clear under its middle"}
 
 
-def _size(item, key):
-    found = units.size(item, key)
-    return None if found is None else float(found)
-
-
 def section(item):
     """A post or a brace cut across, about its middle; a side that nobody measured is POINT_M."""
-    return geometry.section(_size(item, "width") or POINT_M, _size(item, "depth") or POINT_M, item.get("shape"))
+    return geometry.section(units.metres(item, "width") or POINT_M, units.metres(item, "depth") or POINT_M, item.get("shape"))
 
 
 def _on(eid, elements, key="on"):
@@ -43,7 +38,7 @@ def _on(eid, elements, key="on"):
 
 def _floor(item, elements):
     """The elevation of its level."""
-    return _size(elements[item["level"]][1], "elevation") if item.get("level") is not None else None
+    return units.metres(elements[item["level"]][1], "elevation") if item.get("level") is not None else None
 
 
 def top_of(eid, elements):
@@ -52,7 +47,7 @@ def top_of(eid, elements):
     if kind == "slabs":
         top = slabs.heights(item)[1]
     else:
-        top = None if "up_to" in item else _size(item, "height" if kind == "walls" else "top")
+        top = None if "up_to" in item else units.metres(item, "height" if kind == "walls" else "top")
     return None if None in (top, floor := _floor(item, elements)) else float(top) + floor
 
 
@@ -60,7 +55,7 @@ def _foot(eid, elements):
     """The elevation at which a post begins: its `base`, or the top of what it stands on."""
     item, floor = elements[eid][1], _floor(elements[eid][1], elements)
     if "on" not in item:
-        return None if None in (base := _size(item, "base"), floor) else base + floor
+        return None if None in (base := units.metres(item, "base"), floor) else base + floor
     tops = [top_of(on, elements) for on in _on(eid, elements)]
     return None if None in (tops or [None]) else max(tops)
 
@@ -70,16 +65,16 @@ def _heights(eid, elements, over=()):
     those over the convex pieces `over`."""
     kind, item, *_ = elements[eid]
     if kind == "braces":
-        ends, floor, half = _slant(item), _floor(item, elements), (_size(item, "depth") or 0.0) / 2
+        ends, floor, half = _slant(item), _floor(item, elements), (units.metres(item, "depth") or 0.0) / 2
         if not ends or floor is None:
             return None, None
         (*a, low), (*b, high) = ends
-        half_wide, boxes = (_size(item, "width") or POINT_M) / 2, _boxes(over)
+        half_wide, boxes = (units.metres(item, "width") or POINT_M) / 2, _boxes(over)
         crossed = _crossed(a, b, half_wide, boxes, NEAR_M) or _crossed(a, b, half_wide, boxes, TIED_M)
         found = [low + (high - low) * at / math.dist(a, b) + floor for stretch in crossed for at in stretch]
         return (min(found) - half, max(found) + half) if found else (None, None)
     if kind == "roofs":
-        floor, up = _floor(item, elements), _size(item, "thickness") or roofs.DEEP_M
+        floor, up = _floor(item, elements), units.metres(item, "thickness") or roofs.DEEP_M
         found = [geometry.height(plane, p) for ring, plane in roofs.underside(item) for one in over for p in geometry.common(ring, one)]
         return (min(found) + floor, max(found) + up + floor) if found and floor is not None else (None, None)
     top = top_of(eid, elements)
@@ -88,7 +83,7 @@ def _heights(eid, elements, over=()):
         return (None, None) if None not in (foot, top) and foot > top else (foot, top)
     if kind == "walls":
         return _floor(item, elements), top
-    deep = _size(item, "height" if kind == "beams" else "thickness")
+    deep = units.metres(item, "height" if kind == "beams" else "thickness")
     return None if None in (top, deep) else top - deep, top
 
 
@@ -97,7 +92,7 @@ def _members(item):
     if item.get("path") is None or len(item["path"]) != 2:
         return []
     a, b = ((float(x), float(y)) for x, y in geometry.points(item["path"], 2, "polyline"))
-    long, step = math.dist(a, b), _size(item, "spacing") or 0.0
+    long, step = math.dist(a, b), units.metres(item, "spacing") or 0.0
     if long < POINT_M:
         return []
     dx, dy = (b[1] - a[1]) / long * step, (a[0] - b[0]) / long * step  # to the left as drawn
@@ -114,7 +109,7 @@ def _lean(item):
     """How far the square ends of a brace reach past its `path`, as seen from above."""
     if not (ends := _slant(item)):
         return 0.0
-    return (_size(item, "depth") or 0.0) / 2 * abs(ends[1][2] - ends[0][2]) / math.dist(*ends)
+    return (units.metres(item, "depth") or 0.0) / 2 * abs(ends[1][2] - ends[0][2]) / math.dist(*ends)
 
 
 def axes(eid, elements):
@@ -149,11 +144,11 @@ def _ground(eid, elements):
     one whose width is not known is a line or a point."""
     kind, item, *_ = elements[eid]
     if kind in ("beams", "braces"):
-        half, past = (_size(item, "width") or POINT_M) / 2, _lean(item) if kind == "braces" else 0.0
+        half, past = (units.metres(item, "width") or POINT_M) / 2, _lean(item) if kind == "braces" else 0.0
         return [] if "spacing" in item and "count" not in item else [_strip(a, b, half, past) for a, b in _members(item)]
     if kind == "posts" and item.get("at") is not None:
         return [geometry.positive(geometry.placed(section(item), item))]
-    if kind == "walls" and None not in (item.get("path"), thick := _size(item, "thickness"), item.get("bulges", [])):
+    if kind == "walls" and None not in (item.get("path"), thick := units.metres(item, "thickness"), item.get("bulges", [])):
         return [ring for ring, *_ in walls.blocks(item, thick / 2, 1.0)]
     if kind == "roofs" and (under := roofs.underside(item)):
         return [ring for ring, _ in under]
@@ -245,7 +240,7 @@ def crossings(eid, to, elements):
     """Where the beams of an element, or a brace, cross what it is on or tied to, seen from above: (which of its beams, which beam of that,
     from, to), the stretch in metres along the first, both counted from 0. All of a slab or a wall is number 0."""
     item, rings, out = elements[eid][1], _ground(to, elements), []
-    boxes, half = _boxes(rings), (_size(item, "width") or POINT_M) / 2
+    boxes, half = _boxes(rings), (units.metres(item, "width") or POINT_M) / 2
     number = {id(ring): n if elements[to][0] in SIZES else 0 for n, ring in enumerate(rings)}
     for own, (a, b) in enumerate(_members(item)):
         for past in (0.0, _reach(eid, to, elements)):
@@ -310,7 +305,7 @@ def _long(eid, elements):
 
 def ground_of(item, elements):
     """The elevation of the ground beside a post."""
-    return None if None in (ground := _size(item, "ground"), floor := _floor(item, elements)) else ground + floor
+    return None if None in (ground := units.metres(item, "ground"), floor := _floor(item, elements)) else ground + floor
 
 
 def _stood_on(eid, middle, elements):
@@ -356,7 +351,7 @@ def derived(eid, elements):
         (*a, low), (*b, high) = ends
         long, flat, rise = math.dist(*ends), math.dist(a, b), abs(high - low)
         found = {"length": long, "angle": math.degrees(math.atan2(rise, flat))}
-        if None not in (deep := _size(item, "depth"), floor := _floor(item, elements)):
+        if None not in (deep := units.metres(item, "depth"), floor := _floor(item, elements)):
             *at, middle = ((p + q) / 2 for p, q in zip(*ends, strict=True))
             # straight down from the middle it ends at its underside, or when steep at its lower end
             under = middle + floor - long / 2 * min(deep / flat, long / max(rise, POINT_M))
@@ -411,7 +406,7 @@ def _right_under(lower, upper, elements):
     # one that reaches past the middle of a thin beam is beside it
     if None in (low, top) or not -NEAR_M <= top - low <= min(NEAR_M, (high - low) / 2) or not _one_building(lower, upper, elements):
         return False
-    half, boxes = max((_size(item, "width") or 0.0) / 2, GAP_M + POINT_M), _boxes(_ground(lower, elements))
+    half, boxes = max((units.metres(item, "width") or 0.0) / 2, GAP_M + POINT_M), _boxes(_ground(lower, elements))
     return phase.meets(phase.status(item, elements), phase.status(elements[lower][1], elements)) and any(
         _crossed(a, b, half, boxes, -GAP_M) for a, b in _members(item))
 
