@@ -82,7 +82,8 @@ gets a `'` in front, and a line break becomes a space.
 ## Unmeasured
 
 The list to take along on a visit, from `.venv/bin/python -m tools.house unmeasured --house <id>`: a line for each element that
-lacks a size, with where it is and the fields, room by room and wall by wall. Nothing is printed when all is there.
+lacks a size, with where it is and the fields, room by room and wall by wall. When nothing is missing it says so, on stderr. It
+knows only what is written: a window that nobody wrote down is not on the list.
 
 ```text
 lv-1/post-porch-1	width, depth, ground

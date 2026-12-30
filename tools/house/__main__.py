@@ -168,7 +168,10 @@ def _text(house, kinds, args, root, sealed):
     if args.cmd == "quantities":
         return quantities.render(view, kinds, args.table)
     if args.cmd == "unmeasured":
-        return unmeasured.render(view, kinds)
+        lines = unmeasured.render(view, kinds)
+        if not lines:
+            print("nothing is missing from what is written; what nobody wrote down, this cannot see", file=sys.stderr)
+        return lines
     if args.cmd == "state-diff":
         return "".join(f"{line}\n" for line in states.diff(house, kinds, state, view))
     return (frame if args.cmd == "frame" else export).render(view, kinds, state)

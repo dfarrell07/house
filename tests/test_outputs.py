@@ -41,7 +41,7 @@ class Outputs(HouseCase):
     def made(self, root, cmd, state=None):
         """What a command prints, or puts in its file."""
         code, out, err = self.command(cmd, root, state=state, table="openings")
-        self.assertEqual((code, err), (0, ""), cmd)
+        self.assertEqual((code, err if cmd != "unmeasured" else ""), (0, ""), cmd)  # it says when its list is empty
         return Path(out.strip()).read_bytes() if cmd in cli.MODELS else out
 
     def test_a_command_gives_the_house_as_built_or_in_a_future_state(self):
