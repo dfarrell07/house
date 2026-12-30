@@ -157,7 +157,7 @@ def _floor(eid, slab, elements, on, building, floor):
 
 
 def _bar(eid, kind, item, elements):
-    """A post from the ground up, or a brace: its two ends and how `wide` its wider side is."""
+    """A post from the ground up, or a brace: its two ends and how `wide` its wider side is. A post that ends below the ground has none."""
     if lacks := [k for k in ("width", "depth") if k not in item]:
         raise WindError(f"{', '.join(lacks)} not measured")
     ground, axes = supports.ground_of(item, elements), supports.axes(eid, elements)
@@ -169,7 +169,7 @@ def _bar(eid, kind, item, elements):
     ends = ((*at, max(low, ground)), high) if kind == "posts" else axes[0]
     wide = float(max(units.size(item, "width"), units.size(item, "depth")))
     return [{"element": eid, "kind": "bar", "round": item.get("shape") == "round", "wide": wide, "ends": ends,
-             "at": [(p + q) / 2 for p, q in zip(*ends, strict=True)]}][:ends[1][2] > ends[0][2]]
+             "at": [(p + q) / 2 for p, q in zip(*ends, strict=True)]}][:kind != "posts" or ends[1][2] > ends[0][2]]
 
 
 def _missing(faces, rings):
