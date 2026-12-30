@@ -78,11 +78,17 @@ class Shapes(unittest.TestCase):
             self.assertEqual(geometry.corner_between(path, low, high), across, (low, high))
 
 
+    def test_the_middle_of_a_bent_outline_listed_either_way_and_of_two(self):
+        square = [(10, 0), (12, 0), (12, 2), (10, 2)]
+        for bent in (pts(*ELL), pts(*ELL)[::-1]):
+            self.assertEqual(geometry.middle([bent]), [F(5, 3), F(5, 3)])
+            self.assertEqual(geometry.middle([bent, square]), [4, F(3, 2)])
+
     def test_an_outline_less_its_holes_is_convex_pieces(self):
         hole = [(F(x) + 1, F(y) + 1) for x, y in ELL]
         for rings, area, count in (([SQUARE10], 100, 1), ([pts(*ELL)], 12, 4), ([SQUARE10, hole], 88, None), ([hole[::-1]], 12, 4)):
             pieces = geometry.convex(rings)
-            self.assertAlmostEqual(sum(map(geometry.convex_area, pieces)), area)
+            self.assertAlmostEqual(sum(map(geometry.area, pieces)), area)
             self.assertIn(count, (None, len(pieces)))
             for piece in pieces:
                 self.assertTrue(all(geometry.cross(*corner) >= 0 for corner in zip(piece, piece[1:] + piece[:1], piece[2:] + piece[:2], strict=True)))

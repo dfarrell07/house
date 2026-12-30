@@ -60,7 +60,7 @@ class Layout(unittest.TestCase):
     def test_no_plane_is_lost_far_from_the_origin(self):
         outline = "[[517.952581 m, -275.964509 m], [475.617727 m, -317.478695 m], [482.732529 m, -324.532315 m]]"
         item = roof(form="hip", low_side=None, outline=outline, pitch="80 deg")
-        self.assertAlmostEqual(sum(map(geometry.convex_area, (ring for ring, _ in roofs.underside(item)))),
+        self.assertAlmostEqual(sum(map(geometry.area, (ring for ring, _ in roofs.underside(item)))),
                                float(geometry.area(geometry.points(item["outline"], 3, "polygon"))), places=4)
 
     def test_a_shed_rises_from_the_side_it_names(self):

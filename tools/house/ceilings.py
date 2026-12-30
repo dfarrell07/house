@@ -97,7 +97,7 @@ def volume(rid, elements):
         return None
     rings = geometry.room_rings(room)
     known = [part for part in heights(geometry.convex(rings), rid, elements, own) if part[1] != math.inf]
-    whole, area = float(geometry.net_area(rings)), sum(geometry.convex_area(piece) for piece, _ in known)
+    whole, area = float(geometry.net_area(rings)), sum(geometry.area(piece) for piece, _ in known)
     filled = sum(geometry.volume(ground, top) for piece, high in known for ground, _, top in geometry.filled(piece, [0.0], [high]))
     return round(filled / area * whole, 9) if area >= KNOWN * whole else None
 

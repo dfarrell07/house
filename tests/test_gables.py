@@ -75,7 +75,7 @@ class Blocks(unittest.TestCase):
         square = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)]
         roof, slab = [(1.0, 1.0, 0.0), (5.0, -1.0, 0.0)], (0.0, 0.0, 0.5)  # a ridge of 3 m along x = 2, over a ramp from 0 to 2 m
         found = geometry.filled(square, [slab, 0.5], roof)
-        self.assertEqual(sum(geometry.convex_area(ground) for ground, _, _ in found), 14)  # none where the ramp is above the roof
+        self.assertEqual(sum(geometry.area(ground) for ground, _, _ in found), 14)  # none where the ramp is above the roof
         for ground, low, high in found:
             for p in ground:
                 self.assertEqual((geometry.height(low, p), geometry.height(high, p)), (max(p[1] / 2, 0.5), min(1 + p[0], 5 - p[0])))

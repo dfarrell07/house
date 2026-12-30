@@ -116,8 +116,8 @@ def cross(o, a, b):
 
 
 def middle(rings):
-    """The centre of what convex `rings` cover."""
-    parts = [(abs(cross(ring[0], b, c)), ring[0], b, c) for ring in rings for b, c in zip(ring[1:], ring[2:], strict=False)]
+    """The centre of what simple `rings` cover that do not overlap."""
+    parts = [(cross(ring[0], b, c), ring[0], b, c) for ring in map(positive, rings) for b, c in zip(ring[1:], ring[2:], strict=False)]
     return [sum(twice * (a[k] + b[k] + c[k]) for twice, a, b, c in parts) / 3 / sum(twice for twice, *_ in parts) for k in (0, 1)]
 
 
@@ -313,11 +313,6 @@ def clip(poly, a, b):
     return kept(poly, [cross(a, b, p) for p in poly], 1e-9 * math.dist(a, b))
 
 
-def convex_area(poly):
-    """Area in m2 of a polygon with a positive shoelace area."""
-    return _shoelace(poly) / 2
-
-
 def triangles(poly):
     """Index triples of a simple polygon with a positive shoelace area, each of positive area too (ear clipping), or None."""
     left, out = list(range(len(poly))), []
@@ -343,7 +338,7 @@ def triangles(poly):
 
 
 def _solid(poly):
-    return convex_area(poly) > SLIVER_M / 2 * sum(math.dist(p, q) for p, q in sides(poly))
+    return area(poly) > SLIVER_M / 2 * sum(math.dist(p, q) for p, q in sides(poly))
 
 
 def _less(poly, other):
@@ -389,10 +384,10 @@ def partings(one, two):
     if not both:
         return []
     out = [([one], _less(two, one)), (_less(one, two), [two])]
-    ground = convex_area(one) + convex_area(two) - convex_area(both)
+    ground = area(one) + area(two) - area(both)
     for a, b in permutations(both, 2):
         halves = clip(one, a, b), clip(two, b, a)
-        if sum(map(convex_area, halves)) > ground - 1e-9:
+        if sum(map(area, halves)) > ground - 1e-9:
             out.append(tuple([half] if _solid(half) else [] for half in halves))
     return out
 
