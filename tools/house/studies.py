@@ -388,12 +388,16 @@ def _by_case(alone, left):
 
 
 def _order(columns):
-    """The states in a line, the smallest at the best numbers first: `<` where there it is smaller by more than 1% and in no run larger by
-    as much than any that comes later, a comma where the assumptions decide or nothing does."""
-    names = sorted(columns, key=lambda s: (columns[s][0][0], s))
+    """The states in a line, the smallest at the best numbers first, or by the largest run where those are the same: `<` where that is
+    smaller by more than 1% and no run is larger by as much than in any that comes later, a comma where the assumptions decide or nothing
+    does."""
+    size = {s: (runs[0][0], max(runs)[0]) for s, runs in columns.items()}
+    names = sorted(columns, key=lambda s: (size[s], s))
     line = names[0]
     for n, s in enumerate(names[1:], 1):
-        apart = columns[s][0][0] > columns[names[n - 1]][0][0] * 1.01
+        less, more = size[names[n - 1]], size[s]
+        end = 1 if less[0] == more[0] else 0
+        apart = more[end] > less[end] * 1.01
         sure = apart and all(one[0] <= two[0] * 1.01 for a in names[:n] for b in names[n:]
                              for one, two in zip(columns[a], columns[b], strict=True))
         line += f"{' <' if sure else ','} {s}"
