@@ -189,13 +189,13 @@ An IFC4 file (ISO 16739-1:2018), `build/<house>[_<state>].ifc`, for programs tha
   `Phase`.
 - A wall is its plan outline pulled up, with true arcs, its sizes and its `layers` as a material set (the spec does not say which
   side comes first). Where one outline would be wrong (a very sharp bend, a stretch too short for its corners, an arc tighter than
-  half the wall) it is blocks as in the 3D model. Walls that meet overlap here, each with its whole outline.
+  half the wall) it is blocks as in the 3D model. A corner within 2.5 mm of a straight line is left out. Walls that meet overlap here, each with its whole outline.
 - A wall with `up_to` is that outline cut off along the underside of its roof. Where the roof is not over all of it, or lower than its
   `height`, it is the outline up to `height` with blocks on top. It has a `Height` only when it is as high all along.
 - Each opening is a void in its wall, filled by a door or a window with its rough size as overall size; a passage stays a void. A
   door and a window have no shape of their own, because their frame and leaf are not measured. `hinge` and `swing` give the way a
-  door opens. A void has its full width even so near a bend that the wall beyond the bend is in the way; the other outputs leave
-  that wall whole.
+  door opens. A void has its full width even so near a bend that the wall beyond the bend is in the way; the 3D model
+  leaves that wall whole. Where two openings touch in a curved wall, a program may fail to cut them: leave a mm between them.
 - A room is a solid as high as its `height`, or its outline without one, with its net floor area. Under ceilings it goes up to
   them and has its volume, and a `Height` only when it is as high all over; while one of them is not measured it is its outline.
   A ceiling is a covering of its room, a solid or without a `thickness` a sheet, with its area. A stair is its flights and
