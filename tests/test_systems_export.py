@@ -157,13 +157,6 @@ class Export(HouseCase):
         found = json.loads(export.render(self.house, KINDS))
         self.assertEqual((found["export_version"], found["house"]["id"], set(found)), (1, "example", {"export_version", "house", "elements", "derived"}))
 
-    def test_a_value_beyond_what_a_number_holds_is_null(self):
-        self.edit("systems.yml", "load: 700 W", f"load: 1{'0' * 400} W")
-        found = json.loads(export.render(self.house, KINDS))
-        load = next(d for d in found["elements"]["devices"] if d["id"] == "dev-fridge")["load"]
-        self.assertEqual(load, {"text": f"1{'0' * 400} W", "si": None, "unit": "W"})
-        self.assertEqual(found["derived"]["cir-07"]["load"], {"si": None, "unit": "W"})
-
     def test_house_name_reads_as_check_reads_it(self):
         path = self.house / "house.yml"
         text = path.read_text()

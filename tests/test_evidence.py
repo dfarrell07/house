@@ -72,13 +72,11 @@ class Measurements(HouseCase):
     def test_a_value_and_a_tolerance_of_the_wrong_shape_are_reported_once(self):
         for old, new, *words in (("tol: 2 mm", "tol: -2 mm", "ms-wall-n-01-thickness.tol must not be negative"),
                                  ("tol: 2 mm", "tol: 2 A", "ms-wall-n-01-thickness.tol", "expected length"),
-                                 ("tol: 2 mm", f"tol: {HUGE} mm", "not a quantity"),
+                                 ("tol: 2 mm", f"tol: {HUGE} mm", "too many digits"),
                                  ("value: 141 mm", "value: '141'", "ms-wall-n-01-thickness.value", "not a quantity"),
                                  ("value: 141 mm", "value: 141", "ms-wall-n-01-thickness.value", "must be text"),
                                  ("value: 141 mm", "value: [141]", "ms-wall-n-01-thickness.value", "must be text"),
-                                 ("value: 141 mm", f"value: {HUGE} mm", "not a quantity"),
-                                 ("value: 141 mm", f"value: 0.{'1' * 3000} mm", "wall-n-01.thickness is 140 mm but"),
-                                 ("value: 141 mm", f"value: 1{'0' * 400} m", "wall-n-01.thickness is 140 mm but"),
+                                 ("value: 141 mm", f"value: {HUGE} mm", "too many digits"),
                                  ("on: 2026-12-01", "on: 99999-12-01", "ms-wall-n-01-thickness.on", "YYYY-MM-DD")):
             with self.subTest(new=new[:40]), self.edited("structure.yml", old, new):
                 self.assertRegex(self.one(*words), r"structure\.yml:\d+: ")

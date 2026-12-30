@@ -10,7 +10,6 @@ the owner, not an error. The text is stable (sorted keys, fixed indent, no times
 and a diff shows only real changes.
 """
 
-import contextlib
 import json
 import math
 
@@ -23,21 +22,13 @@ UNIT = {"area": "m2", "volume": "m3", "pitch": "deg", "angle": "deg", "opens": "
                                        "clear_height"), "m")}
 
 
-def _number(x):
-    """A float for a JSON number; a value beyond float range becomes null (the text still carries it)."""
-    try:
-        return None if x is None else float(x)
-    except OverflowError:
-        return None
-
-
 def _value(v, fs):
     """One field value in export form: quantities expanded, everything else as written."""
     if fs.get("many"):
         return [_value(x, {**fs, "many": False}) for x in v]
     if "items" in fs:
         return element(v, fs["items"])
-    return {"text": v, "si": _number(units.to_si(v, fs["dim"])), "unit": units.DIMENSIONS[fs["dim"]]} if "dim" in fs else v
+    return {"text": v, "si": float(units.to_si(v, fs["dim"])), "unit": units.DIMENSIONS[fs["dim"]]} if "dim" in fs else v
 
 
 def element(item, schema):
@@ -105,9 +96,8 @@ def build(house_dir, kinds, state=None):
     index, elements, derived = query.plain_index(house_dir, kinds), {}, {}
     for eid, (kind, item, _) in index.items():
         elements.setdefault(kind, []).append(element(item, kinds[kind]))
-        with contextlib.suppress(ArithmeticError):  # a size beyond float range has no sine
-            if values := _derived(eid, kind, item, index):
-                derived[eid] = {name: {"si": _number(value), "unit": UNIT[name]} for name, value in values.items()}
+        if values := _derived(eid, kind, item, index):
+            derived[eid] = {name: {"si": None if value is None else float(value), "unit": UNIT[name]} for name, value in values.items()}
     return _json_safe({**({"state": state} if state else {}),  # a future is marked, so it is never read as as-built
                        "export_version": SCHEMA_VERSION,
                        "house": {k: house.get(k) for k in ("id", "uuid", "name")},

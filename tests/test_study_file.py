@@ -33,7 +33,7 @@ class File(StudyCase):
                 (limit, "low: 8, high: 16 MPa, source: guess", "must be text"),
                 (limit, "low: -8 MPa, high: 16 MPa, source: guess", "outside min"),
                 (limit, "low: 8 MPa, high: 16000 GPa, source: guess", "outside max"),
-                (limit, f"low: 8 MPa, high: {'9' * 400} GPa, source: guess", "outside max"),
+                (limit, f"low: 8 MPa, high: {'9' * 20} GPa, source: guess", "outside max"),
                 ("name: joint_stiffness, low", "name: joint_stiffness, materials: [treated pine], low", "`materials` goes with stiffness, bending_limit and density"),
                 ("name: bending_limit, materials: [treated pine]", "name: bending_limit", "`materials` goes with"),
                 ("name: bending_limit, materials: [treated pine]", "name: stiffness, materials: [oak, treated pine]", "stiffness is given twice"),

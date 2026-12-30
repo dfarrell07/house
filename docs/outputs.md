@@ -29,7 +29,6 @@ They have this in common:
 
 `elements` lists the plain elements by kind, each size as `{"text", "si", "unit"}`: as written, and in SI (angles in degrees, flow
 in m3/s). `derived` holds the [derived values](#derived-values) by element id, each `{"si", "unit"}`; a ratio has the unit `"1"`.
-`si` is null for a number beyond float range.
 
 ## Derived values
 

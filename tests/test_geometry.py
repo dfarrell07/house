@@ -118,7 +118,7 @@ class Fields(HouseCase):
                 self.one(*words)
 
     def test_a_stated_area_matches_the_outline(self):
-        for area, good in (("12.12 m2", True), ("12.121 m2", False), ("11.88 m2", True), ("11.879 m2", False), (f"{HUGE} m2", False)):  # 1 %
+        for area, good in (("12.12 m2", True), ("12.121 m2", False), ("11.88 m2", True), ("11.879 m2", False)):  # 1 %
             with self.subTest(area=area[:20]), self.edited("structure.yml", "area: 12 m2", f"area: {area}"):
                 if good:
                     self.fine()
@@ -163,7 +163,7 @@ class Openings(HouseCase):
     def test_it_fits_its_wall_to_the_millimetre(self):
         for old, new, *words in (
                 ("offset: 1 m", "offset: 2.801 m"), ("offset: 1 m", "offset: 2.802 m", "runs past the end of wall-n-01 (4.000 m long"),
-                ("offset: 1 m", f"offset: {HUGE} m", "runs past the end"), ("head: 2.1 m", "head: 2.4 m"), ("head: 2.1 m", "head: tall", "not a quantity"),
+                ("offset: 1 m", f"offset: {'9' * 22} m", "runs past the end"), ("head: 2.1 m", "head: 2.4 m"), ("head: 2.1 m", "head: tall", "not a quantity"),
                 ("head: 2.1 m", "head: 2.5 m", "op-n-window.head 2.5 m is above the height of wall-n-01 (2.4 m)"),
                 ("sill: 0.9 m\n    head: 2.1 m", "sill: 0.9 m\n    head: 0.9 m", "op-n-window.head must be above sill"),
                 ("sill: 0.9 m", "sill: -1 m", "op-n-window.sill", "outside min"), ("wall: wall-n-01", "wall: rm-kitchen", "not a wall- id"),

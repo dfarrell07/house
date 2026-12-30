@@ -272,7 +272,8 @@ def _ceiling_node(eid, item, room, blocks):
     return node, mesh if blocks else None
 
 
-def _build(house_dir, kinds, state):
+def render(house_dir, kinds, state=None):
+    """The .glb as bytes; `state` names the future state `house_dir` holds."""
     elements, out, roots = query.plain_index(house_dir, kinds), _Document(), []
     solid = {building: _slab_blocks(building, elements) for building, _ in query.of(elements, "buildings")}
     tops = [high for blocks in solid.values() for *_, high in blocks]
@@ -310,11 +311,3 @@ def _build(house_dir, kinds, state):
     if not out.meshes:
         raise GltfError("nothing to draw: nothing that stays has enough sizes for a shape")
     return out.glb(roots, {"state": state} if state else {})
-
-
-def render(house_dir, kinds, state=None):
-    """The .glb as bytes; `state` names the future state `house_dir` holds."""
-    try:
-        return _build(house_dir, kinds, state)
-    except OverflowError:
-        raise GltfError("a size is too large for a glTF number") from None

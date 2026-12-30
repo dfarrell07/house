@@ -15,7 +15,6 @@ from . import units
 from .redact import shown_value
 
 MAX_POINTS = 500  # per shape: a house outline has dozens; the simplicity test is quadratic
-MAX_QUANTITY_CHARS = 24  # a coordinate's text: bounds the digits, so exact-fraction arithmetic stays fast
 MAX_COORD_M = 100_000  # |x| and |y| in metres: a level's local frame is a building, not a country (also keeps floats finite)
 NOISE_M = Fraction(1, 10**9)  # what floats make of a size: part of every slack, so that what is off by just the slack passes
 FIT_SLACK_M = 0.001 + NOISE_M  # an opening may run this far past a bend or the end of its wall: rounding
@@ -37,8 +36,6 @@ def point(value):
     """(x, y) in metres from `["1 m", "2 ft"]`."""
     if not isinstance(value, list) or len(value) != 2:
         raise GeometryError(f"a point is a list of two lengths, got {shown_value(value)}")
-    if any(isinstance(v, str) and len(v) > MAX_QUANTITY_CHARS for v in value):
-        raise GeometryError(f"a coordinate is longer than {MAX_QUANTITY_CHARS} characters (too many digits)")
     try:
         xy = tuple(units.to_si(v, "length") for v in value)
     except units.UnitError as e:
@@ -503,8 +500,6 @@ def bulges(wall, n_segments):
     raw = wall["bulges"]
     if not isinstance(raw, list) or len(raw) != n_segments:
         raise GeometryError(f"bulges has one length per segment of the path ({n_segments}), got {shown_value(raw)}")
-    if any(isinstance(v, str) and len(v) > MAX_QUANTITY_CHARS for v in raw):
-        raise GeometryError(f"a bulge is longer than {MAX_QUANTITY_CHARS} characters (too many digits)")
     try:
         return [units.to_si(v, "length") for v in raw]
     except units.UnitError as e:

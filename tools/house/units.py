@@ -60,6 +60,9 @@ UNITS = {
 _QTY = re.compile(r"(-?)(?:([0-9]+) +ft +)?([0-9]+ [0-9]+/[0-9]+|[0-9]+/[0-9]+|[0-9]+(?:\.[0-9]+)?) +([A-Za-z][A-Za-z0-9/]*)")
 
 
+MAX_CHARS = 24  # bounds the digits, so that what is worked out from a size stays quick, and within what a float holds
+
+
 class UnitError(ValueError):
     pass
 
@@ -71,10 +74,12 @@ def parse(text, dimension=None):
     m = _QTY.fullmatch(text.strip())
     if not m:
         raise UnitError(f"not a quantity: {shown_value(text)}; write a number, a space and a unit, such as `2.4 m`, or `6 ft 8 in`")
+    if len(text) > MAX_CHARS:
+        raise UnitError(f"too many digits: {shown_value(text)}, and a size has at most {MAX_CHARS}")
     sign, feet, number, unit = m.groups()
     try:
         feet, *parts = map(Fraction, (feet or "0", *number.split()))
-    except (ArithmeticError, ValueError):  # 1/0, or digit strings beyond Python's int limit
+    except ZeroDivisionError:  # 1/0
         raise UnitError(f"not a quantity: {shown_value(text)}") from None
     if len(parts) == 2 and parts[1] >= 1:
         raise UnitError("the fraction after a whole number is below 1, as in `3 1/2 in`")
