@@ -258,6 +258,19 @@ class Box(BoxCase):
         self.assertEqual(place(plain)[0], (4, 3, -1.5))
         self.assertAlmostEqual(wind.height(parts(self.house(roof=GABLE.format(30)))[0], 0), 5.5 + 3 * math.tan(math.radians(30)))  # to the ridge
 
+    def test_a_brace_is_in_the_wind_whichever_end_it_is_measured_from(self):
+        forward = whole(self.house(), 90)
+        for old, new in (("path: [[1 m, 1 m], [5 m, 1 m]], heights: [-2.5 m, -0.2 m]", "path: [[5 m, 1 m], [1 m, 1 m]], heights: [-0.2 m, -2.5 m]"),
+                         ("heights: [-2.5 m, -0.2 m]", "heights: [-0.2 m, -0.2 m]")):
+            house = self.house()
+            edit(house, old, new)
+            rows, found = whole(house, 90)
+            with self.subTest(heights=new):
+                self.assertEqual(len([r for r in rows if r["element"] == "brace-1"]), 1)
+                self.assertGreater(one(rows, "brace-1")["found"][1][0], 0)
+            if "path" in old:  # the same brace
+                self.assertEqual({k: [round(v, 9) for v in vs] for k, vs in found.items()}, {k: [round(v, 9) for v in vs] for k, vs in forward[1].items()})
+
     def test_a_wall_at_an_angle_counts_by_what_the_wind_sees_of_it(self):
         plain = whole(self.house(), 0)[1]["along"]
         for deep in (1, 2):  # the ends of the bay stand at 45 and at 27 deg to the wind
