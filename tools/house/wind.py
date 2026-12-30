@@ -9,16 +9,21 @@ from . import geometry, query, roofs, slabs, supports, units, walls
 from .links import reach
 
 USE = "An estimate to discuss with a structural engineer, never proof that a support is safe."
-RANGES = "wind_sideways", "wind_lift"  # what goes from the least to the most together: walls, bars, slopes the wind blows up; the rest
+# what goes from the least to the most together: walls, bars and the slopes that the wind blows up; the rest
+RANGES = SIDEWAYS, LIFT = "wind_sideways", "wind_lift"
 HALF_AIR = 0.613  # Pa for each (m/s)2
 OPEN = (0.05, 2.0)  # the roughness of open flat ground in metres, and the height below which the wind is taken as no slower
 TERRAIN = {"sea": (0.003, 1.0), "open": OPEN, "suburban": (0.3, 5.0)}
 WALLS = ((0.25, 0.7, -0.3), (1.0, 0.8, -0.5), (5.0, 0.8, -0.7))  # height over depth along the wind: the windward face, the leeward one
 TOGETHER = (0.85, 1.0)  # of the force on the two: what acts at one time
-GABLE = (  # pitch in degrees: the slope the wind blows up, the one it blows down, both when it blows along the ridge; lowest, highest
-    (5.0, -0.6, 0.0, -0.6, 0.2, -0.7, -0.6), (15.0, -0.3, 0.2, -1.0, 0.0, -0.6, -0.5), (30.0, -0.2, 0.4, -0.5, 0.0, -0.8, -0.5))
-SHED = (  # likewise
-    (5.0, -0.6, 0.0, -0.8, -0.8, -0.6, -0.5), (15.0, -0.3, 0.2, -0.9, -0.9, -0.8, -0.7), (30.0, -0.2, 0.4, -0.8, -0.8, -1.0, -0.8))
+UP, DOWN, ALONG = "slope the wind blows up", "slope the wind blows down", "slope along the wind"
+FLATTEST, STEEPEST = 5.0, 30.0  # degrees: the first and the last row for a slope, as (pitch, lowest, highest)
+GABLE = {UP: ((5.0, -0.6, 0.0), (15.0, -0.3, 0.2), (30.0, -0.2, 0.4)),
+         DOWN: ((5.0, -0.6, 0.2), (15.0, -1.0, 0.0), (30.0, -0.5, 0.0)),
+         ALONG: ((5.0, -0.7, -0.6), (15.0, -0.6, -0.5), (30.0, -0.8, -0.5))}
+SHED = {UP: ((5.0, -0.6, 0.0), (15.0, -0.3, 0.2), (30.0, -0.2, 0.4)),
+        DOWN: ((5.0, -0.8, -0.8), (15.0, -0.9, -0.9), (30.0, -0.8, -0.8)),
+        ALONG: ((5.0, -0.6, -0.5), (15.0, -0.8, -0.7), (30.0, -1.0, -0.8))}
 FLAT = (-0.7, 0.2)
 UNDER, CLEAR = (-1.10, 0.8), 1 / 3  # under a floor that is clear of the ground by this share of the height of the house, or more
 SHARP, ROUND = (2.0, 2.0), (0.7, 2.0)
@@ -109,8 +114,8 @@ def _roof(eid, roof, floor):
                     "top": floor + max(geometry.height(plane, p) for p in ring)})
     if not out:
         raise WindError("it is not measured enough: " + (", ".join(k for k in roofs.unmeasured(roof) if k != "thickness") or "its form"))
-    if math.degrees(math.acos(out[0]["out"][2])) > GABLE[-1][0] + 1e-6:
-        raise WindError(f"it is steeper than {GABLE[-1][0]:g} deg, for which no numbers were verified")
+    if math.degrees(math.acos(out[0]["out"][2])) > STEEPEST + 1e-6:
+        raise WindError(f"it is steeper than {STEEPEST:g} deg, for which no numbers were verified")
     return out
 
 
@@ -234,39 +239,43 @@ def height(here, ground):
     return max(tops) - ground
 
 
+def _on_face(part, turned, on_walls, high):
+    """(how a wall, a roof or a floor stands to the wind, which of `RANGES` it goes with, its coefficients). `turned` is from -1, where its
+    outside faces the wind, to 1, where it faces away; `on_walls` are the coefficients of a wall that does the one and the other."""
+    if part["kind"] == "wall":
+        side, one = ("windward", on_walls[0]) if turned < 0 else ("leeward", on_walls[1])
+        return f"{side}, table 7.1", SIDEWAYS, [one * share for share in TOGETHER]
+    if part["kind"] == "floor":
+        return "underside", LIFT, [c * min(part["clear"] / high / CLEAR, 1.0) for c in UNDER]
+    slope = UP if turned <= -QUARTER else DOWN if turned >= QUARTER else ALONG
+    which, pitch = SIDEWAYS if slope == UP else LIFT, math.degrees(math.acos(part["out"][2]))
+    if pitch < FLATTEST - 1e-6:
+        return "flat, table 7.2", which, FLAT
+    rows, table = (SHED, "7.3") if part["form"] == "shed" else (GABLE, "7.4")
+    return f"{slope}, table {table}", which, between(rows[slope], pitch)
+
+
 def forces(here, ground, toward):
     """What a wind `toward` so many degrees on the plan (0 to the right, 90 down the page) does to each part at a pressure of 1: (the part,
     how it stands to the wind, which of `RANGES` it goes with, and the coefficient and the force (x, y, upward) at both ends of that)."""
     dx, dy = (round(f(math.radians(toward)), 12) for f in (math.cos, math.sin))
     high, faced = height(here, ground), [x * dx + y * dy for part in here for x, y in part.get("plan", [])]
-    windward, leeward = between(WALLS, high / (max(faced) - min(faced)))
-    out = []
+    on_walls, out = between(WALLS, high / (max(faced) - min(faced))), []
     for part in here:
         if part["kind"] == "bar":
             a, b = part["ends"]
             along = (b[0] - a[0]) * dx + (b[1] - a[1]) * dy
             area = part["wide"] * math.dist(a, (b[0] - along * dx, b[1] - along * dy, b[2]))
-            push, faces, ends, lifts = (area * dx, area * dy, 0.0), "all round, 7.6 and 7.7", ROUND if part["round"] else SHARP, False
+            push = area * dx, area * dy, 0.0
+            faces, which, ends = "all round, 7.6 and 7.7", SIDEWAYS, ROUND if part["round"] else SHARP
         else:
             (nx, ny, nz), area = part["out"], part["area"]
             into = -(nx * dx + ny * dy) * area  # and nothing across the wind
-            push, turned = (into * dx, into * dy, -nz * area), -into / area / (math.hypot(nx, ny) or 1.0)
-            side = 0 if turned <= -QUARTER else 1 if turned >= QUARTER else 2
-            lifts = part["kind"] != "wall" and side > 0
-            if part["kind"] == "wall":
-                faces, one = ("windward, table 7.1", windward) if turned < 0 else ("leeward, table 7.1", leeward)
-                ends = [one * share for share in TOGETHER]
-            elif part["kind"] == "floor":
-                faces, ends = "underside", [c * min(part["clear"] / high / CLEAR, 1.0) for c in UNDER]
-            elif (pitch := math.degrees(math.acos(nz))) < GABLE[0][0] - 1e-6:
-                faces, ends = "flat, table 7.2", FLAT
-            else:
-                rows, table = (SHED, "7.3") if part["form"] == "shed" else (GABLE, "7.4")
-                faces = ("slope the wind blows up", "slope the wind blows down", "slope along the wind")[side] + f", table {table}"
-                ends = between(rows, pitch)[2 * side:2 * side + 2]
-        way = push[2] if lifts else push[0] * dx + push[1] * dy
+            push = into * dx, into * dy, -nz * area
+            faces, which, ends = _on_face(part, -into / area / (math.hypot(nx, ny) or 1.0), on_walls, high)
+        way = push[2] if which == LIFT else push[0] * dx + push[1] * dy
         ends = sorted(ends, key=lambda c, way=way: c * way)  # the least lift or push along the wind first; what has none stays as it is
-        out.append((part, faces, RANGES[lifts], ends, [tuple(c * v for v in push) for c in ends]))
+        out.append((part, faces, which, ends, [tuple(c * v for v in push) for c in ends]))
     return out
 
 
