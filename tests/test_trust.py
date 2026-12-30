@@ -129,11 +129,9 @@ class Guard(Repo):
                      "tools/house/Trust.py", "tools/house/tru\u017ft.py", "docs/foundation.md",
                      "extra.recipients", "docs/a.recipients", "new-file.py", "tools/house/CLAUDE.md", "tests/CLAUDE.local.md", "docs/AGENTS.override.md", "tests/GEMINI.md", "docs/.codex/x.toml", "docs/agents.md",
                      "houses/x/.claude/settings.json", "tests/a/.Claude/hooks/x.py"):
-            with self.subTest(path=path):
-                self.branch("b", {path: self.line("other")})
-                ok, message = self.verdict()
-                self.assertFalse(ok, path)
-                self.assertIn(trust.shown(path), message)
+            self.assertTrue(trust.protected(path), path)
+        self.branch("b", {"foundation.mk": "x\n", "docs/Trust.md": "x\n", "docs/x.md": "x\n"})
+        self.assertEqual(self.verdict(), (False, "protected files change (docs/Trust.md, foundation.mk): an owner must sign (make approve-trust)"))
 
     def test_the_reviewed_list_is_protected(self):
         # option A of decision 2 would ask for a second owner's review of more than what needs a signature
