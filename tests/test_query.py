@@ -67,6 +67,19 @@ class Query(HouseCase):
             with self.assertRaisesRegex(query.QueryError, why):
                 ask(self.house, KINDS, name)
 
+    def test_an_id_that_is_none_names_those_that_may_be_meant(self):
+        self.edit("systems.yml", "  - id: dev-fridge\n", "  - id: dev-fridge\n    name: The Cold One\n")
+        for asked, meant in (("Fridge", "dev-fridge (The Cold One)"), ("cold one", "dev-fridge (The Cold One)"),
+                             ("dev-fidge", "dev-fridge (The Cold One), dev-printer"), ("living", "rm-living (Living room)")):
+            for ask in (query.show, query.refs):
+                with self.assertRaises(query.QueryError) as refused:
+                    ask(self.house, KINDS, asked)
+                self.assertEqual(str(refused.exception), f"no element {asked!r}; did you mean {meant}?")
+        with self.assertRaisesRegex(query.QueryError, r"beam-deck \(Deck beam\), (.*, ){8}\.\.\.\?$"):
+            query.show(self.house, KINDS, "a")
+        with self.assertRaisesRegex(query.QueryError, "^no element 'zzzz'$"):
+            query.show(self.house, KINDS, "zzzz")
+
     def test_list_by_kind_name_or_prefix(self):
         rooms = ["rm-bedroom\trooms\tBedroom", "rm-kitchen\trooms\tKitchen", "rm-living\trooms\tLiving room", "rm-office\trooms\tOffice"]
         self.assertEqual(query.listing(self.house, KINDS, "rooms"), rooms)

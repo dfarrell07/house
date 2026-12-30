@@ -4,6 +4,7 @@ They read the plain spec of one house with the same loader the validator uses; t
 a stub whose required fields hold `TODO`, so it fails `check` until every placeholder is filled in.
 """
 
+import difflib
 import re
 from pathlib import Path
 from typing import NamedTuple
@@ -106,19 +107,28 @@ def references(kind, item, kinds):
     return found
 
 
+def _known(eid, idx):
+    """Refuse an id that no element has, and name those that may be meant: by a word in their id or name, else by a typing mistake."""
+    if eid in idx:
+        return
+    word = eid.casefold()
+    near = [e for e, (_, item, _) in sorted(idx.items()) if word in e or word in str(item.get("name", "")).casefold()]
+    near = near or difflib.get_close_matches(word, idx, n=5)
+    named = [f"{e} ({idx[e][1]['name']})" if idx[e][1].get("name") else e for e in near[:9]]
+    raise QueryError(f"no element {eid!r}" + (f"; did you mean {', '.join(named)}{', ...' * (len(near) > 9)}?" if near else ""))
+
+
 def refs(house_dir, kinds, eid):
     """Elements that point at `eid`: a sorted list of (element id, field path)."""
     idx = index(house_dir)
-    if eid not in idx:
-        raise QueryError(f"no element {eid!r}")
+    _known(eid, idx)
     return sorted((other, where) for other, (kind, item, _) in idx.items() if kind in kinds
                   for where, target in references(kind, item, kinds) if target == eid)
 
 
 def show(house_dir, kinds, eid):
     idx = index(house_dir)
-    if eid not in idx:
-        raise QueryError(f"no element {eid!r}")
+    _known(eid, idx)
     kind, item, f = idx[eid]
     sound, refused = _sound(idx, kinds)
     out = [f"# {spec.at(f, item)} ({kind})", yaml.safe_dump(plain(item), sort_keys=False).rstrip()]
