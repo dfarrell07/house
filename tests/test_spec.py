@@ -72,8 +72,8 @@ class Units(unittest.TestCase):
                 for _ in range(2):
                     with self.assertRaises(units.UnitError):
                         units.to_si(bad, "area")
-        self.assertIs(spec._is_sealed_key("door_code", {"code"}), True)
-        self.assertIs(spec._is_sealed_key("door_code", {"lat"}), False)  # another list of words is another answer
+        self.assertIs(spec.is_sealed_key("door_code", {"code"}), True)
+        self.assertIs(spec.is_sealed_key("door_code", {"lat"}), False)  # another list of words is another answer
 
 
 class Files(HouseCase):

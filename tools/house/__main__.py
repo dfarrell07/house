@@ -32,6 +32,17 @@ from . import (
 )
 
 SHA256_LINE = re.compile(r"^[ \t]*(?:- )?sha256:[ \t]*(\x22?|\x27?)[0-9a-f]{64}\1[ \t]*\r?$", re.MULTILINE | re.ASCII)
+# a number and one of these is a size or a part of a road, and a code after one of the others opens nothing
+NO_HOUSE = r"(?!(?:mm|cm|m|in|ft|car|lane)\b)"
+NO_LOCK = "".join(f"(?<!{word} )" for word in ("colour", "color", "ral", "paint", "part", "model", "order", "error", "zip"))
+SEALED_SHAPES = (  # what a sealed fact looks like in a text, beside the secrets of scan.SHAPES
+    ("a street address", re.compile(r"\b\d{1,5}[A-Za-z]? " + NO_HOUSE + r"(?:[NSEW]{1,2}\.? )?(?:(?:[A-Z][\w'-]* ){1,3}|\w+ )"
+                                    r"(?:(?i:street|road|avenue|lane|drive|boulevard|highway)|St|Rd|Ave|Ln|Dr|Blvd|Hwy|Ct|Court|Way|Circle)\b")),
+    ("coordinates", re.compile(r"(?<![\d.])\d{1,3}\.\d{4,}(?:°? ?[NSEW])?[,; ]+-?\d{1,3}\.\d{4,}(?![\d.])")),
+    ("a door or alarm code", re.compile(  # four to eight digits, not a year
+        NO_LOCK + r"\b(?:code|pin|passcode|combination)(?: is|:| =)? [\"'`#]?(?!(?:19|20)\d\d\b)\d{4,8}\b", re.I)),
+)
+SECURITY = re.compile(r"(?<!smoke-)\b(?:alarm|camera|cctv|keypad|lockbox|safe|valuables)s?\b")  # in an id
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUTS = {  # command -> (what it writes, its own option beside --house and --state)
     "export": ("the plain spec as deterministic JSON on stdout", None),
@@ -109,7 +120,8 @@ def check(root, only=None, git_root=None):
 
 
 def warnings(root, paths):
-    """Advisory value-shape warnings for the committed plain text under the units and fixtures folders (never a failure)."""
+    """Advisory warnings for the plain text under the units and fixtures folders (never a failure): a value of the shape of a secret or of a
+    sealed fact, and an id that names a security device, such as `dev-alarm`."""
     pol = policy.load(Path(root) / "policy.toml")
     prefixes = (pol.get("repo", {}).get("units_dir", "houses") + "/", "fixtures/")
     found = []
@@ -122,6 +134,11 @@ def warnings(root, paths):
             continue
         text = SHA256_LINE.sub("", text)  # a media fingerprint is a hex run by design
         found += [f"{p}: looks like {kind}" for kind in scan.scan_text(text)]
+        for number, line in enumerate(text.split("\n"), 1):
+            found += [f"{p}:{number}: looks like {kind}" for kind, shape in SEALED_SHAPES if shape.search(line)]
+        for node in decisions.mappings(spec.read(Path(root) / p, [])) if spec.is_yaml(p) else []:
+            if isinstance(node.get("id"), str) and (said := SECURITY.search(node["id"])):
+                found.append(f"{spec.at(p, node, 'id')}: this id says {said[0]!r}: everyone can read it")
     return [f"WARN {w}" for w in found]
 
 

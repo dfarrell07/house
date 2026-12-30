@@ -34,7 +34,9 @@ With one real house `HOUSE` may be left out; with two the spec commands need `HO
 
 `<prefix>-<slug>`, in lowercase letters, digits and hyphens, unique in the house: `rm-kitchen`, `wall-n-01`, `cir-07`. The prefix
 belongs to the kind. An id is never renamed and never used again; text that may change goes in `name`. Never put a street, a place
-name or a security device in an id: ids are public even when the element is sealed.
+name or a security device in an id: ids are public even when the element is sealed. `make check` prints a `WARN` line, and refuses
+nothing, for an id that names a security device (`dev-alarm`), and for a text that looks like an address, coordinates or a code.
+It knows a few shapes only, so no warning does not mean that a text is safe.
 
 To remove an element for good, delete it and list its id in `houses/<id>/retired.yml`. A live element with a retired id is an
 error.
