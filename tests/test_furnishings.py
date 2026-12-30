@@ -1,6 +1,5 @@
 """Furniture in a room (tools/house/furnishings.py) and its drawing."""
 
-import unittest
 
 from support import SVG, HouseCase
 
@@ -254,7 +253,3 @@ class Drawing(HouseCase):
         self.edit("structure.yml", "    form: chair\n", "    form: chair\n    name: A chair with a very long name\n")
         chair = next(g for g in self.groups() if g.get("id") == "fur-chair")
         self.assertEqual(chair[1].text, "A chair with a very long name")
-
-
-if __name__ == "__main__":
-    unittest.main()

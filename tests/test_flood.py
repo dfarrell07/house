@@ -237,7 +237,3 @@ class Study(BoxCase):
         self.assertEqual(answer["cases"], ["down", "storm: down", *(f"storm: down and water toward {way} deg" for way in (0, 90))])
         self.assertAlmostEqual(found["down", "best"][0][2], -48000, delta=1)
         self.assertEqual([row["waves"] for row in answer["loads"] if "waves" in row], ["none"])
-
-
-if __name__ == "__main__":
-    unittest.main()

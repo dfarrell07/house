@@ -1,7 +1,6 @@
 """Openings on a wall of two arcs, alone or with a straight piece between them: the check, the export, the plan and the model."""
 
 import math
-import unittest
 from itertools import pairwise
 
 from support import KINDS, points
@@ -122,7 +121,3 @@ class TwoArcs(Built):
                 self.close(turned(nodes[eid]["rotation"], (1, 0, 0)), (math.cos(way), 0, math.sin(way)))
 
         self.each(check)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -603,7 +603,3 @@ class FutureState(StateCase):
         self.make("no-north-wall", "  - {op: set, id: wall-n-01, expect: {status: existing}, to: {status: demolish}}\n"
                                    "  - {op: set, id: op-n-window, expect: {status: null}, to: {status: existing}}\n")
         self.refused("op-n-window.wall: 'wall-n-01' is to be demolished")
-
-
-if __name__ == "__main__":
-    unittest.main()

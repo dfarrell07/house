@@ -1,6 +1,5 @@
 """The list of what nobody has measured yet (tools/house/unmeasured.py)."""
 
-import unittest
 
 from support import KINDS, HouseCase
 
@@ -74,7 +73,3 @@ class Unmeasured(HouseCase):
         change.write_text(change.read_text().replace("to: {width: 1.8 m, sill: 1.05 m}", "to: {width: 1.8 m, sill: null}"))
         self.assertEqual(self.command("unmeasured"), (0, "", ""))
         self.assertEqual(self.command("unmeasured", state="kitchen-reno"), (0, "lv-1/wall-n-01/op-n-window\tsill\n", ""))
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -219,7 +219,3 @@ class Openings(HouseCase):
         with mock.patch.object(geometry, "curved_length", wraps=geometry.curved_length) as examined:
             checks.run({"w": ("walls", wall, "f"), **openings}, lambda *a: self.fail(a), KINDS)
         self.assertEqual(examined.call_count, 1)
-
-
-if __name__ == "__main__":
-    unittest.main()

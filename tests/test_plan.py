@@ -345,7 +345,3 @@ class Status(HouseCase):
         self.assertEqual(legend(), ["new"])
         self.mark("fur-lamp", "demolish")
         self.assertEqual(legend(), ["new", "to be demolished"])
-
-
-if __name__ == "__main__":
-    unittest.main()

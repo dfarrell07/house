@@ -958,7 +958,3 @@ class Runs(unittest.TestCase):
         text = json.dumps(d)
         solve.assemble(d, {"treated pine": E}, joint=1e6)
         self.assertEqual(json.dumps(d), text)
-
-
-if __name__ == "__main__":
-    unittest.main()

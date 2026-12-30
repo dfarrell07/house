@@ -236,7 +236,3 @@ class Switches(Tree):
     def test_security_devices_are_sealed_kinds(self):
         for kind in ("cameras", "alarms", "safes", "locks"):
             self.assertTrue(KINDS[kind].get("sealed"), kind)
-
-
-if __name__ == "__main__":
-    unittest.main()

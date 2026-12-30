@@ -1,6 +1,5 @@
 """Evidence and measurements: media fingerprints, dated and hashed fields, measurements checked against adopted values."""
 
-import unittest
 
 from support import HouseCase
 
@@ -128,7 +127,3 @@ class FingerprintsAreNotWarnings(HouseCase):
         for text in (good + "# " + "ab" * 20 + "\n", good.replace("sha256: " + "0" * 64, "x-note: " + "ab" * 20)):
             path.write_text(text)
             self.assertTrue(any("hex run" in w for w in cli.warnings(root, [rel])), text[-60:])
-
-
-if __name__ == "__main__":
-    unittest.main()

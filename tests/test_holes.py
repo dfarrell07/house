@@ -126,7 +126,3 @@ class InTheOffice(HouseCase):
         self.fine()
         self.edit("structure.yml", "[-1.2 m, 1.2 m]", "[-1.201 m, 1.2 m]")
         self.one("fur-chair.at is inside hole 2")
-
-
-if __name__ == "__main__":
-    unittest.main()

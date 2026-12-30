@@ -3,7 +3,6 @@
 import json
 import shutil
 import tomllib
-import unittest
 
 from support import KINDS, ROOT, HouseCase
 
@@ -223,7 +222,3 @@ class Export(HouseCase):
 
     def test_the_command_prints_the_export_of_a_valid_spec(self):
         self.assertEqual(self.command("export")[:2], (0, export.render(self.house, KINDS)))
-
-
-if __name__ == "__main__":
-    unittest.main()

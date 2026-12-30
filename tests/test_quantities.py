@@ -4,7 +4,6 @@ import csv
 import io
 import math
 import shutil
-import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
 from support import KINDS, ROOT, SEALED, HouseCase
@@ -276,7 +275,3 @@ class Command(QuantityCase):
             self.assertEqual(quantities.render(self.house, kinds, table).count("\n"), 1)
         walls = quantities.render(self.house, {k: v for k, v in KINDS.items() if k != "openings"}, "walls")
         self.assertIn("wall-n-01,,lv-1,rm-kitchen,existing,4.000,2.400,0.140,9.600,0.000,9.600\n", walls)
-
-
-if __name__ == "__main__":
-    unittest.main()

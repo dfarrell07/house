@@ -4,7 +4,6 @@ import json
 import math
 import random
 import struct
-import unittest
 from unittest import mock
 
 from support import KINDS, ROOT, HouseCase
@@ -797,7 +796,3 @@ class Command(HouseCase):
                 self.assertEqual(cli.main([cmd, "--house", "example", "--state", "kitchen-reno", "--out", "x"]), 0)
             given, = run.call_args.args
             self.assertEqual((given.cmd, given.house, given.state, given.out), (cmd, "example", "kitchen-reno", "x"))
-
-
-if __name__ == "__main__":
-    unittest.main()

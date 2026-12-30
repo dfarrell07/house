@@ -381,7 +381,3 @@ class InABuildingModel(RoofCase):
         self.assertIn("Pset_RoofCommon", b.text)
         self.assertRegex(b.text, r"IFCQUANTITYAREA\('NetArea',\$,\$,67\.88")
         self.assertIsNone(self.roofs(eaves=None)[1][6])
-
-
-if __name__ == "__main__":
-    unittest.main()

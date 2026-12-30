@@ -6,7 +6,6 @@ import json
 import os
 import shutil
 import threading
-import unittest
 from unittest import mock
 
 from support import KINDS, HouseCase
@@ -324,7 +323,3 @@ class Guards(InventoryCase):
         for kind in inventory.KINDS:
             self.assertTrue(KINDS[kind]["sealed"], kind)
         self.assertEqual(spec.validate_kinds(KINDS), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

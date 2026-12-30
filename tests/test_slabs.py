@@ -301,7 +301,3 @@ class InABuildingModel(SlabCase):
         self.assertEqual((b.shape(slab), len(b.shape(slab, "FootPrint"))), ([], 2))
         self.close(b.world(slab[5], (0.0, 0.0, 0.0)), (0.0, 0.0, -0.15))
         self.assertIsNone(self.one_of(outline=None)[2][6])
-
-
-if __name__ == "__main__":
-    unittest.main()

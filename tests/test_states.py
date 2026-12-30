@@ -2,7 +2,6 @@
 
 import json
 import shutil
-import unittest
 from functools import partial
 from unittest import mock
 
@@ -437,7 +436,3 @@ class Commands(StateCase):
         self.change(LAYOUT, "width: 1.2 m, sill", "width: 1.3 m, sill")
         problems = cli.check(self.checkout(), git_root=ROOT)
         self.assertTrue(any("op-n-window" in p for p in problems), problems)
-
-
-if __name__ == "__main__":
-    unittest.main()
