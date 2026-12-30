@@ -434,10 +434,54 @@ def _listed(doc, given, used):
     return {**out, "stiff_floors": [{"on": row["on"], "source": row["source"]} for row in doc.get("stiff_floors", [])]}
 
 
+def _on_a_par(held):
+    """Where the wind on a part is counted in some states and not in others, refuse those: only where all lack the same are they fair to
+    compare."""
+    lacks = [state.lacks.items() for state in held.values() if not state.why]
+    for state in (state for state in held.values() if not state.why):
+        state.why += [f"the wind on this is not counted, and in another state it is: {eid}: {why}"
+                      for eid, why in sorted(state.lacks.items()) if not all((eid, why) in others for others in lacks)]
+
+
+def _wide(doc, given, used):
+    """The ranges that the runs go through: label -> what it is, a name of `study_file.ASSUMED`, a kind of load, or, of our own, the label.
+    A lift by the wind counts as a load up."""
+    kinds = {label: row.get("kind") or row["name"] for label, row in study_file.labels(doc)} | {wind.RANGES[1]: "up"}
+    return {label: kinds.get(label, label) for label, ends in given.items() if label in used and ends["low"] != ends["high"]}
+
+
+def _planned(path, doc, wide, bars, best_alone):
+    """(the runs, whether they are every combination, whether some of them try the pulls), or only that at the best numbers; refuses more
+    than can be solved with so many `bars` in all states and cases."""
+    against = {}
+    if any(row["kind"] in ("up", "weight", *study_file.OWN) for row in doc["loads"]):
+        # a pile held less deep weighs less, but a push pulls harder at a deeper one
+        groups = ("down", "density"), ("down", "density", "fixed_depth"), ("up",)
+        against = dict.fromkeys(tuple(label for label, kind in wide.items() if kind in group) for group in groups)
+        against.pop((), None)
+    for every in (True, False) if len(wide) <= ALL else (False,):
+        runs = _runs(wide, every, against)[:1 if best_alone else None]
+        if (work := bars * len(set(map(_solution, runs)))) <= WORK:
+            return runs, every, bool(against)
+    raise StudyError(f"{path}: {work} bars to solve, more than {WORK}: compare fewer states or directions, or give fewer ranges")
+
+
+def _says_nothing(rows):
+    """The figures to leave out of these, state -> figure -> row: one that is 0 in every state, and one of a part that repeats that of its
+    kind in each."""
+    out = set()
+    for figure in {figure for found in rows.values() for figure in found}:
+        found = [some for some in rows.values() if figure in some]
+        repeats = _single(figure) and all(any({**some[figure], "figure": kind} == row for kind, row in some.items() if not _single(kind))
+                                          for some in found)
+        if repeats or not any(some[figure]["high"] for some in found):
+            out.add(figure)
+    return out
+
+
 def build(house_dir, kinds, sealed, sid, second=None, members=False):
     """The answer of a study as a plain dict: the figures and how the states rank in them, or with `members` what each part does in the
-    first run. What says nothing is left out: a figure that is 0 in every state, one of a part that repeats that of its kind, and the
-    ranking of a figure in which the states are alike.
+    first run. What `_says_nothing` is left out, and so is the ranking of a figure in which the states are alike.
     With `second`, another solver, the first run and the two at the ends are solved by both. The caller has checked spec and states."""
     path = study_file.find(house_dir, sid)
     if found := [p for p in study_file.validate_studies(house_dir, kinds, sealed) if p.startswith(f"{path}:")]:
@@ -448,28 +492,13 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
     (doc, blows), bed = study_loads.blowing(doc, first), study_loads.bed(doc, first)
     ours = [*(wind.RANGES if blows else ()), *([flood.RANGE] if bed is not None else [])]
     given |= dict.fromkeys(ours, {"low": 0.0, "best": 0.5, "high": 1.0})
-    cornered = blows is not None and any(wind.diagonal(blows.square, way) for way in blows.ways)
     held = {s: study_loads.State(house_dir, kinds, sealed, s, doc, given, blows, bed) for s in doc["states"]}
-    lacks = [state.lacks.items() for state in held.values() if not state.why]
-    for state in (state for state in held.values() if not state.why):  # only where all lack the same are they fair to compare
-        state.why += [f"the wind on this is not counted, and in another state it is: {eid}: {why}"
-                      for eid, why in sorted(state.lacks.items()) if not all((eid, why) in others for others in lacks)]
-    used = {label for state in held.values() if not state.why for label in state.needs}.union(ours)
-    used |= {label for label, row in study_file.labels(doc) if "kind" in row}
-    wide = {label: "up" if label == wind.RANGES[1] else label for label, v in given.items() if label in used and v["low"] != v["high"]}
-    wide |= {label: row.get("kind") or row["name"] for label, row in study_file.labels(doc) if label in wide}
-    # a pile held less deep weighs less, but a push pulls harder at a deeper one
-    groups = ("down", "density"), ("down", "density", "fixed_depth"), ("up",)
-    against = dict.fromkeys(tuple(label for label, kind in wide.items() if kind in what)
-                            for what in groups if any(row["kind"] in ("up", "weight", *study_file.OWN) for row in doc["loads"]))
-    against.pop((), None)
-    size = sum(state.bars for state in held.values() if not state.why) * len(study_file.cases(doc))
-    for every in (True, False) if len(wide) <= ALL else (False,):
-        runs = _runs(wide, every, against)[:1 if members else None]
-        if (work := size * len(set(map(_solution, runs)))) <= WORK:
-            break
-    else:
-        raise StudyError(f"{path}: {work} bars to solve, more than {WORK}: compare fewer states or directions, or give fewer ranges")
+    _on_a_par(held)
+
+    ready = [state for state in held.values() if not state.why]
+    used = {*ours, *(label for state in ready for label in state.needs), *(label for label, row in study_file.labels(doc) if "kind" in row)}
+    wide, cases = _wide(doc, given, used), study_file.cases(doc)
+    runs, every, against = _planned(path, doc, wide, sum(state.bars for state in ready) * len(cases), best_alone=members)
     results, alone, firsts = {}, {}, {}
     for s, state in held.items():
         try:
@@ -477,35 +506,37 @@ def build(house_dir, kinds, sealed, sid, second=None, members=False):
                 results[s], alone[s], firsts[s] = _worked_out(state, doc, given, runs, second)
         except solve.Unsolved as e:
             state.why.append(str(e))
-    house = spec.load_yaml(Path(house_dir) / "house.yml")
-    past, said = _warnings(doc, held, results)
-    own = [one for one, row in study_file.labels(doc) if one in wide and "kind" not in row]
+
+    house, floors = spec.load_yaml(Path(house_dir) / "house.yml"), [row["on"] for row in doc.get("stiff_floors", [])]
     head = {"study_version": STUDY_VERSION, "house": {k: house.get(k) for k in ("id", "uuid", "name")}, "study": sid,
-            "name": doc.get("name"), "use": USE,
-            **({"above_the_water": {s: state.clear for s, state in held.items()}} if bed is not None else {}),
-            **({"past_a_limit": past} if past else {}), **({"warnings": said} if said else {}),
-            **({"measure_first": _measure_first(results, runs, own, [row["on"] for row in doc.get("stiff_floors", [])])}
-               if results and not members else {})}
-    notes = {"touches_without_a_link": {s: state.touching for s, state in held.items()},
-             **({"gaps_with_braces": {s: state.gaps for s, state in held.items()}} if any(state.gaps for state in held.values()) else {}),
-             "cases": list(study_file.cases(doc)), **_listed(doc, given, used),
-             **dict(zip(("not_covered", "method"), _said(doc, cornered), strict=True)), "solved_with": solve.OWN.name,
-             "checked_with": second.name if second and results else None}
+            "name": doc.get("name"), "use": USE}
+    if bed is not None:
+        head["above_the_water"] = {s: state.clear for s, state in held.items()}
+    past, said = _warnings(doc, held, results)
+    head |= {key: lines for key, lines in (("past_a_limit", past), ("warnings", said)) if lines}
+    if results and not members:
+        assumed = [label for label, row in study_file.labels(doc) if label in wide and "kind" not in row]
+        head["measure_first"] = _measure_first(results, runs, assumed, floors)
+    notes = {"touches_without_a_link": {s: state.touching for s, state in held.items()}}
+    if any(state.gaps for state in held.values()):
+        notes["gaps_with_braces"] = {s: state.gaps for s, state in held.items()}
+    not_covered, method = _said(doc, blows is not None and any(wind.diagonal(blows.square, way) for way in blows.ways))
+    notes |= {"cases": list(cases), **_listed(doc, given, used), "not_covered": not_covered, "method": method,
+              "solved_with": solve.OWN.name, "checked_with": second.name if second and results else None}
     told = {s: state.about | {"no_figures_because": state.why} for s, state in held.items()}
     if members:
         for s in told:
             told[s] |= _viewer(firsts[s], given) if s in firsts else {"parts": [], "cases": {}}
-        units = {"from": "m", "to": "m", "moved": "m", "bending": "Pa", "along": "Pa", "share": SHARE}
-        return head | {"states": told, "units": units} | notes
+        measured_in = {"from": "m", "to": "m", "moved": "m", "bending": "Pa", "along": "Pa", "share": SHARE}
+        return head | {"states": told, "units": measured_in} | notes
+
     rows = {s: {figure: _row(figure, [run[figure] for run in found]) for figure in sorted(found[0])} for s, found in results.items()}
-    names = {figure for found in rows.values() for figure in found}
-    left = {figure for figure in names if not any(found[figure]["high"] for found in rows.values() if figure in found)}
-    left |= {figure for figure in filter(_single, names) if all(
-        any({**found[figure], "figure": kind} == row for kind, row in found.items() if not _single(kind))
-        for found in rows.values() if figure in found)}
+    left = _says_nothing(rows)
     for s in told:
         told[s]["figures"] = [row for figure, row in rows[s].items() if figure not in left] if s in rows else None
-    how = {"count": len(runs), "how": EVERY if every else NOT_EVERY + (AGAINST if against else ""),
-           "best": "`best` where the study gives it, else the middle"}
-    return head | {"ranking": _ranking(results, left) if len(results) > 1 else [], "states": told,
-                   **({"by_case": _by_case(alone, left)} if len(notes["cases"]) > 1 else {}), "runs": how} | notes
+    answer = head | {"ranking": _ranking(results, left) if len(results) > 1 else [], "states": told}
+    if len(cases) > 1:
+        answer["by_case"] = _by_case(alone, left)
+    how = EVERY if every else NOT_EVERY + (AGAINST if against else "")
+    answer["runs"] = {"count": len(runs), "how": how, "best": "`best` where the study gives it, else the middle"}
+    return answer | notes
