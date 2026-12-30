@@ -93,6 +93,18 @@ def _laid(rings, lines):
     return [(one, a, b, share / total) for one, a, b, share in out]
 
 
+def _add(to, name, force):
+    to[name] = tuple(a + b for a, b in zip(to.get(name, (0.0,) * len(force)), force, strict=True))
+
+
+def _spread(loads, force, on_bars, on_nodes):
+    """Add a force to the loads, by the share of it that comes on each metre of a bar and on a node."""
+    for name, share in on_bars.items():
+        _add(loads.bars, name, [share * f for f in force])
+    for name, share in on_nodes.items():
+        _add(loads.nodes, name, [*(share * f for f in force), 0.0, 0.0, 0.0])
+
+
 def _tipped(places, moment):
     """Forces and moments on the `places` (node -> where it is) that come to this moment and to no force: each place gives by how far it is
     from their middle. The little that it takes as a turn is all there is where they are in one line, or only one."""
@@ -375,68 +387,56 @@ class State:
 
     def loads(self, doc, given, run, toward, case=None, weight=({}, {}), model=None):
         """The loads of a run that act in a case, with the pushes, winds and water that go `toward` this direction in degrees."""
-        nodes, bars, water, under = {}, {}, dict.fromkeys(("post", "brace"), 0.0) if self.bed is not None else {}, set()
+        def number(label):
+            return given[label][run.get(label, "best")]
 
-        def put(to, name, *force):
-            to[name] = tuple(a + b for a, b in zip(to.get(name, (0.0,) * len(force)), force, strict=True))
-
-        def spread(force, on_bars, on_nodes):
-            for name, share in on_bars.items():
-                put(bars, name, *(share * f for f in force))
-            for name, share in on_nodes.items():
-                put(nodes, name, *(share * f for f in force), 0.0, 0.0, 0.0)
-
-        def shove(what, x, y, up=0.0):
-            shares, arms, places = self.push[what]
-            spread((x, y, 0.0), {}, shares)
-            if up:
-                spread((0.0, 0.0, up), *self.down[what])
-            turn = [a + b for a, b in zip(*map(solve.cross, arms, ((x, y, 0.0), (0.0, 0.0, up))), strict=True)]
-            for name, six in _tipped(places, turn).items():
-                put(nodes, name, *six)
-
-        for to, sizes, turn in ((nodes, weight[0], (0.0,) * 3), (bars, weight[1], ())):
-            for name, size in sizes.items():
-                put(to, name, 0.0, 0.0, -size, *turn)
-
-        def wade(depth, waves):
-            """What hits between two nodes goes to both, by how near it is."""
-            way = math.cos(math.radians(toward)), -math.sin(math.radians(toward)), 0.0
-            surface, top = self.bed + depth, self.bed + flood.crest(depth, waves)
-            most = given[flood.RANGE][run.get(flood.RANGE, "best")]
-            fast = flood.speed(depth, most)
-            under.update(bar.name for bar in model.bars if (model.at[bar.a][2] + model.at[bar.b][2]) / 2 < surface)
-            for bar, force, place in flood.forces(model.bars, model.at, self.grounds, surface, top, fast, way, most):
-                water["brace" if bar.kind == "brace" else "post"] += force
-                fastened = sorted(self.rods.get(bar.of, (bar.a, bar.b)), key=lambda name: model.at[name][2])
-                a, b = fastened[0], fastened[-1]
-                along = less(model.at[b], model.at[a])
-                part = dot(less(place, model.at[a]), along) / dot(along, along)
-                spread([force * v for v in way], {}, {a: 1 - part, b: part})
-
-        # water first: under it there is no wind
-        for label, row in sorted(study_file.labels(doc), key=lambda one: one[1].get("kind") != "water"):
-            if "kind" not in row or not study_file.acts(row, case) or "toward" in row and toward not in study_file.directions(row):
-                continue
-            size = given[label][run.get(label, "best")]
+        loads, under = solve.Loads({}, {}, dict.fromkeys(("post", "brace"), 0.0) if self.bed is not None else {}), set()
+        _spread(loads, (0.0, 0.0, -1.0), weight[1], weight[0])
+        acting = [(row, number(label)) for label, row in study_file.labels(doc) if "kind" in row and study_file.acts(row, case)
+                  and ("toward" not in row or toward in study_file.directions(row))]
+        for row, depth in acting:  # first, for in the water there is no wind
+            if row["kind"] == "water":
+                under |= self._flow(loads, model, depth, row["waves"], number(flood.RANGE), toward)
+        for row, size in acting:
             size *= self.areas[row["on"]] if study_file.dimension(row) is study_file.PRESSURE else 1.0
             if row["kind"] == "push":
                 # clockwise as drawn, and the frame has y up
-                shove(row["on"], size * math.cos(math.radians(toward)), -size * math.sin(math.radians(toward)))
-            elif row["kind"] == "water":
-                wade(size, row["waves"])
+                self._shove(loads, row["on"], size * math.cos(math.radians(toward)), -size * math.sin(math.radians(toward)))
             elif row["kind"] == "wind":
                 pressure = wind.pressure(self.high, row["terrain"], size)
                 for n, which, least, most in self.blown[toward]:
-                    x, y, up = (pressure * (a + (b - a) * given[which][run.get(which, "best")]) for a, b in zip(least, most, strict=True))
+                    x, y, up = (pressure * (a + (b - a) * number(which)) for a, b in zip(least, most, strict=True))
                     if n in self.push:
-                        shove(n, x, -y, up)
+                        self._shove(loads, n, x, -y, up)
                     elif n in self.down:
                         on_bars, on_nodes = self.down[n]
-                        spread((x, -y, up), {name: share for name, share in on_bars.items() if name not in under}, on_nodes)
-            else:
-                spread((0.0, 0.0, size if row["kind"] == "up" else -size), *self.down[row["on"]])
-        return solve.Loads(nodes, bars, water)
+                        _spread(loads, (x, -y, up), {name: share for name, share in on_bars.items() if name not in under}, on_nodes)
+            elif row["kind"] != "water":
+                _spread(loads, (0.0, 0.0, size if row["kind"] == "up" else -size), *self.down[row["on"]])
+        return loads
+
+    def _shove(self, loads, what, x, y, up=0.0):
+        """Add a force at the middle of `what`, and how it tips that about where it comes down."""
+        shares, arms, places = self.push[what]
+        _spread(loads, (x, y, 0.0), {}, shares)
+        if up:
+            _spread(loads, (0.0, 0.0, up), *self.down[what])
+        turn = [a + b for a, b in zip(*map(solve.cross, arms, ((x, y, 0.0), (0.0, 0.0, up))), strict=True)]
+        for name, six in _tipped(places, turn).items():
+            _add(loads.nodes, name, six)
+
+    def _flow(self, loads, model, depth, waves, most, toward):
+        """Add what the water does, and give the bars that are in it. What hits between two nodes goes to both, by how near it is."""
+        way = math.cos(math.radians(toward)), -math.sin(math.radians(toward)), 0.0
+        surface, top = self.bed + depth, self.bed + flood.crest(depth, waves)
+        for bar, force, place in flood.forces(model.bars, model.at, self.grounds, surface, top, flood.speed(depth, most), way, most):
+            loads.water["brace" if bar.kind == "brace" else "post"] += force
+            fastened = sorted(self.rods.get(bar.of, (bar.a, bar.b)), key=lambda name: model.at[name][2])
+            a, b = fastened[0], fastened[-1]
+            along = less(model.at[b], model.at[a])
+            part = dot(less(place, model.at[a]), along) / dot(along, along)
+            _spread(loads, [force * v for v in way], {}, {a: 1 - part, b: part})
+        return {bar.name for bar in model.bars if (model.at[bar.a][2] + model.at[bar.b][2]) / 2 < surface}
 
 
 def _lying(doc):
