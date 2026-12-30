@@ -62,6 +62,9 @@ build/plan.svg` draws it. Every command works on it so, and nothing of it gets i
 4. `make gate`. An error names the file, line and element, and the closest valid name of a misspelled field.
 
 Every YAML file under `spec/` is read. It starts with `schema_version: 1` and may hold several kinds, each a list of elements.
+Besides `spec/` the folder of a house holds `house.yml`, `retired.yml`, its [states](spec-states.md) and [studies](spec-studies.md),
+and what is `sealed/`. `make check` refuses any other file there, such as notes in Markdown, since no check reads it: what is to be said
+of an element goes in its `notes`.
 With one real house `HOUSE` may be left out; with two the spec commands need `HOUSE=<id>`.
 
 ## Ids
@@ -277,8 +280,7 @@ and measured again.
 A key that starts with `x-` is allowed in any element and in `house.yml`, for what the schema does not model (`x-supplier: ...`). It
 is not typed, only scanned for sealed words, so it is no place for a private fact. Any other undeclared key is an error. A key made of
 a sealed word (`code`, `key`, `address`, `pin`: the list is `sealed_fields` in `policy.toml`), in its singular or its plural, also as in
-`x-gateCode` or `x-code2`, is refused, free or declared: name the field for what it is (`lock_ref`, `faces`, `mount_height`, `at`). Keys
-are read in YAML only, so a TOML file in the folder of a house is refused.
+`x-gateCode` or `x-code2`, is refused, free or declared: name the field for what it is (`lock_ref`, `faces`, `mount_height`, `at`).
 
 ## Sealed kinds
 

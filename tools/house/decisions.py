@@ -40,6 +40,9 @@ FICTIONAL = ("example",)  # the only house under fixtures/ that may run with the
 IDENTITY_LINES = re.compile(r"schema_version: 1|id: [a-z0-9][a-z0-9-]{0,30}|uuid: [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|"
                             r"name: (?P<quote>'?)[A-Za-z]+( [A-Za-z]+){0,2}(?P=quote)")
 EMPTY_LINES = re.compile(r"schema_version: 1|retired: \[\]")
+PLAIN_INVENTORY = "fixtures/example/inventory/inventory.yml"
+# every plain file that the folder of a house may hold: each has a check that reads it
+PLACES = re.compile(r"house\.yml|retired\.yml|spec/(.*/)?[^/]*\.(?i:ya?ml)|states/[^/]+/(state|changes/[^/]+)\.yml|studies/[^/]+\.yml")
 SEALED_TO = re.compile(rb"[0-9a-f]{64} [0-9a-f]{64}\n")
 RECIPIENT_LINE = re.compile(r"# [a-z]+ (primary|spare|recovery|agent)|age1[a-z0-9]{20,}")
 AGE_HEADER = re.compile(rb"age-encryption\.org/v1\n(?:-> [\x21-\x7e ]{1,2048}\n(?:[A-Za-z0-9+/]{64}\n)*[A-Za-z0-9+/]{0,63}\n){1,20}"
@@ -89,43 +92,32 @@ def _sealed_file_ok(path):
     return len(body) >= 32 and printable < 0.7 * len(body)  # ciphertext is near 0.37
 
 
-def sealed_problems(root, units, paths):
-    """A sealed/ folder is skipped by the other checks, so only the files the sealing tool writes may sit there."""
+def place_problems(root, units, paths, layout):
+    """The folder of a house holds what `PLACES` lists and the files that the sealing tool writes, and nothing stands beside the houses: a
+    file that no check reads could say anything. Until the layout is decided as B, a real house holds only its identity, since a plain
+    commit can never be taken back."""
     out = []
     # only the bundles the vendored engine has: it checks their keys, so a file of any other name would go unchecked
-    sealed_file = re.compile(rf"({'|'.join(seal.BUNDLES)})\.(age|recipients|sealed-to)")
+    sealed_file = re.compile(rf"sealed/({'|'.join(seal.BUNDLES)})\.(age|recipients|sealed-to)")
+    why = "is undecided" if layout == "open" else "is C (everything sealed)"
     for path in sorted(paths):
-        parts = path.split("/")
-        lower = [p.lower() for p in parts]
-        if lower[0] not in (units.lower(), "fixtures") or "sealed" not in lower[1:-1]:
+        base, *_ = parts = path.split("/")
+        if base.lower() not in (units.lower(), "fixtures") or path == PLAIN_INVENTORY:
             continue
-        if len(parts) == 4 and parts[2] == "sealed" and sealed_file.fullmatch(parts[3]) and _sealed_file_ok(Path(root) / path):
-            continue
-        out.append(f"{path}: not a file the sealing tool writes (plaintext?); only {', '.join(seal.BUNDLES)} bundles belong in sealed/")
-    return out
-
-
-def layout_problems(root, units, paths, layout):
-    """Until the layout is decided as B, a real house holds only its identity: a plain commit can never be taken back."""
-    if layout == "B":
-        return []
-    out = []
-    for path in sorted(paths):
-        parts = path.split("/")
-        if parts[0].lower() != units.lower():
-            continue
-        rel = "/".join(parts[2:])
-        if parts[0] == units and len(parts) > 2:
-            if rel.startswith("sealed/"):  # sealed_problems reads these
-                continue
-            if rel == "house.yml" and _only(Path(root) / path, IDENTITY_LINES):
-                continue
-            is_spec = rel.startswith("spec/") and rel.endswith((".yml", ".yaml"))
-            if (is_spec or rel == "retired.yml") and _only(Path(root) / path, EMPTY_LINES):
-                continue
-        why = "is undecided" if layout == "open" else "is C (everything sealed)"
-        out.append(f"{path}: nothing from a real house goes into plain files while layout {why} "
-                   "(policy.toml [decisions]; docs/owner-decisions.md 1)")
+        rel, at = "/".join(parts[2:]), Path(root) / path
+        spec_file = base in (units, "fixtures") and PLACES.fullmatch(rel)
+        if "sealed" in map(str.lower, parts[1:-1]):
+            if not (sealed_file.fullmatch(rel) and _sealed_file_ok(at)):
+                out.append(f"{path}: not a file the sealing tool writes (plaintext?); only {', '.join(seal.BUNDLES)} bundles belong in "
+                           "sealed/")
+        elif base.lower() == units.lower() and layout != "B" and not (
+                spec_file and _only(at, IDENTITY_LINES if rel == "house.yml" else EMPTY_LINES)):
+            out.append(f"{path}: nothing from a real house goes into plain files while layout {why} "
+                       "(policy.toml [decisions]; docs/owner-decisions.md 1)")
+        elif not spec_file:
+            out.append(f"{path}: no check reads a file here. A house holds house.yml, retired.yml, spec/*.yml, states/<id>/state.yml, "
+                       "states/<id>/changes/<cs-id>.yml, studies/<slug>.yml and sealed/. Write a note in the `notes` of an element, and "
+                       "what is private or stored in a sealed bundle")
     return out
 
 
@@ -204,25 +196,15 @@ def detail_problems(root, unit, paths, choice):
             for path, node in nodes if (why := _detail(node, referrers))]
 
 
-PLAIN_INVENTORY = "fixtures/example/inventory/inventory.yml"
-
-
 def inventory_problems(root, units, paths):
-    """Inventory is sealed data. The one plain copy is the fictional house's file: a file named as an inventory under a unit
-    or a fixture, and a container or item in any other YAML file, are refused. So is YAML that does not load, which nobody can
-    look into; in the folder of a house the validator reports that."""
+    """Inventory is sealed data. The one plain copy is the fictional house's file: a container or item in any other YAML file is refused.
+    So is YAML that does not load, which nobody can look into; in the folder of a house the validator reports that."""
     out = []
-    bundle = re.compile(rf"{re.escape(units.lower())}/[^/]+/sealed/inventory\.(age|recipients|sealed-to)")
     for path in sorted(paths):
-        low = path.lower()
-        if path == PLAIN_INVENTORY:
-            continue
-        named = "inventory" in low.split("/")[1:-1] or low.rsplit("/", 1)[-1].startswith("inventory.")
-        if named and low.startswith((units.lower() + "/", "fixtures/")) and not bundle.fullmatch(low):
-            out.append(f"{path}: inventory is sealed data: only {PLAIN_INVENTORY} (fiction) may be plain")
-            continue
         file, in_house = Path(root) / path, path.count("/") > 1 and path.startswith((units + "/", "fixtures/"))
-        for node in mappings(spec.read(file, [] if in_house else out)) if spec.is_yaml(path) and file.is_file() else []:
+        if path == PLAIN_INVENTORY or not spec.is_yaml(path) or not file.is_file():
+            continue
+        for node in mappings(spec.read(file, [] if in_house else out)):
             if str(node.get("id")).startswith(("box-", "it-")):
                 out.append(f"{spec.at(path, node)}: a container or item belongs in sealed data only")
     return out
@@ -282,8 +264,7 @@ def problems(root, git_root, pol, paths):
     """Everything the switches add to `make check`. `root` holds the content, `git_root` names the repository."""
     chosen, out = load(pol)
     units = pol.get("repo", {}).get("units_dir", "houses")
-    out += layout_problems(root, units, paths, chosen["layout"]) + sealed_problems(root, units, paths)
-    out += inventory_problems(root, units, paths)
+    out += place_problems(root, units, paths, chosen["layout"]) + inventory_problems(root, units, paths)
     for base in (units, "fixtures"):
         folder = Path(root) / base
         for house in sorted(p for p in folder.glob("*") if p.is_dir()) if folder.is_dir() else []:

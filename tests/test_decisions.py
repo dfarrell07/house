@@ -47,7 +47,22 @@ class Layout(Tree):
         for chosen, why in (({}, "is undecided"), ({"layout": "C"}, "is C (everything sealed)")):
             self.assertEqual(self.check(**chosen), [f"{UNIT}/{name}: nothing from a real house goes into plain files while layout {why} "
                                                     "(policy.toml [decisions]; docs/owner-decisions.md 1)" for name in ("notes.md", "spec/rooms.yml")])
-        self.assertEqual(self.check(layout="B"), [])
+        self.one("notes.md: no check reads a file here", layout="B")
+
+    def test_a_file_that_no_check_reads_is_refused_wherever_it_stands_among_the_houses(self):
+        for name in ("notes.md", "a.toml", "spec/notes.md", "spec/plan.py", "rooms.yml", "inventory.yml", "inventory/a.yml", "Spec/a.yml", "sealed.yml",
+                     "states/notes.yml", "states/s/notes.md", "states/s/changes/a.yaml", "states/s/changes/deep/a.yml", "studies/a.yaml",
+                     "studies/deep/a.yml", "Makefile"):
+            for path in (f"{UNIT}/{name}", f"fixtures/example/{name}"):
+                with self.subTest(path=path):
+                    self.paths = {path}
+                    self.one(f"{path}: no check reads a file here", layout="B")
+        for path in ("houses/notes.yml", "houses/readme.md", "fixtures/notes.YAML", "Houses/h/spec/r.yml"):
+            self.paths = {path}
+            self.one(f"{path}: no check reads a file here", layout="B")
+        self.paths = {f"{base}/{name}" for base in (UNIT, "fixtures/example") for name in (
+            "house.yml", "retired.yml", "spec/a.yml", "spec/A.YAML", "spec/deep/.yml", "states/s/state.yml", "states/s/changes/cs-a.yml", "studies/a.yml")}
+        self.one(None, layout="B")
 
     def test_nothing_slips_past_as_identity(self):
         for name, text in ((f"{UNIT}/house.yml", "id: h\nnotes: four metres by three\n"),
@@ -113,7 +128,8 @@ class Media(Tree):
 
     def test_a_fingerprint_inside_a_change_set_counts_and_one_in_an_unlocked_bundle_does_not(self):
         self.media("photo", f"{UNIT}/unlocked/human/m.yml")
-        self.one(None, layout="B", media_hashes="a")
+        self.one("no check reads a file here", layout="B", media_hashes="a")  # and git ignores that folder
+        self.paths.clear()
         self.write(f"{UNIT}/states/s/changes/c.yml",
                    f"ops:\n  - add: media\n    element: {{id: med-b, form: photo, sha256: '{'0' * 64}'}}\n")
         self.one("changes/c.yml:3: this file fingerprint", layout="B", media_hashes="a")
@@ -179,7 +195,8 @@ class Inventory(Tree):
                 with self.subTest(name=name, text=text):
                     self.paths.clear()
                     self.write(name, text)
-                    self.one(why, layout="B")
+                    found = [p for p in self.check(layout="B") if "no check reads a file here" not in p]
+                    self.assertEqual([why in p for p in found], [True], found)
 
     def test_a_file_the_validator_reads_or_one_that_is_gone_is_not_reported_here(self):
         self.write(f"{UNIT}/spec/a.yml", "a: 1\na: 2\n")
