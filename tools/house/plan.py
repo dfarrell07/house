@@ -189,7 +189,7 @@ def _furnishing(eid, item, view):
             out += [_tag("line", x1=a, y1=b, x2=c, y2=e, stroke="#777", stroke_width=font / 20)
                     for a, b, c, e in _lines(item["form"], *(max(v) - min(v) for v in zip(*corners, strict=True)))]
         out.append("</g>")
-    text, size, up = drawing.piece_label(item, view)
+    text, size, up = drawing.piece_label(item, view.elements, view.font)
     if size >= drawing.LEAST * font and not (gone and drawing.hidden(item, view)):  # a smaller one is hard to read
         out.append(_label(text, cx, cy if up else cy + size / 2.4, size, up, **(STRUCK if gone else {"fill": "#444"})))
     return out + ["</g>"]
@@ -205,10 +205,7 @@ def _room_name(eid, view):
     if status != "demolish" and clear and fits:
         return [_label(text, x, y, size, up, **look), _label(area, x + size * up, y + size * (not up), small, up, **look)]
     x, y, size, up, *_ = drawing.room_label(eid, view)
-    if status == "demolish":  # the name of the room that takes its place keeps off this one
-        look = STRUCK
-        view.boxes.append(drawing.label_box(text, x, y, size, up))
-    return [_label(text, x, y, size, up, **look)]
+    return [_label(text, x, y, size, up, **(STRUCK if status == "demolish" else look))]
 
 
 def _bar_length(extent_mm):
@@ -297,6 +294,8 @@ def render(house_dir, house_name, kinds, level=None, state=None):
         out += _furnishing(e, d, view)
     for e in sorted(view.rooms, key=stays):
         out += _room_name(e, view)
+        if not stays(e):  # the name of the room that takes its place keeps off this one
+            view.boxes.append(drawing.label_box(drawing.name(e, view), *drawing.room_label(e, view)[:4]))
     y = bottom + 2 * font
     out.append(f"<g{_attrs(class_='scale-bar', stroke='#222', stroke_width=font / 8)}>")
     out.append(_tag("line", x1=left, y1=y, x2=left + bar, y2=y))
