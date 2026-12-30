@@ -147,6 +147,25 @@ class Guard(Repo):
             self.assertTrue(trust.protected("/".join(own)), own)
             self.assertTrue(trust.protected("/".join((*own, "x"))), own)
 
+    def test_a_change_with_two_merge_bases_is_not_judged(self):
+        self.branch("b", {"docs/b.md": "x\n"})
+        git(self.root, "branch", "b1")
+        git(self.root, "switch", "-q", "main")
+        self.commit({"docs/m.md": "x\n"})
+        git(self.root, "branch", "m1")
+        for branch, other in (("main", "b1"), ("b", "m1")):  # each takes the other's side
+            git(self.root, "switch", "-q", branch)
+            git(self.root, "merge", "-q", "--no-ff", "--no-edit", other)
+        with self.assertRaisesRegex(trust.TrustError, "more than one merge base"):
+            self.verdict(head="b")
+
+    def test_signing_from_a_checkout_of_the_change_is_refused(self):
+        self.commit({trust.SELF: Path(trust.__file__).read_text()})
+        self.branch("b", {"Makefile": "x:\n"})
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(trust.main(["sign", "--base", "main", "--head", "b", "--key", str(self.owner)], self.root), 1)
+        self.assertIn("switch to it first", err.getvalue())
+
     def test_it_runs_only_alone(self):
         for flags, refused in (([], True), (["-I"], False)):
             done = subprocess.run([sys.executable, *flags, trust.__file__, "--help"], capture_output=True, text=True, check=False)
