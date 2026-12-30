@@ -245,10 +245,12 @@ def _figures(solved, loads):
             found[figure] = value, of
 
     for bar in model.bars:
-        for node in (bar.a, bar.b) if bar.kind != "brace" else ():  # it sags and slips in its bolts, and the house does not
-            seen(SIDEWAYS, math.hypot(*moved[node][:2]), bar.of)
-            seen(SAG, -moved[node][2], bar.of)
-        _, most, along = solve.bend(bar, model.at, forces[bar.name], loads.bars.get(bar.name, (0.0, 0.0, 0.0)))
+        spread = loads.bars.get(bar.name, (0.0, 0.0, 0.0))
+        # a brace sags and slips in its bolts, and the house does not
+        for x, y, z in solve.reach(bar, model.at, moved, forces[bar.name], spread) if bar.kind != "brace" else ():
+            seen(SIDEWAYS, math.hypot(x, y), bar.of)
+            seen(SAG, -z, bar.of)
+        _, most, along = solve.bend(bar, model.at, forces[bar.name], spread)
         if not bar.pulls_only:
             seen(_Stress(bar.kind, bar.material, bar.of), most, bar.of)
         push = max(0.0, -min(along)) * solve.area(bar.section)[0]
