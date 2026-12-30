@@ -130,7 +130,7 @@ def _operate(op, elements, gone, kinds):
     if name == "add":
         kind, element = op["kind"], op["element"]
         if not isinstance(kind, str) or kind not in kinds:
-            return f"unknown kind {shown_name(kind)}"
+            return f"unknown kind {shown_name(kind)}; kinds: {', '.join(kinds)}"
         if kinds[kind].get("sealed"):
             return f"kind {kind!r} is sealed: its elements belong in sealed bundles only"
         eid = element.get("id") if isinstance(element, dict) else None

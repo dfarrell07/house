@@ -45,6 +45,9 @@ class Units(unittest.TestCase):
                     "1/2/3 in", "9" * 5000 + " m", "1/" + "9" * 5000 + " m", "1." + "9" * 5000 + " m"):
             with self.assertRaises(units.UnitError, msg=repr(bad)[:40]):
                 units.parse(bad)
+        for bad in ("7 ft 1 in", '85"', "2,4 m", "85in"):  # the message says what to write, and not what was written
+            with self.assertRaisesRegex(units.UnitError, f"^not a quantity: a text of {len(bad)} characters; write one number, a space and one unit"):
+                units.parse(bad)
         with self.assertRaisesRegex(units.UnitError, "the value is a current, expected length"):
             units.parse("20 A", "length")
 
@@ -131,7 +134,7 @@ class Files(HouseCase):
 
     def test_a_kind_is_known_and_holds_a_list(self):
         self.put("x.yml", "schema_version: 1\nroomz: []\nrooms: 7\nwalls: [7]\n")
-        self.has("x.yml:2: unknown kind 'roomz'")
+        self.has("x.yml:2: unknown kind 'roomz'; kinds: buildings, ")
         self.has("x.yml:3: rooms must be a list")
         self.has("x.yml", "walls element 0 is not a mapping")
 
