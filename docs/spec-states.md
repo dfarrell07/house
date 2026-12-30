@@ -45,8 +45,8 @@ another is held against the house as built too, so what its base adds and it rem
 - The checks run on what the state leaves. What goes is no longer there: what replaces it may take its place, and nothing that
   stays may still name it. So a wall goes with its openings, each a `remove` of its own; `make check` lists them.
 - The drawings, models and tables of a state say what is `new` and, as it was, what goes ([outputs.md](outputs.md)). A drawing shows
-  what a `set` resizes, moves or gives another form as it will be, and as new; a new name, new layers or another room marks nothing. To
-  show the old one as going too, remove it and add the new one under another id.
+  what a `set` resizes, moves or gives another form as it will be, and as new; a new name, new layers or another room marks nothing. The
+  old one shows as going only on a level that it leaves: to show it beside the new one, remove it and add the new one under another id.
 
 To look at one element of a state, with what refers to it and its figures there: `.venv/bin/python -m tools.house show --house example
 --state kitchen-reno dev-dishwasher`. `refs` and `list` take `--state` too (`make show`, `make refs` and `make list` do not pass one on yet:

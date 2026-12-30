@@ -122,7 +122,8 @@ Of a future state, a level that holds anything new, changed or to be demolished 
 - What is new, or [changed](spec-states.md#what-comes-and-what-goes) in size, place or form, is green, furniture and stairs with a thick
   outline, to stand out in grey too.
 - What goes is a dashed red outline over what takes its place, its name struck through (that of a piece is left out where another lies). An
-  opening that goes is in its wall as built, also when the state moves that wall.
+  opening that goes is in its wall as built, also when the state moves that wall. What moves to another level is drawn so on the one it leaves,
+  and as new on the other.
 
 ## CAD drawing
 

@@ -50,30 +50,39 @@ def _level(levels, level):
     return level
 
 
+def _on(level, elements):
+    """The elements less all that is drawn on other levels only."""
+    def there(kind, item):
+        if key := {"openings": "wall", "furnishings": "room"}.get(kind):
+            kind, item, *_ = elements[item[key]]
+        return kind not in ("rooms", "walls", "stairs") or level in (item["level"], item.get("to"))
+
+    return {e: found for e, found in elements.items() if there(*found[:2])}
+
+
 def view(house_dir, house_name, kinds, level=None, state=None):
-    """The `View` of a level; raises `DrawingError` when there is nothing to draw."""
+    """The `View` of a level; raises `DrawingError` when there is nothing to draw. What moves to another level goes from the one and is new
+    on the other."""
     shown = query.shown(house_dir, kinds)
+    level = _level([e for e, _ in query.of(shown.elements, "levels")], level)
+    shown = query.Shown(_on(level, shown.before), _on(level, shown.after))
     elements = shown.elements
 
     def reshaped(eid):
         (kind, item, _), was = elements[eid], shown.before.get(eid)
         return was and any(item.get(key) != was[1].get(key) for key, fs in kinds[kind]["fields"].items()
-                           if key in ("wall", "level") or not ("ref" in fs or "items" in fs or fs.get("type") == "text"))
+                           if key in ("wall", "level", "to") or not ("ref" in fs or "items" in fs or fs.get("type") == "text"))
 
-    level = _level([e for e, _ in query.of(elements, "levels")], level)
-    here = query.of(elements, "rooms", level=level)
-    rooms = {e: [mm(ring) for ring in geometry.room_rings(d)]
-             for e, d in here if "outline" in d}
-    lines = {e: walls.line(d) for e, d in query.of(elements, "walls", level=level) if "path" in d}
-    flights = [(e, d) for e, d in query.of(elements, "stairs") if level in (d["level"], d["to"])]
+    rooms = {e: [mm(ring) for ring in geometry.room_rings(d)] for e, d in query.of(elements, "rooms") if "outline" in d}
+    lines = {e: walls.line(d) for e, d in query.of(elements, "walls") if "path" in d}
+    flights = query.of(elements, "stairs")
     if not (rooms or lines or flights):
         raise DrawingError(f"level {level} has nothing to draw: no wall has a `path`, no room an `outline` and no stair meets it")
     openings = sorted(((e, d) for e, d in query.of(elements, "openings") if d["wall"] in lines and "path" in shown.among(e)[d["wall"]][1]),
                       key=lambda o: -(units.size(o[1], "sill") or 0))  # a door is drawn over the window above it
     around = {e: walls.line(shown.among(e)[d["wall"]][1]) for e, d in openings}
     # rugs lie under everything, then from the floor up, so a piece on a desk is drawn over the desk
-    pieces = sorted(((e, d) for e, d in query.of(elements, "furnishings") if d["room"] in dict(here)),
-                    key=lambda p: (p[1]["form"] != "rug", _level_in_stack(p[1], elements), p[0]))
+    pieces = sorted(query.of(elements, "furnishings"), key=lambda p: (p[1]["form"] != "rug", _level_in_stack(p[1], elements), p[0]))
     corners = [p for outline, *_ in rooms.values() for p in outline]
     for run, half in lines.values():
         ends = [end for piece in run[1:-1] for stretch in piece.stretches() for end in stretch[:2]]
