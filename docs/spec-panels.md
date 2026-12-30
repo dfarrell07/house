@@ -89,9 +89,10 @@ written with the voltage between its phases (400 V) carries 1.73 times the `capa
 
 ## An appliance
 
-What it draws and when its warranty ends is on its `devices` element (`equipment` for a boiler and the like). Its maker, model and size
-are a `products` record, which a piece of furniture ties to it; that piece is also what a plan draws. The manual is a file in your
-own store: a `media` element holds its fingerprint and what it is `of`.
+What it draws, its `circuit` and when its warranty ends are on its `devices` element, also of what takes water too, such as an electric water
+heater; what needs no breaker, such as a sink or a plain gas heater, is `equipment`, with its warranty there. Its maker, model and size are a
+`products` record, which a piece of furniture ties to it; that piece is also what a plan draws. The manual is a file in your own store: a
+`media` element holds its fingerprint and what it is `of`.
 
 ```yaml
 devices:

@@ -369,7 +369,8 @@ def prefixes(kinds, sealed):
     return {k["prefix"] for k in kinds.values() if k.get("sealed", False) == sealed}
 
 
-ELSEWHERE = {"maker": "products", "model": "products", "manual": "media", "product": "furnishings"}  # docs/spec-panels.md "An appliance"
+ELSEWHERE = {"maker": "products", "model": "products", "manual": "media", "product": "furnishings", "circuit": "devices",
+             "warranty_until": "devices"}  # docs/spec-panels.md "An appliance"
 
 
 class Check:
