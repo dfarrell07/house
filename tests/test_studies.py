@@ -766,6 +766,20 @@ class Answer(StudyCase):
         for figure in ("largest movement down", "largest sideways movement", "largest bending stress in beam-s", "largest bending stress in a pile"):
             self.close((some[figure]["low"] / every[figure]["low"], some[figure]["high"] / every[figure]["high"]), (1, 1), 0.02)
 
+    def test_what_to_measure_first(self):
+        """A stress goes with 1 / the limit and a sway of wood alone with 1 / its stiffness, so from the low to the high end they change by
+        12/8 - 12/16 and 8/6 - 8/11 of what they are at the best."""
+        self.tower()
+        self.file.write_text(self.file.read_text().replace("low: 8 GPa, high: 8 GPa", "low: 6 GPa, best: 8 GPa, high: 11 GPa"))
+        self.assertNotIn("measure_first", self.answer())
+        with mock.patch.object(studies, "ALL", 0):
+            rows = self.answer()["measure_first"]
+            self.assertNotIn("measure_first", self.answer(members=True))
+        self.assertEqual([row["of"] for row in rows], ["bending_limit of treated pine", "stiffness of treated pine"])
+        self.assertEqual([row["largest bending stress in a pile"] for row in rows], [0.75, 0.0])
+        self.assertEqual(rows[0]["largest sideways movement"], 0.0)
+        self.assertAlmostEqual(rows[1]["largest sideways movement"], 8 / 6 - 8 / 11, delta=0.02)
+
     def test_what_it_does_not_cover_is_always_said(self):
         self.study(*self.NARROW)
         for members in (False, True):
