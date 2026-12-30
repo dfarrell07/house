@@ -39,9 +39,9 @@ class ValueShapes(HouseCase):
 class SealedWords(unittest.TestCase):
     def test_a_short_word_counts_whole_and_a_long_one_also_glued(self):
         for key in ("key", "code", "Key", "access_code", "door-key", "key_box", "doorcode", "zipcode", "pincode", "passcode", "keycode", "latlon", "addr", "alarm",
-                    "cctv", "keypad", "valuables", "x-zipcode", "home_addr"):
+                    "cctv", "keypad", "valuables", "x-zipcode", "home_addr", "x-safeCode", "x-gateKEY", "kEY", "x-code2", "x-lat1-old"):
             self.assertTrue(spec._is_sealed_key(key, SEALED_POLICY), key)
-        for key in ("keyboard", "monkey", "keystone", "barcode", "encode", "codec", "postcode", "turnkey", "codename"):
+        for key in ("keyboard", "monkey", "keystone", "barcode", "encode", "codec", "postcode", "turnkey", "codename", "monkeyBars", "x-keyboard2"):
             self.assertFalse(spec._is_sealed_key(key, SEALED_POLICY), key)
 
     def test_a_word_counts_in_its_singular_and_its_plural(self):
