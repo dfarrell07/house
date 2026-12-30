@@ -55,6 +55,7 @@ build/plan.svg` draws it. Every command works on it so, and nothing of it gets i
 ## Recipe
 
 1. See what exists: `make list [KIND=rooms]`, `make show ID=rm-kitchen`, and `make refs ID=lv-1` for what refers to an id.
+   A word that is no id, as in `make show ID=fridge`, gives the ids that hold it or whose name does.
 2. `make new KIND=rooms ID=rm-den` appends a stub to the file that already holds that kind, else to `spec/<kind>.yml`. Its
    required fields hold `TODO`, which `make check` refuses until each is filled in.
 3. Fill in real values with their units. A missing size: ask the owner, never estimate; leave the field out and say so.
