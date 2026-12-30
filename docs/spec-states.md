@@ -33,8 +33,8 @@ operations:
 `expect` is compared as written (`36 in` does not match `914.4 mm`), so when the as-built spec or an earlier change set has moved
 on, the later one fails instead of silently overwriting it. A removed or retired id is never added again. The result must pass the
 same checks as the as-built spec, so remove or update whatever refers to a removed element, and remove a measurement that a
-planned change contradicts. `make check` tries every state of every house. A move is a `set` of the position; a git tag as base is
-not built.
+planned change contradicts. To take a change back, delete its operation, or its whole file and its name in `changes`.
+`make check` tries every state of every house. A move is a `set` of the position; a git tag as base is not built.
 
 ## What comes and what goes
 
