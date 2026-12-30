@@ -71,9 +71,9 @@ class Measurements(HouseCase):
 
     def test_a_value_and_a_tolerance_of_the_wrong_shape_are_reported_once(self):
         for old, new, *words in (("tol: 2 mm", "tol: -2 mm", "ms-wall-n-01-thickness.tol must not be negative"),
-                                 ("tol: 2 mm", "tol: 2 A", "ms-wall-n-01-thickness", "expected length"),
+                                 ("tol: 2 mm", "tol: 2 A", "ms-wall-n-01-thickness.tol", "expected length"),
                                  ("tol: 2 mm", f"tol: {HUGE} mm", "not a quantity"),
-                                 ("value: 141 mm", "value: '141'", "ms-wall-n-01-thickness", "not a quantity"),
+                                 ("value: 141 mm", "value: '141'", "ms-wall-n-01-thickness.value", "not a quantity"),
                                  ("value: 141 mm", "value: 141", "ms-wall-n-01-thickness.value", "must be text"),
                                  ("value: 141 mm", "value: [141]", "ms-wall-n-01-thickness.value", "must be text"),
                                  ("value: 141 mm", f"value: {HUGE} mm", "not a quantity"),

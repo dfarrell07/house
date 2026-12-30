@@ -432,11 +432,11 @@ def _reading(mid, item, f, elements, err, kinds):
     try:
         value = units.to_si(item["value"], fs["dim"])
     except units.UnitError as e:
-        return err(f, item, "value", f"{mid}: {e}")
+        return err(f, item, "value", f"{mid}.value: {e}")
     try:
         tol = units.to_si(item["tol"], fs["dim"])
     except units.UnitError as e:
-        return err(f, item, "tol", f"{mid}: {e}")
+        return err(f, item, "tol", f"{mid}.tol: {e}")
     if tol < 0:
         return err(f, item, "tol", f"{mid}.tol must not be negative")
     return ((target, field, fs["dim"]), item["on"], value, tol) if item.get("on") is not None else None
