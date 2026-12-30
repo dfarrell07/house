@@ -1,5 +1,6 @@
 """Moving water around the piles of a raised house, for a study of how to brace it (tools/house/studies.py): how fast it may be, how
-high its waves reach, and what it does to each post and brace. Where each number comes from: docs/outputs.md "Water around the piles"."""
+high its waves reach, and what it does to each post and brace. Where each number comes from:
+docs/study-methods.md "Water around the piles"."""
 
 import math
 

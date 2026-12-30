@@ -49,13 +49,14 @@ class Pages(unittest.TestCase):
                 self.assertTrue(target.exists(), f"{page.name}: {link}")
                 self.assertTrue(not anchor or anchor in anchors(DOCS[target]), f"{page.name}: {link}")
 
-    def test_the_code_names_a_heading_of_a_spec_page(self):
+    def test_the_code_names_a_heading_of_a_page(self):
         for path in (*(ROOT / "tools" / "house").glob("*.py"), ROOT / "schemas" / "kinds.toml"):
-            for page, heading in re.findall(r'docs/(spec-\w+\.md)(?: "([^"]+)")?', path.read_text()):
-                self.assertIn(heading, ("", *re.findall(r"(?m)^#+ (.+)$", SPEC[page])), path.name)
+            for page, heading in re.findall(r'docs/([\w-]+\.md)(?:,? "?([A-Z][^")]+)[")])?', path.read_text()):
+                self.assertIn(heading, ("", *re.findall(r"(?m)^#+ (.+)$", DOCS[ROOT / "docs" / page])), path.name)
 
     def test_what_a_first_edit_needs_stays_short(self):
-        self.assertLess(len(SPEC["spec-format.md"].split()), 4000, "give a big part a page of its own")
+        for page, most in (("spec-format.md", 4000), ("outputs.md", 5000)):
+            self.assertLess(len(DOCS[ROOT / "docs" / page].split()), most, f"{page}: give a big part a page of its own")
 
     def test_a_make_target_exists(self):
         rules = {name for path in ("Makefile", "foundation.mk") for name in re.findall(r"(?m)^([a-z-]+):", (ROOT / path).read_text())}

@@ -100,8 +100,8 @@ loads:
   what to measure or to link.
 
 It leaves out much that an engineer has to add, such as a wind along a diagonal, which can bend square piles about a third more, and what
-tears off at the edges: see where its numbers come from and what they do not cover in [outputs.md](outputs.md#wind), and check them with
-`.venv/bin/python -m tools.house wind`, which prints the force on each part.
+tears off at the edges: see where its numbers come from and what they do not cover in [study-methods.md](study-methods.md#wind), and
+check them with `.venv/bin/python -m tools.house wind`, which prints the force on each part.
 
 ## Water around the piles
 
@@ -128,13 +128,13 @@ loads:
   FEMA's rule of thumb is twice as deep as a pile is wide (corner to corner), but some of its authors advise three to four times,
   and more where the whole beach goes.
 - Its speed is one more range, `water_speed`, from the least to the most that goes with the depth. Older guides ask for twice the most
-  near the shore: see [outputs.md](outputs.md#water-around-the-piles) before you trust braces that stand low in the water.
+  near the shore: see [study-methods.md](study-methods.md#water-around-the-piles) before you trust braces that stand low in the water.
 - `largest push of the water on all braces` shows what the braces catch, beside that `on all posts`: with breaking waves up to the crests.
   `warnings` names a brace that bends past its limit, for that would break while the figures count on it.
 - Below the still water there is no wind, to the nearest piece of up to half a metre. Between that and the crests a brace gets both, which
   reads high.
 
-It leaves out more than it counts, such as a log that hits a pile: see [outputs.md](outputs.md#water-around-the-piles).
+It leaves out more than it counts, such as a log that hits a pile: see [study-methods.md](study-methods.md#water-around-the-piles).
 
 ## The answer
 
