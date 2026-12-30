@@ -206,9 +206,9 @@ class State:
     def _blow(self, elements, model, blows, linked, loose):
         """Find what the wind does to the outside of this state from each way, where that comes down on the model as shares of 1, and in
         `lacks` what is outside and has no figures."""
-        building, ground, ways = blows
+        building, ground, square, ways = blows
         here, lacks = wind.parts(elements)[building]
-        self.high, self.blown = wind.height(here, ground), {way: wind.forces(here, ground, way) for way in ways}
+        self.high, self.blown = wind.height(here, ground), {way: wind.blow(here, ground, square, way) for way in ways}
         self.lacks = {part["element"]: loose[part["element"]] for part in here if part["element"] in loose}
         self.lacks |= {eid: why for eid, why in lacks.items() if eid in {*linked, *loose} or elements[eid][0] in ("levels", "buildings")}
         for n, part in enumerate(here):
@@ -384,7 +384,7 @@ class State:
                 wade(size, row["waves"])
             elif row["kind"] == "wind":
                 pressure = wind.pressure(self.high, row["terrain"], size)
-                for n, (_, _, which, _, (least, most)) in enumerate(self.blown[toward]):
+                for n, which, least, most in self.blown[toward]:
                     x, y, up = (pressure * (a + (b - a) * given[which][run.get(which, "best")]) for a, b in zip(least, most, strict=True))
                     if n in self.push:
                         shove(n, x, -y, up)
@@ -403,17 +403,21 @@ def _buildings(doc, elements):
 
 
 def blowing(doc, elements):
-    """The building that a wind blows on, the ground from which its height counts and the four ways that the building faces, as it is in the
-    first state, or None; its ways become the directions of the wind, as those of a push."""
+    """The building that a wind blows on, the ground from which its height counts and a way square to its walls, as in the first state,
+    and the ways that the wind goes, or None. A wind that names none goes toward the four that the building faces and its diagonals."""
     if not (rows := [row for row in doc["loads"] if row["kind"] == "wind"]):
         return None
     if len(buildings := _buildings(doc, elements)) > 1:
         raise StudyError(f"a wind blows on one building: make a study for each of {', '.join(sorted(buildings))}")
     if not (place := wind.place(elements).get(*buildings)):
         raise StudyError(f"a wind needs a measured outer wall of {', '.join(buildings)}, and a post with the `ground` beside it")
+    able = wind.ways(place[1])
     for row in rows:
-        row["toward"] = [f"{place[1] + 90 * n:.3f} deg" for n in range(4)]
-    return *buildings, place[0][2], study_file.directions(rows[0])
+        row["toward"] = row.get("toward") or [f"{way} deg" for way in able]
+        if odd := [way for way in study_file.directions(row) if way not in able]:
+            raise StudyError(f"a wind toward {odd[0]:g} deg: it goes square to the house or along a diagonal, toward "
+                             f"{', '.join(f'{way:g}' for way in able)} deg")
+    return *buildings, place[0][2], place[1], sorted({way for row in rows for way in study_file.directions(row)})
 
 
 def bed(doc, elements):

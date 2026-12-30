@@ -92,7 +92,7 @@ def problems(path, kinds, sealed, present):
             own = OWN.get(row.get("kind"), "on")
             for key in sorted({own, "low", "high", "source"} - row.keys()):
                 check.err(spec.at(path, row), f"study.loads[{n}]", f"missing required field {key!r}")
-            for key in sorted(({"on", *OWN.values()} - {own} | ({"toward"} if own == "terrain" else set())) & row.keys()):
+            for key in sorted(({"on", *OWN.values()} - {own}) & row.keys()):
                 check.err(spec.at(path, row, key), f"study.loads[{n}]", f"{key!r} does not go with this kind of load")
         elif any(key != "kind" and not key.startswith("x-") for key in row):
             check.err(spec.at(path, row), f"study.loads[{n}]", "a weight has nothing else: its numbers are the `density`")
@@ -144,7 +144,7 @@ def _entry(check, row, label):
     if [eid for eid in row.get("of", []) if check.elements[eid][0] not in SOLID]:
         check.err(where, label, "is `of` slabs, walls and roofs; all else has a `material`")
     if "kind" in row:
-        if (row["kind"] in ("push", "water")) != bool(row.get("toward")):
+        if row["kind"] != "wind" and (row["kind"] in ("push", "water")) != bool(row.get("toward")):
             check.err(where, label, f"{'water' if row['kind'] == 'water' else 'a push'} goes `toward` some directions, 0 deg to the right "
                                     "on the plan and 90 deg down it; a load down or up does not")
         elif len(directions(row)) < len(row.get("toward", [])):

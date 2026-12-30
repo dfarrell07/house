@@ -261,9 +261,9 @@ the study assumes.
 ## Wind
 
 What a [study](spec-studies.md#wind) with a `wind` in it works out for a house on posts or piles, printed to check it by: for each of the
-four ways the sideways force, the lift and the tipping of the whole house, then each outer wall, roof, raised floor, post and brace with
-its force, its coefficient and the table that this comes from. An estimate to discuss with a structural engineer, never proof that a
-support is safe.
+four ways square to it the sideways force, the lift and the tipping of the whole house, then each outer wall, roof, raised floor, post and
+brace with its force, its coefficient and the table that this comes from. An estimate to discuss with a structural engineer, never proof
+that a support is safe.
 
 ```text
 .venv/bin/python -m tools.house wind --house example --speed "45 m/s" "60 m/s" --terrain sea
@@ -275,6 +275,8 @@ support is safe.
   wall, and heights count from the lowest `ground` beside a post. In a study both are those of its first state, here those of the house as
   built, so that states differ by their wind alone. The tipping is about the middle of the outer walls, above 0 when it lifts the side
   that the wind comes from.
+- Along a diagonal a study takes 0.75 of what the two ways beside it have sideways, and the lift of the one that lifts more. That is not
+  printed.
 - A range goes over the speeds and the coefficients, with those that a study takes together (`wind_sideways` and `wind_lift`) taken
   together here too. A wall along the wind gets no force and no line.
 - A raised floor is open below where beams carry it to posts with the `ground` beside them and no room of a lower level is under it. One

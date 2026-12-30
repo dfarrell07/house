@@ -218,8 +218,10 @@ class Study(BoxCase):
         edit(house, ", ground: -2.5 m", ", base: -4 m")
         with self.assertRaisesRegex(study_file.StudyError, "water needs a post with the `ground` beside it"):
             studies.build(house, KINDS, SEALED, "flood")
-        house = self.house("{kind: wind, low: 40 m/s, high: 50 m/s, terrain: open, source: guess}", WATER.format("1 m", "none").replace("[0 deg, 90 deg]", "[45 deg]"))
+        house = self.house("{kind: wind, low: 40 m/s, high: 50 m/s, terrain: open, source: guess}", WATER.format("1 m", "none").replace("[0 deg, 90 deg]", "[30 deg]"))
         self.assertIn("the wind and the water never go the same way", " ".join(self.answer(house)[0]["warnings"]))
+        house = self.house("{kind: wind, low: 40 m/s, high: 50 m/s, terrain: open, source: guess}", WATER.format("1 m", "none"))
+        self.assertIn("the wind toward 45, 135, 180, 225, 270, 315 deg comes without the water", " ".join(self.answer(house)[0]["warnings"]))
 
     def test_the_file(self):
         good = WATER.format("1 m", "none")

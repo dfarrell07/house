@@ -26,6 +26,7 @@ REACH = 0.1  # metres past the face of a wall: where its room is, or the open ai
 GAP = 0.1, 0.5  # metres that a wall may end below the roof over it, on average, and that the walls of a storey may lack on a side
 EAVES = 1.0  # metres that a corner of a roof may lie outside every room
 QUARTER = math.cos(math.radians(45)) - 1e-9
+DIAGONAL = 0.75  # of the force sideways of each of the two winds square to the house beside one along its diagonal
 
 
 class WindError(ValueError):
@@ -270,6 +271,26 @@ def forces(here, ground, toward):
     return out
 
 
+def ways(square):
+    """The four ways square to the house and its four diagonals, in degrees on the plan."""
+    return sorted(round(square + 45 * n, 3) % 360 for n in range(8))
+
+
+def diagonal(square, toward):
+    return 1 < (toward - square) % 90 < 89
+
+
+def blow(here, ground, square, toward):
+    """The forces of a wind that goes toward one of these eight ways, as (number of the part in `here`, which of `RANGES`, the force at the
+    least of it, at the most)."""
+    turned = diagonal(square, toward)
+    winds = [forces(here, ground, way) for way in ((toward - 45, toward + 45) if turned else (toward,))]
+    lifts = [round(sum(ends[1][2] for *_, ends in wind), 6) for wind in winds]  # a diagonal has all of that of the one that lifts more
+    most, share = lifts.index(max(lifts)), DIAGONAL if turned else 1.0
+    return [(n, which, *([share * x, share * y, up if wind is winds[most] else 0.0] for x, y, up in ends))
+            for wind in winds for n, (_, _, which, _, ends) in enumerate(wind)]
+
+
 def pressure(high, terrain, speed):
     """In Pa, of a 3 s gust of so many m/s 10 m above open flat ground, for a house so high."""
     return HALF_AIR * exposure(high, terrain) * speed ** 2
@@ -283,7 +304,8 @@ def _span(values, digits=1):
 def render(elements, speeds, terrain, as_built):
     """The wind on each building, from the first speed to the last: on the whole and on each part, for the four ways square to its walls."""
     places, lines = place(as_built), [USE, f"In kN and kN m, for a 3 s gust of {_span(speeds)} m/s 10 m above open flat ground. The tables "
-                                           'are of EN 1991-1-4; all else is in docs/study-methods.md "Wind"']
+                                           'are of EN 1991-1-4; all else is in docs/study-methods.md "Wind". A wind along a diagonal '
+                                           f"takes {DIAGONAL:g} of the push of both ways beside it, and the lift of the stronger one"]
     for building, (here, lacks) in sorted(parts(elements).items()):
         if building not in places:
             lines.append(f"{building}: it needs a measured outer wall, and a post with the `ground` beside it")
