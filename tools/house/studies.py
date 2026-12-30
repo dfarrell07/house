@@ -172,7 +172,7 @@ def _warnings(doc, held, results):
         out.append(f"nobody gave the `base` of {', '.join(deep)}: the figures take every such pile as reaching `fixed_depth` below the "
                    "ground, and below its scour")
     lacks = {f"{eid}: {why}" for state in held.values() if not state.why for eid, why in state.lacks.items()}
-    out += [f"the wind on this is counted in no state: {text}" for text in sorted(lacks)]
+    out += [f"the wind on this is not counted in full, in any state: {text}" for text in sorted(lacks)]
     return past, out + [f"{s}: {text}" for s, state in held.items() for text in state.look]
 
 
