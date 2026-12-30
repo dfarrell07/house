@@ -264,6 +264,12 @@ class Spans(SupportCase):
                    "id: beam-v, level: lv-1, path: [[23.07 m, 0 m], [23.07 m, 6 m]], width: 0.1 m, height: 0.2 m, top: 0 m")
         self.close(self.derived("beam-u").values(), (2.95, 2.95, 0), 1e-6)
 
+    def test_a_beam_of_unknown_width_rests_where_its_links_may_be(self):
+        # up to 30 cm away while a width is missing, as for the checks and the frame
+        self.build(width=None, path="[[20.2 m, 0 m], [20.2 m, 6 m]]")
+        self.assertIn("clear_span", self.derived())
+        self.assertNotIn("fewer", " ".join(self.shown()))
+
     def test_what_a_beam_does_without_a_support(self):
         self.build()
         self.assertEqual(self.shown("post-a")[-1], "without it beam-t has an overhang of 2.90 m there")
