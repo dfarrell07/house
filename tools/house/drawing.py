@@ -26,13 +26,13 @@ class View(NamedTuple):
     around: dict  # opening id -> the line of its wall, of one that goes as it was built
     pieces: list
     flights: list
-    status: dict  # id -> "new", "demolish" or None for what is there and stays
+    marks: dict  # id -> "new" for what comes and for what is resized, moved or of another form, "demolish" for what goes, else None
     boxes: list  # (left, top, right, bottom) of what the name of a room keeps off; names that are drawn first add theirs
     extent: tuple  # (left, top, right, bottom)
     font: float  # the height of a letter
 
     def stays(self, eid):
-        return self.status[eid] != "demolish"
+        return self.marks[eid] != "demolish"
 
 
 def mm(line):
@@ -51,8 +51,7 @@ def _level(levels, level):
 
 
 def view(house_dir, house_name, kinds, level=None, state=None):
-    """The `View` of a level; raises `DrawingError` when there is nothing to draw. What a state resizes, moves or gives another form is
-    drawn as new."""
+    """The `View` of a level; raises `DrawingError` when there is nothing to draw."""
     shown = query.shown(house_dir, kinds)
     elements = shown.elements
 
@@ -92,12 +91,12 @@ def view(house_dir, house_name, kinds, level=None, state=None):
     solid = [furnishings.footprint(d, elements) for _, d in pieces if d["form"] != "rug"]
     title = [house_name, str(elements[level][1].get("name", level)), *([f"future state {state}"] if state else [])]
     drawn = (*rooms, *lines, *dict(flights), *dict(openings), *dict(pieces))
-    status = {e: shown.status.get(e, "new" if reshaped(e) else None) for e in drawn}
+    marks = {e: shown.status.get(e, "new" if reshaped(e) else None) for e in drawn}
     font = max(max(right - left, bottom - top) / 45, 100.0)
     boxes = [_box(c) for c in solid + wells if c]
     boxes += [_name_box(d, elements, font) for _, d in pieces if d["form"] == "rug"]  # the name of a room may lie on a rug, not on its name
     return View(title=" - ".join(title), level=level, elements=elements, rooms=rooms, lines=lines, openings=openings, around=around,
-                pieces=pieces, flights=flights, status=status, boxes=boxes, extent=(left, top, right, bottom), font=font)
+                pieces=pieces, flights=flights, marks=marks, boxes=boxes, extent=(left, top, right, bottom), font=font)
 
 
 def name(eid, view):

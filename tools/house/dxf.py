@@ -20,8 +20,8 @@ from .drawing import mm
 LAYERS = (("ROOMS", 8, "CONTINUOUS"), ("WALLS", 7, "CONTINUOUS"), ("DOORS", 30, "CONTINUOUS"), ("WINDOWS", 5, "CONTINUOUS"),
           ("PASSAGES", 9, "DASHED"), ("STAIRS", 4, "CONTINUOUS"), ("FURNITURE", 3, "CONTINUOUS"), ("TEXT", 7, "CONTINUOUS"),
           ("IDS", -6, "CONTINUOUS"))
-# the layers of what has one of these statuses, written only when something has
-STATUS_LAYERS = {"new": ("NEW", 94, "CONTINUOUS"), "demolish": ("DEMOLISH", 1, "DASHED")}
+# the layers of what has one of these marks, written only when something has
+MARK_LAYERS = {"new": ("NEW", 94, "CONTINUOUS"), "demolish": ("DEMOLISH", 1, "DASHED")}
 # the layer of each form and its lines across the gap, in half thicknesses off the centreline
 OPENING_LAYERS = {"door": ("DOORS", (0,)), "window": ("WINDOWS", (-1, 0, 1)), "passage": ("PASSAGES", (-1, 1))}
 DASH = 100  # mm
@@ -80,11 +80,11 @@ def _text(layer, text, x, y, height, angle=0.0, centred=True):
     return fields + ([(72, 1), (11, at[0]), (21, at[1]), (31, "0.0"), (73, 2)] if centred else [])
 
 
-def _marked(drawn, status):
-    """What is drawn of an element, moved to the layer of its status when that has one: all but its id, and dashed lines stay dashed."""
-    if status not in STATUS_LAYERS:
+def _marked(drawn, mark):
+    """What is drawn of an element, moved to the layer of its mark when that has one: all but its id, and dashed lines stay dashed."""
+    if mark not in MARK_LAYERS:
         return drawn
-    layer, out = (8, STATUS_LAYERS[status][0]), []
+    layer, out = (8, MARK_LAYERS[mark][0]), []
     for what, own, *rest in drawn:
         if own != (8, "IDS"):
             dashed = [(6, "DASHED")] if own == (8, "PASSAGES") else []
@@ -109,7 +109,7 @@ def _wall(eid, view):
     beside = half + size / 1000
     x, y, angle = _beside(pieces, sum(p.length() for p in pieces) / 2, beside)
     out = _marked([*(_polyline("WALLS", mm(walls.outline(solid, half))) for solid in solids), _text("IDS", eid, x, y, size, angle)],
-                  view.status[eid])
+                  view.marks[eid])
     for oid, item, closed in openings:
         layer, sides = OPENING_LAYERS[item["form"]]
         pieces, half = view.around[oid]  # of one that goes, its wall as it was
@@ -120,7 +120,7 @@ def _wall(eid, view):
             hinge, shut, opened, _, turn = door
             drawn.append(_polyline(layer, [hinge, (*opened, -turn * math.pi / 2), shut], closed=False))
         x, y, angle = _beside(pieces, (low + high) / 2, -beside)
-        out += _marked([*drawn, _text("IDS", oid, x, y, size, angle)], view.status[oid])
+        out += _marked([*drawn, _text("IDS", oid, x, y, size, angle)], view.marks[oid])
     return out
 
 
@@ -181,28 +181,28 @@ def _tables(layers):
 
 def render(house_dir, house_name, kinds, level=None, state=None):
     view = drawing.view(house_dir, house_name, kinds, level, state)
-    (left, top, right, bottom), font, status, out = view.extent, view.font, view.status, []
+    (left, top, right, bottom), font, marks, out = view.extent, view.font, view.marks, []
     for eid in sorted(view.rooms, key=view.stays):
         room = view.elements[eid][1]
         drawn = [_polyline("ROOMS", ring) for ring in view.rooms[eid]]
-        out += _marked([*drawn, *_room_name(eid, drawing.area(room), view)], status[eid])
+        out += _marked([*drawn, *_room_name(eid, drawing.area(room), view)], marks[eid])
         if not view.stays(eid):  # the name of the room that takes its place keeps off this one, its area and its id
             x, y, size, up, *_ = drawing.room_label(eid, view, below=1.4)
             a, b, c, d = drawing.label_box(drawing.name(eid, view), x, y, size, up)
             view.boxes.append((a - (c - a) / 2, b, c + (c - a) / 2, max(d, y + 1.4 * size)))
     for eid, item in view.flights:
-        out += _marked(_stair(eid, item, view), status[eid])
+        out += _marked(_stair(eid, item, view), marks[eid])
     for eid in view.lines:
         out += _wall(eid, view)
     for eid, item in view.pieces:
-        out += _marked(_furnishing(eid, item, view), status[eid])
-    found = [s for s in STATUS_LAYERS if s in status.values()]
-    legend = " ".join(f"Layer {STATUS_LAYERS[s][0]}: {'to be demolished' if s == 'demolish' else 'new or changed'}." for s in found)
+        out += _marked(_furnishing(eid, item, view), marks[eid])
+    found = [s for s in MARK_LAYERS if s in marks.values()]
+    legend = " ".join(f"Layer {MARK_LAYERS[s][0]}: {'to be demolished' if s == 'demolish' else 'new or changed'}." for s in found)
     lines = [line for line in (view.title, NOTE, legend) if line]
     out += [_text("TEXT", line, left, bottom + k * font, font * 0.6, centred=False) for k, line in enumerate(lines, 2)]
     low = -bottom - (1 + len(lines)) * font
     header = _groups((9, "$ACADVER"), (1, "AC1009"), (9, "$EXTMIN"), (10, _n(left)), (20, _n(low)), (30, "0.0"),
                      (9, "$EXTMAX"), (10, _n(right)), (20, _n(-top)), (30, "0.0"))
     drawn = "".join(_groups(*entity) for entity in out if (1, "") not in entity)  # of a name, no character may be left
-    sections = (("HEADER", header), ("TABLES", _tables((*LAYERS, *(STATUS_LAYERS[s] for s in found)))), ("ENTITIES", drawn))
+    sections = (("HEADER", header), ("TABLES", _tables((*LAYERS, *(MARK_LAYERS[s] for s in found)))), ("ENTITIES", drawn))
     return "".join(_groups((0, "SECTION"), (2, name)) + body + _groups((0, "ENDSEC")) for name, body in sections) + _groups((0, "EOF"))
