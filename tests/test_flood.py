@@ -223,7 +223,7 @@ class Study(BoxCase):
         house = self.house(WATER.format("1.4 m", "breaking"))
         edit(house, "width: 0.1 m, depth: 0.05 m", "width: 0.03 m, depth: 0.2 m")
         said = " ".join(self.answer(house)[0]["past_a_limit"]) + " "
-        self.assertRegex(said, r"as-built: bent past the assumed limit, where it may break, .*: brace-1 \(up to [0-9.]+ times\) ")
+        self.assertRegex(said, r"as-built: brace-1 bends to [0-9.]+ times its limit in some run")
 
     def test_what_is_missing_is_named(self):
         house = self.house(WATER.format("1 m", "none"))

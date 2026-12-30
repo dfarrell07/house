@@ -166,29 +166,29 @@ states are alike. No line of it says that anything holds. In this order:
 
 - `NO FIGURES` (`no_figures_because` of each state): a state that could not be worked out, and why. The exit status is then 1 and stderr
   says it too, with or without `--json`, so that half an answer is not taken for a whole one.
-- What may carry a part though no link says so (`touches_without_a_link`), and in a study with water the lowest beam or floor
-  (`above_the_water`).
-- `past_a_limit`: every part that bends past its `bending_limit` in some run, and the worst post and brace that are pushed past what
-  buckles them. The model lets them carry on, so the other figures of that state count on them. Where there is none the text says so,
-  and that this is bending and buckling alone, under assumed loads and limits.
-- `warnings`: what you may not have meant.
-- How the states compare (`ranking`, and the `figures` of each state): for each figure in which they differ, their order, smallest
-  first, `=` for less than 1% apart, and in how many runs; then for each state between which numbers the figure lies, at `best` (or the
-  middle where none is given), and in which part and case it is largest.
-- Then the figures in which the states are alike, the room under the braces (`gaps_with_braces`), what to measure first
-  (`measure_first`) and what is not covered (`not_covered`). How it is worked out (`method`), the numbers as they were used
-  (`assumptions`, `loads`) and the figures of every part are in `--json` alone.
+- What may carry a part though no link says so (`touches_without_a_link`).
+- The figures of all states side by side (`figures` of each state): at `best`, or the middle where none is given, then the least and the
+  most of all runs. A share with `!` is past its limit at `best` already, not only where all goes badly.
+- Where the states differ (`ranking`, by its `order`): the smallest at `best` first. No run has a `<` the other way round; a comma
+  stands where the assumptions decide, or nothing does.
+- `past_a_limit`: the part that bends the most past its `bending_limit`, at `best` and in any run, how many more do, and the worst post
+  and brace that are pushed past what buckles them. The model lets them carry on, so the other figures of that state count on them. Where
+  there is none the text says so, and that this is bending and buckling alone, under assumed loads and limits.
+- The bending of the piles and posts and the sway case by case, at `best`, the worst case first, those that are alike in one line and none
+  of less than half the worst (`by_case` has all).
+- `warnings`, what you may not have meant; in a study with water the lowest beam or floor (`above_the_water`); the worst gap under the
+  braces (`gaps_with_braces`); what to measure first (`measure_first`), from 5% on; and what is not covered (`not_covered`).
 
-More than one order means that the guesses decide it: `when`, where all combinations were solved, names the ends that go with each,
-and that is what to measure first. In how many runs an order holds is no probability: a run is a corner of the ranges, not something
-that is likely.
+In `--json` alone are how it is worked out (`method`), the numbers as they were used (`assumptions`, `loads`), the figures of every part,
+where each is largest, and those that say why a figure is what it is: the weight of all parts, the sum of the loads sideways, the push of
+the water and the push along a post. There `orders` of the `ranking` gives each order that the states have in some run, `=` for less than
+1% apart, and in how many: `when`, where all combinations were solved, names the ends that go with each, and that is what to measure first.
+In how many runs an order holds is no probability: a run is a corner of the ranges, not something that is likely.
 
-Each state is compared in its own worst case, and that may be one in which the states are alike: braces along the house do nothing
-for a wind across it, which may sway it most. So a case whose order the whole hides gets a line of its own, `but in the case wind toward
-0 deg`, with the numbers at `best` (in `by_case` of the figure's `ranking`): two states apart there that are alike on the whole, or the
-other way round from what they are in every run of the whole. `--json` has the low, best and high number of every state in every case,
-for each figure but those of single parts, as `by_case`: `{"largest bending stress in a pile": {"wind toward 45 deg": {"as-built":
-[0.42, 0.98, 2.24], "knees": [0.3, 0.73, 1.92]}, ...`.
+In the figures and the ranking each state is in its own worst case, and that may be one in which the states are alike: braces along the
+house do nothing for a wind across it, which may sway it most. So look at the cases too. `by_case` has the low, best and high number of
+every state in every case, for each figure but those of single parts: `{"largest bending stress in a pile": {"wind toward 45 deg":
+{"as-built": [0.42, 0.98, 2.24], "knees": [0.3, 0.73, 1.92]}, ...`.
 
 A post or a girder put right under a beam whose `on` does not name it carries nothing of that beam, so that it seems to be of no use.
 For each state `touches_without_a_link` lists all parts that no link brings into the model with what
@@ -225,7 +225,7 @@ A figure of a state in `--json`:
 - The figures are the largest movement sideways and down of the posts and beams, not of the braces, which sag and slip in their bolts where
   the house does not move; the largest sideways of each stiff floor, for the most may be that of a porch beam; the largest bending stress
   for each kind of part, braces too, and each element as a share of `bending_limit` (above 1 the assumed load goes past the assumed limit,
-  and `past_a_limit` names every such part of a state, for it may break while the figures count on it),
+  and `past_a_limit` names the worst of these, for it may break while the figures count on it),
   the largest force along a brace, the largest push along a post, the same along a post and a brace as a share of what buckles it, the
   largest pull on a support and, where the study has a weight, that of all parts. The largest pull and the largest sideways force where a
   part only rests say how hard something must be held down or kept from sliding there: the model holds it, and the house may not. The
