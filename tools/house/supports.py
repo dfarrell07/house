@@ -275,8 +275,9 @@ def _near(eid, to, elements, past):
 
 
 def _one_building(eid, to, elements):
-    """Each building may be drawn in a frame of its own."""
-    return len({elements[elements[e][1]["level"]][1].get("building") for e in (eid, to)}) == 1
+    """Whether both are in one building, as far as is known: each may be drawn in a frame of its own."""
+    levels = [elements[e][1].get("level") for e in (eid, to)]
+    return None not in levels and len({elements[level][1].get("building") for level in levels}) == 1
 
 
 def may_meet(eid, to, elements):
@@ -485,7 +486,7 @@ def _without(eid, gone, elements):
 def _touches(eid, on, key, elements, err):
     """What carries an element, or is tied by a brace, is under it or beside it: near it on the plan, and at its height."""
     kind, item, f = elements[eid]
-    if None in (elements[e][1].get("level") for e in (eid, on)) or not _one_building(eid, on, elements):
+    if not _one_building(eid, on, elements):
         return
     if _near(eid, on, elements, _reach(eid, on, elements)) is False:
         err(f, item, key, f"{eid}.{key}: {on} is nowhere near it on the plan: correct where one of them is, or name what is there")
@@ -500,12 +501,19 @@ def _straight(eid, kind, item, f, err):
         err(f, item, "path", f"{eid}.path {corner if len(item['path']) > 2 else 'is less than 1 mm long'}")
 
 
-def _beam(eid, item, f, err):
+def _beam(eid, item, f, elements, err):
     if "count" in item and "spacing" not in item:
         err(f, item, "count", f"{eid}.count goes with a `spacing`: how far each beam is from the next")
     width, spacing = units.size(item, "width"), units.size(item, "spacing")
     if None not in (width, spacing) and spacing < width:
         err(f, item, "spacing", f"{eid}.spacing is less than its `width`: it counts from the middle of one beam to that of the next")
+    on, many = _on(eid, elements), len(_members(item))
+    if many > 1 and all(_one_building(eid, to, elements) for to in on):
+        other_way = {**elements, eid: ("beams", {**item, "path": item["path"][::-1]}, f)}
+        off, other = (sum(not one for one in _rests(eid, some, on) or []) for some in (elements, other_way))
+        if off - other > many / 2:  # else what carries the row may be half written down, or its `spacing` rounded
+            err(f, item, "path", f"{eid}: {off} of its {many} beams are over nothing that it is `on`, and turned round only {other}: "
+                                 "reverse its `path`")
 
 
 def _post(eid, item, f, elements, err):
@@ -530,6 +538,6 @@ def check(elements, err):
         if kind == "braces" and item.get("heights") is not None and len(item["heights"]) != 2:
             err(f, item, "heights", f"{eid}.heights needs two, one for each end of its `path`")
         if kind == "beams":
-            _beam(eid, item, f, err)
+            _beam(eid, item, f, elements, err)
         if kind == "posts":
             _post(eid, item, f, elements, err)

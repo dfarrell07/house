@@ -247,6 +247,32 @@ class Spans(SupportCase):
         self.close(self.derived().values(), (6,))
         self.assertIn("2 of 3 rest on fewer than two places of what it is on", self.shown())
 
+    def row(self, path, spacing="0.4 m", **ends):
+        """28 joists from 20 m to 30.8 m, or with the `path` the other way from 20 m to 9.2 m, on beams that reach from x to x."""
+        self.build(*(f"id: beam-{n}, level: lv-1, path: [[{a} m, {y} m], [{b} m, {y} m]], width: 0.1 m, height: 0.2 m, top: 0 m"
+                     for (n, (a, b)), y in zip(ends.items(), (0.5, 5.5), strict=False)),
+                   path=path, spacing=spacing, count=28, top="0.2 m", on=f"[{', '.join(f'beam-{n}' for n in ends)}]")
+
+    RIGHT, WRONG = "[[20 m, 0 m], [20 m, 6 m]]", "[[20 m, 6 m], [20 m, 0 m]]"
+
+    def test_a_row_on_the_wrong_side_of_what_carries_it_is_refused(self):
+        self.row(self.WRONG, u=(19.9, 31), v=(19.9, 31))
+        self.one("beam-t: 27 of its 28 beams are over nothing that it is `on`, and turned round only 0: reverse its `path`")
+        self.row(self.WRONG, u=(17, 31), v=(17, 31))
+        self.one("beam-t: 20 of its 28 beams are over nothing that it is `on`, and turned round only 0: reverse its `path`")
+
+    def test_a_row_that_turned_round_is_no_better_is_not_refused(self):
+        """Its `spacing` may be rounded, or what carries it half written down."""
+        for path, spacing, ends in ((self.RIGHT, "0.4 m", {"u": (19.9, 31), "v": (19.9, 31)}), (self.RIGHT, "0.42 m", {"u": (19.9, 31), "v": (19.9, 31)}),
+                                    (self.WRONG, "0.4 m", {"u": (9, 31), "v": (9, 31)}),
+                                    (self.RIGHT, "0.4 m", {"u": (19.9, 24)}), (self.RIGHT, "0.4 m", {"u": (19.9, 24), "v": (19.9, 24)}),
+                                    (self.RIGHT, "0.4 m", {"u": (19.9, 31), "v": (19.9, 24)}), (self.RIGHT, "0.4 m", {"u": (15, 24)})):
+            with self.subTest(path=path, spacing=spacing, ends=ends):
+                self.row(path, spacing, **ends)
+                self.fine()
+        self.row(self.RIGHT, u=(19.9, 24), v=(19.9, 24))
+        self.assertIn("17 of 28 rest on fewer than two places of what it is on", self.shown())
+
     def test_a_beam_across_at_a_slant(self):
         turned = [f"id: beam-{n}, level: lv-1, path: [[{x} m, {y} m], [{x + 6} m, {y + 6} m]], width: 0.1 m, height: 0.2 m, top: 0 m"
                   for n, x, y in (("u", 17, -2), ("v", 17, 1))]  # they cross at 45 degrees, 3 m apart along it
