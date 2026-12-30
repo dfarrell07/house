@@ -1,5 +1,4 @@
-"""`python3 -m tools.house quantities --table T`: rooms, walls, openings, materials, roofs, slabs, ceilings, posts,
-beams or braces of one house as one CSV table, to plan and buy from.
+"""`python3 -m tools.house quantities --table T`: one of `TABLES` of one house as CSV, to plan and buy from.
 
 Values are exact until the one rounding to three decimals (a millimetre, a litre) when a cell is written, in the unit its column
 names. A cell is empty where the spec does not say. A wall's face is its centreline length times its height, or up to its roof, less its

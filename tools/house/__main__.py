@@ -37,7 +37,7 @@ OUTPUTS = {  # command -> (what it writes, its own option beside --house and --s
     "frame": ("posts, beams and braces as nodes, members and joints, for a program that works out forces, as JSON on stdout", None),
     "gltf": ("a 3D model (.glb) in build/ or --out", "--out"),
     "ifc": ("a building model (IFC4) in build/ or --out", "--out"),
-    "quantities": ("rooms, walls, openings, materials, roofs, slabs, ceilings, posts, beams or braces as CSV on stdout", "--table"),
+    "quantities": (f"one table as CSV on stdout: {', '.join(quantities.TABLES)}", "--table"),
     "unmeasured": ("what nobody has measured yet, by place", None),
     "state-diff": ("ids a future state adds, changes, removes and touches, and the figures it changes", None),
 }
