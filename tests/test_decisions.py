@@ -66,6 +66,7 @@ class Layout(Tree):
                            (f"{UNIT}/sealed/notes.age", "age-encryption.org/v1\nin the closet\n"),
                            (f"{UNIT}/sealed/human.age", "age-encryption.org/v1\nin the closet\n"),
                            (f"{UNIT}/sealed/human.age", header + "the combination is twelve thirty four fifty six"),
+                           (f"{UNIT}/sealed/human.age", header + "der Schlüssel für die Haustür hängt über der Küchentür"),
                            (f"{UNIT}/sealed/human.age", header + "\t\r\n" * 11),
                            (f"{UNIT}/sealed/human.age", header + "\x00" * 31),
                            (f"{UNIT}/sealed/human.sealed-to", "a note\n"),
