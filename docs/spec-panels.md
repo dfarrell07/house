@@ -88,3 +88,23 @@ feeds; `capacity`, breaker or `main` times `voltage`, in VA; and `utilisation`, 
 everything ran at once, not a demand-load calculation, and a device without a `load` or a circuit without a `panel` adds nothing.
 The feeder of a subpanel carries all that is on it, and the panels above count that once. A balanced three-phase panel or circuit
 written with the voltage between its phases (400 V) carries 1.73 times the `capacity` shown.
+
+## An appliance
+
+What it draws and when its warranty ends is on its `devices` element (`equipment` for a boiler and the like). Its maker, model and size
+are a `products` record, which a piece of furniture ties to it; that piece is also what a plan draws. The manual is a file in your
+own store: a `media` element holds its fingerprint and what it is `of`.
+
+```yaml
+devices:
+  - {id: dev-washer, name: Washing machine, room: rm-kitchen, circuit: cir-07, load: 2200 W, warranty_until: 2029-05-31}
+products:
+  - {id: pd-washer, maker: Example, model: WM 100, width: 60 cm, depth: 60 cm, height: 85 cm, source: data sheet, checked: 2027-06-01}
+furnishings:
+  - {id: fur-appliance, room: rm-kitchen, form: appliance, at: [2 m, 0.5 m], product: pd-washer, device: dev-washer}
+media:
+  - {id: med-washer, form: manual, taken: 2027-06-01, of: [dev-washer], sha256: 60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752}
+```
+
+`make show ID=dev-washer` then names the piece and the manual, and `make show ID=fur-appliance` the product. In a real house the product
+and the `device` of a piece wait for `furnishing_detail` ([furniture](spec-format.md#furniture)).

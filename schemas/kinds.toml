@@ -278,6 +278,7 @@ also_fed_by = { ref = "cir", many = true, hangs = true }  # other circuits that 
 room = { ref = "rm" }
 supply = { ref = "pipe", many = true, hangs = true }
 drain = { ref = "pipe", hangs = true }
+warranty_until = { type = "date" }
 
 [equipment]
 prefix = "eq"
@@ -287,6 +288,7 @@ flow = { dim = "flow", min = "0 L/min" }
 room = { ref = "rm" }
 supply = { ref = "pipe", many = true, hangs = true }
 drain = { ref = "pipe", hangs = true }
+warranty_until = { type = "date" }
 
 [systems]
 prefix = "sys"

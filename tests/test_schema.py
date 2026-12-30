@@ -8,7 +8,7 @@ from pathlib import Path
 
 from support import KINDS, ROOT, SEALED, HouseCase
 
-from tools.house import spec
+from tools.house import query, spec
 
 
 def line_of(path, text):
@@ -61,6 +61,11 @@ class Fields(HouseCase):
         self.edit("structure.yml", "  - id: wall-n-01\n", "  - id: wall-n-01\n    heigth: 2.4 m\n    qqqqqq: 1\n")
         self.has("unknown field 'heigth'; did you mean 'height'?")
         self.assertNotIn("did you mean", self.has("unknown field 'qqqqqq'"))
+        self.more("devices", *(f"id: dev-{key}, room: rm-kitchen, {key}: x" for key in ("model", "manual", "product", "warranty")))
+        for key, said in (("model", "goes in products"), ("manual", "goes in media"), ("product", "goes in furnishings"), ("warranty", "mean 'warranty_until'")):
+            self.has(f"dev-{key}: unknown field '{key}'; ", said)
+        self.more("devices", "id: dev-x, room: rm-kitchen, warranty_until: 2029-05-31")
+        self.assertIn("warranty_until: '2029-05-31'", query.show(self.house, KINDS, "dev-x"))
 
     def test_an_undeclared_key_is_also_scanned_for_sealed_words(self):
         self.edit("structure.yml", "    height: 8 ft", "    height: 8 ft\n    camera_id: 3")

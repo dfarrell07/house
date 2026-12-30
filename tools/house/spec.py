@@ -374,6 +374,9 @@ def prefixes(kinds, sealed):
     return {k["prefix"] for k in kinds.values() if k.get("sealed", False) == sealed}
 
 
+ELSEWHERE = {"maker": "products", "model": "products", "manual": "media", "product": "furnishings"}  # docs/spec-panels.md "An appliance"
+
+
 class Check:
     """The elements of one file: every key must be declared, every value of the declared shape. `elements` holds the ids there are,
     and `missing` gathers the problems that say an id is not among them."""
@@ -398,6 +401,8 @@ class Check:
             elif key not in implicit and not key.startswith("x-"):
                 near = difflib.get_close_matches(key, list(fields), n=1)
                 hint = f"; did you mean {near[0]!r}?" if near else _comma(value)
+                if key in ELSEWHERE and not near:
+                    hint = f"; it goes in {ELSEWHERE[key]}, see docs/spec-panels.md \"An appliance\""
                 if KEY.fullmatch(key.lower()):  # else reported as no key at all
                     self.err(at(self.path, item, key), label, f"unknown field {shown_name(key)}{hint}")
                 del sound[key]
