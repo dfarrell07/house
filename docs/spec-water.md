@@ -33,7 +33,8 @@ valves:
 
 `make show` answers from there. For a fixture, a heater or a pipe it names every known valve that alone stops the water, nearest
 first (through the heater to its cold supply; a valve on one of two ways in does not count). For a heater, a valve or a pipe it
-lists all that is fed through it, and for a drain each pipe on the way out:
+lists all that is fed through it, for a valve on a drain all that cannot run out while it is closed, and for a drain each pipe on the
+way out:
 
 ```text
 $ make show ID=eq-sink-kitchen HOUSE=example
