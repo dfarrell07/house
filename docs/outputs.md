@@ -11,9 +11,9 @@ What the tools make of the spec of a house ([spec-format.md](spec-format.md)): d
 | `make dxf [LEVEL=lv-1]` | the same level as a CAD drawing (DXF) on stdout |
 | `make gltf [OUT=file.glb]` | a 3D model, in `build/` when `OUT` is left out |
 | `make ifc [OUT=file.ifc]` | a building model for architects' programs, likewise |
-| `.venv/bin/python -m tools.house frame --house <id>` | the posts, beams and braces as a [frame](#frame) to work out forces with |
+| `.venv/bin/python -m tools.house frame --house <id>` | the posts, beams and braces as a [frame](study-methods.md#frame) to work out forces with |
 | `.venv/bin/python -m tools.house study --house <id> --study <name>` | how states compare under assumed loads, in words: a [study](spec-studies.md) |
-| `.venv/bin/python -m tools.house wind --house <id> --speed "50 m/s" --terrain sea` | what a study makes of a [wind](#wind) on a house on posts |
+| `.venv/bin/python -m tools.house wind --house <id> --speed "50 m/s" --terrain sea` | what a study makes of a [wind](study-methods.md#wind) on a house on posts |
 
 They have this in common:
 
@@ -214,82 +214,3 @@ An IFC4 file (ISO 16739-1:2018), `build/<house>[_<state>].ifc`, for programs tha
   filter on `Status`. Hiding an old window leaves its hole; delete the void to close it.
 - Left out: coordinates, address and north of the site, notes, products, zones, and circuits, panels, pipes, valves, devices and
   equipment.
-
-## Frame
-
-The posts, beams and braces as straight members between nodes, for a program that works out forces, such as OpenSees or PyNite. It
-is a start for comparing ways to brace a house, each written as a future state. It is no result and proves nothing: it holds no
-strength or stiffness of the wood, no soil, no loads and no fastenings, because the spec does not. Whoever solves it has to assume or
-measure them, and should say which. What comes out is something to discuss with a structural engineer, not a reason to take a brace away.
-
-Units are metres, z up, and a plan point `[x, y]` is at `(x, -y)`, as in the building model. It is the house as it will stand; what
-goes is only named, in `demolish`. Every piece keeps its real axis and nodes of its own. Where a beam lies over a post the two axes do
-not meet, and a joint says how far they are apart.
-
-- `nodes`: the ends of each piece, where it meets another, and where a post comes out of the ground. No node belongs to two pieces, even
-  at one place: two beams that end over one post are each joined to the post, and not to each other. Two buildings may be drawn in frames
-  of their own, so each node names its `building`.
-- `members`: the stretches between nodes. Those with the same `of` and `line` are one unbroken piece; a row of joists has a `line` for
-  each. The `width` of a `section` lies along `across`, its `depth` square to that and to the length: of a beam that is its height, of
-  a post the side that `depth` gives in the spec. `pulls_only` is a rod or a cable, which gives way when pushed.
-- `joints`: only what the spec links, by `on` or `ties`. `node` on `of` meets `to_node` on `to`, and `offset` leads from the second to
-  the first, all 0 where the axes meet. `how` is `rests` for a part that lies over its support and only pushes on it; `beside` for one
-  that reaches below the top of it, such as a girder bolted to the side of a pile or a joist in a hanger, and falls without its
-  fastening; `tied` for a brace, which pushes and pulls; and null while a height is not known. `fastening` is null: nobody wrote it. A
-  `gap` is there when the two do not touch: how far `of` is above `to`, or below it when negative.
-- A beam meets what it is on where the two axes pass nearest, or, lying along it for more than about 0.75 m, once for each half metre,
-  at most 20 times. A post stands on every beam of a row that is under it. A brace meets a post, a brace or a beam in the same way as a
-  beam does, so that its end may stick out past the joint, and of a row every beam within 15 cm. It meets a slab with the end that is
-  nearer in height.
-- `supports`: where the frame ends, on a slab or a wall (`on`, and its `form`), in the ground (`pile`), or on something the spec does
-  not name (both null, and `how` too, as for a pile). `how`, `fastening` and `gap` are as for a joint. `above` is how far the node is
-  above the top of what it is on; `carried_by` says what that is on in its turn, and with anything in it, it is no fixed point. Of a
-  post also the height of the `ground` beside it, its `base`, and how much of it is `in_ground`. A pile whose `base` nobody knows begins
-  at the ground.
-- `load_paths`: each slab, wall and roof with what it is `on`, and the `form` of a slab or a roof. They are no members, so what a floor
-  or a wall does to hold the house together is not in the model; this only says where their weight comes down, as far as the spec does.
-- `missing`: the fields that nobody measured, by element. One with a `link` is an `on` or a `ties` that has no place in the model,
-  because one of the two has none; one with a `line` is a beam of a row that rests on nothing. `left_out` lists the elements that are
-  not in it for want of a place.
-- `doubts`: in words, what may not be held up: beams that rest on fewer than two places, a post that nothing carries, a brace tied at one
-  end only. A model with anything in `missing`, `left_out` or `doubts` is not complete.
-- `touches_without_a_link`: each post or beam right under a beam to which no `on` links it, not even through others, with all such beams.
-  Its top is within 5 cm of the underside, and it is under the beam by more than 1 cm on the plan. There is no joint there, so that it
-  carries nothing of the beam: most likely a link was forgotten.
-
-To solve it: give each material a stiffness, and each `joint` a stiff link from `to_node` to `node`, with a hinge or a spring at the end
-that stands for the fastening; where the `offset` is 0, tie the two nodes to each other. Hold the frame at the `supports`; for a pile
-also let the soil along it give. Then add the loads. Solve it for a range of what is not known, not once, and with a second program too.
-A [study](spec-studies.md) does all this, except that the soil along a pile does not give: it holds the pile as if cast in, at a depth that
-the study assumes.
-
-## Wind
-
-What a [study](spec-studies.md#wind) with a `wind` in it works out for a house on posts or piles, printed to check it by: for each of the
-four ways square to it the sideways force, the lift and the tipping of the whole house, then each outer wall, roof, raised floor, post and
-brace with its force, its coefficient and the table that this comes from. An estimate to discuss with a structural engineer, never proof
-that a support is safe.
-
-```text
-.venv/bin/python -m tools.house wind --house example --speed "45 m/s" "60 m/s" --terrain sea
-```
-
-- `--speed` is one 3 second gust 10 m above open flat ground, or the lowest and the highest; `--terrain` is what the wind comes over:
-  `sea`, `open` or `suburban`. `--state` is a future state. None of it is a compass bearing, a place or a height of the site.
-- Ways are named by where the wind blows to on the plan: 0 deg to the right, 90 deg down the page. They are square to the longest outer
-  wall, and heights count from the lowest `ground` beside a post. In a study both are those of its first state, here those of the house as
-  built, so that states differ by their wind alone. The tipping is about the middle of the outer walls, above 0 when it lifts the side
-  that the wind comes from.
-- Along a diagonal a study takes 0.75 of what the two ways beside it have sideways, and the lift of the one that lifts more. That is not
-  printed.
-- A range goes over the speeds and the coefficients, with those that a study takes together (`wind_sideways` and `wind_lift`) taken
-  together here too. A wall along the wind gets no force and no line.
-- A raised floor is open below where beams carry it to posts with the `ground` beside them and no room of a lower level is under it. One
-  on walls or on another floor is inside. Clear of the ground by less than a third of the height of the house, its numbers shrink in
-  proportion, down to 0 on the ground.
-- `INCOMPLETE` names what has no figures, or too few, and why: a roof steeper than 30 deg or without its `eaves`, one that reaches more
-  than 1 m past the rooms under it, as over a porch, or covers a part of a room only, a gable end above the `height` of a wall that has no
-  `up_to`, a side or two without a wall, by the walls that face each other and by how wide the rooms of the level are, a house without a roof, a floor with a room under a part of it, a post without
-  a `ground`. An open deck is no lack: its posts and braces count, its boards do not.
-
-Where each number comes from, what it simplifies and what it does not cover: [study-methods.md](study-methods.md#wind).

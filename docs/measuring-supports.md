@@ -10,7 +10,7 @@ loose wire. Tell someone before you go under. Long cracks along the grain are co
 ## What matters most
 
 On an invented house on 12 pilings, each unknown was moved between a low and a high guess, one at a time, and the
-[frame](outputs.md#frame) of it solved again in OpenSees, with no braces and with three ways of bracing it. This is how far the sway in
+[frame](study-methods.md#frame) of it solved again in OpenSees, with no braces and with three ways of bracing it. This is how far the sway in
 the wind, and the bending of the pilings, moved:
 
 | Unknown, and the guesses | Sway | Bending |
@@ -44,7 +44,7 @@ washed-out ground.
    (`beams`, `on`)
 5. **Joists.** Their thickness and height, how far from the middle of one to the next, how many, which way they run. (`spacing`, `count`)
    Once written, `make show` says how many of the row rest on fewer than two places, and so do the `doubts` of the
-   [frame](outputs.md#frame): there a wrong count or a beam that nobody wrote down shows.
+   [frame](study-methods.md#frame): there a wrong count or a beam that nobody wrote down shows.
 6. **Braces.** For each, which pilings it joins, how far the middle of each end is from the piling beside it and how high, its
    thickness and width, and whether it is a board, a rod or a cable. (`path`, `heights`, `width`, `depth`, `ties`, `pulls_only`)
 7. **Porch and deck posts.** The same as for pilings, and what they stand on: a footing, a slab or the ground.
