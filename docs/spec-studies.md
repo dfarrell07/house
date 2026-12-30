@@ -210,8 +210,9 @@ It then says for each state between which numbers each figure lies, and at `best
   the piles and posts and the pull where a part only rests: 0.7 means that between its `low` and its `high` the figure changes by 70% of
   what it is at `best`, in the state where that is most. What changes none of them by 1% is left out. The loads, the wind and the water
   are not in it, nor a figure that is 0 at `best` in one of the states, nor what two ranges do only together. It knows the ranges of the
-  study only: how thick the piles are and where the braces go counts as measured, and [this
-  table](measuring-supports.md#what-matters-most) says how much that matters.
+  study only: how thick the piles are and where the braces go counts as exact, for a study does not read the `tol` of
+  a [measurement](spec-format.md#evidence-and-measurements) yet, and [this table](measuring-supports.md#what-matters-most) says how much
+  that matters.
 - `no_figures_because` says why a state has none: all that is `missing` or in `doubts` in its [frame](outputs.md#frame) first, but for the
   `base` of a pile. A state that a small push, a twist or a load down would move far at the `best` numbers has none either, whatever its
   loads: nothing holds it. It names the part that goes farthest, and a floor that would hold it if it were in `stiff_floors`. One that
