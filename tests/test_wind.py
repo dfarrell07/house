@@ -129,8 +129,8 @@ class Pressure(unittest.TestCase):
         q, pitch = 838.80, math.degrees(math.atan(3 / 16))
         for found, there in zip(wind.between(wind.WALLS, 10.973 / 19.507), (622.11, -321.54), strict=True):
             self.assertAlmostEqual(found * q, there, delta=0.05)
-        up_low, up_high, down_low, down_high, *_ = wind.between(wind.GABLE, pitch)
-        for found, there in ((up_low, -361.86), (up_high, 94.28), (down_low, -691.84), (down_high, 73.48)):
+        slopes = [*wind.between(wind.GABLE[wind.UP], pitch), *wind.between(wind.GABLE[wind.DOWN], pitch)]
+        for found, there in zip(slopes, (-361.86, 94.28, -691.84, 73.48), strict=True):
             self.assertAlmostEqual(found * q, there, delta=0.05)
 
     def test_a_wind_along_a_diagonal_of_published_examples(self):

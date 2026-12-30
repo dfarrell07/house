@@ -438,7 +438,7 @@ def _listed(doc, given, used):
             **{key: row[key] for key in study_file.OWN.values() if key in row},
             **({} if label in used else {"used": False})})
     out["assumptions"] += [{"of": label, "unit": "from its least to its most", **given[label], "source": f'docs/study-methods.md "{page}"'}
-                           for label, page in ((wind.RANGES[0], "Wind"), (wind.RANGES[1], "Wind"), (flood.RANGE, "Water around the piles"))
+                           for label, page in ((wind.SIDEWAYS, "Wind"), (wind.LIFT, "Wind"), (flood.RANGE, "Water around the piles"))
                            if label in used]
     return {**out, "stiff_floors": [{"on": row["on"], "source": row["source"]} for row in doc.get("stiff_floors", [])]}
 
@@ -455,7 +455,7 @@ def _on_a_par(held):
 def _wide(doc, given, used):
     """The ranges that the runs go through: label -> what it is, a name of `study_file.ASSUMED`, a kind of load, or, of our own, the label.
     A lift by the wind counts as a load up."""
-    kinds = {label: row.get("kind") or row["name"] for label, row in study_file.labels(doc)} | {wind.RANGES[1]: "up"}
+    kinds = {label: row.get("kind") or row["name"] for label, row in study_file.labels(doc)} | {wind.LIFT: "up"}
     return {label: kinds.get(label, label) for label, ends in given.items() if label in used and ends["low"] != ends["high"]}
 
 
