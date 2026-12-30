@@ -32,7 +32,7 @@ not meet, and a joint says how far they are apart.
 - A beam meets what it is on where the two axes pass nearest, or, lying along it for more than about 0.75 m, once for each half metre,
   at most 20 times. A post stands on every beam of a row that is under it. A brace meets a post, a brace or a beam in the same way as a
   beam does, so that its end may stick out past the joint, and of a row every beam within 15 cm. It meets a slab with the end that is
-  nearer in height.
+  nearer in height, and that slab is where the frame ends: one that beams of the frame carry gives no figures, so tie a knee to the beam.
 - `supports`: where the frame ends, on a slab or a wall (`on`, and its `form`), in the ground (`pile`), or on something the spec does
   not name (both null, and `how` too, as for a pile). `how`, `fastening` and `gap` are as for a joint. `above` is how far the node is
   above the top of what it is on; `carried_by` says what that is on in its turn, and with anything in it, it is no fixed point. Of a

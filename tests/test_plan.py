@@ -318,7 +318,7 @@ class Status(HouseCase):
         self.state("op-old", put("wall-low", level=("lv-1", "lv-2")), put("rm-den", level=("lv-1", "lv-2")), put("fur-chest", room=("rm-kitchen", "rm-up")),
                    put("st-up", to=("lv-2", "lv-3")))
         moved = {"wall-low": "wall", "op-low": "opening window", "rm-den": "room", "fur-chest": "furnishing other"}
-        for level, mark, stairs, legend in (("lv-1", "demolish", "stairs up new", "to be demolished"), ("lv-2", "new", "stairs down demolish", "new or changed"),
+        for level, mark, stairs, legend in (("lv-1", "demolish", "stairs up new", "to be removed"), ("lv-2", "new", "stairs down demolish", "new or changed"),
                                             ("lv-3", None, "stairs down new", "new or changed")):
             with self.subTest(level):
                 root, by_id = self.drawn(level=level)
@@ -415,6 +415,6 @@ class Status(HouseCase):
         self.add("levels", "id: lv-2, building: bld-main, elevation: 2.8 m")
         self.add("walls", "id: wall-up, level: lv-2, thickness: 100 mm, height: 2.4 m, path: [[0 m, 0 m], [4 m, 0 m]]")
         door = ("openings", "id: op-side-door, wall: wall-s-01, form: door, offset: 0.1 m, width: 0.8 m, head: 2 m")
-        for ops, wanted in ((["wall-up"], []), (["wall-up", door], ["new or changed"]), (["wall-up", door, "fur-lamp"], ["new or changed", "to be demolished"])):
+        for ops, wanted in ((["wall-up"], []), (["wall-up", door], ["new or changed"]), (["wall-up", door, "fur-lamp"], ["new or changed", "to be removed"])):
             self.state(*ops)
             self.assertEqual(legend(), wanted)  # never the other level's
