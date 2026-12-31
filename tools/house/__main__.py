@@ -266,7 +266,8 @@ def run_sheet(args):
             raise ValueError(f"{out} is there already, maybe filled in: move it or give --out")
         out.parent.mkdir(parents=True, exist_ok=True)
         counts = {kind: getattr(args, kind) for kind in sheet.PREFIX.values()}
-        out.write_text(sheet.blank(house, counts, args.unit, args.level), encoding="utf-8-sig")
+        blank = sheet.blank(house, counts, args.unit, args.level, _kinds(ROOT), _sealed_fields(policy.load(ROOT / "policy.toml")))
+        out.write_text(blank, encoding="utf-8-sig")
         print(f"wrote {out}: AirDrop it to the phone and open it in Numbers (docs/measuring-sheet.md)")
         return 0
     pol = policy.load(ROOT / "policy.toml")

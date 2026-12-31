@@ -120,6 +120,37 @@ class NewHouse(HouseCase):
         self.assertIn('value: 250 mm', text)
         self.assertIn('notes: "soft at the foot"', text)
 
+    def test_an_old_sheet_read_again_on_a_later_day_writes_nothing(self):
+        filled = fill(self.blank, measured())
+        self.convert(filled)
+        before = self.files()
+        self.assertIn("nothing written", self.convert(filled, None)[0])
+        self.assertEqual(self.files(), before)
+
+    def test_another_post_on_a_brace_of_the_house_is_refused(self):
+        self.convert(fill(self.blank, measured()))
+        again = sheet.blank(self.house, {})
+        with self.assertRaisesRegex(sheet.SheetError, "brace-01 is tied to"):
+            self.convert(fill(again, {("brace-01", "end2.post"): "post-03"}))
+
+    def test_a_note_that_is_part_of_an_old_one_is_kept(self):
+        self.convert(fill(self.blank, measured() | {("post-01", "notes"): "no rust seen"}))
+        self.convert(fill(sheet.blank(self.house, {}), {("post-01", "notes"): "rust"}))
+        self.assertIn('notes: "no rust seen; rust"', "".join(self.files().values()))
+
+    def test_new_elements_are_named_and_a_tolerance_keeps_its_unit(self):
+        self.assertIn("new: post-01", self.convert(fill(self.blank, measured())))
+        row = next(r for r in csv.reader(io.StringIO(self.blank)) if r[:2] == ["post-01", "width"])
+        self.assertEqual(row[4], "3 mm")
+
+    def test_a_retired_id_is_not_offered_and_a_moved_column_is_refused(self):
+        (self.house / "retired.yml").write_text("schema_version: 1\nretired:\n  - {id: post-01}\n")
+        offered = sheet.blank(self.house, {"posts": 1}, kinds=KINDS)
+        self.assertNotIn("post-01", offered)
+        moved = "\n".join(line.replace(",value,", ",,value,") for line in self.blank.splitlines())
+        with self.assertRaisesRegex(sheet.SheetError, "first row"):
+            self.convert(moved)
+
     def test_semicolons_and_decimal_commas(self):
         values = measured()
         values["post-01", "width"] = "250,5"

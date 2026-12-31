@@ -102,15 +102,16 @@ def _ends(item, found):
     return [posts[swap][0], posts[not swap][0]]
 
 
-def blank(house, counts, unit="mm", level=None):
+def blank(house, counts, unit="mm", level=None, kinds=None, sealed=()):
     """The sheet as CSV text: the posts, beams and braces of the house by their ids, and `counts[kind]` new ones."""
     found = _spec(house)
     level = _level(found, level)
     rows = {kind: {i: item for i, (_, k, _, item) in found.items() if k == kind and item.get("level") == level} for kind in PREFIX.values()}
+    used = set(found) | (spec.retired(house, kinds, sealed, []) if kinds else set())
     for prefix, kind in PREFIX.items():
         n = 1
         for _ in range(counts.get(kind, 0)):
-            while f"{prefix}-{n:02d}" in found:
+            while f"{prefix}-{n:02d}" in used:
                 n += 1
             rows[kind][f"{prefix}-{n:02d}"] = None
             n += 1
@@ -124,7 +125,8 @@ def blank(house, counts, unit="mm", level=None):
     zero = next((f"{i} is at x {p['at'][0]}, y {p['at'][1]}" for i, p in rows["posts"].items() if p and "at" in p), None)
     w.writerow([f"# Zero for x and y: {'as in the house: ' + zero if zero else 'the middle of your first post'}. "
                 "Also measure both diagonals and opposite sides, and note them."])
-    tol = {t: t if unit == "mm" or not t else {SIZE_TOL: "1/8", PLACE_TOL: "1"}[t] for t in ("", SIZE_TOL, PLACE_TOL)}
+    size, place = (f"{SIZE_TOL} mm", f"{PLACE_TOL} mm") if unit == "mm" else ("1/8 in", "1 in")
+    tol = {"": "", SIZE_TOL: size, PLACE_TOL: place}
 
     def row(i, field):
         method, t, how = FIELDS[field]
@@ -156,6 +158,8 @@ def read(text):
         raise SheetError("no row `id,field,value,...`: export the sheet from Numbers as CSV and keep its first row")
     sep = text.splitlines()[head][2]
     rows, out, seen = list(csv.reader(io.StringIO(text), delimiter=sep)), {}, set()
+    if [c.strip().lower() for c in next(csv.reader([text.splitlines()[head]], delimiter=sep))[:6]] != HEADER[:6]:
+        raise SheetError(f"the first row is not {','.join(HEADER[:6])}: add or move no column")
     for n, cells in enumerate(rows, 1):
         if n <= head + 1 or not cells or cells[0].strip().startswith("#"):
             continue
@@ -196,7 +200,7 @@ def _mm(si):
 def convert(house, text, kinds, sealed, date=None, level=None, private=()):
     """Apply a filled sheet to the house and return what was done, one line each. Nothing is written unless all of it is good.
     `private` are patterns that no note may match."""
-    house, date = Path(house), date or datetime.date.today().isoformat()
+    house, dated, date = Path(house), bool(date), date or datetime.date.today().isoformat()
     try:
         datetime.date.fromisoformat(date)
     except ValueError:
@@ -232,7 +236,7 @@ def convert(house, text, kinds, sealed, date=None, level=None, private=()):
                 raise SheetError(f"{where}: this looks like an address, a place, a code or a secret: reword it (docs/foundation.md)")
             if field == "material":
                 change[field] = json.dumps(value)
-            elif value not in item.get("notes", ""):
+            elif f"; {value}; " not in f"; {item.get('notes', '')}; ":
                 change["notes"] = json.dumps("; ".join(filter(None, [item.get("notes"), value])))
         elif field in ("form", "shape"):
             if value not in (words := ("post", "pile") if field == "form" else ("rect", "round")):
@@ -252,6 +256,8 @@ def convert(house, text, kinds, sealed, date=None, level=None, private=()):
                 raise SheetError(f"{where}: type the id, such as post-01{' (several with spaces between)' if field == 'on' else ''}")
             if field == "on":
                 change[field] = f"[{', '.join(ids)}]"
+            elif i in found and ids[0] not in item.get("ties", []):
+                raise SheetError(f"{where}: {i} is tied to {', '.join(item.get('ties', [])) or 'no post'}: change the brace by hand")
             elif i not in found:
                 change["ties"] = f"[{', '.join(cells[i, f][1] for f in ('end1.post', 'end2.post') if (i, f) in cells)}]"
         elif field.endswith(".from"):
@@ -339,7 +345,11 @@ def convert(house, text, kinds, sealed, date=None, level=None, private=()):
     used = set(found) | spec.retired(house, kinds, sealed, []) if readings else set()
     n = 0
     for i, field, value, tol, method in readings:
-        if any(m["of"] == f"{i}.{field}" and str(m["on"]) == date and _same(m["value"], value) for m in old):
+        of = sorted((m for m in old if m["of"] == f"{i}.{field}"), key=lambda m: str(m["on"]))
+        # a day that was typed records a confirming reading; without one, the latest reading again is the same sheet read twice
+        seen = [m for m in of if str(m["on"]) == date] if dated else [
+            m for m in of[-1:] if _same(m.get("tol", tol), tol) and m.get("method", "") == method]
+        if any(_same(m["value"], value) for m in seen):
             continue
         n += 1
         while (ms := f"ms-{date.replace('-', '')}-{n}") in used:
@@ -382,7 +392,8 @@ def convert(house, text, kinds, sealed, date=None, level=None, private=()):
             raise SheetError("nothing written; fix these rows and run again:\n" + "\n".join(rows))
         for rel in written:
             shutil.copyfile(stage / rel, house / rel)
-    return [*(f"replaced: {r}" for r in replaced), *(f"wrote {rel}" for rel in written)]
+    made = [f"new: {item['id']}" for kind in PREFIX.values() for item in fresh.get(kind, [])]
+    return [*made, *(f"replaced: {r}" for r in replaced), *(f"wrote {rel}" for rel in written)]
 
 
 def _joined(edits):
