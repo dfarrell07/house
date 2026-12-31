@@ -8,6 +8,7 @@ import json
 import math
 import re
 import sys
+from statistics import median
 from pathlib import Path
 
 USE = "An estimate from a parametric vortex on best-track positions, not a site wind study or building-code design wind."
@@ -16,6 +17,8 @@ NM_KM = 1.852  # km per nautical mile
 R_EARTH = 6371.0  # km
 OMEGA = 7.2921e-5  # rad/s, Earth rotation rate
 STEP_MIN = 15  # track sampling interval in minutes
+MOTION_SPAN = dt.timedelta(hours=3)  # shortest time storm motion is taken over
+TROPICAL = {"HU", "TS", "TD", "SS", "SD"}  # HURDAT2 stages the warm-core vortex stands for
 SEARCH_KM = 600.0  # ignore track segments further from the point than this
 RMW_BOUNDS = (12.0, 180.0)  # km
 HOLLAND_B_BOUNDS = (0.9, 2.2)
@@ -113,7 +116,7 @@ def sector(deg):
 
 
 def rmw_km(vmax_ms, lat, observed_rmw_km=None):
-    """Radius of maximum wind (km): observed HURDAT2 RMW when recorded, else Willoughby & Rahn (2004, eq. 7a)."""
+    """Radius of maximum wind (km): observed HURDAT2 RMW when recorded, else Willoughby, Darling & Rahn (2006, eq. 7a)."""
     r = observed_rmw_km if observed_rmw_km else 46.4 * math.exp(-0.0155 * vmax_ms + 0.0169 * abs(lat))
     return max(RMW_BOUNDS[0], min(RMW_BOUNDS[1], r))
 
@@ -191,7 +194,6 @@ def _sample_storm(storm, site_lat, site_lon, step_min=STEP_MIN):
     step = dt.timedelta(minutes=step_min)
     t_start, t_end = fixes[0][0], fixes[-1][0]
     k, n_segs = 0, len(fixes) - 1
-    seg_cache = {}
     t = t_start
     while t <= t_end:
         while k < n_segs - 1 and fixes[k + 1][0] < t:
@@ -201,12 +203,9 @@ def _sample_storm(storm, site_lat, site_lon, step_min=STEP_MIN):
         if (distance_bearing(lat0, lon0, site_lat, site_lon)[0] <= SEARCH_KM + 250.0
                 or distance_bearing(lat1, lon1, site_lat, site_lon)[0] <= SEARCH_KM + 250.0):
             dt_s = (t1 - t0).total_seconds()
-            if dt_s > 0:
-                if k not in seg_cache:
-                    seg_km, seg_brg = distance_bearing(lat0, lon0, lat1, lon1)
-                    vt = seg_km * 1000.0 / dt_s
-                    seg_cache[k] = (vt * math.sin(math.radians(seg_brg)), vt * math.cos(math.radians(seg_brg)))
-                vt_e, vt_n = seg_cache[k]
+            status = fixes[k + 1][1] if t >= t1 else fixes[k][1]
+            if dt_s > 0 and status in TROPICAL:
+                vt_e, vt_n = _motion(fixes, k)
                 f = (t - t0).total_seconds() / dt_s
                 lat = lat0 + f * (lat1 - lat0)
                 lon = _interp_lon(lon0, lon1, f)
@@ -219,6 +218,20 @@ def _sample_storm(storm, site_lat, site_lon, step_min=STEP_MIN):
         t += step
 
 
+def _motion(fixes, k):
+    """Storm motion `(east, north)` in m/s over segment `k`, widened to at least `MOTION_SPAN`: a fix a few minutes from another
+    turns the 0.1 deg rounding of positions into a large false speed."""
+    i, j = k, k + 1
+    while fixes[j][0] - fixes[i][0] < MOTION_SPAN and (i > 0 or j < len(fixes) - 1):
+        if i > 0:
+            i -= 1
+        else:
+            j += 1
+    km, bearing = distance_bearing(fixes[i][2], fixes[i][3], fixes[j][2], fixes[j][3])
+    speed = km * 1000.0 / (fixes[j][0] - fixes[i][0]).total_seconds()
+    return speed * math.sin(math.radians(bearing)), speed * math.cos(math.radians(bearing))
+
+
 def analyze_storm(storm, site_lat, site_lon, min_speed_ms, step_min=STEP_MIN):
     """Analyze one storm passage at `(site_lat, site_lon)`. Return None if speed never reaches `min_speed_ms`."""
     samples = list(_sample_storm(storm, site_lat, site_lon, step_min))
@@ -226,16 +239,23 @@ def analyze_storm(storm, site_lat, site_lon, min_speed_ms, step_min=STEP_MIN):
     if not hits:
         return None
     step_h = step_min / 60.0
-    first, last = hits[0], hits[-1]
-    peak = max(samples, key=lambda s: s[6])
+    peak_at = max(range(len(samples)), key=lambda idx: samples[idx][6])
+    peak = samples[peak_at]
+    # The visit is the unbroken run of samples around the peak: turning is not carried across time out of range or not tropical.
+    step = dt.timedelta(minutes=step_min)
+    lo = hi = peak_at
+    while lo > 0 and samples[lo][0] - samples[lo - 1][0] == step:
+        lo -= 1
+    while hi < len(samples) - 1 and samples[hi + 1][0] - samples[hi][0] == step:
+        hi += 1
+    visit = [idx for idx in hits if lo <= idx <= hi]
+    first, last = visit[0], visit[-1]
     ca = min(samples, key=lambda s: s[1])
     _, brg_c_to_s = distance_bearing(ca[2], ca[3], site_lat, site_lon)
-    _, brg_s_to_c = distance_bearing(site_lat, site_lon, ca[2], ca[3])
     heading = math.degrees(math.atan2(ca[4], ca[5])) % 360.0 if math.hypot(ca[4], ca[5]) > 1e-6 else 0.0
     track_side = "right" if angle_diff(brg_c_to_s, heading) >= 0.0 else "left"
-    pass_side = "west" if math.sin(math.radians(brg_s_to_c)) < 0.0 else "east"
 
-    # Integrate rotation across every consecutive step from first to last damaging wind (including any eye lull)
+    # Integrate rotation across every step from first to last damaging wind of the visit (including any eye lull)
     net_turn = sum(angle_diff(samples[idx + 1][7], samples[idx][7]) for idx in range(first, last))
     turn_kind = "veering" if net_turn > TURN_EPS_DEG else "backing" if net_turn < -TURN_EPS_DEG else "steady"
     span_h = (samples[last][0] - samples[first][0]).total_seconds() / 3600.0 + step_h
@@ -248,7 +268,6 @@ def analyze_storm(storm, site_lat, site_lon, min_speed_ms, step_min=STEP_MIN):
         "year": storm["year"],
         "closest_km": round(ca[1], 1),
         "track_side": track_side,
-        "pass_side": pass_side,
         "peak_speed_ms": round(peak[6], 2),
         "peak_dir_deg": round(peak[7], 1),
         "peak_sector": sector(peak[7]),
@@ -263,14 +282,6 @@ def analyze_storm(storm, site_lat, site_lon, min_speed_ms, step_min=STEP_MIN):
     }
 
 
-def _median(values):
-    if not values:
-        return None
-    s = sorted(values)
-    mid = len(s) // 2
-    return s[mid] if len(s) % 2 else (s[mid - 1] + s[mid]) / 2.0
-
-
 def _group_turning(passages):
     if not passages:
         return {"storms": 0}
@@ -282,11 +293,11 @@ def _group_turning(passages):
         "veering": sum(p["turn_kind"] == "veering" for p in passages),
         "backing": sum(p["turn_kind"] == "backing" for p in passages),
         "steady": sum(p["turn_kind"] == "steady" for p in passages),
-        "median_turn_deg": round(_median(turns), 1),
+        "median_turn_deg": round(median(turns), 1),
         "min_turn_deg": round(min(turns), 1),
         "max_turn_deg": round(max(turns), 1),
-        "median_damaging_hours": round(_median(durs), 2),
-        "median_span_hours": round(_median(spans), 2),
+        "median_damaging_hours": round(median(durs), 2),
+        "median_span_hours": round(median(spans), 2),
     }
 
 
@@ -310,13 +321,12 @@ def analyze(storms, site_lat, site_lon, min_speed_ms, step_min=STEP_MIN):
         "storms_read": len(storms),
         "storms_damaging": len(passages),
         "total_damaging_hours": round(total_h, 2),
-        "median_damaging_hours": round(_median([p["damaging_hours"] for p in passages]), 2) if passages else 0.0,
+        "median_damaging_hours": round(median([p["damaging_hours"] for p in passages]), 2) if passages else 0.0,
         "mean_damaging_hours": round(total_h / len(passages), 2) if passages else 0.0,
         "sector_hours": sec_h,
         "sector_share": {s: round(sec_h[s] / total_h, 4) if total_h else 0.0 for s in SECTORS},
         "peak_counts": peak_n,
         "peak_share": {s: round(peak_n[s] / len(passages), 4) if passages else 0.0 for s in SECTORS},
-        "by_pass_side": {side: _group_turning([p for p in passages if p["pass_side"] == side]) for side in ("west", "east")},
         "by_track_side": {side: _group_turning([p for p in passages if p["track_side"] == side]) for side in ("right", "left")},
         "passages": passages,
     }
@@ -344,8 +354,6 @@ def render(result):
         )
     lines += ["", "Turning during damaging winds (+ veering/CW, - backing/CCW):"]
     groups = (
-        ("storm passes west", result["by_pass_side"]["west"]),
-        ("storm passes east", result["by_pass_side"]["east"]),
         ("point right of track", result["by_track_side"]["right"]),
         ("point left of track", result["by_track_side"]["left"]),
     )

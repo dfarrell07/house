@@ -107,22 +107,51 @@ class SyntheticTracks(unittest.TestCase):
         by_name = {p["name"]: p for p in res["passages"]}
         west, east = by_name["WESTPASS"], by_name["EASTPASS"]
 
-        self.assertEqual(west["pass_side"], "west")
         self.assertEqual(west["track_side"], "right")
         self.assertEqual(west["turn_kind"], "veering")
         self.assertGreater(west["net_turn_deg"], 60.0)
         self.assertGreaterEqual(west["span_hours"], west["damaging_hours"])
 
-        self.assertEqual(east["pass_side"], "east")
         self.assertEqual(east["track_side"], "left")
         self.assertEqual(east["turn_kind"], "backing")
         self.assertLess(east["net_turn_deg"], -60.0)
         self.assertGreater(west["peak_speed_ms"], east["peak_speed_ms"])
 
-        self.assertEqual(res["by_pass_side"]["west"]["veering"], 1)
-        self.assertEqual(res["by_pass_side"]["east"]["backing"], 1)
+        self.assertEqual(res["by_track_side"]["right"]["veering"], 1)
+        self.assertEqual(res["by_track_side"]["left"]["backing"], 1)
         self.assertAlmostEqual(sum(res["sector_share"].values()), 1.0, places=3)
         self.assertAlmostEqual(sum(res["peak_share"].values()), 1.0, places=3)
+
+    def test_short_off_hour_segment_does_not_set_storm_motion(self):
+        def rows(extra):
+            out = [("20200901", f"{h:02d}00", "HU", 17.0 + h / 6.0, -50.5, 100, 970, 30) for h in (0, 6, 12, 18)]
+            if extra:
+                out[2] = ("20200901", "1200", "HU", 19.0, -50.4, 100, 970, 30)
+                out.insert(2, ("20200901", "1150", "HU", 18.97, -50.5, 100, 970, 30))
+            return out
+
+        storm = self._parse([("AL042020", "OFFHOUR", rows(True))])[0]
+        fastest_east = max(abs(sample[4]) for sample in storms._sample_storm(storm, 20.0, -50.0, 15))
+        self.assertLess(fastest_east, 3.0)
+
+    def test_non_tropical_fixes_are_not_counted(self):
+        storm_id, name, rows = _north_track("AL052020", "POSTTROP", -50.5)
+        rows = [(r[0], r[1], "EX", *r[3:]) for r in rows]
+        res = storms.analyze(self._parse([(storm_id, name, rows)]), 20.0, -50.0, storms.parse_speed("50 kt"))
+        self.assertEqual(res["storms_damaging"], 0)
+
+    def test_turning_is_not_summed_across_a_time_out_of_range(self):
+        def leg(day, lats):
+            return [(day, f"{6 * i:02d}00", "HU", lat, -50.5, 100, 970, 30) for i, lat in enumerate(lats)]
+
+        away = [("20200902", "0000", "HU", 20.0, -30.0, 100, 970, 30)]
+        once = leg("20200901", (18.0, 20.0, 22.0))
+        twice = once + away + leg("20200903", (18.0, 20.0, 22.0))
+        one, two = (
+            storms.analyze(self._parse([("AL062020", "LOOPER", r)]), 20.0, -50.0, storms.parse_speed("50 kt"))["passages"][0]
+            for r in (once, twice)
+        )
+        self.assertAlmostEqual(two["net_turn_deg"], one["net_turn_deg"], delta=15.0)
 
     def test_direct_eye_crossing_has_lull_and_flips_direction(self):
         # Storm passes ~3 km west of site: eye dips below 50 kt between front and rear eyewalls
@@ -175,7 +204,7 @@ class SyntheticTracks(unittest.TestCase):
                 rc = storms.main([str(p), "--lat", "20.0", "--lon", "-50.0", "--min-speed", "50 kt"])
             self.assertEqual(rc, 0, err.getvalue())
             self.assertIn("Direction (from)", out.getvalue())
-            self.assertIn("storm passes west", out.getvalue())
+            self.assertIn("point right of track", out.getvalue())
 
             out = io.StringIO()
             with redirect_stdout(out):

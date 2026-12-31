@@ -208,13 +208,17 @@ To see from historical storm tracks which directions damaging hurricane winds bl
 
 The parametric vortex (sampled every 15 minutes along linearly interpolated tracks within 600 km of the point):
 
-- **Radius of maximum wind**: the HURDAT2 `RMW` column when present (2021 onward), otherwise Willoughby & Rahn (2004, *Mon. Wea. Rev.*
-  132, 3033–3048, eq. 7a), `46.4 exp(-0.0155 Vmax + 0.0169 |lat|)` km, clamped to 12–180 km.
+- **Radius of maximum wind**: the HURDAT2 `RMW` column when present (2021 onward), otherwise Willoughby, Darling & Rahn (2006, *Mon. Wea. Rev.*
+  134, 1102–1120, eq. 7a), `46.4 exp(-0.0155 Vmax + 0.0169 |lat|)` km, clamped to 12–180 km.
 - **Radial wind profile**: Holland (1980, *Mon. Wea. Rev.* 108, 1212–1218) gradient-wind profile normalized to the symmetric peak wind
   `Vmax - 0.55 Vt` at the radius of maximum wind, with Coriolis included and shape parameter `B = 1.881 - 0.00557 RMW - 0.01295 |lat|`
   clamped to 0.9–2.2 (Vickery & Wadhera 2008, *J. Appl. Meteor. Climatol.* 47, 2497–2517, eq. 23).
 - **Inflow angle**: cross-isobar turning inward toward the center, ramping linearly from 0 deg at the center to 22.6 deg at `RMW`
-  (Zhang & Uhlhorn 2012, *Mon. Wea. Rev.* 140, 3587–3605) and 25 deg from `2 RMW` outward (Schwerdt et al. 1979, NOAA Tech. Rep. NWS 23).
+  (Zhang & Uhlhorn 2012, *Mon. Wea. Rev.* 140, 3587–3605) and 25 deg from `2 RMW` outward (Schwerdt et al. 1979, NOAA Tech. Rep. NWS 23). The ramp
+  inside `RMW` is this tool's own choice. The angle was chosen after comparing with weather station records, so those records are not
+  an independent check of it, and no accuracy figure is given.
+- **Which fixes count**: tropical and subtropical stages (`HU`, `TS`, `TD`, `SS`, `SD`); extratropical, low and wave fixes are
+  skipped. Storm motion is taken over at least 3 hours, and turning over the one unbroken visit that holds the peak wind.
 - **Forward-motion asymmetry**: `0.55` of the storm translation vector rotated 20 deg counterclockwise in the Northern Hemisphere
   (clockwise in the Southern; Lin & Chavas 2012, *J. Geophys. Res.* 117, D09116), tapered radially by `2 RMW r / (RMW^2 + r^2)`
   (Jelesnianski 1966, *Mon. Wea. Rev.* 94, 379–394, normalized to 1 at `RMW`).
@@ -222,7 +226,7 @@ The parametric vortex (sampled every 15 minutes along linearly interpolated trac
 What it simplifies and leaves out:
 
 - Open-water wind only: land friction slows winds and turns them roughly 5–15 deg further inward near and behind a shoreline.
-- Symmetric vortex with a single radius of maximum wind: outer rainbands, concentric eyewalls, dry-air intrusion, and extratropical
-  transition (which often shifts peak winds to the left or rear quadrant) are not represented.
+- Symmetric vortex with a single radius of maximum wind: outer rainbands, concentric eyewalls, dry-air intrusion, and winds after
+  extratropical transition are not represented.
 - Early HURDAT2 tracks (especially before aircraft reconnaissance in the mid-20th century and satellites from the 1960s) have coarser
   positions and intensities; `--since` lets you compare modern decades against the full archive.
