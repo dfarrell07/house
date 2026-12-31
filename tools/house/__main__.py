@@ -25,6 +25,7 @@ from . import (
     query,
     spec,
     states,
+    storms,
     study_file,
     study_text,
     unmeasured,
@@ -304,6 +305,7 @@ def main(argv=None):
                    help="a 3 s gust 10 m above open flat ground, such as '50 m/s' or '130 mph': one, or from the lowest to the "
                         "highest; not the 1-minute mean of a forecast")
     c.add_argument("--terrain", required=True, choices=wind.TERRAIN, help="what the wind comes over to the house")
+    storms.add_parser(sub, storms.run)
     inventory.add_parser(sub)
     command("words", "the untracked private-word list: create it, or screen files and history", run=run_words).add_argument(
         "action", choices=("init", "check"))
