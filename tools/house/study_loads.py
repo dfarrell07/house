@@ -199,9 +199,11 @@ class State:
         on, parts = {p["element"]: p["on"] for p in self.frame["load_paths"]}, {m["of"] for m in self.frame["members"]}
         carried = [eid for eid in on if not parts.isdisjoint(reach(on, eid))]
         loose = _on_nothing(on, sorted({*parts, *carried}), elements) if (self.weighs or blows) and not self.why else {}
+        above = [eid for eid in on if eid not in {*carried, *loose} and not loose.keys().isdisjoint(reach(on, eid))]  # on a loose one
         if self.weighs and not self.why:
             self._weigh(elements, given, on, carried)
             self.look += [f"the weight of {eid} is not counted: {why}" for eid, why in loose.items()]
+            self.look += [f"the weight of {eid} is not counted: what it is on comes down on nothing in the frame" for eid in above]
         if bed is not None and not self.why:
             self._wade(elements, doc, given, {m["of"] for m in self.frame["members"] if m["kind"] == "beam"}.union(carried))
         covers = {eid: supports.covers(eid, elements) for eid in sorted(lying | self.solids.keys())}
@@ -264,6 +266,8 @@ class State:
         """Find what the wind does to the outside of this state from each way, where that comes down on the model as shares of 1, and in
         `lacks` what is outside and not counted in full."""
         here, lacks = wind.parts(elements)[blows.building]
+        on = {p["element"]: p["on"] for p in self.frame["load_paths"]}
+        aground = {p["element"] for p in self.frame["load_paths"] if p["form"] in ("ground", "footing")}
         self.high = wind.height(here, blows.ground)
         self.blown = {way: wind.blow(here, blows.ground, blows.square, way) for way in blows.ways}
         self.lacks = {part["element"]: loose[part["element"]] for part in here if part["element"] in loose}
@@ -281,6 +285,9 @@ class State:
                     self.down[n] = dict.fromkeys(own, 1 / math.dist(*part["ends"])), {}
             elif eid in linked:
                 self._lay(n, eid, [[(x, -y) for x, y in part["plan"]]], (part["at"][2],) * 2, model)
+            elif any(e not in aground and not on.get(e) for e in reach(on, eid)):  # all on the ground puts nothing on the frame
+                self.lacks.setdefault(eid, "what it is on comes down on nothing in the frame, so the figures are a lower bound"
+                                      if on.get(eid) else "it has no `on`, so the figures are a lower bound")
 
     def _weigh(self, elements, given, on, carried):
         """Find what each floor, wall and roof that comes down on a part in the model is made of, as (label of its density, m3), and say

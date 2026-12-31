@@ -11,7 +11,7 @@ from unittest import mock
 
 from support import KINDS, SEALED, HouseCase
 
-from tools.house import geometry, query, solve, spec, studies, study_file, study_loads, supports, wind
+from tools.house import geometry, query, solve, spec, states, studies, study_file, study_loads, supports, wind
 from tools.house.frame import less
 
 WAYS = {"as drawn": lambda x, y: (x, y), "mirrored": lambda x, y: (-x, y), "turned": lambda x, y: (-y, x),
@@ -388,6 +388,17 @@ class Box(BoxCase):
         edit(house, "roofs:\n", "roofs:\n  - {id: roof-2, level: lv-1, form: flat, eaves: 3 m, outline: [[4 m, 0 m], [8 m, 0 m], [8 m, 6 m], [4 m, 6 m]]}\n")
         self.assertEqual((spec.validate_house(house, KINDS, SEALED), parts(house)[1]), ([], {}))
 
+    def test_a_roof_on_walls_that_come_down_on_nothing_is_named(self):
+        house = self.house()
+        edit(house, "eaves: 3 m}", "eaves: 3 m, on: [wall-0, wall-1, wall-2, wall-3]}")
+        edit(house, " on: [slab-1], path", " path")  # the walls lose their `on`, so the roof comes down on nothing through them
+        elements = query.plain_index(states.derived_house(house, KINDS, SEALED, None), KINDS)
+        doc, blows = study_loads.blowing({"loads": [{"kind": "wind", "terrain": "open"}], "stiff_floors": [{"on": "slab-1"}]}, elements)
+        ask = lambda values: study_loads.State(house, KINDS, SEALED, "as-built", doc, values, blows=blows)  # noqa: E731
+        given = {n: dict.fromkeys(("low", "best", "high"), 6e9 if n.startswith("stiffness") else 5e6 if n == "joint_stiffness" else 1.0)
+                 for n in ask({}).needs}
+        self.assertIn("roof-1", ask(given).lacks)
+
 
 class Study(BoxCase):
     """The box in a wind of 40 to 50 m/s over open ground."""
@@ -484,6 +495,20 @@ class Study(BoxCase):
             found.append(row["high"])
         self.assertAlmostEqual(found[0], 12.5, delta=0.05)
         self.assertGreater(found[1], 16, found)
+
+    def test_what_rests_on_a_slab_on_the_ground_is_not_lacking(self):
+        """A shed beside the house, with a roof on a wall on a slab on the ground, puts nothing on the piles and is not named."""
+        house = self.house()
+        edit(house, "slabs:\n", "slabs:\n  - {id: slab-2, level: lv-1, form: ground, thickness: 0.1 m, outline: [[20 m, 0 m], [23 m, 0 m], "
+             "[23 m, 3 m], [20 m, 3 m]]}\n", 1)
+        edit(house, "walls:\n", "walls:\n  - {id: wall-9, level: lv-1, thickness: 0.2 m, height: 3 m, on: [slab-2], path: [[20 m, 0 m], [23 m, 0 m]]}\n", 1)
+        edit(house, "roofs:\n", "roofs:\n  - {id: roof-9, level: lv-1, outline: [[20 m, 0 m], [23 m, 0 m], [23 m, 3 m], [20 m, 3 m]], form: flat, "
+             "eaves: 3 m, on: [wall-9]}\n", 1)
+        self.assertEqual(spec.validate_house(house, KINDS, SEALED), [])
+        self.assertNotIn("roof-9", " ".join(self.answer(house)["warnings"]))
+        edit(house, "walls:\n", "walls:\n  - {id: wall-8, level: lv-1, thickness: 0.2 m, height: 3 m, path: [[20 m, 3 m], [23 m, 3 m]]}\n", 1)
+        edit(house, "on: [wall-9]", "on: [wall-9, wall-8]")
+        self.assertIn("roof-9", " ".join(self.answer(house)["warnings"]))  # part of it comes down on nothing
 
     def test_the_ground_holds_what_a_wind_along_a_diagonal_does_to_the_box(self):
         """Toward 45 deg: 0.75 of what the winds to the right and down the page do sideways, at the same heights, and the same lift, for all

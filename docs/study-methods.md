@@ -127,6 +127,8 @@ What it simplifies:
 
 What it does not cover:
 
+- The strip of a raised floor under walls, where a room is drawn to their inner faces: the wind under it is not counted, so the forces
+  on the floor read low.
 - A twist: a gust that is stronger on one side of the house. ASCE 7 adds cases with 0.75 of the wind set off by 0.15 of the width (0.563 of
   both along a diagonal), read only in what others say of it
   (<https://www.dlubal.com/en/support-and-learning/support/knowledge-base/002021>). Flat-roofed blocks of 61 x 39 m had their largest twist,
@@ -160,6 +162,7 @@ salt water of 1025 kg/m3 (64 lb/ft3):
   the post as well, which the supplement adds: by these numbers about a quarter more. For a round post only the current differs.
 - All posts are hit at once: so has it FEMA 55 of 2000 for its V zone, table 11.6. Its edition of 2011, table 8-5, has the wave on the
   front row alone and the current on the others, which is less.
+- A post wholly under water is hit by no wave, and gets all of the current in the least case too.
 - 0.7 of the height of the wave is above the still water, so that crests reach 1.55 d (P-550, chapter 3). The current pushes on braces up to
   there: a guess, for no source has braces. The foot, 0.3 m, that a beam should be above the crests is that of the US code for houses:
   <https://www.fema.gov/sites/default/files/2020-07/i_code_summary_flood_changes_2015.pdf>.

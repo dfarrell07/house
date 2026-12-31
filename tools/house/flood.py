@@ -31,6 +31,7 @@ def forces(bars, at, grounds, surface, top, fast, way, most=1.0):
     does so on the middle of what is in it. `most` goes from 0, where the sources ask least of a post under such a wave, to 1: from a
     square one as wide as its side and no current to one as wide as its diagonal with the current too."""
     lowest = min(grounds.values(), default=-math.inf)  # for a brace; without a post beside it nobody knows, and it is above the ground
+    above = {bar.of for bar in bars if at[bar.b][2] > surface}
     for bar in bars:
         if bar.kind == "beam":
             continue
@@ -40,7 +41,8 @@ def forces(bars, at, grounds, surface, top, fast, way, most=1.0):
             if max(a[2], ground) <= surface < b[2]:
                 high, wider = BREAKS * (surface - ground), 1.0 if shape == "round" else 1 + (CORNERWISE - 1) * most
                 yield bar, BREAKING[0].get(shape, BREAKING[1]) / 2 * SALT * G * wide * wider * high**2, (*a[:2], surface)
-            share = most
+            if bar.of in above:  # a post that is under the water all over is hit by no wave, and gets all of the current
+                share = most
         up = b[2] - a[2]
         reach = top if bar.kind == "brace" else surface
         if reach <= ground:  # water that does not reach the ground beside it is not on it
