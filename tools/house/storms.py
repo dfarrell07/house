@@ -185,9 +185,9 @@ def _sample_storm(storm, site_lat, site_lon, step_min=STEP_MIN):
     if not any(distance_bearing(f[2], f[3], site_lat, site_lon)[0] <= SEARCH_KM + 250.0 for f in fixes):
         return
     if len(fixes) == 1:
-        t, _, lat, lon, vmax, _, rmw = fixes[0]
+        t, status, lat, lon, vmax, _, rmw = fixes[0]
         d, _ = distance_bearing(lat, lon, site_lat, site_lon)
-        if d <= SEARCH_KM:
+        if d <= SEARCH_KM and status in TROPICAL:
             spd, wdir = vortex_wind(site_lat, site_lon, lat, lon, vmax, 0.0, 0.0, rmw)
             yield (t, d, lat, lon, 0.0, 0.0, spd, wdir)
         return
@@ -251,8 +251,9 @@ def analyze_storm(storm, site_lat, site_lon, min_speed_ms, step_min=STEP_MIN):
     visit = [idx for idx in hits if lo <= idx <= hi]
     first, last = visit[0], visit[-1]
     ca = min(samples, key=lambda s: s[1])
-    _, brg_c_to_s = distance_bearing(ca[2], ca[3], site_lat, site_lon)
-    heading = math.degrees(math.atan2(ca[4], ca[5])) % 360.0 if math.hypot(ca[4], ca[5]) > 1e-6 else 0.0
+    near = min(samples[lo : hi + 1], key=lambda s: s[1])  # the side is of the visit, as the turning is
+    _, brg_c_to_s = distance_bearing(near[2], near[3], site_lat, site_lon)
+    heading = math.degrees(math.atan2(near[4], near[5])) % 360.0 if math.hypot(near[4], near[5]) > 1e-6 else 0.0
     track_side = "right" if angle_diff(brg_c_to_s, heading) >= 0.0 else "left"
 
     # Integrate rotation across every step from first to last damaging wind of the visit (including any eye lull)
@@ -364,7 +365,7 @@ def render(result):
             lines.append(
                 f"  {label:<22s}  n={g['storms']:3d}  veer/back/steady {g['veering']}/{g['backing']}/{g['steady']}  "
                 f"median turn {g['median_turn_deg']:+6.1f} deg ({g['min_turn_deg']:+.0f} to {g['max_turn_deg']:+.0f})  "
-                f"over {g['median_span_hours']:.1f} h (damaging {g['median_damaging_hours']:.1f} h)"
+                f"over {g['median_span_hours']:.1f} h (damaging, all visits, {g['median_damaging_hours']:.1f} h)"
             )
     return "\n".join(lines) + "\n"
 

@@ -153,6 +153,20 @@ class SyntheticTracks(unittest.TestCase):
         )
         self.assertAlmostEqual(two["net_turn_deg"], one["net_turn_deg"], delta=15.0)
 
+    def test_the_side_of_the_track_is_of_the_visit_with_the_peak(self):
+        def leg(day, lon, vmax):
+            return [(day, f"{6 * i:02d}00", "HU", lat, lon, vmax, 970, 30) for i, lat in enumerate((18.0, 20.0, 22.0))]
+
+        rows = leg("20200901", -50.5, 140) + [("20200902", "0000", "HU", 20.0, -30.0, 100, 970, 30)] + leg("20200903", -49.9, 70)
+        passage = storms.analyze(self._parse([("AL072020", "RETURNS", rows)]), 20.0, -50.0, storms.parse_speed("50 kt"))["passages"][0]
+        self.assertLess(passage["closest_km"], 20)  # over both visits
+        self.assertEqual(passage["track_side"], "right")
+
+    def test_a_lone_non_tropical_fix_is_not_counted(self):
+        rows = [("20200901", "0000", "EX", 20.0, -50.4, 100, 970, 30)]
+        res = storms.analyze(self._parse([("AL082020", "LONE", rows)]), 20.0, -50.0, storms.parse_speed("50 kt"))
+        self.assertEqual(res["storms_damaging"], 0)
+
     def test_direct_eye_crossing_has_lull_and_flips_direction(self):
         # Storm passes ~3 km west of site: eye dips below 50 kt between front and rear eyewalls
         parsed = self._parse([_north_track("AL012021", "EYEHIT", -50.03, vmax=110, rmw=25)])
