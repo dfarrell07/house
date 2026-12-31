@@ -23,6 +23,7 @@ from . import (
     plan,
     quantities,
     query,
+    sheet,
     spec,
     states,
     storms,
@@ -257,6 +258,25 @@ def run_new_house(args):
     return 0
 
 
+def run_sheet(args):
+    house = query.find_house(ROOT, args.house)
+    if args.cmd == "sheet":
+        out = Path(args.out or ROOT / "build" / f"sheet-{house.name}.csv")
+        if out.exists():
+            raise ValueError(f"{out} is there already, maybe filled in: move it or give --out")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        counts = {kind: getattr(args, kind) for kind in sheet.PREFIX.values()}
+        out.write_text(sheet.blank(house, counts, args.unit, args.level), encoding="utf-8-sig")
+        print(f"wrote {out}: AirDrop it to the phone and open it in Numbers (docs/measuring-sheet.md)")
+        return 0
+    pol = policy.load(ROOT / "policy.toml")
+    private = [shape for _, shape in SEALED_SHAPES]
+    done = sheet.convert(house, Path(args.file).read_text(encoding="utf-8-sig"), _kinds(ROOT), _sealed_fields(pol), args.date,
+                         args.level, private)
+    print("\n".join(done))
+    return 0
+
+
 def run_codeowners(args):
     sys.stdout.write(decisions.codeowners(args.first, args.second))
     return 0
@@ -306,6 +326,16 @@ def main(argv=None):
                         "highest; not the 1-minute mean of a forecast")
     c.add_argument("--terrain", required=True, choices=wind.TERRAIN, help="what the wind comes over to the house")
     storms.add_parser(sub, storms.run)
+    c = command("sheet", "a measuring sheet (CSV) for a phone, of the posts, beams and braces", run=run_sheet)
+    c.add_argument("--out")
+    c.add_argument("--unit", choices=("mm", "in"), default="mm")
+    for kind in sheet.PREFIX.values():
+        c.add_argument(f"--{kind}", type=int, default=0, help=f"rows for this many new {kind}")
+    d = command("sheet-in", "write what a filled measuring sheet holds into the spec", "file", run=run_sheet)
+    d.add_argument("--date", help="the day of the readings, today when left out")
+    for p in (c, d):
+        p.add_argument("--house")
+        p.add_argument("--level")
     inventory.add_parser(sub)
     command("words", "the untracked private-word list: create it, or screen files and history", run=run_words).add_argument(
         "action", choices=("init", "check"))

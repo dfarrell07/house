@@ -1,0 +1,152 @@
+"""The measuring sheet: filled in under an invented house, read back, and accepted by the commands that use it."""
+
+import csv
+import io
+import unittest
+
+from support import ROOT, HouseCase
+
+from tools.house import newhouse, query, sheet, spec, states, study_text, wind
+from tools.house.__main__ import SEALED_SHAPES
+
+KINDS = spec.load_kinds(ROOT / "schemas" / "kinds.toml")
+PRIVATE = [shape for _, shape in SEALED_SHAPES]
+
+
+STUDY = """schema_version: 1
+name: As it stands
+states: [as-built]
+assumptions:
+  - {name: stiffness, materials: [treated pine], low: 6 GPa, best: 8 GPa, high: 11 GPa, source: guess}
+  - {name: bending_limit, materials: [treated pine], low: 8 MPa, best: 12 MPa, high: 16 MPa, source: guess}
+  - {name: joint_stiffness, low: 1 kN/mm, best: 5 kN/mm, high: 10 kN/mm, source: guess}
+  - {name: fixed_depth, low: 1 m, high: 2 m, source: guess}
+loads:
+  - {kind: down, on: slab-floor, low: 1 kPa, best: 2 kPa, high: 3 kPa, source: guess}
+  - {kind: wind, low: 30 m/s, high: 40 m/s, terrain: open, toward: [0 deg, 90 deg], source: guess}
+"""
+
+
+WALLS = """schema_version: 1
+rooms:
+  - {id: rm-a, level: lv-1, name: Room, outline: [[0 m, 0 m], [3 m, 0 m], [3 m, 3 m], [0 m, 3 m]]}
+slabs:
+  - {id: slab-floor, level: lv-1, form: floor, thickness: 28 mm, on: [beam-01, beam-02],
+     outline: [[0 m, 0 m], [3 m, 0 m], [3 m, 3 m], [0 m, 3 m]]}
+walls:
+  - {id: wall-s, level: lv-1, bounds: [rm-a], thickness: 140 mm, height: 2.4 m, path: [[0 m, 0 m], [3 m, 0 m]]}
+  - {id: wall-e, level: lv-1, bounds: [rm-a], thickness: 140 mm, height: 2.4 m, path: [[3 m, 0 m], [3 m, 3 m]]}
+  - {id: wall-n, level: lv-1, bounds: [rm-a], thickness: 140 mm, height: 2.4 m, path: [[3 m, 3 m], [0 m, 3 m]]}
+  - {id: wall-w, level: lv-1, bounds: [rm-a], thickness: 140 mm, height: 2.4 m, path: [[0 m, 3 m], [0 m, 0 m]]}
+"""
+
+
+def fill(text, values, sep=","):
+    """The sheet with these values typed in, by (id, field)."""
+    rows = list(csv.reader(io.StringIO(text)))
+    for row in rows:
+        if tuple(row[:2]) in values:
+            row[2] = values.pop(tuple(row[:2]))
+    assert not values, f"no such rows: {values}"
+    out = io.StringIO()
+    csv.writer(out, delimiter=sep).writerows(rows)
+    return out.getvalue()
+
+
+def measured():
+    out = {("level-line", "floor"): "3000"}
+    for n, (x, y) in enumerate(((0, 0), (3000, 0), (0, 3000), (3000, 3000)), 1):
+        i = f"post-{n:02d}"
+        out |= {(i, "form"): "pile", (i, "at.x"): str(x), (i, "at.y"): str(y), (i, "shape"): "rect", (i, "width"): "250",
+                (i, "depth"): "250", (i, "top"): "2705", (i, "ground"): "0"}
+    for n, y in ((1, 0), (2, 3000)):
+        i = f"beam-{n:02d}"
+        out |= {(i, "from.x"): "0", (i, "from.y"): str(y), (i, "to.x"): "3000", (i, "to.y"): str(y), (i, "width"): "90",
+                (i, "height"): "240", (i, "top"): "2945", (i, "on"): f"post-{2 * n - 1:02d} post-{2 * n:02d}"}
+    out |= {("brace-01", "end1.post"): "post-01", ("brace-01", "end2.post"): "post-02", ("brace-01", "end1.from"): "125",
+            ("brace-01", "end2.from"): "125", ("brace-01", "end1.height"): "300", ("brace-01", "end2.height"): "2500",
+            ("brace-01", "width"): "45", ("brace-01", "depth"): "140", ("brace-01", "pulls_only"): "no"}
+    for i in ("post-01", "post-02", "post-03", "post-04", "beam-01", "beam-02", "brace-01"):
+        out[i, "material"] = "treated pine"
+    return out
+
+
+class NewHouse(HouseCase):
+    def setUp(self):
+        super().setUp()
+        for name in ("policy.toml",):
+            (self.tmp / name).write_text((ROOT / name).read_text())
+        self.house = newhouse.create(self.tmp, "trial")
+        self.blank = sheet.blank(self.house, {"posts": 4, "beams": 2, "braces": 1})
+
+    def convert(self, text, date="2026-05-01"):
+        return sheet.convert(self.house, text, KINDS, set(), date, private=PRIVATE)
+
+    def files(self):
+        return {p.name: p.read_text() for p in (self.house / "spec").iterdir()}
+
+    def test_round_trip_that_the_wind_takes(self):
+        self.convert(fill(self.blank, measured()))
+        self.assertEqual(spec.validate_house(self.house, KINDS), [])
+        elements = {i: found[3] for i, found in sheet._spec(self.house).items()}
+        self.assertEqual(elements["post-02"]["at"], ["3000 mm", "0 mm"])
+        self.assertEqual(elements["post-02"]["top"], "-295 mm")
+        self.assertEqual(elements["brace-01"]["path"], [["125 mm", "0 mm"], ["2875 mm", "0 mm"]])
+        # walls are not measured from under a house: the wind needs them beside the sheet's posts and braces
+        (self.house / "spec" / "walls.yml").write_text(WALLS)
+        index = query.plain_index(states.derived_house(self.house, KINDS, set(), None), KINDS)
+        text = wind.render(index, [40.0], "open", index)
+        self.assertIn("bld-main: ", text)
+        self.assertIn("post-01", text)
+        (self.house / "studies").mkdir()
+        (self.house / "studies" / "as-is.yml").write_text(STUDY)
+        text, refused = study_text.render(self.house, KINDS, set(), "as-is")
+        self.assertFalse(refused, text)
+
+    def test_the_same_sheet_twice_writes_nothing(self):
+        filled = fill(self.blank, measured())
+        self.convert(filled)
+        before = self.files()
+        self.assertIn("nothing written", self.convert(filled)[0])
+        self.assertEqual(self.files(), before)
+
+    def test_measured_again_keeps_the_old_value_and_reading(self):
+        self.convert(fill(self.blank, measured()))
+        again = sheet.blank(self.house, {})
+        self.convert(fill(again, {("post-01", "width"): "10 in", ("post-02", "notes"): "soft at the foot"}), "2026-06-01")
+        text = "".join(self.files().values())
+        self.assertIn("width: 10 in", text)
+        self.assertIn("# replaced: post-01.width was 250 mm", text)
+        self.assertIn('value: 250 mm', text)
+        self.assertIn('notes: "soft at the foot"', text)
+
+    def test_semicolons_and_decimal_commas(self):
+        values = measured()
+        values["post-01", "width"] = "250,5"
+        self.convert(fill(self.blank, values, ";"))
+        self.assertIn("width: 250.5 mm", "".join(self.files().values()))
+
+    def test_bad_input_names_the_row_and_writes_nothing(self):
+        before = self.files()
+        for change, why in (({("post-01", "width"): "wide"}, r"row \d+ \(post-01 width\): not a quantity"),
+                            ({("post-01", "depth"): "-3"}, "above 0"),
+                            ({("level-line", "floor"): ""}, "level-line floor"),
+                            ({("post-01", "at.y"): ""}, "both x and y"),
+                            ({("post-01", "notes"): "gate code 4471"}, "secret"),
+                            ({("post-01", "shape"): "rect, base: 0 m"}, "rect or round"),
+                            ({("beam-01", "on"): "post-09"}, "sheet row")):
+            with self.subTest(change=change), self.assertRaisesRegex(sheet.SheetError, why):
+                self.convert(fill(self.blank, measured() | change))
+        self.assertEqual(self.files(), before)
+
+
+class Example(HouseCase):
+    def test_re_measuring_updates_the_element_in_place(self):
+        text = sheet.blank(self.house, {})
+        sheet.convert(self.house, fill(text, {("post-deck-1", "width"): "95"}), KINDS, set(), "2026-05-01")
+        self.assertEqual(sheet._spec(self.house)["post-deck-1"][3]["width"], "95 mm")
+        self.assertEqual(spec.validate_house(self.house, KINDS), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
