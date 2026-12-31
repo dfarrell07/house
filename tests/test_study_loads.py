@@ -78,7 +78,8 @@ class Loading(StudyCase):
         self.assertEqual({eid: [round(volume, 4) for _, volume in made_of] for eid, made_of in state.solids.items()},
                          {"slab-t": [0.32], "wall-t": [1.0], "roof-t": [4.5255]})
         self.edit("walls-more.yml", ", on: [slab-t]", "")
-        self.assertEqual(self.answer()["warnings"], ["as-built: the weight of wall-t is not counted: it has no `on`, and may lie on beam-j, slab-t"])
+        self.assertEqual(self.answer()["warnings"], ["as-built: the weight of wall-t is not counted: it has no `on`, and may lie on beam-j, slab-t",
+                                                    "as-built: the weight of roof-t is not counted: what it is on comes down on nothing in the frame"])
 
     def test_a_push_has_the_moment_of_its_height(self):
         """What the frame gets comes to the push at half the height of the wall: the same force, and the same moment about any point."""

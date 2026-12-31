@@ -496,6 +496,17 @@ class Study(BoxCase):
         self.assertAlmostEqual(found[0], 12.5, delta=0.05)
         self.assertGreater(found[1], 16, found)
 
+    def test_what_rests_on_a_slab_on_the_ground_is_not_lacking(self):
+        """A shed beside the house, with a roof on a wall on a slab on the ground, puts nothing on the piles and is not named."""
+        house = self.house()
+        edit(house, "slabs:\n", "slabs:\n  - {id: slab-2, level: lv-1, form: ground, thickness: 0.1 m, outline: [[20 m, 0 m], [23 m, 0 m], "
+             "[23 m, 3 m], [20 m, 3 m]]}\n", 1)
+        edit(house, "walls:\n", "walls:\n  - {id: wall-9, level: lv-1, thickness: 0.2 m, height: 3 m, on: [slab-2], path: [[20 m, 0 m], [23 m, 0 m]]}\n", 1)
+        edit(house, "roofs:\n", "roofs:\n  - {id: roof-9, level: lv-1, outline: [[20 m, 0 m], [23 m, 0 m], [23 m, 3 m], [20 m, 3 m]], form: flat, "
+             "eaves: 3 m, on: [wall-9]}\n", 1)
+        self.assertEqual(spec.validate_house(house, KINDS, SEALED), [])
+        self.assertNotIn("roof-9", " ".join(self.answer(house)["warnings"]))
+
     def test_the_ground_holds_what_a_wind_along_a_diagonal_does_to_the_box(self):
         """Toward 45 deg: 0.75 of what the winds to the right and down the page do sideways, at the same heights, and the same lift, for all
         that the wind lifts is flat."""
