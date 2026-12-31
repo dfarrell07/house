@@ -120,7 +120,8 @@ loads:
 ```
 
 What it leaves out, such as what tears off at the edges, and where its numbers come from is in [study-methods.md](study-methods.md#wind),
-with a command that prints the force on each part.
+with a command that prints the force on each part; [Storms](study-methods.md#storms) estimates wind directions and turning from historical
+storm tracks at any given coordinates.
 
 ## Water around the piles
 
