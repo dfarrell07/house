@@ -361,8 +361,9 @@ def convert(house, text, kinds, sealed, date=None, level=None, private=()):
             n += 1
         fresh.setdefault("measurements", []).append(
             {"id": ms, "of": f"{i}.{field}", "value": value, "tol": tol, "on": date, **({"method": method} if method else {})})
+    skipped = [f"not recorded again: {', '.join(again)} (give --date)"] if again else []
     if not edits and not fresh:
-        return ["the house holds all of this already: nothing written"]
+        return ["the house holds all of this already: nothing written", *skipped]
     if new_level:
         if "buildings" not in {kind for _, kind, *_ in found.values()}:
             fresh["buildings"] = [{"id": "bld-main", "name": "Main building"}]
@@ -398,7 +399,6 @@ def convert(house, text, kinds, sealed, date=None, level=None, private=()):
         for rel in written:
             shutil.copyfile(stage / rel, house / rel)
     made = [f"new: {item['id']}" for kind in PREFIX.values() for item in fresh.get(kind, [])]
-    skipped = [f"not recorded again: {', '.join(again)} (give --date)"] if again else []
     return [*made, *(f"replaced: {r}" for r in replaced), *skipped, *(f"wrote {rel}" for rel in written)]
 
 

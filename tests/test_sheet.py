@@ -156,6 +156,11 @@ class NewHouse(HouseCase):
         made = self.convert(fill(again, {("post-01", "width"): "250", ("post-01", "depth"): "260"}), None)
         self.assertIn("not recorded again: post-01.width (give --date)", made)
 
+    def test_values_that_were_all_read_before_are_named(self):
+        self.convert(fill(self.blank, measured()))
+        made = self.convert(fill(sheet.blank(self.house, {}), {("post-01", "width"): "250"}), None)
+        self.assertIn("not recorded again: post-01.width (give --date)", made)
+
     def test_a_note_that_is_part_of_an_old_one_is_kept(self):
         self.convert(fill(self.blank, measured() | {("post-01", "notes"): "no rust seen"}))
         self.convert(fill(sheet.blank(self.house, {}), {("post-01", "notes"): "rust"}))
