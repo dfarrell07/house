@@ -218,7 +218,8 @@ The parametric vortex (sampled every 15 minutes along linearly interpolated trac
   inside `RMW` is this tool's own choice. The angle was chosen after comparing with weather station records, so those records are not
   an independent check of it, and no accuracy figure is given.
 - **Which fixes count**: tropical and subtropical stages (`HU`, `TS`, `TD`, `SS`, `SD`); extratropical, low and wave fixes are
-  skipped, and a fix's status holds until the next fix. Storm motion is taken over at least 3 hours, and turning over the one unbroken visit that holds the peak wind.
+  skipped, and a fix's status holds until the next fix. Storm motion is taken over at least 3 hours, and turning and the side of
+  the track over the one unbroken visit that holds the peak wind.
 - **Forward-motion asymmetry**: `0.55` of the storm translation vector rotated 20 deg counterclockwise in the Northern Hemisphere
   (clockwise in the Southern; Lin & Chavas 2012, *J. Geophys. Res.* 117, D09116), tapered radially by `2 RMW r / (RMW^2 + r^2)`
   (Jelesnianski 1966, *Mon. Wea. Rev.* 94, 379–394, normalized to 1 at `RMW`).
