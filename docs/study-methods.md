@@ -127,6 +127,8 @@ What it simplifies:
 
 What it does not cover:
 
+- The strip of a raised floor under walls, where a room is drawn to their inner faces: the wind under it is not counted, so those
+  forces read low.
 - A twist: a gust that is stronger on one side of the house. ASCE 7 adds cases with 0.75 of the wind set off by 0.15 of the width (0.563 of
   both along a diagonal), read only in what others say of it
   (<https://www.dlubal.com/en/support-and-learning/support/knowledge-base/002021>). Flat-roofed blocks of 61 x 39 m had their largest twist,

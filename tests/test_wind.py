@@ -11,7 +11,7 @@ from unittest import mock
 
 from support import KINDS, SEALED, HouseCase
 
-from tools.house import geometry, query, solve, spec, studies, study_file, study_loads, supports, wind
+from tools.house import geometry, query, solve, spec, states, studies, study_file, study_loads, supports, wind
 from tools.house.frame import less
 
 WAYS = {"as drawn": lambda x, y: (x, y), "mirrored": lambda x, y: (-x, y), "turned": lambda x, y: (-y, x),
@@ -387,6 +387,17 @@ class Box(BoxCase):
         edit(house, ROOF.format(8, 8), ROOF.format(4, 4))
         edit(house, "roofs:\n", "roofs:\n  - {id: roof-2, level: lv-1, form: flat, eaves: 3 m, outline: [[4 m, 0 m], [8 m, 0 m], [8 m, 6 m], [4 m, 6 m]]}\n")
         self.assertEqual((spec.validate_house(house, KINDS, SEALED), parts(house)[1]), ([], {}))
+
+    def test_a_roof_on_walls_that_come_down_on_nothing_is_named(self):
+        house = self.house()
+        edit(house, "eaves: 3 m}", "eaves: 3 m, on: [wall-0, wall-1, wall-2, wall-3]}")
+        edit(house, " on: [slab-1], path", " path")  # the walls lose their `on`, so the roof comes down on nothing through them
+        elements = query.plain_index(states.derived_house(house, KINDS, SEALED, None), KINDS)
+        doc, blows = study_loads.blowing({"loads": [{"kind": "wind", "terrain": "open"}], "stiff_floors": [{"on": "slab-1"}]}, elements)
+        ask = lambda values: study_loads.State(house, KINDS, SEALED, "as-built", doc, values, blows=blows)  # noqa: E731
+        given = {n: dict.fromkeys(("low", "best", "high"), 6e9 if n.startswith("stiffness") else 5e6 if n == "joint_stiffness" else 1.0)
+                 for n in ask({}).needs}
+        self.assertIn("roof-1", ask(given).lacks)
 
 
 class Study(BoxCase):

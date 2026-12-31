@@ -281,6 +281,8 @@ class State:
                     self.down[n] = dict.fromkeys(own, 1 / math.dist(*part["ends"])), {}
             elif eid in linked:
                 self._lay(n, eid, [[(x, -y) for x, y in part["plan"]]], (part["at"][2],) * 2, model)
+            else:  # it says what it is on, but that in turn says nothing
+                self.lacks.setdefault(eid, "what it is on comes down on nothing in the frame, so the figures are a lower bound")
 
     def _weigh(self, elements, given, on, carried):
         """Find what each floor, wall and roof that comes down on a part in the model is made of, as (label of its density, m3), and say

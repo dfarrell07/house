@@ -58,6 +58,14 @@ class Formulas(unittest.TestCase):
                 found = list(flood.forces([bar], {"a": (0, 0, 1.0), "b": (0, 0, 1.5)}, {"post-a": ground}, surface, surface, 1.0, (1, 0, 0)))
                 self.assertEqual(bool(found), pushed, found)
 
+    def test_a_post_under_the_water_gets_all_of_the_current(self):
+        """No wave hits it at its surface, so none of the current is left to the wave."""
+        bar = solve.Bar("p", "post-a", 1, "post", "wood", False, "a", "b", ("square", 0.2, 0.2), (1, 0, 0))
+        found = [[f for _, f, _ in flood.forces([bar], {"a": (0, 0, 0.0), "b": (0, 0, 1.0)}, {"post-a": 0.0}, 1.4, 2.17, 2.0, (1, 0, 0), most)]
+                 for most in (0, 1)]
+        self.assertTrue(found[0])
+        self.assertEqual(found[0], found[1])
+
     def test_a_published_example(self):
         """FEMA 55, a square pile of 8 in in 4.6 ft of water: 909 lb of current at the whole sqrt(g d) of 12.2 ft/s, twice ours, and a wave of
         625 lb in the edition of 2000 (example in chapter 11), the least. That of 2011 (example 8.4) takes a square pile as 1.4 times as wide:
