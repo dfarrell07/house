@@ -199,7 +199,7 @@ def _sound(idx, kinds):
         k, item, at = idx[e]
         fs = kinds[k]["fields"].get(key, {})
         if "ref" in fs and fs.get("many") and isinstance(item[key], list):
-            sound[e][1][key] = [x for x in dict.fromkeys(filter(lambda x: isinstance(x, str), item[key]))
+            sound[e][1][key] = [x for x in dict.fromkeys(filter(lambda x: isinstance(x, str) and x in sound, item[key]))
                                 if not _problems(spec.Check(at, kinds, (), idx, []), key, x, fs)] or None
     return sound, refused
 
