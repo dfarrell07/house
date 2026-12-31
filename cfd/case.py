@@ -42,7 +42,7 @@ boundaryField {{
 }}
 """
 
-    zero, rough = "type zeroGradient;", f"type atmNutkWallFunction; z0 uniform {z0}; value uniform 0;"
+    zero, rough = "type zeroGradient;", f"type atmNutkWallFunction; z0 uniform {z0}; Cmu {CMU}; value uniform 0;"
     out = {
         "0/U": field("U", "volVectorField", "[0 1 -1 0 0 0 0]", f"({speed} 0 0)",
                      f"type atmBoundaryLayerInletVelocity; {abl}", "type noSlip;", "type noSlip;",
@@ -51,10 +51,10 @@ boundaryField {{
         "0/k": field("k", "volScalarField", "[0 2 -2 0 0 0 0]", k, f"type atmBoundaryLayerInletK; {abl}",
                      f"type kqRWallFunction; value uniform {k};", f"type kqRWallFunction; value uniform {k};", zero),
         "0/epsilon": field("epsilon", "volScalarField", "[0 2 -3 0 0 0 0]", eps, f"type atmBoundaryLayerInletEpsilon; {abl}",
-                           f"type epsilonWallFunction; value uniform {eps};",
-                           f"type atmEpsilonWallFunction; z0 uniform {z0}; value uniform {eps};", zero),
+                           f"type epsilonWallFunction; Cmu {CMU}; value uniform {eps};",
+                           f"type atmEpsilonWallFunction; z0 uniform {z0}; Cmu {CMU}; value uniform {eps};", zero),
         "0/nut": field("nut", "volScalarField", "[0 2 -1 0 0 0 0]", 0, "type calculated; value uniform 0;",
-                       "type nutkWallFunction; value uniform 0;", rough, "type calculated; value uniform 0;"),
+                       f"type nutkWallFunction; Cmu {CMU}; value uniform 0;", rough, "type calculated; value uniform 0;"),
         "constant/transportProperties": _head("transportProperties") + "transportModel Newtonian;\nnu 1.5e-05;\n",
         "constant/turbulenceProperties": _head("turbulenceProperties")
         + "simulationType RAS;\nRAS { RASModel RNGkEpsilon; turbulence on; printCoeffs on; }\n",

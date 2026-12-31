@@ -65,7 +65,8 @@ def validate(size, engine, measured):
     finest = [post.at(line, s) for s, _ in rows]
     result = post.metrics([cp for _, cp in rows], finest)
     passed = passed and result["hit_rate"] >= post.PASS
-    print(json.dumps(result), f"\nhit rate at least {post.PASS}, and the mesh test: {'PASS' if passed else 'FAIL'}")
+    print(json.dumps(result), f"\nhit rate at least {post.PASS}, and the mesh test: {'PASS' if passed else 'FAIL'}"
+          "\n(Cp is over the outlet pressure and the inflow speed, not those where the body stands: see cfd/README.md)")
     return 0 if passed else 1
 
 
