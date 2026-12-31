@@ -7,6 +7,8 @@ beside a piling.
 Look from outside first. Stay out if the house leans, a support is broken, cracked across or rotted, or there is standing water or a
 loose wire. Tell someone before you go under. Long cracks along the grain are common; photograph them.
 
+To type the readings into a phone and have the spec written from them, use the [measuring sheet](measuring-sheet.md).
+
 ## What matters most
 
 Take most care with these:
