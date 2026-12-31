@@ -256,7 +256,7 @@ def convert(house, text, kinds, sealed, date=None, level=None, private=()):
                 raise SheetError(f"{where}: type the id, such as post-01{' (several with spaces between)' if field == 'on' else ''}")
             if field == "on":
                 change[field] = f"[{', '.join(ids)}]"
-            elif i in found and ids[0] not in item.get("ties", []):
+            elif i in found and ids[0] not in ([ends[field == "end2.post"]] if (ends := _ends(item, found)) else item.get("ties", [])):
                 raise SheetError(f"{where}: {i} is tied to {', '.join(item.get('ties', [])) or 'no post'}: change the brace by hand")
             elif i not in found:
                 change["ties"] = f"[{', '.join(cells[i, f][1] for f in ('end1.post', 'end2.post') if (i, f) in cells)}]"
@@ -343,13 +343,18 @@ def convert(house, text, kinds, sealed, date=None, level=None, private=()):
 
     old = [item for _, kind, _, item in found.values() if kind == "measurements"]
     used = set(found) | spec.retired(house, kinds, sealed, []) if readings else set()
-    n = 0
+    n, again = 0, []
     for i, field, value, tol, method in readings:
         of = sorted((m for m in old if m["of"] == f"{i}.{field}"), key=lambda m: str(m["on"]))
-        # a day that was typed records a confirming reading; without one, the latest reading again is the same sheet read twice
-        seen = [m for m in of if str(m["on"]) == date] if dated else [
-            m for m in of[-1:] if _same(m.get("tol", tol), tol) and m.get("method", "") == method]
-        if any(_same(m["value"], value) for m in seen):
+        # a day that was typed records a confirming reading; without one, what the house holds read on the latest day is the same sheet
+        if dated:
+            seen = any(_same(m["value"], value) for m in of if str(m["on"]) == date)
+        else:
+            seen = i in found and field in found[i][3] and _same(found[i][3][field], value) and any(
+                _same(m["value"], value) and _same(m.get("tol", tol), tol) and m.get("method", "") == method
+                for m in of if m["on"] == of[-1]["on"])
+        if seen:
+            again += [] if dated else [f"{i}.{field}"]
             continue
         n += 1
         while (ms := f"ms-{date.replace('-', '')}-{n}") in used:
@@ -393,7 +398,8 @@ def convert(house, text, kinds, sealed, date=None, level=None, private=()):
         for rel in written:
             shutil.copyfile(stage / rel, house / rel)
     made = [f"new: {item['id']}" for kind in PREFIX.values() for item in fresh.get(kind, [])]
-    return [*made, *(f"replaced: {r}" for r in replaced), *(f"wrote {rel}" for rel in written)]
+    skipped = [f"not recorded again: {', '.join(again)} (give --date)"] if again else []
+    return [*made, *(f"replaced: {r}" for r in replaced), *skipped, *(f"wrote {rel}" for rel in written)]
 
 
 def _joined(edits):

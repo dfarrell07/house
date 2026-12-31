@@ -26,6 +26,8 @@ here may depend on a website or an account. Numbers opens a CSV without a connec
 - A new element goes into `spec/measured-<date>.yml`. A value that replaces one is changed where it stands, and the old one is
   kept as a `# replaced:` line in that day's file. Old readings stay.
 - Nothing at all is written unless all of the sheet is good: the message names the row. A second run of the same sheet writes nothing.
+  Without `--date`, a value that the latest day's reading already holds is taken as read before and named; give the day to record that
+  you measured it again. To correct a typo on the day it was made, delete its `ms-` line in that day's file, then run the sheet again.
 - A house without a level gets `bld-main` and `lv-1` at elevation 0, which only says where its heights count from.
 
 ## What it does not do

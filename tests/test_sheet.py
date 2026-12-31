@@ -133,6 +133,29 @@ class NewHouse(HouseCase):
         with self.assertRaisesRegex(sheet.SheetError, "brace-01 is tied to"):
             self.convert(fill(again, {("brace-01", "end2.post"): "post-03"}))
 
+    def test_the_two_posts_of_a_brace_swapped_are_refused(self):
+        self.convert(fill(self.blank, measured()))
+        again = sheet.blank(self.house, {})
+        with self.assertRaisesRegex(sheet.SheetError, "brace-01 is tied to"):
+            self.convert(fill(again, {("brace-01", "end1.post"): "post-02", ("brace-01", "end2.post"): "post-01"}))
+
+    def test_the_latest_of_two_readings_of_a_day_may_be_typed_again_and_the_other_brings_the_value_back(self):
+        self.convert(fill(self.blank, measured()))
+        again = sheet.blank(self.house, {})
+        for width in ("250", "252"):
+            self.convert(fill(again, {("post-01", "width"): width}))
+        before = self.files()
+        self.assertIn("nothing written", self.convert(fill(again, {("post-01", "width"): "252"}), None)[0])
+        self.assertEqual(self.files(), before)
+        self.convert(fill(again, {("post-01", "width"): "250"}), None)
+        self.assertNotIn("width: 252 mm", "".join(line for line in "".join(self.files().values()).splitlines() if "post-01," in line))
+
+    def test_a_reading_not_recorded_again_is_named(self):
+        self.convert(fill(self.blank, measured()))
+        again = sheet.blank(self.house, {})
+        made = self.convert(fill(again, {("post-01", "width"): "250", ("post-01", "depth"): "260"}), None)
+        self.assertIn("not recorded again: post-01.width (give --date)", made)
+
     def test_a_note_that_is_part_of_an_old_one_is_kept(self):
         self.convert(fill(self.blank, measured() | {("post-01", "notes"): "no rust seen"}))
         self.convert(fill(sheet.blank(self.house, {}), {("post-01", "notes"): "rust"}))
