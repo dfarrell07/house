@@ -18,6 +18,14 @@ class Query(HouseCase):
                 self.assertEqual(text[0], f"{line} cannot be read: run `make check`")
                 self.assertGreater(len(text), 2)
 
+    def test_show_keeps_the_good_ids_beside_a_mistyped_one_and_names_an_id_written_twice(self):
+        with self.edited("systems.yml", "    circuit: cir-07\n", "    circuit: cir-07\n    also_fed_by: [cir-12, cir-99]\n"):
+            text = query.show(self.house, KINDS, "dev-fridge")
+            self.assertIn("also_fed_by cannot be read", text)
+            self.assertRegex(text.split("cannot be read")[1], "cir-12")
+        self.more("devices", "id: dev-fridge, room: rm-kitchen, circuit: cir-12")
+        self.assertIn("dev-fridge written more than once", query.show(self.house, KINDS, "dev-fridge"))
+
     def test_show_prints_the_element_and_what_points_at_it(self):
         out = query.show(self.house, KINDS, "cir-07")
         self.assertIn("systems.yml:3 (circuits)", out)

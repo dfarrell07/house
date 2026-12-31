@@ -6,6 +6,7 @@ a stub whose required fields hold `TODO`, so it fails `check` until every placeh
 
 import difflib
 import re
+from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
@@ -62,6 +63,13 @@ def index(house):
     if isinstance(house, View):
         return dict(house.elements)
     found = {}
+    for eid, element in _written(house):
+        found.setdefault(eid, element)
+    return found
+
+
+def _written(house):
+    """(id, (kind, element, file)) for each element as often as it is written."""
     for f in spec.yaml_files(Path(house) / "spec"):
         problems = []
         doc = spec.read(f, problems)
@@ -72,8 +80,7 @@ def index(house):
         for kind, items in doc.items():
             for item in items if isinstance(items, list) else []:
                 if isinstance(item, dict) and isinstance(item.get("id"), str):
-                    found.setdefault(item["id"], (kind, item, f))
-    return found
+                    yield item["id"], (kind, item, f)
 
 
 def plain_index(house, kinds):
@@ -163,6 +170,9 @@ def show(house_dir, kinds, eid):
     answers = {lines: {*about, *more} for lines, about, *more in ANSWERS if kind in about}
     unread = [f"{e}.{key}" for e, key in refused if idx[e][0] in set().union(*answers.values())]
     out += [f"{', '.join(unread)} cannot be read: run `make check`"] if unread else []  # it may be about this one
+    ids = [] if isinstance(house_dir, View) else [other for other, _ in _written(house_dir)]  # a state has passed the checks
+    if twice := sorted(other for other, count in Counter(ids).items() if count > 1):
+        out.append(f"{', '.join(twice)} written more than once, and only the first is read here: run `make check`")
     for lines in answers:
         try:
             out += lines(eid, sound)
@@ -184,7 +194,19 @@ ANSWERS = [
 def _sound(idx, kinds):
     """The elements with None in the place of every value of the wrong shape, and which those are, as (id, field)."""
     sound = {e: (k, spec.Check(at, kinds, (), idx, []).element(item, kinds[k], e), at) for e, (k, item, at) in idx.items() if k in kinds}
-    return sound, [(e, key) for e in sound for key in idx[e][1] if key[:2] != "x-" and sound[e][1].get(key) is None]
+    refused = [(e, key) for e in sound for key in idx[e][1] if key[:2] != "x-" and sound[e][1].get(key) is None]
+    for e, key in refused:  # the good ids of a list still answer: a breaker left out of an answer stays on
+        k, item, at = idx[e]
+        fs = kinds[k]["fields"].get(key, {})
+        if "ref" in fs and fs.get("many") and isinstance(item[key], list):
+            sound[e][1][key] = [x for x in dict.fromkeys(filter(lambda x: isinstance(x, str), item[key]))
+                                if not _problems(spec.Check(at, kinds, (), idx, []), key, x, fs)] or None
+    return sound, refused
+
+
+def _problems(check, key, value, fs):
+    check.value(0, key, value, fs)
+    return check.problems
 
 
 def listing(house_dir, kinds, kind=None):
