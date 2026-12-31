@@ -202,6 +202,8 @@ def run_query(args, root=ROOT):
                 sys.stdout.write(_text(house, kinds, args, root, sealed))
                 return 0
             house = states.derived_house(house, kinds, sealed, args.state)
+            if args.state != states.AS_BUILT:
+                print(f"the planned state {args.state}, not what is there today: for work now, leave out --state", file=sys.stderr)
         if args.cmd == "show":
             lines = [query.show(house, kinds, args.id)]
         elif args.cmd == "refs":

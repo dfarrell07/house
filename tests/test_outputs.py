@@ -74,6 +74,9 @@ class Outputs(HouseCase):
 
     def test_a_look_into_a_future_state_says_what_is_new_and_what_it_removes(self):
         root = self.checkout()
+        for cmd, given in (("show", {"id": "dev-fridge"}), ("refs", {"id": "pnl-main"}), ("list", {"kind": "cir"})):
+            self.assertIn("the planned state kitchen-reno, not", self.command(cmd, root, state="kitchen-reno", **given)[2])
+            self.assertNotIn("planned state", self.command(cmd, root, **given)[2])
         self.assertIn("kitchen-reno (devices, new)\n", self.command("show", root, id="dev-dishwasher", state="kitchen-reno")[1])
         self.assertIn("kitchen-reno (devices)\n", self.command("show", root, id="dev-fridge", state="kitchen-reno")[1])
         for cmd in ("show", "refs"):
