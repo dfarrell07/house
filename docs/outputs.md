@@ -75,7 +75,8 @@ What it only changes has its new sizes and no `status`.
 - `slabs`: area and volume are less the holes. A cubic yard of concrete is 0.765 m3.
 - `ceilings`: the derived figures; where a soffit lies under another ceiling, both areas count.
 - `posts` and `beams`: `on` lists what carries them; `clear_span_m` and `overhang_m` are the longest. Joists written as a row are one
-  line, its `length_m` that of one joist and `total_length_m` that of all.
+  line, its `length_m` that of one joist and `total_length_m` that of all. A row with a `spacing` and no `count` has only its
+  `length_m`: how many there are, their total length and their volume are empty.
 - `braces`: `ties` lists what they are fastened to; `clear_height_m` is the room under the middle ([from where](spec-supports.md)).
 
 Text that a spreadsheet could run as a formula (it starts with `=`, `+`, `-` or `@`, full-width ones too, a tab or a line break)

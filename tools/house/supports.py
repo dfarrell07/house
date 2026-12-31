@@ -148,11 +148,12 @@ def _ground(eid, elements):
         return [geometry.positive(geometry.placed(section(item), item))]
     if kind == "walls" and None not in (item.get("path"), thick := units.metres(item, "thickness"), item.get("bulges", [])):
         return [ring for ring, *_ in walls.blocks(item, thick / 2, 1.0)]
-    if kind == "roofs" and (under := roofs.underside(item)):
+    holes = item.get("holes", [])
+    uncounted = holes is None or geometry.too_many(holes)  # too many to count, or not a list
+    if kind == "roofs" and not uncounted and (under := roofs.underside(item, holes=geometry.room_holes(item))):
         return [ring for ring, _ in under]
     if kind in ("slabs", "roofs") and item.get("outline") is not None:
-        holes = item.get("holes", [])
-        return [] if holes is None or geometry.too_many(holes) else geometry.convex(geometry.room_rings(item))
+        return [] if uncounted else geometry.convex(geometry.room_rings(item))
     return []
 
 

@@ -29,6 +29,7 @@ UNDER, CLEAR = (-1.10, 0.8), 1 / 3  # under a floor that is clear of the ground 
 SHARP, ROUND = (2.0, 2.0), (0.7, 2.0)
 REACH = 0.1  # metres past the face of a wall: where its room is, or the open air
 GAP = 0.1, 0.5  # metres that a wall may end below the roof over it, on average, and that the walls of a storey may lack on a side
+LOWER = ", so the figures are a lower bound"  # what is left out only adds to what is counted
 EAVES = 1.0  # metres that a corner of a roof may lie outside every room
 QUARTER = math.cos(math.radians(45)) - 1e-9
 DIAGONAL = 0.75  # of the force sideways of each of the two winds square to the house beside one along its diagonal
@@ -95,12 +96,12 @@ def _wall(eid, wall, elements, floor):
 def _gap(wall, elements):
     """Refuses an outer wall that the spec ends below the roof over it."""
     if "up_to" in wall and not walls.cover(wall, elements):
-        raise WindError("only up to its `height`: the roof that it goes up to is not there or not measured enough")
+        raise WindError(f"only up to its `height`: the roof that it goes up to is not there or not measured enough{LOWER}")
     room, high = elements[wall["bounds"][0]][1], float(units.size(wall, "height"))
     for rid in [rid for rid, roof in query.of(elements, "roofs", level=wall["level"]) if "up_to" not in wall and _covers(roof, room)]:
         tops = walls.tops(wall, high, walls.cover({**wall, "up_to": rid}, elements))
         if (gap := sum((e - s) * ((p + q) / 2 - high) for s, e, p, q in tops)) > GAP[0] * sum(e - s for s, e, *_ in tops):
-            raise WindError(f"only up to its `height`: {gap:.1f} m2 more lie below {rid}, but it has no `up_to`")
+            raise WindError(f"only up to its `height`: {gap:.1f} m2 more lie below {rid}, but it has no `up_to`{LOWER}")
 
 
 def _roof(eid, roof, floor):
@@ -130,12 +131,13 @@ def _open(roof, elements, building, floor):
     rooms = _rooms(elements, building, floor.__eq__)
     if any(all(not geometry.within(p, ring) and min(geometry.point_gap(p, a, b) for a, b in geometry.sides(ring)) > EAVES
                for ring, *_ in rooms.values()) for p in geometry.points(roof["outline"], 3, "polygon")):
-        raise WindError(f"it reaches more than {EAVES:g} m past the rooms under it, as over a porch: the wind under that is not counted")
+        raise WindError(f"it reaches more than {EAVES:g} m past the rooms under it, as over a porch: "
+                        f"the wind under that is not counted{LOWER}")
     over = [geometry.room_rings(other) for _, other in query.of(elements, "roofs", level=roof["level"]) if "outline" in other]
     over += _rooms(elements, building, floor.__lt__).values()
     for rid, rings in rooms.items():
         if _covers(roof, elements[rid][1]) and sum(geometry.shared_area(one, rings) for one in over) < 0.9 * geometry.net_area(rings):
-            raise WindError(f"{rid} is under a roof for a part only: the wind gets under it there, which is not counted")
+            raise WindError(f"{rid} is under a roof for a part only: the wind gets under it there, which is not counted{LOWER}")
 
 
 def _floor(eid, slab, elements, on, building, floor):
@@ -157,7 +159,7 @@ def _floor(eid, slab, elements, on, building, floor):
 
 
 def _bar(eid, kind, item, elements):
-    """A post from the ground up, or a brace: its two ends and how `wide` its wider side is."""
+    """A post from the ground up, or a brace: its two ends and how `wide` its wider side is. A post that ends below the ground has none."""
     if lacks := [k for k in ("width", "depth") if k not in item]:
         raise WindError(f"{', '.join(lacks)} not measured")
     ground, axes = supports.ground_of(item, elements), supports.axes(eid, elements)
@@ -169,7 +171,7 @@ def _bar(eid, kind, item, elements):
     ends = ((*at, max(low, ground)), high) if kind == "posts" else axes[0]
     wide = float(max(units.size(item, "width"), units.size(item, "depth")))
     return [{"element": eid, "kind": "bar", "round": item.get("shape") == "round", "wide": wide, "ends": ends,
-             "at": [(p + q) / 2 for p, q in zip(*ends, strict=True)]}][:ends[1][2] > ends[0][2]]
+             "at": [(p + q) / 2 for p, q in zip(*ends, strict=True)]}][:kind != "posts" or ends[1][2] > ends[0][2]]
 
 
 def _missing(faces, rings):
@@ -213,7 +215,7 @@ def parts(elements):
         try:
             new = (_wall(eid, item, elements, float(floor)) if kind == "walls" else _roof(eid, item, float(floor)) if kind == "roofs" else
                    _floor(eid, item, elements, on, building, floor) if kind == "slabs" else _bar(eid, kind, item, elements))
-            here += new
+            here += new  # one refused below stays with its outside pressures: it is named, and what it lacks only adds to them
             if kind == "walls" and new:
                 _gap(item, elements)
             if kind == "roofs":
@@ -281,7 +283,7 @@ def forces(here, ground, toward):
 
 def ways(square):
     """The four ways square to the house and its four diagonals, in degrees on the plan."""
-    return sorted(round(square + 45 * n, 3) % 360 for n in range(8))
+    return sorted(round((square + 45 * n) % 360, 3) % 360 for n in range(8))  # as `study_file.directions`
 
 
 def diagonal(square, toward):
@@ -290,13 +292,21 @@ def diagonal(square, toward):
 
 def blow(here, ground, square, toward):
     """The forces of a wind that goes toward one of these eight ways, as (number of the part in `here`, which of `RANGES`, the force at the
-    least of it, at the most)."""
+    least of it, at the most, number of the square wind that it is of). Along a diagonal each part is there once for each of the two winds
+    beside it, with the sideways forces shared out and the lift whole: `stronger` says which one's lift is to count."""
     turned = diagonal(square, toward)
     winds = [forces(here, ground, way) for way in ((toward - 45, toward + 45) if turned else (toward,))]
-    lifts = [round(sum(ends[1][2] for *_, ends in wind), 6) for wind in winds]  # a diagonal has all of that of the one that lifts more
-    most, share = lifts.index(max(lifts)), DIAGONAL if turned else 1.0
-    return [(n, which, *([share * x, share * y, up if wind is winds[most] else 0.0] for x, y, up in ends))
-            for wind in winds for n, (_, _, which, _, ends) in enumerate(wind)]
+    share = DIAGONAL if turned else 1.0
+    return [(n, which, *([share * x, share * y, up] for x, y, up in ends), w)
+            for w, wind in enumerate(winds) for n, (_, _, which, _, ends) in enumerate(wind)]
+
+
+def stronger(blown, fraction):
+    """The number of the wind of a diagonal whose lift is the greater, with each of `RANGES` so far (0 to 1) from its least to its most."""
+    lift = {}
+    for _, which, least, most, w in blown:
+        lift[w] = lift.get(w, 0.0) + least[2] + (most[2] - least[2]) * fraction[which]
+    return max(sorted(lift), key=lambda w: round(lift[w], 6), default=0)
 
 
 def pressure(high, terrain, speed):

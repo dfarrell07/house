@@ -100,9 +100,11 @@ loads:
   with a weight, only what is linked to what other loads or the `stiff_floors` are on counts, so name the raised floor there.
 - Its coefficients are two ranges of their own: `wind_sideways`, from the least to the most push for all walls, posts, braces and the
   slopes that the wind blows up, and `wind_lift`, from the least to the most lift for all other roofs and the undersides of all floors.
-- Of an outside surface that has no figures, such as a porch roof, the wind is not counted. Where all states lack the same, `warnings`
-  names it. A state that lacks what another does not gets no figures, for it would seem better than it is: `no_figures_because` says
-  what to measure or to link. So it is with one that takes out an outer wall, or two that face each other.
+- Of an outside surface that has no figures, the wind is not counted. A porch roof or a wall that stops below its roof keeps the
+  pressures outside it, and what is left out (the wind under the roof, above the wall) only adds to them: its figures are a lower bound.
+  Where all states lack the same, `warnings` names it. A state that lacks what another does not gets no figures, for it would
+  seem better than it is: `no_figures_because` says what to measure or to link. So it is with one that takes out an outer wall,
+  or two that face each other.
 
 A storm that goes by turns the wind: one line for each step says how fast it blows then and which way. Every step is a `case` of its own,
 since two winds, or two waters, that go the same way in one case would add up and are refused. When the eye itself passes over, the wind
@@ -118,7 +120,8 @@ loads:
 ```
 
 What it leaves out, such as what tears off at the edges, and where its numbers come from is in [study-methods.md](study-methods.md#wind),
-with a command that prints the force on each part.
+with a command that prints the force on each part; [Storms](study-methods.md#storms) estimates wind directions and turning from historical
+storm tracks at any given coordinates.
 
 ## Water around the piles
 

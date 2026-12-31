@@ -50,6 +50,22 @@ class Formulas(unittest.TestCase):
         self.assertEqual((bar, place), (brace, [0, 0, 0.5]))
         self.assertAlmostEqual(force, 2.0 / 2 * SALT * 2.0**2 * 0.1)
 
+    def test_water_below_the_ground_beside_a_pile_does_not_push_it(self):
+        """A piece of 0.3 m from 1.0 to 1.5 m, with the water at 1.0 m: it is in the ground where that is 2 m, and in the water where 0.5 m."""
+        bar = solve.Bar("p", "post-a", 1, "pile", "wood", False, "a", "b", ("rect", 0.3, 0.3), (1, 0, 0))
+        for ground, surface, pushed in ((2.0, 1.0, False), (2.0, 3.0, False), (0.5, 1.2, True), (1.2, 1.4, True)):
+            with self.subTest(ground=ground, surface=surface):
+                found = list(flood.forces([bar], {"a": (0, 0, 1.0), "b": (0, 0, 1.5)}, {"post-a": ground}, surface, surface, 1.0, (1, 0, 0)))
+                self.assertEqual(bool(found), pushed, found)
+
+    def test_a_post_under_the_water_gets_all_of_the_current(self):
+        """No wave hits it at its surface, so none of the current is left to the wave."""
+        bar = solve.Bar("p", "post-a", 1, "post", "wood", False, "a", "b", ("square", 0.2, 0.2), (1, 0, 0))
+        found = [[f for _, f, _ in flood.forces([bar], {"a": (0, 0, 0.0), "b": (0, 0, 1.0)}, {"post-a": 0.0}, 1.4, 2.17, 2.0, (1, 0, 0), most)]
+                 for most in (0, 1)]
+        self.assertTrue(found[0])
+        self.assertEqual(found[0], found[1])
+
     def test_a_published_example(self):
         """FEMA 55, a square pile of 8 in in 4.6 ft of water: 909 lb of current at the whole sqrt(g d) of 12.2 ft/s, twice ours, and a wave of
         625 lb in the edition of 2000 (example in chapter 11), the least. That of 2011 (example 8.4) takes a square pile as 1.4 times as wide:
@@ -167,14 +183,17 @@ class Study(BoxCase):
                          "post-0 goes 1.50 m into the ground, less than the fixed_depth of 1.00 m under 0.80 m of scour")
 
     def test_there_is_no_wind_under_water(self):
-        """Both act in one case. Of 0.46 m long pieces of each pile three are under 1.2 m of water, and of ten of the brace five."""
+        """Both act in one case. Of 0.46 m long pieces of each pile three are under 1.2 m of water, and of ten of the brace or rod five."""
         wind = "{kind: wind, low: 50 m/s, high: 50 m/s, terrain: open, source: guess}"
-        dry, wet, both = (self.answer(self.house(*loads))[1] for loads in ([wind], [WATER.format("1.2 m", "none")], [wind, WATER.format("1.2 m", "none")]))
-        push = [found[case, end][0][0] for found, case, end in ((dry, "wind toward 0 deg", None), (wet, "water toward 0 deg", "high"),
-                                                                 (both, "wind toward 0 deg and water toward 0 deg", "high"))]
-        q = 0.613 * exposure(5.5, "open") * 50**2
-        self.assertAlmostEqual(push[0] + push[1] - push[2], q * 2 * (4 * 0.3 * 1.38 + 0.1 * 1.15), delta=1)
-        self.assertGreater(push[2], push[0])
+        for rod, wide in ((False, 0.1), (True, 0.02)):
+            with self.subTest(rod=rod):
+                dry, wet, both = (self.answer(self.house(*loads, rod=rod))[1] for loads in (
+                    [wind], [WATER.format("1.2 m", "none")], [wind, WATER.format("1.2 m", "none")]))
+                push = [found[case, end][0][0] for found, case, end in ((dry, "wind toward 0 deg", None), (wet, "water toward 0 deg", "high"),
+                                                                         (both, "wind toward 0 deg and water toward 0 deg", "high"))]
+                q = 0.613 * exposure(5.5, "open") * 50**2
+                self.assertAlmostEqual(push[0] + push[1] - push[2], q * 2 * (4 * 0.3 * 1.38 + wide * 1.15), delta=1)
+                self.assertGreater(push[2], push[0])
 
     def test_a_crest_takes_no_wind_off_a_brace(self):
         wind = "{kind: wind, low: 50 m/s, high: 50 m/s, terrain: open, source: guess}"
@@ -192,6 +211,23 @@ class Study(BoxCase):
             self.assertTrue(said.endswith(f"at a depth of {2.3 if waves == 'none' else 1.49:.2f} m"), said)
             self.assertIsNone(answer["states"]["as-built"]["figures"])
 
+    def test_water_at_the_underside_of_the_floor_is_refused_whatever_the_datum(self):
+        for elevation in ("2.5 m", "10 m", "7.3 m", "123.4 m", "-5.1 m"):
+            for depth, refused in (("2.3 m", True), ("2.299 m", False)):  # the underside is 2.3 m above the ground
+                house = self.house(WATER.format(depth, "none"))
+                edit(house, "elevation: 2.5 m", f"elevation: {elevation}")
+                said = studies.build(house, KINDS, SEALED, "flood")["states"]["as-built"]
+                with self.subTest(elevation=elevation, depth=depth):
+                    self.assertEqual(bool(said["no_figures_because"]), refused, said["no_figures_because"])
+                    self.assertEqual(said["figures"] is None, refused)
+
+    def test_a_floor_whose_underside_is_not_known_gets_no_figures(self):
+        house = self.house(WATER.format("2.4 m", "none"))  # 0.1 m over the underside of the floor, 0.1 m under the top of it
+        edit(house, "form: floor, thickness: 0.2 m, ", "form: floor, ")
+        said = studies.build(house, KINDS, SEALED, "flood")["states"]["as-built"]
+        self.assertEqual(said["no_figures_because"], ["slab-1: how high its underside is, which water needs, is not known"])
+        self.assertIsNone(said["figures"])
+
     def test_a_post_on_a_slab_on_the_ground_begins_there(self):
         house = self.house(WATER.format("1.2 m", "none"))
         plain = self.answer(house)[1]["water toward 0 deg", "high"][0][0]
@@ -205,6 +241,26 @@ class Study(BoxCase):
         edit(house, "braces:\n", "beams:\n  - {id: beam-g, level: lv-1, path: [[1 m, 1 m], [5 m, 1 m]], width: 0.2 m, height: 0.3 m, top: -2.5 m, on: [post-0, post-1], "
                                  "material: pine}\nbraces:\n")
         self.assertEqual(studies.build(house, KINDS, SEALED, "flood")["above_the_water"]["as-built"]["lowest"], "slab-1")
+
+    def test_a_floor_that_crosses_the_ground_is_in_the_water(self):
+        """The floor is from 0.2 m under the ground to 0.0 m, 0.1 m above it, and is a floor on the ground in none of them."""
+        house = self.house(WATER.format("0.1 m", "none"))
+        edit(house, "ground: -2.5 m", "ground: -0.1 m, base: -4 m")
+        state = studies.build(house, KINDS, SEALED, "flood")["states"]["as-built"]
+        self.assertIsNone(state["figures"])
+        self.assertIn("slab-1 is only 0.00 m above it", state["no_figures_because"][0])
+
+    def test_a_beam_that_crosses_the_ground_is_in_the_water(self):
+        """One from 0.1 m below the ground to 0.2 m above it is hit by the least water; one that ends at the ground is not."""
+        for top, said in (("-2.3 m", "beam-g is only 0.00 m above it: it hits the house itself"), ("-2.5 m", None)):
+            house = self.house(WATER.format("0.1 m", "none"))
+            edit(house, "braces:\n", f"beams:\n  - {{id: beam-g, level: lv-1, path: [[1 m, 1 m], [5 m, 1 m]], width: 0.2 m, height: 0.3 m, top: {top}, "
+                                     "on: [post-0, post-1], material: pine}\nbraces:\n")
+            with self.subTest(top):
+                state = studies.build(house, KINDS, SEALED, "flood")["states"]["as-built"]
+                self.assertEqual(state["figures"] is None, bool(said), state["no_figures_because"])
+                if said:
+                    self.assertIn(said, state["no_figures_because"][0])
 
     def test_the_crests_reach_a_brace_above_the_still_water(self):
         """It begins 1.3 m above the ground; the water is 1.2 m deep and its crests 1.86 m high."""

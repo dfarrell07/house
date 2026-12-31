@@ -192,15 +192,18 @@ class State:
         self.rods = {}  # what `_hung` gives
         self.floors = []  # the stiff ones
         self.down, self.push = {}, {}  # what a load is on -> where that comes down and where it pushes: see `_lay`
+        self.long = {}  # a part of a rod in the wind -> the share of its length that each of its bars is
         self.high, self.blown, self.lacks = None, {}, {}  # see `_blow`
 
         # each step begins only while nothing stands in the way, and may add to `why`
         on, parts = {p["element"]: p["on"] for p in self.frame["load_paths"]}, {m["of"] for m in self.frame["members"]}
         carried = [eid for eid in on if not parts.isdisjoint(reach(on, eid))]
         loose = _on_nothing(on, sorted({*parts, *carried}), elements) if (self.weighs or blows) and not self.why else {}
+        above = [eid for eid in on if eid not in {*carried, *loose} and not loose.keys().isdisjoint(reach(on, eid))]  # on a loose one
         if self.weighs and not self.why:
             self._weigh(elements, given, on, carried)
             self.look += [f"the weight of {eid} is not counted: {why}" for eid, why in loose.items()]
+            self.look += [f"the weight of {eid} is not counted: what it is on comes down on nothing in the frame" for eid in above]
         if bed is not None and not self.why:
             self._wade(elements, doc, given, {m["of"] for m in self.frame["members"] if m["kind"] == "beam"}.union(carried))
         covers = {eid: supports.covers(eid, elements) for eid in sorted(lying | self.solids.keys())}
@@ -236,7 +239,13 @@ class State:
 
     def _wade(self, elements, doc, given, above):
         """Find the ground beside each post, and refuse water that reaches the lowest of what the posts carry."""
-        lows = [(low, eid) for eid in sorted(above) if (low := supports.covers(eid, elements)[1]) is not None and low > self.bed]
+        found = {eid: supports.covers(eid, elements)[1:] for eid in sorted(above)}
+        if unknown := [eid for eid, (low, _) in found.items() if low is None and elements[eid][0] in ("beams", "slabs")]:
+            self.why += [f"{eid}: how high its underside is, which water needs, is not known" for eid in unknown]
+            return
+        # a beam or floor that is buried is no part of the house, but one that crosses the ground is in the water from the first
+        lows = [(max(low, self.bed), eid) for eid, (low, top) in found.items() if low is not None and (
+            low > self.bed or elements[eid][0] in ("beams", "slabs") and top is not None and top > self.bed + geometry.NOISE_M)]
         if not lows:
             self.why.append("how high the lowest beam or floor is, which water needs, is not known")
             return
@@ -245,7 +254,7 @@ class State:
                            key=lambda one: flood.crest(*one))
         top, high = flood.crest(depth, waves), low - self.bed
         self.clear = {"lowest": eid, "unit": "m", "above_the_ground": short(high, 4), "above_the_water": short(high - top, 4)}
-        if top >= high:
+        if top >= high - geometry.NOISE_M:  # as high as the underside, whatever the floats make of the datum
             self.why.append(f"water {depth:.2f} m deep reaches {top:.2f} m above the ground{' with its waves' * (waves == 'breaking')}, "
                             f"and {eid} is only {high:.2f} m above it: it hits the house itself, which is far worse than anything counted "
                             f"here. That begins at a depth of {high / flood.crest(1.0, waves):.2f} m")
@@ -255,8 +264,10 @@ class State:
 
     def _blow(self, elements, model, blows, linked, loose):
         """Find what the wind does to the outside of this state from each way, where that comes down on the model as shares of 1, and in
-        `lacks` what is outside and has no figures."""
+        `lacks` what is outside and not counted in full."""
         here, lacks = wind.parts(elements)[blows.building]
+        on = {p["element"]: p["on"] for p in self.frame["load_paths"]}
+        aground = {p["element"] for p in self.frame["load_paths"] if p["form"] in ("ground", "footing")}
         self.high = wind.height(here, blows.ground)
         self.blown = {way: wind.blow(here, blows.ground, blows.square, way) for way in blows.ways}
         self.lacks = {part["element"]: loose[part["element"]] for part in here if part["element"] in loose}
@@ -266,12 +277,17 @@ class State:
             if part["kind"] == "bar":
                 if eid in self.rods:
                     self.down[n] = {}, self.rods[eid]
+                    lengths = {bar.name: math.dist(model.at[bar.a], model.at[bar.b]) for bar in model.bars if bar.of == eid}
+                    self.long[n] = {name: long / sum(lengths.values()) for name, long in lengths.items()}  # what is under water has no wind
                 elif eid in linked:
                     low = min(z for *_, z in part["ends"]) - supports.POINT_M  # a post has a node at the ground
                     own = [bar.name for bar in model.bars if bar.of == eid and min(model.at[bar.a][2], model.at[bar.b][2]) > low]
                     self.down[n] = dict.fromkeys(own, 1 / math.dist(*part["ends"])), {}
             elif eid in linked:
                 self._lay(n, eid, [[(x, -y) for x, y in part["plan"]]], (part["at"][2],) * 2, model)
+            elif any(e not in aground and not on.get(e) for e in reach(on, eid)):  # all on the ground puts nothing on the frame
+                self.lacks.setdefault(eid, "what it is on comes down on nothing in the frame, so the figures are a lower bound"
+                                      if on.get(eid) else "it has no `on`, so the figures are a lower bound")
 
     def _weigh(self, elements, given, on, carried):
         """Find what each floor, wall and roof that comes down on a part in the model is made of, as (label of its density, m3), and say
@@ -285,7 +301,8 @@ class State:
                 self.why.append(f"{eid}: its {'area' if area is None else 'thickness'}, which its weight needs, is not known")
             elif (own := f"density of {eid}") in given:
                 self.solids[eid] = [(own, float(area * thick))]
-            elif (left := thick - sum(size for _, size in made_of)) > UNNAMED_M:
+            elif not made_of or thick - sum(size for _, size in made_of) > UNNAMED_M:  # rounding is of layers, not of a part without
+                left = thick - sum(size for _, size in made_of)
                 self.why.append(f"{eid}: no layer says what {float(left) * 1000:g} mm of it is, so the study must give the density `of` it")
             else:
                 self.solids[eid] = [(label, float(area * size)) for label, size in made_of]
@@ -404,13 +421,18 @@ class State:
                 self._shove(loads, row["on"], size * math.cos(math.radians(toward)), -size * math.sin(math.radians(toward)))
             elif row["kind"] == "wind":
                 pressure = wind.pressure(self.high, row["terrain"], size)
-                for n, which, least, most in self.blown[toward]:
-                    x, y, up = (pressure * (a + (b - a) * number(which)) for a, b in zip(least, most, strict=True))
+                fraction = {which: number(which) for which in wind.RANGES}
+                lifting = wind.stronger(self.blown[toward], fraction)  # of the winds beside a diagonal, by the coefficients of this run
+                for n, which, least, most, way in self.blown[toward]:
+                    x, y, up = (pressure * (a + (b - a) * fraction[which]) for a, b in zip(least, most, strict=True))
+                    up = up if way == lifting else 0.0
                     if n in self.push:
                         self._shove(loads, n, x, -y, up)
                     elif n in self.down:
                         on_bars, on_nodes = self.down[n]
-                        _spread(loads, (x, -y, up), {name: share for name, share in on_bars.items() if name not in under}, on_nodes)
+                        dry = sum(share for name, share in self.long[n].items() if name not in under) if n in self.long else 1.0
+                        wet = {name: share for name, share in on_bars.items() if name not in under}
+                        _spread(loads, (x * dry, -y * dry, up * dry), wet, on_nodes)
             elif row["kind"] != "water":
                 _spread(loads, (0.0, 0.0, size if row["kind"] == "up" else -size), *self.down[row["on"]])
         return loads

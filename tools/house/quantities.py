@@ -138,11 +138,12 @@ def _pieces(found, kind, names):
 
 def _beams(found):
     for bid, b in _of_kind(found, "beams"):
-        width, height, count, known = units.size(b, "width"), units.size(b, "height"), b.get("count", 1), supports.derived(bid, found)
+        width, height, known = units.size(b, "width"), units.size(b, "height"), supports.derived(bid, found)
+        count = None if "spacing" in b and "count" not in b else b.get("count", 1)  # a row nobody counted is not one beam
         length, span, over = (_exact(known[k]) if k in known else None for k in ("length", "clear_span", "overhang"))
         total = _times(length, count)
-        yield (bid, b.get("name"), b["level"], " ".join(b.get("on", [])), b.get("material"), str(count), width, height, length,
-               span, over, total, _times(_times(width, height), total))
+        yield (bid, b.get("name"), b["level"], " ".join(b.get("on", [])), b.get("material"), None if count is None else str(count), width,
+               height, length, span, over, total, _times(_times(width, height), total))
 
 
 TABLES = {

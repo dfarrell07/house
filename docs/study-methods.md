@@ -127,6 +127,8 @@ What it simplifies:
 
 What it does not cover:
 
+- The strip of a raised floor under walls, where a room is drawn to their inner faces: the wind under it is not counted, so the forces
+  on the floor read low.
 - A twist: a gust that is stronger on one side of the house. ASCE 7 adds cases with 0.75 of the wind set off by 0.15 of the width (0.563 of
   both along a diagonal), read only in what others say of it
   (<https://www.dlubal.com/en/support-and-learning/support/knowledge-base/002021>). Flat-roofed blocks of 61 x 39 m had their largest twist,
@@ -160,6 +162,7 @@ salt water of 1025 kg/m3 (64 lb/ft3):
   the post as well, which the supplement adds: by these numbers about a quarter more. For a round post only the current differs.
 - All posts are hit at once: so has it FEMA 55 of 2000 for its V zone, table 11.6. Its edition of 2011, table 8-5, has the wave on the
   front row alone and the current on the others, which is less.
+- A post wholly under water is hit by no wave, and gets all of the current in the least case too.
 - 0.7 of the height of the wave is above the still water, so that crests reach 1.55 d (P-550, chapter 3). The current pushes on braces up to
   there: a guess, for no source has braces. The foot, 0.3 m, that a beam should be above the crests is that of the US code for houses:
   <https://www.fema.gov/sites/default/files/2020-07/i_code_summary_flood_changes_2015.pdf>.
@@ -190,3 +193,44 @@ What it does not cover:
   Added to `scour` alone it leaves the waves too small; added to the depth too it also lifts the surface, which reads high.
   Also soil that yields or turns liquid, and a footing that is washed out.
 - The lift of the water on what is in it, posts in the lee of others, and whether anything is strong enough.
+
+## Storms
+
+To see from historical storm tracks which directions damaging hurricane winds blow from at a point, and how they turn as a storm goes by:
+
+```text
+.venv/bin/python -m tools.house storms build/hurdat2.txt --lat 20.0 --lon -50.0 --min-speed "50 kt"
+```
+
+- Pass any NOAA NHC HURDAT2 best-track file (keep downloads under `build/`, which is ignored) and the point's coordinates on the command
+  line; `--since YEAR` skips earlier seasons and `--json` prints the summary and every passing storm.
+- Directions are meteorological: where the wind blows **from**, in degrees clockwise from true north. A study's `toward` in
+  [spec-studies.md](spec-studies.md#wind) is 180 deg the other way (plus whatever angle turns the house plan to north).
+- `--min-speed` is a 1-minute sustained wind 10 m above open water, matching HURDAT2 (default `50 kt`, about 25.7 m/s). Convert to a 3 s
+  gust over open ground before putting a speed into a study, as in [Wind](#wind) above.
+
+The parametric vortex (sampled every 15 minutes along linearly interpolated tracks within 600 km of the point):
+
+- **Radius of maximum wind**: the HURDAT2 `RMW` column when present (2021 onward), otherwise Willoughby, Darling & Rahn (2006, *Mon. Wea. Rev.*
+  134, 1102–1120, eq. 7a), `46.4 exp(-0.0155 Vmax + 0.0169 |lat|)` km, clamped to 12–180 km.
+- **Radial wind profile**: Holland (1980, *Mon. Wea. Rev.* 108, 1212–1218) gradient-wind profile normalized to the symmetric peak wind
+  `Vmax - 0.55 Vt` at the radius of maximum wind, with Coriolis included and shape parameter `B = 1.881 - 0.00557 RMW - 0.01295 |lat|`
+  clamped to 0.9–2.2 (Vickery & Wadhera 2008, *J. Appl. Meteor. Climatol.* 47, 2497–2517, eq. 23).
+- **Inflow angle**: cross-isobar turning inward toward the center, ramping linearly from 0 deg at the center to 22.6 deg at `RMW`
+  (Zhang & Uhlhorn 2012, *Mon. Wea. Rev.* 140, 3587–3605) and 25 deg from `2 RMW` outward (Schwerdt et al. 1979, NOAA Tech. Rep. NWS 23). The ramp
+  inside `RMW` is this tool's own choice. The angle was chosen after comparing with weather station records, so those records are not
+  an independent check of it, and no accuracy figure is given.
+- **Which fixes count**: tropical and subtropical stages (`HU`, `TS`, `TD`, `SS`, `SD`); extratropical, low and wave fixes are
+  skipped, and a fix's status holds until the next fix. Storm motion is taken over at least 3 hours, and turning and the side of
+  the track over the one unbroken visit that holds the peak wind.
+- **Forward-motion asymmetry**: `0.55` of the storm translation vector rotated 20 deg counterclockwise in the Northern Hemisphere
+  (clockwise in the Southern; Lin & Chavas 2012, *J. Geophys. Res.* 117, D09116), tapered radially by `2 RMW r / (RMW^2 + r^2)`
+  (Jelesnianski 1966, *Mon. Wea. Rev.* 94, 379–394, normalized to 1 at `RMW`).
+
+What it simplifies and leaves out:
+
+- Open-water wind only: land friction slows winds and turns them roughly 5–15 deg further inward near and behind a shoreline.
+- Symmetric vortex with a single radius of maximum wind: outer rainbands, concentric eyewalls, dry-air intrusion, and winds after
+  extratropical transition are not represented.
+- Early HURDAT2 tracks (especially before aircraft reconnaissance in the mid-20th century and satellites from the 1960s) have coarser
+  positions and intensities; `--since` lets you compare modern decades against the full archive.

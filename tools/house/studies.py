@@ -122,6 +122,11 @@ def _solution(run):
     return tuple((label, end) for label, end in run.items() if not label.startswith("bending_limit"))
 
 
+def _times(share):
+    """A share above 1 as two digits, and as four where two would say 1."""
+    return f"{share:.2g}" if share >= 1.05 else f"{share:.4g}"
+
+
 def _warnings(doc, held, results):
     """(What goes past an assumed limit, what else an owner may not have meant or not have seen among the figures)."""
     past, out, rest = [], [], "without a `case`: " if any("case" in row for row in doc["loads"]) else ""
@@ -149,14 +154,16 @@ def _warnings(doc, held, results):
                            f"{len(found)} runs: take that as far too much, not as a number, for these sums hold for small movements only")
         braces = {m["of"] for m in held[s].frame["members"] if m["kind"] == "brace"}
         for kind, figure in BUCKLING.items():
-            if figure in found[0] and (row := _row(figure, [run[figure] for run in found]))["high"] > 1:
+            if figure in found[0] and (most := max(run[figure][0] for run in found)) > 1:  # the row is rounded: 1.004 is 1 in it
+                row = _row(figure, [run[figure] for run in found])
                 tied = any(row["element"] in (x["of"], x["to"]) and {x["of"], x["to"]} <= braces for x in held[s].frame["joints"])
                 past.append(f"{s}: {row['element']} is pushed with {row['best']:.2g} times what buckles it at the best numbers and "
-                            f"{row['high']:.2g} at most{SWAYING if kind == 'post' else CROSSED if tied else SLENDER}")
-        bent = [_row(figure, [run[figure] for run in found]) for figure in filter(of_one_part, found[0])]
+                            f"{_times(most)} at most{SWAYING if kind == 'post' else CROSSED if tied else SLENDER}")
+        bent = [(_row(figure, column := [run[figure] for run in found]), {"best": column[0][0], "high": max(value for value, _ in column)})
+                for figure in filter(of_one_part, found[0])]  # the rows are rounded: 1.004 is 1 in them
         for end, when in (("best", "at the best numbers"), ("high", "in some run")):
-            if over := sorted((row for row in bent if row[end] > 1), key=lambda row: -row[end]):
-                past.append(f"{s}: {over[0]['element']} bends to {over[0][end]:.2g} times its limit {when}"
+            if over := sorted(((row, share[end]) for row, share in bent if share[end] > 1), key=lambda one: -one[1]):
+                past.append(f"{s}: {over[0][0]['element']} bends to {_times(over[0][1])} times its limit {when}"
                             + f", and {len(over) - 1} more part{'s' * (len(over) > 2)} past {'theirs' if len(over) > 2 else 'its own'}"
                             * (len(over) > 1))
     if doc.get("stiff_floors") and any(m["kind"] == "brace" for state in held.values() for m in state.frame["members"]):
@@ -165,7 +172,7 @@ def _warnings(doc, held, results):
         out.append(f"nobody gave the `base` of {', '.join(deep)}: the figures take every such pile as reaching `fixed_depth` below the "
                    "ground, and below its scour")
     lacks = {f"{eid}: {why}" for state in held.values() if not state.why for eid, why in state.lacks.items()}
-    out += [f"the wind on this is counted in no state: {text}" for text in sorted(lacks)]
+    out += [f"the wind on this is not counted in full, in any state: {text}" for text in sorted(lacks)]
     return past, out + [f"{s}: {text}" for s, state in held.items() for text in state.look]
 
 
@@ -245,10 +252,12 @@ def _figures(solved, loads):
             found[figure] = value, of
 
     for bar in model.bars:
-        for node in (bar.a, bar.b) if bar.kind != "brace" else ():  # it sags and slips in its bolts, and the house does not
-            seen(SIDEWAYS, math.hypot(*moved[node][:2]), bar.of)
-            seen(SAG, -moved[node][2], bar.of)
-        _, most, along = solve.bend(bar, model.at, forces[bar.name], loads.bars.get(bar.name, (0.0, 0.0, 0.0)))
+        spread = loads.bars.get(bar.name, (0.0, 0.0, 0.0))
+        # a brace sags and slips in its bolts, and the house does not
+        for x, y, z in solve.reach(bar, model.at, moved, forces[bar.name], spread) if bar.kind != "brace" else ():
+            seen(SIDEWAYS, math.hypot(x, y), bar.of)
+            seen(SAG, -z, bar.of)
+        _, most, along = solve.bend(bar, model.at, forces[bar.name], spread)
         if not bar.pulls_only:
             seen(_Stress(bar.kind, bar.material, bar.of), most, bar.of)
         push = max(0.0, -min(along)) * solve.area(bar.section)[0]
@@ -261,7 +270,9 @@ def _figures(solved, loads):
     for link in model.links:
         if link.ends or link.rests:
             x, y, up, *_ = solve.hold(link, model.at, moved)
-            seen(PULL if link.ends else HELD, max(up, 0.0), link.of)
+            for there, figure in ((link.ends, PULL), (link.rests, HELD)):  # one that is fastened to the ground and rests on it is both
+                if there:
+                    seen(figure, max(up, 0.0), link.of)
             if link.rests or link.beside:  # a ledger on a wall, which the wind pulls off it
                 seen(SLIDE if link.rests else OFF, math.hypot(x, y), link.of)
         elif model.held.get(link.a) == solve.PLATE:

@@ -40,6 +40,8 @@ class File(StudyCase):
                 ("name: bending_limit, materials: [treated pine]", "name: stiffness, materials: [oak, treated pine]", "stiffness is given twice"),
                 ("kind: down", "kind: lift", "is not one of down, up, push"),
                 ("kind: down,", "kind: up, toward: [0 deg],", "a load down or up does not"),
+                ("kind: down,", "kind: down, toward: [],", "a load down or up does not"),
+                ("kind: down,", "kind: up, toward: [],", "a load down or up does not"),
                 ("kind: down,", "kind: down, case: [],", "`case` is empty"),
                 ("kind: down,", "kind: down, case: [storm, ''],", "`case` is empty"),
                 ("kind: down,", "kind: down, case: 3,", "study.loads[0].case: must be a list, got a number"),

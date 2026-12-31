@@ -124,6 +124,9 @@ class Links(SupportCase):
         self.more("walls", "id: wall-t, level: lv-1, path: [[25 m, 0 m], [25 m, 4 m]], thickness: 0.1 m, height: 1 m, on: [beam-j]")
         self.fine()
         self.assertEqual(self.derived("beam-k"), {"length": 6})
+        rows = {line.split(",")[0]: line.split(",") for line in quantities.render(self.house, KINDS, "beams").splitlines()}
+        self.assertEqual(rows["beam-j"][6:], ["", "0.040", "", "4.000", "", "", "", ""])  # the length of one, and neither how many nor all of them
+        self.assertEqual(rows["beam-k"][6], "1")
 
     def test_a_link_between_heights_far_apart_is_refused_and_a_gap_shown(self):
         for top, words in (("-0.36 m", "post-b is 0.16 m below it"), ("0.16 m", None), ("-0.34 m", None)):

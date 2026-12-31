@@ -7,6 +7,7 @@ import random
 import re
 import subprocess
 import sys
+import types
 import unittest
 from unittest import mock
 
@@ -86,11 +87,34 @@ class Formulas(unittest.TestCase):
                 if long == 4.0:
                     self.near(-min(six[2] for six in moved.values()), 5 * FORCE * long**4 / 384 / E / inertia)
 
+    def test_a_beam_shorter_than_a_bar_moves_between_its_ends(self):
+        """0.4 m of 20 mm across and 30 deep at 8 GPa on two places, with 1 kN on each metre: 5 w l^4 / (384 E I) at its middle, down or aside."""
+        for turn, way, inertia, figure in ((0.0, (0, 0, -FORCE), 0.02 * 0.03**3 / 12, studies.SAG), (0.7, (0, 0, -FORCE), 0.02 * 0.03**3 / 12, studies.SAG),
+                                           (0.0, (0, FORCE, 0), 0.03 * 0.02**3 / 12, studies.SIDEWAYS)):
+            beam = made(("beam-a", "beam", [(0, 0, 0), (0.4 * math.cos(turn), 0.4 * math.sin(turn), 0)], 0.02, 0.03, {}),
+                        supports=[("beam-a:0", {}), ("beam-a:1", {})])
+            model = solve.assemble(beam, {"wood": E})
+            loads = Loads({}, {bar.name: way for bar in model.bars})
+            self.assertEqual(len(model.bars), 1)
+            for now, moved, forces in self.solved(model, loads):
+                self.near(studies._figures((now, moved, forces), loads)[figure][0], 5 * FORCE * 0.4**4 / 384 / E / inertia)
+
     def test_the_two_ways_of_a_section(self):
         beam = made(("beam-a", "beam", [(0, 0, 0), (4, 0, 0)], 0.05, 0.2, {}), supports=[("beam-a:0", {}), ("beam-a:1", {})])
         model = solve.assemble(beam, {"wood": E})
         for now, _, forces in self.solved(model, Loads({"beam-a/1@4": (0, FORCE, 0, 0, 0, 0)}, {})):  # P L / 4, on the flat
             self.near(max(solve.bend(bar, now.at, forces[bar.name])[1] for bar in now.bars), FORCE * 4 / 4 / (0.2 * 0.05**2 / 6))
+
+    def test_bending_about_both_axes_peaks_between_the_peaks_of_each(self):
+        """A bar of 0.5 m with a section of 0.1 m, and moments about both axes that are 0.875 N m at its middle, where their sum peaks."""
+        at, force, spread = {"a": (0, 0, 0), "b": (0.5, 0, 0)}, (0, 2, -6, 0, 0.125, -0.875, 0, 6, -2, 0, 0.875, -0.125), (0, -16, 16)
+        for shape in ("rect", "round"):
+            bar = solve.Bar("p", "post-a", 1, "pile", "wood", False, "a", "b", (shape, 0.1, 0.1), (0, 0, 1))
+            one = 0.05 / (0.1**4 * (math.pi / 64 if shape == "round" else 1 / 12))
+            sampled = max((lambda m, n: math.hypot(*(one * v for v in (m, n))) if shape == "round" else one * (abs(m) + abs(n)))(
+                -force[5] + force[1] * x - 8 * x * x, -force[4] - force[2] * x - 8 * x * x) for x in (k * 0.5 / 5000 for k in range(5001)))
+            self.assertAlmostEqual(solve.bend(bar, at, force, spread)[1] / sampled, 1, delta=1e-6, msg=shape)
+            self.assertAlmostEqual(sampled, 10500 if shape == "rect" else 12604, delta=1)
 
     def portal(self, pulls=True, braces=2):
         """Two posts 4 m apart and 3 m high that stand loose on a slab, a beam on them, and rods from the foot of each to the top of the other."""
@@ -329,6 +353,19 @@ class Formulas(unittest.TestCase):
 
 
 class Assembly(unittest.TestCase):
+    def test_a_share_just_over_one_is_named_though_it_rounds_to_one(self):
+        """The row says 1 for 1.004, and the warning is of what is above 1."""
+        figure, broken = studies.BUCKLING["post"], studies.BENDING_IN.format("brace-a")
+        state = types.SimpleNamespace(clear=None, frame={"members": [], "joints": [], "missing": []}, why=[], lacks={}, look=[])
+        for share in (0.999, 1.0, 1.004, 1.5):
+            with self.subTest(share):
+                run = {studies.SIDEWAYS: (0.0, None), studies.SAG: (0.0, None), figure: (share, ("post-a", None)), broken: (share, ("brace-a", None))}
+                past, _ = studies._warnings({"loads": []}, {"as-built": state}, {"as-built": [run]})
+                said = [text for text in past if "post-a" in text or "brace-a" in text]
+                self.assertEqual(len(said), 3 if share > 1 else 0, said)  # the post, and the brace at best and in some run
+                if share == 1.004:
+                    self.assertTrue(all("1.004 " in text for text in said), said)
+
     def test_where_the_frame_ends_must_be_a_fixed_point(self):
         for more, paths, words in (
                 ({"on": None, "form": None}, {}, "nothing says what carries beam-a"),
@@ -901,6 +938,22 @@ class Cases(StudyCase):
             with mock.patch.object(studies, "ALL", -1):
                 self.assertNotIn("also tried", self.pair_with(*loads)["runs"]["how"])
 
+    def test_a_beam_on_the_ground_gets_the_pull_of_a_support_and_of_what_only_rests(self):
+        """A beam of 2 m on a footing, held down at its two ends and resting on them: the pull is that of both."""
+        self.more("slabs", "id: slab-pad, level: lv-1, form: footing, top: 0 m, thickness: 0.3 m, outline: [[19 m, -1 m], [23 m, -1 m], [23 m, 3 m], [19 m, 3 m]]",
+                  "id: slab-t, level: lv-1, form: floor, top: 0.3 m, thickness: 0.1 m, on: [beam-t], outline: [[20 m, 0 m], [22 m, 0 m], [22 m, 2 m], [20 m, 2 m]]")
+        self.more("beams", "id: beam-t, level: lv-1, path: [[20 m, 1 m], [22 m, 1 m]], width: 0.1 m, height: 0.2 m, top: 0.2 m, on: [slab-pad], "
+                           "material: treated pine")
+        self.fine()
+        self.study(*self.NARROW[:2], ("low: 8 MPa, best: 12 MPa, high: 16 MPa", "low: 12 MPa, high: 12 MPa"), ("low: 1 m, high: 2 m", "low: 1 m, high: 1 m"),
+                   ("on: slab-deck, source", "on: slab-t, source"), ("states: [as-built, deck-post]", "states: [as-built]"))
+        text = self.file.read_text()
+        self.file.write_text(text[:text.index("loads:")] + f"loads:\n  - {{{self.SUCTION.replace('30 kN', '4 kN')}, source: guess}}\n"
+                             + text[text.index("stiff_floors:"):])
+        found = self.found(self.answer())
+        self.assertGreater(found[self.PULL]["best"], 0.5)
+        self.assertAlmostEqual(found[self.HELD]["best"], found[self.PULL]["best"], 6)
+
     PINE, BLOCK = "name: density, materials: [treated pine], low: 500 kg/m3, high: 500 kg/m3", "name: density, of: [slab-t], low: 2400 kg/m3, high: 2400 kg/m3"
 
     def test_the_weight_of_a_block_against_a_load_up(self):
@@ -984,6 +1037,17 @@ class Cases(StudyCase):
                         self.assertEqual(self.found({"states": {"as-built": state}})["weight of all parts"]["best"], 2.79)
         self.edit("slabs-more.yml", "thickness: 0.1 m, ", "")
         self.assertEqual(self.answer()["states"]["as-built"]["no_figures_because"], ["slab-t: its thickness, which its weight needs, is not known"])
+
+    def test_a_thin_floor_without_layers_needs_a_density_too(self):
+        """The 5 mm that rounding may leave out of layers is not a floor that needs no density."""
+        for thin, mm in (("5 mm", 5), ("6 mm", 6), ("0.1 m", 100)):
+            with self.subTest(thin):
+                self.doCleanups(), self.setUp()
+                self.pair_with("kind: weight", self.SUCTION, densities=(self.PINE,))
+                self.edit("slabs-more.yml", "thickness: 0.1 m", f"thickness: {thin}")
+                state = self.answer()["states"]["as-built"]
+                self.assertIsNone(state["figures"])
+                self.assertIn(f"slab-t: no layer says what {mm} mm of it is", state["no_figures_because"][0])
 
 
 class Runs(unittest.TestCase):
