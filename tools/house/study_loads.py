@@ -285,7 +285,7 @@ class State:
                     self.down[n] = dict.fromkeys(own, 1 / math.dist(*part["ends"])), {}
             elif eid in linked:
                 self._lay(n, eid, [[(x, -y) for x, y in part["plan"]]], (part["at"][2],) * 2, model)
-            elif aground.isdisjoint(reach(on, eid)):  # what comes down on a slab on the ground puts nothing on the frame
+            elif any(e not in aground and not on.get(e) for e in reach(on, eid)):  # all on the ground puts nothing on the frame
                 self.lacks.setdefault(eid, "what it is on comes down on nothing in the frame, so the figures are a lower bound"
                                       if on.get(eid) else "it has no `on`, so the figures are a lower bound")
 

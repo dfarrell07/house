@@ -506,6 +506,9 @@ class Study(BoxCase):
              "eaves: 3 m, on: [wall-9]}\n", 1)
         self.assertEqual(spec.validate_house(house, KINDS, SEALED), [])
         self.assertNotIn("roof-9", " ".join(self.answer(house)["warnings"]))
+        edit(house, "walls:\n", "walls:\n  - {id: wall-8, level: lv-1, thickness: 0.2 m, height: 3 m, path: [[20 m, 3 m], [23 m, 3 m]]}\n", 1)
+        edit(house, "on: [wall-9]", "on: [wall-9, wall-8]")
+        self.assertIn("roof-9", " ".join(self.answer(house)["warnings"]))  # part of it comes down on nothing
 
     def test_the_ground_holds_what_a_wind_along_a_diagonal_does_to_the_box(self):
         """Toward 45 deg: 0.75 of what the winds to the right and down the page do sideways, at the same heights, and the same lift, for all
