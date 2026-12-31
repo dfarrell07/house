@@ -48,9 +48,8 @@ another is held against the house as built too, so what its base adds and it rem
   what a `set` resizes, moves or gives another form as it will be, and as new; a new name, new layers or another room marks nothing. The
   old one shows as going only on a level that it leaves: to show it beside the new one, remove it and add the new one under another id.
 
-To look at one element of a state, with what refers to it and its figures there: `.venv/bin/python -m tools.house show --house example
---state kitchen-reno dev-dishwasher`. `refs` and `list` take `--state` too (`make show`, `make refs` and `make list` do not pass one on yet:
-they answer for the house as built).
+To look at one element of a state, with what refers to it and its figures there: `make show ID=dev-dishwasher STATE=kitchen-reno
+HOUSE=example`. `make refs` and `make list` take `STATE` too.
 
 `make state-diff STATE=id` lists the ids added, changed and removed compared with as-built, then what else to look at: one
 `touched` line per unchanged element that is directly tied to a listed one, with the reference that ties them.

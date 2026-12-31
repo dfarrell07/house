@@ -1,8 +1,8 @@
 """The open owner decisions (docs/owner-decisions.md) as switches: policy.toml [decisions], one line each.
 
-`open` means undecided. For layout, media_hashes and consent the check then applies the most careful option; trust_review and
-email check nothing until an owner sets them. The fictional house under fixtures/ always runs with the
-recommended answers, so what a decision turns on is tested before anyone takes it."""
+`open` means undecided. For layout, media_hashes and consent the check then applies the most careful option; email
+checks nothing until an owner sets it. The fictional house under fixtures/ always runs with the recommended answers, so what a decision
+turns on is tested before anyone takes it."""
 
 import re
 import subprocess
@@ -14,26 +14,17 @@ from . import spec
 SWITCHES = {
     "layout": ("open", "B", "C"),          # 1: what of a real house may be plain (A needs a looser policy: not a switch)
     "media_hashes": ("open", "a", "b", "c"),  # 1b: which file fingerprints must be sealed
-    "trust_review": ("open", "A", "B"),     # 2: A requires a CODEOWNERS file with both owners
     "consent": ("open", "A", "B"),          # 3: only A lets a second account be named
     "email": ("open", "noreply", "any"),    # 4: noreply refuses commits under another address
     "furnishing_detail": ("open", "size", "full"),  # 6: only full lets plain furniture say what it is (open counts as size)
 }
 # furnishing_detail is "full" here so the fictional house exercises what the switch unlocks; a real house starts at size.
-RECOMMENDED = {"layout": "B", "media_hashes": "a", "trust_review": "B", "consent": "B", "email": "noreply", "furnishing_detail": "full"}
+RECOMMENDED = {"layout": "B", "media_hashes": "a", "consent": "B", "email": "noreply", "furnishing_detail": "full"}
 DETAIL_KEYS = ("name", "notes", "finish", "product", "device")  # besides any x- key: what says what a piece is
 FORMS = "desk|table|chair|seating|bed|shelving|cabinet|wardrobe|lamp|appliance|rug|other"  # mirrors kinds.toml (a test checks it)
 PLAIN_FUR_ID = re.compile(rf"fur-({FORMS})(-[0-9]{{1,3}})?", re.ASCII)
 PLAIN_REFERRER_ID = re.compile(r"(ms|med)-[0-9]{1,6}", re.ASCII)
 PLAIN_UNDER_A = ("manual", "invoice")  # media forms whose fingerprint may be plain under media_hashes = "a"
-# Decision 2's list: what CODEOWNERS must cover.
-REVIEWED = (
-    "*.recipients", "*.sealed-to", "/policy.toml", "/schemas/kinds.toml", "/tools/", "/trust/", "/.claude/", "/.github/",
-    "/.githooks/", "/Makefile", "/requirements*", "/.gitattributes", "/.gitignore", "/foundation.mk", "/foundation.manifest",
-    "/.foundation-managed", "/.copier-answers.yml", "/AGENTS.md", "/CLAUDE.md", "/SECURITY.md", "/docs/foundation.md",
-    "/docs/security.md", "/docs/guard.md", "/docs/keys-runbook.md", "/docs/decisions.md", "/docs/owner-decisions.md",
-    "/docs/trust.md", "/docs/owners-guide.md", "/docs/restore-drill.md",
-)
 CODEOWNERS = ".github/CODEOWNERS"
 FICTIONAL = ("example",)  # the only house under fixtures/ that may run with the recommended answers
 # every line that may be in a real house's plain files before the layout is B: no comments, no other keys
@@ -210,43 +201,16 @@ def inventory_problems(root, units, paths):
     return out
 
 
-def _owner_lines(text):
-    """[pattern, owner, ...] per line; a handle is the same in capitals."""
-    return [[words[0], *map(str.lower, words[1:])] for line in text.splitlines() if (words := line.split("#")[0].split())]
-
-
-def codeowners_problems(root, chosen):
+def codeowners_problems(root, consent):
     path = Path(root) / CODEOWNERS
     try:
-        lines = _owner_lines(path.read_text(encoding="utf-8")) if path.is_file() else []
+        lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
     except UnicodeDecodeError:
         return [f"{CODEOWNERS}: not readable as UTF-8"]
-    named = {owner for _, *owners in lines for owner in owners}
-    out = []
-    if chosen["consent"] != "A" and len(named) > 1:
-        out.append(f"{CODEOWNERS}: names a second account, but consent is not recorded (policy.toml [decisions] consent)")
-    if chosen["trust_review"] == "A":
-        covered = set()
-        for pattern, *owners in lines:  # GitHub goes by the last line that matches a file
-            if len(set(owners)) >= 2:
-                covered.add(pattern)
-            else:  # it takes back its own pattern, and any other may match a reviewed file too
-                covered = covered - {pattern} if pattern in REVIEWED else set()
-        missing = [p for p in REVIEWED if p not in covered]
-        if missing:
-            out.append(f"{CODEOWNERS}: trust_review = A needs both owners on: {' '.join(missing)} (make codeowners), "
-                       "and no line with one owner after them")
-    return out
-
-
-def codeowners(first, second):
-    for handle in (first, second):
-        if not handle.startswith("@") or len(handle) < 2 or any(c.isspace() for c in handle):
-            raise ValueError("an owner is a GitHub handle such as @name")
-    if first.lower() == second.lower():
-        raise ValueError("name two different owners")
-    return "# Both owners review what decides access (docs/owner-decisions.md 2).\n" + "".join(
-        f"{p} {first} {second}\n" for p in REVIEWED)
+    named = {owner.lower() for line in lines for owner in line.split("#")[0].split()[1:]}  # a handle is the same in capitals
+    if consent != "A" and len(named) > 1:
+        return [f"{CODEOWNERS}: names a second account, but consent is not recorded (policy.toml [decisions] consent)"]
+    return []
 
 
 def email_problems(git_root, choice):
@@ -274,4 +238,4 @@ def problems(root, git_root, pol, paths):
             choice = RECOMMENDED if fiction else chosen
             out += media_problems(root, f"{base}/{house.name}", paths, choice["media_hashes"])
             out += detail_problems(root, f"{base}/{house.name}", paths, choice["furnishing_detail"])
-    return out + codeowners_problems(root, chosen) + email_problems(git_root, chosen["email"])
+    return out + codeowners_problems(root, chosen["consent"]) + email_problems(git_root, chosen["email"])

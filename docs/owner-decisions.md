@@ -1,7 +1,8 @@
 # Open owner decisions
 
-Five decisions only an owner can make (decisions 1 and 5 each have two parts, 1b and 5a/5b, and a small sixth comes
-last). Each section stands alone: read it, pick an option, and write the letter on its "Decision" line.
+What only an owner can decide and nobody has yet. Each section stands alone: read it, pick an option, and write the letter on its
+"Decision" line. The numbers stay when one is settled: 2, who must approve changes to the trust files, is in
+[decisions.md](decisions.md) (2026-12-29). What it leaves to do, a key and the protection of `main`, is in [trust.md](trust.md), "Owner: once".
 
 How this works:
 
@@ -12,17 +13,16 @@ How this works:
 - The repository is public; privacy comes only from encryption. "Plain" below means readable by anyone, forever, including old
   versions. "Sealed" means stored only in an encrypted `.age` file that needs an owner's YubiKey to open (or the offline recovery key).
 - Each answer is also one line in `policy.toml [decisions]` (5a has no switch; 5b is the `[keys] owners` list). Until a line is
-  set, the layout, fingerprint, consent and furniture checks behave like the most careful option, and the review and email
-  checks are off. Changing that line needs an owner's hardware-key
+  set, the layout, fingerprint, consent and furniture checks behave like the most careful option, and the email
+  check is off. Changing that line needs an owner's hardware-key
   signature ([trust.md](trust.md)); agents never do it.
-- Decisions 2 and 3 involve a GitHub handle or name that would appear in public files or reviews; those are the only places
-  personal details are asked for.
+- Decision 3 involves a GitHub handle or name that would appear in public files or reviews; that is the only place personal
+  details are asked for.
 
 | # | Decision | Waiting on it | Recommended |
 | --- | --- | --- | --- |
 | 1 | What of the real house's layout is plain text | every real room, plan and the beach house | B |
 | 1b | Whether file fingerprints are plain | photos, permits, manuals in the real spec | a |
-| 2 | Who must approve changes to the trust files | nothing; decided 2026-12-29 | B, decided |
 | 3 | Whether the second owner is named in a public repository | owner 2's commits and reviews on GitHub | B until answered |
 | 4 | Hiding the owners' email addresses | stopping new exposure; cleaning history | A now, B soon |
 | 5a / 5b | Agent keys; the second owner's YubiKeys | the agent file; owner 2 opening the human file | A / A |
@@ -86,50 +86,6 @@ Recommended: **a**.
 
 **Decision:**
 
-## 2. Who must approve changes to the files that decide who can read the data?
-
-**In plain words.** Some files decide who can open the sealed data, what is sealed and what agents may do. One owner, or that
-owner's agent past its guard, could add a reader or loosen a guard, and the other would learn afterwards. The question is
-whether GitHub itself should demand the second owner's review on those files.
-
-**What it blocks.** Nothing else waits on it. Without it, the protection is the hardware-key signature on protected files
-([trust.md](trust.md)) plus the rule in AGENTS.md that an owner approves such a change, the repository owner
-alone being enough. The house's pull requests 18 to 22 touched protected paths and were merged without the second owner's review,
-on the first owner's instruction (recorded in [decisions.md](decisions.md)); a GitHub rule would have stopped that. Since
-2026-12-26 neither covers the specs' own code (`tools/house/`, `schemas/`) any more; option A as written would.
-
-**What exists today.**
-
-- The Trust approval check on pull requests: a protected change passes only with an owner's hardware-key signature. It reports
-  but does not block until the owner adds a key to `trust/approvers` and protects `main` (both are the owner's steps, in the
-  to-do list).
-- The `trust_review` switch makes `make check` insist on the CODEOWNERS file of option A once A is chosen. GitHub enforces nothing
-  until the repository owner sets the ruleset below.
-- An urgent change (a lost key must be removed) is itself such a change, so decide how that works. With option A and no bypass,
-  the other owner must approve it quickly, or the repository owner changes the ruleset for a moment; without A, the owner who
-  holds the key acts and tells the other.
-
-**Options.**
-
-- **A. Require the second owner's review on those files.** Changes:
-  - the `.github/CODEOWNERS` file that `make codeowners A=<handle> B=<handle>` prints. It names both owners for the lists of keys, the
-    policy, the schema, the tools, the hooks, CI, the pinned packages and the documents about access;
-  - repository settings, set by the repository owner: a ruleset that requires review from Code Owners (required approvals
-    set to 0, so ordinary changes still merge alone), drops an approval when new commits are pushed and allows no bypass (otherwise the repository
-    owner can merge past it);
-  - the second owner added as a collaborator with write access, with their GitHub handle in the public CODEOWNERS file; their
-    reviews are then visible under their account, so decision 3 must be answered first.
-
-  Cost: a second pair of eyes on each trust-file change; those changes wait if one owner is away.
-- **B. Keep the signature and the written rule, and rely on trust.** Changes: nothing. Risk: a mistaken or compromised session
-  can change who has access with only the signature as a second check, and that check is not yet switched on.
-
-The recommendation was A. Agents never merge such a change while the check refuses it. Do the key and
-branch-protection steps for the Trust check now: they need no second account.
-
-**Decision:** B, 2026-12-29, by the repository owner: their approval alone is enough. `trust_review` still says `open`, which checks
-the same as `B`.
-
 ## 3. Does the second owner consent to a public repository, and under what name?
 
 **In plain words.** The repository is public. If the second owner commits, opens pull requests or reviews on GitHub, their
@@ -137,8 +93,7 @@ account name (and the email on their commits) becomes public. Commits cannot be 
 rewriting its history stops future exposure only: clones, forks and caches that already exist are not recalled, and GitHub
 keeps pull-request references until GitHub Support removes them.
 
-**What it blocks.** Decision 2 option A (it names the second owner's handle in a public file), and any commit, pull request or
-review from the second owner's account.
+**What it blocks.** Any commit, pull request or review from the second owner's account.
 
 **What exists today.** Only the first owner's account appears in the history. The `consent` switch, while open, behaves like B:
 nothing names a second account. The repository was made public on 2026-12-15 on the first owner's decision.
@@ -158,7 +113,7 @@ nothing names a second account. The repository was made public on 2026-12-15 on 
 - **A. Consent given, with a stated name and limits.** Changes: the answers go into decisions.md and `consent = "A"`; the
   second owner may commit, open pull requests and review on GitHub under the stated name. Cost: that name is public for good.
 - **B. No consent yet.** Changes: nothing. The second owner decides in conversation and the first owner makes the commits.
-  Cost: the first owner carries everything, and decision 2 option A waits.
+  Cost: the first owner carries everything.
 
 If consent is withdrawn later, the owners agree what to purge, knowing it is a history rewrite with the limits above.
 

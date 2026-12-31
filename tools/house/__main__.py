@@ -257,13 +257,8 @@ def run_new_house(args):
     return 0
 
 
-def run_codeowners(args):
-    sys.stdout.write(decisions.codeowners(args.first, args.second))
-    return 0
-
-
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="tools.house", epilog=f"{', '.join(OUTPUTS)} refuse a spec that fails its checks")
+    ap = argparse.ArgumentParser(prog="tools.house", epilog=f"{', '.join(OUTPUTS)}, study and wind refuse a spec that fails its checks")
     ap.set_defaults(run=run_query)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -309,7 +304,6 @@ def main(argv=None):
     inventory.add_parser(sub)
     command("words", "the untracked private-word list: create it, or screen files and history", run=run_words).add_argument(
         "action", choices=("init", "check"))
-    command("codeowners", "print the CODEOWNERS file for decision 2, option A", "first", "second", run=run_codeowners)
     args = ap.parse_args(argv)
     try:
         return args.run(args)

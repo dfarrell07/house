@@ -205,32 +205,14 @@ class Inventory(Tree):
 
 
 class Owners(Tree):
-    def test_review_needs_both_owners_and_consent_guards_the_second(self):
-        needs = "trust_review = A needs both owners on: *.recipients *.sealed-to"
-        self.one(needs, trust_review="A")
-        one = "".join(f"{p} @alpha-example\n" for p in decisions.REVIEWED)
-        self.write(decisions.CODEOWNERS, one + "# /docs/ @beta-example\n")  # a comment names nobody
-        self.one(needs, trust_review="A")
-        both = decisions.codeowners("@alpha-example", "@beta-example")
-        self.write(decisions.CODEOWNERS, both)
-        self.one(None, trust_review="A", consent="A")
-        self.one("names a second account, but consent is not recorded", trust_review="A", consent="B")
-        self.write(decisions.CODEOWNERS, both.replace("/tools/ @alpha-example @beta-example", "/tools/ @alpha-example @alpha-example"))
-        self.one("needs both owners on: /tools/ (make codeowners)", trust_review="A", consent="A")
-
-    def test_a_comment_or_a_later_line_does_not_make_up_for_an_owner(self):
-        both = decisions.codeowners("@alpha-example", "@beta-example")
-        for text, word in ((both.replace("/trust/ @alpha-example @beta-example", "/trust/ @alpha-example # not @beta-example"), "on: /trust/ (make"),
-                           (both.replace("/trust/ @alpha-example @beta-example", "/trust/ @alpha-example @Alpha-example"), "on: /trust/ (make"),
-                           (both + "/trust/ @alpha-example\n", "on: /trust/ (make"), (both + "* @alpha-example\n", "on: *.recipients *.sealed-to"),
-                           (both + "/docs/ # nobody\n", "on: *.recipients *.sealed-to"), ("* @alpha-example\n" + both, None)):
+    def test_a_second_account_is_named_only_with_consent(self):
+        why = "names a second account, but consent is not recorded"
+        for text, word in (("* @alpha-example @beta-example\n", why), ("/a @alpha-example\n/b @beta-example\n", why),
+                           ("* @alpha-example @Alpha-example\n/docs/ # not @beta-example\n", None)):
             self.write(decisions.CODEOWNERS, text)
-            self.one(word, trust_review="A", consent="A")
-
-    def test_bad_handles(self):
-        for first, second, why in (("alpha", "@b", "GitHub handle"), ("@", "@b", "GitHub handle"), ("@a b", "@c", "GitHub handle"), ("@a", "@A", "two different")):
-            with self.assertRaisesRegex(ValueError, why):
-                decisions.codeowners(first, second)
+            self.one(word)
+            self.one(word, consent="B")
+            self.one(None, consent="A")
 
     def test_the_address_of_a_commit(self):
         git(self.root, "init", "-q")

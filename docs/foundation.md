@@ -51,6 +51,7 @@ houses/<id>/
   retired.yml          ids that may never be used again
   spec/                the as-built spec: plain, tracked, any *.yml
   states/              future states and their change sets
+  studies/             how states compare under assumed loads
   sealed/              <bundle>.age, <bundle>.recipients (public keys) and <bundle>.sealed-to
   unlocked/            working copies of an unlocked bundle, ignored by git
 fixtures/example/      a fictional house of the same shape

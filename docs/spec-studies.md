@@ -153,10 +153,10 @@ loads:
 ## The answer
 
 ```text
-.venv/bin/python -m tools.house study --house example --study deck-post
+make study STUDY=deck-post HOUSE=example
 ```
 
-It prints a short text, and with `--json` the whole answer, whose keys are named here. A figure that is 0 in every state is left out, and
+It prints a short text, and with `ARGS=--json` the whole answer, whose keys are named here. A figure that is 0 in every state is left out, and
 that of a part when it repeats that of its kind. In this order:
 
 - `NO FIGURES` (`no_figures_because`): a state that could not be worked out, and why. Something is `missing` or in `doubts` in its
@@ -232,8 +232,8 @@ Each is for one place, the worst, and not the sum: a beam rests on each of its p
   is also every combination of their ends, unless that takes too long; otherwise only those that are likely the worst and the mildest.
   Then the ends of a figure may lie further out than it says, and the states may come in another order in a combination that was not tried.
   `runs` tells which it was.
-- `--verify` solves the first run and the two at the ends with OpenSees too, and refuses if the two differ by more than 0.1%. It needs
+- `ARGS=--verify` solves the first run and the two at the ends with OpenSees too, and refuses if the two differ by more than 0.1%. It needs
   `.venv/bin/pip install openseespy==3.8.0.0`, once.
-- `--members` gives each part at the `best` numbers instead, for a 3D viewer: `parts` with their two ends in metres (z up, as in the
+- `ARGS=--members` gives each part at the `best` numbers instead, for a 3D viewer: `parts` with their two ends in metres (z up, as in the
   frame), and for each of `cases` how far each end `moved`, its stress from `bending` and `along` the part in Pa, and which rods are
   `slack`.

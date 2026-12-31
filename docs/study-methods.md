@@ -61,10 +61,10 @@ lift and the tipping of the whole house, then each outer wall, roof, raised floo
 table that this comes from.
 
 ```text
-.venv/bin/python -m tools.house wind --house example --speed "45 m/s" "60 m/s" --terrain sea
+make wind LOW="45 m/s" HIGH="60 m/s" TERRAIN=sea HOUSE=example
 ```
 
-- `--speed` and `--terrain` are those of the study's line: one speed, or the lowest and the highest.
+- `LOW`, `HIGH` and `TERRAIN` are those of the study's line; `HIGH` may be left out.
 - The ways are square to the longest outer wall, and heights count from the lowest `ground` beside a post. In a study both are those of
   its first state, here those of the house as built, so that states differ by their wind alone. The tipping is about the middle of the
   outer walls, above 0 when it lifts the side that the wind comes from. The diagonals are not printed.
