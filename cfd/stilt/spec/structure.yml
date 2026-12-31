@@ -1,0 +1,149 @@
+schema_version: 1
+buildings:
+  - id: bld-main
+    name: Main building
+  - id: bld-west
+    name: West building
+  - id: bld-north
+    name: North building
+  - id: bld-east
+    name: East building
+levels:
+  - id: lv-main
+    name: Main floor
+    building: bld-main
+    order: 1
+    elevation: 0 m
+  - id: lv-west
+    name: West floor
+    building: bld-west
+    order: 1
+    elevation: -2.5 m
+  - id: lv-north
+    name: North floor
+    building: bld-north
+    order: 1
+    elevation: -2.5 m
+  - id: lv-east
+    name: East floor
+    building: bld-east
+    order: 1
+    elevation: -2.5 m
+rooms:
+  - id: rm-main
+    level: lv-main
+    name: Main room
+    height: 2.6 m
+    outline: [[0 m, 0 m], [10 m, 0 m], [10 m, 7 m], [0 m, 7 m]]
+  - id: rm-west
+    level: lv-west
+    name: West room
+    height: 3 m
+    outline: [[-16 m, 0 m], [-8 m, 0 m], [-8 m, 6 m], [-16 m, 6 m]]
+  - id: rm-north
+    level: lv-north
+    name: North room
+    height: 3 m
+    outline: [[1 m, -15 m], [9 m, -15 m], [9 m, -9 m], [1 m, -9 m]]
+  - id: rm-east
+    level: lv-east
+    name: East room
+    height: 5.5 m
+    outline: [[17 m, 3 m], [24 m, 3 m], [24 m, 11 m], [17 m, 11 m]]
+walls:
+  - id: wall-main-1
+    level: lv-main
+    bounds: [rm-main]
+    path: [[0 m, 0 m], [10 m, 0 m]]
+    thickness: 0.2 m
+    height: 2.6 m
+  - id: wall-main-2
+    level: lv-main
+    bounds: [rm-main]
+    path: [[10 m, 0 m], [10 m, 7 m]]
+    thickness: 0.2 m
+    height: 2.6 m
+  - id: wall-main-3
+    level: lv-main
+    bounds: [rm-main]
+    path: [[10 m, 7 m], [0 m, 7 m]]
+    thickness: 0.2 m
+    height: 2.6 m
+  - id: wall-main-4
+    level: lv-main
+    bounds: [rm-main]
+    path: [[0 m, 7 m], [0 m, 0 m]]
+    thickness: 0.2 m
+    height: 2.6 m
+  - id: wall-west-1
+    level: lv-west
+    bounds: [rm-west]
+    path: [[-16 m, 0 m], [-8 m, 0 m]]
+    thickness: 0.2 m
+    height: 3 m
+  - id: wall-west-2
+    level: lv-west
+    bounds: [rm-west]
+    path: [[-8 m, 0 m], [-8 m, 6 m]]
+    thickness: 0.2 m
+    height: 3 m
+  - id: wall-west-3
+    level: lv-west
+    bounds: [rm-west]
+    path: [[-8 m, 6 m], [-16 m, 6 m]]
+    thickness: 0.2 m
+    height: 3 m
+  - id: wall-west-4
+    level: lv-west
+    bounds: [rm-west]
+    path: [[-16 m, 6 m], [-16 m, 0 m]]
+    thickness: 0.2 m
+    height: 3 m
+  - id: wall-north-1
+    level: lv-north
+    bounds: [rm-north]
+    path: [[1 m, -15 m], [9 m, -15 m]]
+    thickness: 0.2 m
+    height: 3 m
+  - id: wall-north-2
+    level: lv-north
+    bounds: [rm-north]
+    path: [[9 m, -15 m], [9 m, -9 m]]
+    thickness: 0.2 m
+    height: 3 m
+  - id: wall-north-3
+    level: lv-north
+    bounds: [rm-north]
+    path: [[9 m, -9 m], [1 m, -9 m]]
+    thickness: 0.2 m
+    height: 3 m
+  - id: wall-north-4
+    level: lv-north
+    bounds: [rm-north]
+    path: [[1 m, -9 m], [1 m, -15 m]]
+    thickness: 0.2 m
+    height: 3 m
+  - id: wall-east-1
+    level: lv-east
+    bounds: [rm-east]
+    path: [[17 m, 3 m], [24 m, 3 m]]
+    thickness: 0.2 m
+    height: 5.5 m
+  - id: wall-east-2
+    level: lv-east
+    bounds: [rm-east]
+    path: [[24 m, 3 m], [24 m, 11 m]]
+    thickness: 0.2 m
+    height: 5.5 m
+  - id: wall-east-3
+    level: lv-east
+    bounds: [rm-east]
+    path: [[24 m, 11 m], [17 m, 11 m]]
+    thickness: 0.2 m
+    height: 5.5 m
+  - id: wall-east-4
+    level: lv-east
+    bounds: [rm-east]
+    path: [[17 m, 11 m], [17 m, 3 m]]
+    thickness: 0.2 m
+    height: 5.5 m

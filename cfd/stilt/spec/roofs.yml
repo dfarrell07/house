@@ -1,0 +1,26 @@
+schema_version: 1
+roofs:
+  - id: roof-main
+    level: lv-main
+    form: flat
+    outline: [[-0.4 m, -0.4 m], [10.4 m, -0.4 m], [10.4 m, 7.4 m], [-0.4 m, 7.4 m]]
+    eaves: 2.6 m
+    thickness: 250 mm
+  - id: roof-west
+    level: lv-west
+    form: flat
+    outline: [[-16.4 m, -0.4 m], [-7.6 m, -0.4 m], [-7.6 m, 6.4 m], [-16.4 m, 6.4 m]]
+    eaves: 3 m
+    thickness: 250 mm
+  - id: roof-north
+    level: lv-north
+    form: flat
+    outline: [[0.6 m, -15.4 m], [9.4 m, -15.4 m], [9.4 m, -8.6 m], [0.6 m, -8.6 m]]
+    eaves: 3 m
+    thickness: 250 mm
+  - id: roof-east
+    level: lv-east
+    form: flat
+    outline: [[16.6 m, 2.6 m], [24.4 m, 2.6 m], [24.4 m, 11.4 m], [16.6 m, 11.4 m]]
+    eaves: 5.5 m
+    thickness: 250 mm

@@ -1,0 +1,93 @@
+schema_version: 1
+slabs:
+  - id: slab-main
+    level: lv-main
+    form: floor
+    outline: [[-0.1 m, -0.1 m], [10.1 m, -0.1 m], [10.1 m, 7.1 m], [-0.1 m, 7.1 m]]
+    thickness: 0.3 m
+    on: [post-1, post-2, post-3, post-4, post-5, post-6]
+  - id: slab-footing-1
+    level: lv-main
+    form: footing
+    outline: [[0 m, 0 m], [0.4 m, 0 m], [0.4 m, 0.4 m], [0 m, 0.4 m]]
+    top: -2.5 m
+    thickness: 0.3 m
+  - id: slab-footing-2
+    level: lv-main
+    form: footing
+    outline: [[0 m, 6.6 m], [0.4 m, 6.6 m], [0.4 m, 7 m], [0 m, 7 m]]
+    top: -2.5 m
+    thickness: 0.3 m
+  - id: slab-footing-3
+    level: lv-main
+    form: footing
+    outline: [[4.8 m, 0 m], [5.2 m, 0 m], [5.2 m, 0.4 m], [4.8 m, 0.4 m]]
+    top: -2.5 m
+    thickness: 0.3 m
+  - id: slab-footing-4
+    level: lv-main
+    form: footing
+    outline: [[4.8 m, 6.6 m], [5.2 m, 6.6 m], [5.2 m, 7 m], [4.8 m, 7 m]]
+    top: -2.5 m
+    thickness: 0.3 m
+  - id: slab-footing-5
+    level: lv-main
+    form: footing
+    outline: [[9.6 m, 0 m], [10 m, 0 m], [10 m, 0.4 m], [9.6 m, 0.4 m]]
+    top: -2.5 m
+    thickness: 0.3 m
+  - id: slab-footing-6
+    level: lv-main
+    form: footing
+    outline: [[9.6 m, 6.6 m], [10 m, 6.6 m], [10 m, 7 m], [9.6 m, 7 m]]
+    top: -2.5 m
+    thickness: 0.3 m
+posts:
+  - id: post-1
+    on: [slab-footing-1]
+    level: lv-main
+    at: [0.2 m, 0.2 m]
+    width: 250 mm
+    depth: 250 mm
+    top: -0.3 m
+    ground: -2.5 m
+  - id: post-2
+    on: [slab-footing-2]
+    level: lv-main
+    at: [0.2 m, 6.8 m]
+    width: 250 mm
+    depth: 250 mm
+    top: -0.3 m
+    ground: -2.5 m
+  - id: post-3
+    on: [slab-footing-3]
+    level: lv-main
+    at: [5 m, 0.2 m]
+    width: 250 mm
+    depth: 250 mm
+    top: -0.3 m
+    ground: -2.5 m
+  - id: post-4
+    on: [slab-footing-4]
+    level: lv-main
+    at: [5 m, 6.8 m]
+    width: 250 mm
+    depth: 250 mm
+    top: -0.3 m
+    ground: -2.5 m
+  - id: post-5
+    on: [slab-footing-5]
+    level: lv-main
+    at: [9.8 m, 0.2 m]
+    width: 250 mm
+    depth: 250 mm
+    top: -0.3 m
+    ground: -2.5 m
+  - id: post-6
+    on: [slab-footing-6]
+    level: lv-main
+    at: [9.8 m, 6.8 m]
+    width: 250 mm
+    depth: 250 mm
+    top: -0.3 m
+    ground: -2.5 m
