@@ -59,14 +59,15 @@ def force(faces, keep=lambda normal: True):
 def centreline(faces, side):
     """(s, Cp) over a cube along its middle: s 0 to 1 up the windward face, 1 to 2 over the roof, 2 to 3 down the lee."""
     found = []
-    for _, (x, y, z), area, cp in faces:
+    for corners, (x, _, z), area, cp in faces:
+        if not min(c[1] for c in corners) - 1e-6 <= 0 <= max(c[1] for c in corners) + 1e-6:
+            continue
         size = math.hypot(*area) or 1.0
         if area[2] / size > 0.9:
-            found.append((abs(y), 1 + (x / side + 0.5), cp))
+            found.append((1 + (x / side + 0.5), cp))
         elif abs(area[0] / size) > 0.9:
-            found.append((abs(y), z / side if area[0] < 0 else 3 - z / side, cp))
-    near = min(off for off, _, _ in found) + 1e-6
-    return sorted((s, cp) for off, s, cp in found if off <= near)
+            found.append((z / side if area[0] < 0 else 3 - z / side, cp))
+    return sorted(found)
 
 
 def at(line, s):

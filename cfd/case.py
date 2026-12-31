@@ -4,7 +4,7 @@ import math
 
 from cfd import geometry
 
-KAPPA, CMU = 0.41, 0.09
+KAPPA, CMU = 0.41, 0.0845  # Cmu of RNG k-epsilon
 # cells: background cell size, surface refinement level, iterations, processes
 SIZES = {"smoke": (4.0, 3, 300, 1), "coarse": (4.0, 4, 1500, 6), "medium": (2.8, 4, 2000, 6), "full": (2.0, 4, 2500, 6)}
 
@@ -22,12 +22,12 @@ def domain(patches, high):
 def files(patches, high, speed, z0, size):
     """Path in the case -> text. `speed` is the mean wind at the height `high` of the building."""
     cell, level, steps, cores = SIZES[size]
-    (x0, y0, z), (x1, y1, z1) = domain(patches, high)
+    (x0, y0, z), (x1, y1, z1) = domain(patches, max(high, geometry.bounds(patches)[1][2]))
     n = [max(1, math.ceil(length / cell)) for length in (x1 - x0, y1 - y0, z1)]
     friction = KAPPA * speed / math.log((high + z0) / z0)
     k, eps = friction ** 2 / math.sqrt(CMU), friction ** 3 / (KAPPA * (high + z0))
     low, top = geometry.bounds(patches)
-    abl = f"flowDir (1 0 0); zDir (0 0 1); Uref {speed}; Zref {high}; z0 uniform {z0}; d uniform 0; zGround uniform 0;"
+    abl = f"flowDir (1 0 0); zDir (0 0 1); Uref {speed}; Zref {high}; z0 uniform {z0}; d uniform 0; zGround uniform 0; Cmu {CMU};"
     body = "(" + "|".join(patches) + ")"
 
     def field(name, kind, dims, start, inlet, wall, ground, outlet):
@@ -51,7 +51,8 @@ boundaryField {{
         "0/k": field("k", "volScalarField", "[0 2 -2 0 0 0 0]", k, f"type atmBoundaryLayerInletK; {abl}",
                      f"type kqRWallFunction; value uniform {k};", f"type kqRWallFunction; value uniform {k};", zero),
         "0/epsilon": field("epsilon", "volScalarField", "[0 2 -3 0 0 0 0]", eps, f"type atmBoundaryLayerInletEpsilon; {abl}",
-                           f"type epsilonWallFunction; value uniform {eps};", f"type epsilonWallFunction; value uniform {eps};", zero),
+                           f"type epsilonWallFunction; value uniform {eps};",
+                           f"type atmEpsilonWallFunction; z0 uniform {z0}; value uniform {eps};", zero),
         "0/nut": field("nut", "volScalarField", "[0 2 -1 0 0 0 0]", 0, "type calculated; value uniform 0;",
                        "type nutkWallFunction; value uniform 0;", rough, "type calculated; value uniform 0;"),
         "constant/transportProperties": _head("transportProperties") + "transportModel Newtonian;\nnu 1.5e-05;\n",
