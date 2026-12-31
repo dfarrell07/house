@@ -173,6 +173,8 @@ def show(house_dir, kinds, eid):
     ids = [] if isinstance(house_dir, View) else [other for other, _ in _written(house_dir)]  # a state has passed the checks
     if twice := sorted(other for other, count in Counter(ids).items() if count > 1):
         out.append(f"{', '.join(twice)} written more than once, and only the first is read here: run `make check`")
+    if lost := sorted(f"{e} ({k})" for e, (k, _, _) in idx.items() if k not in kinds):
+        out.append(f"left out, under a heading that is no kind: {', '.join(lost)}: run `make check`")
     for lines in answers:
         try:
             out += lines(eid, sound)
@@ -193,13 +195,14 @@ ANSWERS = [
 
 def _sound(idx, kinds):
     """The elements with None in the place of every value of the wrong shape, and which those are, as (id, field)."""
-    sound = {e: (k, spec.Check(at, kinds, (), idx, []).element(item, kinds[k], e), at) for e, (k, item, at) in idx.items() if k in kinds}
+    idx = {e: entry for e, entry in idx.items() if entry[0] in kinds}  # an id under an unknown heading is no element
+    sound = {e: (k, spec.Check(at, kinds, (), idx, []).element(item, kinds[k], e), at) for e, (k, item, at) in idx.items()}
     refused = [(e, key) for e in sound for key in idx[e][1] if key[:2] != "x-" and sound[e][1].get(key) is None]
     for e, key in refused:  # the good ids of a list still answer: a breaker left out of an answer stays on
         k, item, at = idx[e]
         fs = kinds[k]["fields"].get(key, {})
         if "ref" in fs and fs.get("many") and isinstance(item[key], list):
-            sound[e][1][key] = [x for x in dict.fromkeys(filter(lambda x: isinstance(x, str) and x in sound, item[key]))
+            sound[e][1][key] = [x for x in dict.fromkeys(filter(lambda x: isinstance(x, str), item[key]))
                                 if not _problems(spec.Check(at, kinds, (), idx, []), key, x, fs)] or None
     return sound, refused
 

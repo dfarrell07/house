@@ -24,8 +24,11 @@ class Query(HouseCase):
             self.assertIn("also_fed_by cannot be read", text)
             self.assertRegex(text.split("cannot be read")[1], "cir-12")
         self.more("circutis", "id: cir-55, panel: pnl-office")
-        with self.edited("systems.yml", "shares_neutral: [cir-12]", "shares_neutral: [cir-12, cir-55, cir-99]"):
-            self.assertIn("turn off at: cir-12", query.show(self.house, KINDS, "dev-printer"))
+        for bad in ("cir-12, cir-55, cir-99", "cir-12, cir-55"):
+            with self.edited("systems.yml", "shares_neutral: [cir-12]", f"shares_neutral: [{bad}]"):
+                text = query.show(self.house, KINDS, "dev-printer")
+                self.assertIn("turn off at: cir-12", text)
+                self.assertIn("left out, under a heading that is no kind: cir-55 (circutis)", text)
         self.more("devices", "id: dev-fridge, room: rm-kitchen, circuit: cir-12")
         self.assertIn("dev-fridge written more than once", query.show(self.house, KINDS, "dev-fridge"))
 
