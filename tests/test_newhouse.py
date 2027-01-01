@@ -68,7 +68,7 @@ class NewHouse(HouseCase):
             self.assertEqual(spec.load_yaml(house / "house.yml")["name"], word)
 
     def test_ids_the_file_policy_refuses_are_refused(self):
-        for bad in ("private", "unlocked", "originals", "build"):
+        for bad in ("private", "unlocked", "originals", "build", "sealed"):
             with self.assertRaisesRegex(newhouse.NewHouseError, "the file policy refuses", msg=bad):
                 newhouse.create(self.root, bad)
             self.assertFalse((self.root / "houses" / bad).exists())

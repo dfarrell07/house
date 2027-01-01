@@ -92,5 +92,6 @@ checks:
   - {id: op-office-door, derived: opens, is: ge, value: 90 deg}   # no furniture in the way
 ```
 
-Sizes compare in SI, so `1800 mm` equals `1.8 m`, and must have the same dimension; other values compare as written, with `eq`
-only. A check on an element, field or derived value that is not there fails. A message gives ids and names, never the values.
+Fields declared as sizes compare in SI, so `1800 mm` equals `1.8 m`. Both sides must have the same dimension. Other values
+compare as written with `eq` only, even when a name or model looks like a size.
+A check on an element, field or derived value that is not there fails. A message gives ids and names, never the values.

@@ -4,8 +4,13 @@ They read the plain spec of one house with the same loader the validator uses; t
 a stub whose required fields hold `TODO`, so it fails `check` until every placeholder is filled in.
 """
 
+import contextlib
 import difflib
+import fcntl
+import os
 import re
+import shutil
+import tempfile
 from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
@@ -244,6 +249,18 @@ def _refuse_links(house_dir, path):
         raise QueryError(f"{path} is outside the house; refusing to write")
 
 
+@contextlib.contextmanager
+def locked(where):
+    """One writer at a time: a lock on the folder itself, so no lock file is left in the data."""
+    where.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(where, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def new(house_dir, kinds, kind, eid):
     """Append a stub element of `kind` to the spec file that already holds that kind (else `spec/<kind>.yml`)."""
     if kind not in kinds:
@@ -254,6 +271,11 @@ def new(house_dir, kinds, kind, eid):
     prefix = schema["prefix"]
     if not spec.is_id(eid, prefix):
         raise QueryError(f"a {kind} id looks like {prefix}-<slug> (lowercase letters, digits, hyphens), got {eid!r}")
+    with locked(Path(house_dir)):
+        return _append(house_dir, kinds, kind, eid, schema)
+
+
+def _append(house_dir, kinds, kind, eid, schema):
     idx = index(house_dir)
     if eid in idx:
         raise QueryError(f"{eid} already exists in {idx[eid][2]}")
@@ -297,5 +319,11 @@ def new(house_dir, kinds, kind, eid):
     if not ok:
         raise QueryError(f"cannot add {eid} to {path} safely; add it by hand (file left unchanged)")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(text.encode("utf-8"))
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete_on_close=False) as temp:
+        temp.write(text.encode("utf-8"))
+        temp.close()
+        staged = Path(temp.name)
+        if path.exists():
+            shutil.copymode(path, staged)
+        staged.replace(path)
     return path

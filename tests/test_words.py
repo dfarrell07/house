@@ -1,5 +1,6 @@
 """Private-word screening (tools/house/words.py). Every word and name here is made up."""
 
+import os
 import tempfile
 import unicodedata
 import unittest
@@ -89,6 +90,20 @@ class Screening(Repo):
         self.assertEqual(words.hits(text, pats), list(range(1, 100, 2)))
         self.assertIn(sum(counted), range(1, len(text) + 1))
 
+    def test_history_screens_a_deleted_non_utf8_filename_and_its_contents(self):
+        name = os.fsdecode(b"zyxwood-lane-\xff.md")
+        self.commit(name, WORD)
+        (self.root / name).unlink()
+        self.commit("later.md", WORD)
+        found = words.screen_history(self.root, [WORD])
+        self.assertEqual([p.split(": ", 1)[1] for p in found], [
+            "***-\ufffd.md: the file name holds a private word", "***-\ufffd.md: a private word", "later.md: a private word"])
+
+    def test_history_finds_a_phrase_across_commits(self):
+        for text in ("Zyxwood\n", "Zyxwood\nLane\n", "clean\n"):
+            self.commit("a.md", text)
+        self.assertEqual(len(words.screen_history(self.root, [WORD])), 1)
+
     def test_words_that_only_history_puts_side_by_side_are_no_phrase(self):
         self.commit("a.md", "one\ntwo\n", "Lane work")
         self.commit("a.md", "zero\nZyxwood\none\nkept\ntwo\n")
@@ -156,12 +171,12 @@ class Screening(Repo):
         self.commit("a.md", "clean\n")
         self.commit("zyxwood-lane.md", "clean\n", f"Docs: note about {WORD}")
         self.assertEqual([p.split(": ", 1)[1] for p in words.screen_history(self.root, [WORD])], [
-            "a.md: an added line holds a private word", "the author or message holds a private word", "***.md: the file name holds a private word"])
+            "a.md: a private word", "the author or message holds a private word", "***.md: the file name holds a private word"])
 
     def test_history_reads_the_rest_of_a_line_after_any_other_line_character(self):
         for char in "\r\x0b\x0c\x1c\x85\u2028\u2029":
             self.commit("a.md", f"one{char}at {WORD}\n")
-            self.assertEqual([p.split(": ", 1)[1] for p in words.screen_history(self.root, [WORD])], ["a.md: an added line holds a private word"], ascii(char))
+            self.assertEqual([p.split(": ", 1)[1] for p in words.screen_history(self.root, [WORD])], ["a.md: a private word"], ascii(char))
             git(self.root, "update-ref", "-d", "HEAD")
 
     def test_history_is_read_the_same_when_git_is_set_to_color(self):
@@ -177,7 +192,7 @@ class Screening(Repo):
             self.commit(f"{stored}.md", f"at {stored}\n", f"Docs: {stored}")
             self.assertEqual(words.screen_files(self.root, [f"{stored}.md"], [listed]), ["***.md: the file name holds a private word", "***.md:1: a private word"])
             self.assertEqual([p.split(": ", 1)[1] for p in words.screen_history(self.root, [listed])], [
-                "the author or message holds a private word", "***.md: the file name holds a private word", "***.md: an added line holds a private word"])
+                "the author or message holds a private word", "***.md: the file name holds a private word", "***.md: a private word"])
             self.assertEqual(words.screen_files(self.root, [f"{stored}.md"], [WORD]), [])  # an accent alone is no finding
             git(self.root, "update-ref", "-d", "HEAD")
             git(self.root, "rm", "-q", "-r", "-f", ".")

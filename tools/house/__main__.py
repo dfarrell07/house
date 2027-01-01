@@ -75,10 +75,10 @@ def _sealed_fields(pol):
     return set(pol.get("spec", {}).get("sealed_fields", []))
 
 
-def screen(root, git_root, paths):
+def screen(root, listed, paths):
     """The private words in the content and names of these files (tools/house/words.py)."""
     try:
-        return words.screen_files(root, paths, foundation.scan_words(git_root))
+        return words.screen_files(root, paths, listed)
     except words.WordsError as e:
         return [str(e)]
 
@@ -95,6 +95,12 @@ def check(root, only=None, git_root=None):
     """`root` holds the content to check; `git_root` (default: root) names the repository whose index lists the paths,
     so the hook can check the staged content exported to a temporary folder."""
     git_root = git_root or root
+    listed = foundation.scan_words(git_root)
+    pats = words.patterns(listed)
+    return [words.mask(line, pats) for line in _problems(root, only, git_root, listed)]
+
+
+def _problems(root, only, git_root, listed):
     pol, paths = policy.load(root / "policy.toml"), _paths(root, git_root)
     sealed = _sealed_fields(pol)
     problems = policy.violations(paths, pol["files"], root) + foundation.check_all(root)
@@ -106,22 +112,26 @@ def check(root, only=None, git_root=None):
     unusable += [f"{w} is a sealed word, name it otherwise or make the kind sealed" for w in spec.sealed_word_fields(kinds, sealed)]
     if unusable:
         return problems + [f"schemas/kinds.toml: {p}" for p in unusable]
-    base = root / "houses"
-    problems += [f"houses/{p.name}: needs a house.yml (exact name)" for p in sorted(base.iterdir())
-                 if p.is_dir() and not (p / "house.yml").is_file()] if base.is_dir() else []
-    chosen = [h for h in houses(base) + houses(root / "fixtures") if h.name == (only or h.name)]
+    bases = (root / "houses", root / "fixtures")
+    for base in bases:
+        problems += [f"{base.name}/{p.name}: needs a house.yml (exact name)" for p in sorted(base.glob("*"))
+                     if p.is_dir() and not (p / "house.yml").is_file()]
+    chosen = [h for base in bases for h in houses(base) if h.name == (only or h.name)]
     if only and not chosen:
         problems.append("check --house: no such house")
+    chosen_policy, _ = decisions.load(pol)
     for h in chosen:
+        choice = decisions.RECOMMENDED if h.parent.name == "fixtures" and h.name in decisions.FICTIONAL else chosen_policy
         found = spec.validate_house(h, kinds, sealed)
         # states apply to a valid as-built spec only, and studies to valid states
-        problems += found or states.validate_states(h, kinds, sealed) or study_file.validate_studies(h, kinds, sealed)
+        problems += (found or states.validate_states(h, kinds, sealed, choice["media_hashes"])
+                     or study_file.validate_studies(h, kinds, sealed))
         if h.parent.name == "fixtures" and (h / "inventory").is_dir() and not found:  # the one plain inventory there may be
             try:
                 problems += inventory.problems(h, kinds, inventory.load(h))
             except inventory.InventoryError as e:
                 problems.append(str(e))
-    return problems + decisions.problems(root, git_root, pol, paths) + screen(root, git_root, paths)
+    return problems + decisions.problems(root, git_root, pol, paths) + screen(root, listed, paths)
 
 
 def warnings(root, paths):
@@ -172,7 +182,7 @@ def _text(house, kinds, args, root, sealed):
             print("nothing is missing from what is written; what nobody wrote down, this cannot see", file=sys.stderr)
         return lines
     if args.cmd == "state-diff":
-        return "".join(f"{line}\n" for line in states.diff(house, kinds, state, view))
+        return "".join(f"{line}\n" for line in states.diff(view, kinds))
     return (frame if args.cmd == "frame" else export).render(view, kinds, state)
 
 
@@ -222,9 +232,15 @@ def run_query(args, root=ROOT):
 
 def run_check(args):
     root = Path(args.content_root).resolve() if args.content_root else ROOT
-    problems = check(root, args.house, ROOT)
-    for line in warnings(root, _paths(root, ROOT)) + problems:
-        print(line, file=sys.stderr)
+    listed = foundation.scan_words(ROOT)
+    pats = words.patterns(listed)
+    try:
+        problems = _problems(root, args.house, ROOT, listed)
+        diagnostics = warnings(root, _paths(root, ROOT)) + problems
+    except (OSError, ValueError) as e:
+        return _refused(words.mask(str(e), pats))
+    for line in diagnostics:
+        print(words.mask(line, pats), file=sys.stderr)
     print(f"check: {len(problems)} problem(s)")
     return 1 if problems else 0
 
@@ -238,7 +254,7 @@ def run_words(args):
     if not listed:
         print("words-check: the list is empty, so nothing is screened (make words-init, then add words)", file=sys.stderr)
         return 1
-    problems = sorted(set(screen(ROOT, ROOT, policy.tracked(ROOT)) + words.screen_history(ROOT, listed)))
+    problems = sorted(set(screen(ROOT, listed, policy.tracked(ROOT)) + words.screen_history(ROOT, listed)))
     for p in problems:
         print(p, file=sys.stderr)
     print(f"words-check: {len(listed)} word(s), {len(problems)} problem(s)")

@@ -13,7 +13,7 @@ import re
 from functools import partial
 from pathlib import Path
 
-from . import export, figures, query, spec, supports, units
+from . import decisions, export, figures, query, spec, supports, units
 from .redact import known_prefixes, shown_id, shown_name, shown_value
 
 AS_BUILT = "as-built"
@@ -180,24 +180,26 @@ def _check(check, key, sides):
     return None if COMPARE[how](have, want) else f"check failed: {label} is not {how} the value"
 
 
-def _as_written(elements, eid, field, how, want):
+def _as_written(elements, kinds, eid, field, how, want):
     """The sides of a check after a change set: in SI, exact. What is no quantity is only the same as written, or not."""
     if not isinstance(eid, str) or eid not in elements:
         raise ValueError("no element of this id after this change set")
     if not isinstance(field, str) or field == "id":
         raise ValueError("`field` must name a field other than `id`")
-    have = elements[eid][1].get(field)
+    kind, item = elements[eid]
+    have = item.get(field)
     if have is None:
         raise ValueError("the element has no field of this name")
-    try:
-        dim, other = units.parse(have)[2], units.parse(want)[2]
-    except units.UnitError:
+    schema = kinds[kind]["fields"].get(field, {})
+    if "dim" not in schema or schema.get("many"):
         if how != "eq":
-            raise ValueError(f"`{how}` compares quantities, and the field or the value is not one") from None
+            raise ValueError(f"`{how}` compares quantities only")
         return _same(have, want), True
-    if dim != other:
-        raise ValueError(f"the field is a {dim}, the value is a {other}")
-    return units.to_si(have), units.to_si(want)
+    dim = schema["dim"]
+    try:
+        return units.to_si(have, dim), units.to_si(want, dim)
+    except units.UnitError:
+        raise ValueError(f"the field is a {dim}, both sides must have that dimension") from None
 
 
 def _worked_out(derived, eid, name, _, want):
@@ -219,21 +221,25 @@ def _worked_out(derived, eid, name, _, want):
 
 def as_built(house_dir, kinds):
     """id -> (kind, data) of the plain spec (the caller has validated it)."""
-    return {e: (kind, query.plain(item)) for e, (kind, item, _) in query.plain_index(house_dir, kinds).items()}
+    return _copy(query.plain_index(house_dir, kinds))
 
 
-def apply(house_dir, kinds, sid):
+def _copy(index):
+    return {e: (kind, query.plain(item)) for e, (kind, item, _) in index.items()}
+
+
+def apply(house_dir, kinds, sid, before=None):
     """(elements of the state, ids that may not be used again)."""
     house_dir = Path(house_dir)
     known_prefixes(spec.prefixes(kinds, sealed=False))
-    elements = as_built(house_dir, kinds)
+    elements = as_built(house_dir, kinds) if before is None else _copy(before)
     gone = spec.retired(house_dir, kinds)
     for path, doc in _chain(house_dir, sid):
         for number, op in enumerate(doc["operations"], 1):
             if why := _operate(op, elements, gone, kinds):
                 raise StateError(f"{spec.at(path, op if isinstance(op, dict) else doc, 'operations')}: operation {number}: {why}")
         for number, check in enumerate(doc.get("checks", []), 1):
-            if why := _check(check, "field", partial(_as_written, elements)):
+            if why := _check(check, "field", partial(_as_written, elements, kinds)):
                 raise StateError(f"{spec.at(path, check if isinstance(check, dict) else doc, 'checks')}: check {number}: {why}")
     return elements, gone
 
@@ -243,14 +249,15 @@ def derived_house(house_dir, kinds, sealed, sid):
     house_dir = Path(house_dir)
     if sid in (None, AS_BUILT):
         return house_dir
-    elements, gone = apply(house_dir, kinds, sid)
+    before = query.plain_index(house_dir, kinds)
+    elements, gone = apply(house_dir, kinds, sid, before)
     label, problems = f"{house_dir}/states/{sid}", []  # what is wrong with the state as a whole is in no one file of it
     held = {eid: (kind, data, label) for eid, (kind, data) in sorted(elements.items())}
     spec.check_elements([(label, kind, place, data) for place, (kind, data, _) in enumerate(held.values())], gone, kinds,
                         {s.lower() for s in sealed}, problems)
     if problems:
         raise StateError(*sorted(problems))
-    view = query.View(query.meta(house_dir), held, query.plain_index(house_dir, kinds), gone - spec.retired(house_dir, kinds))
+    view = query.View(query.meta(house_dir), held, before, gone - spec.retired(house_dir, kinds))
     state = _document(house_dir / "states" / sid / "state.yml", STATE_KEYS, {"base", "changes"})
     if "checks" in state:
         sides = partial(_worked_out, export.build(view, kinds)["derived"])
@@ -260,7 +267,7 @@ def derived_house(house_dir, kinds, sealed, sid):
     return view
 
 
-def validate_states(house_dir, kinds, sealed):
+def validate_states(house_dir, kinds, sealed, media_hashes=None):
     """Problems of every state of a house (whose as-built spec is valid)."""
     base = Path(house_dir) / "states"
     if base.is_symlink():
@@ -278,7 +285,10 @@ def validate_states(house_dir, kinds, sealed):
             problems.add(f"{entry}: needs a state.yml")
             continue
         try:
-            derived_house(house_dir, kinds, sealed, entry.name)
+            view = derived_house(house_dir, kinds, sealed, entry.name)
+            if media_hashes is not None:
+                media = ((f"{entry}: {eid}", item) for eid, (kind, item, _) in view.elements.items() if kind == "media")
+                problems.update(decisions.media_problems(media, media_hashes))
         except StateError as e:
             problems.update(e.problems)
     return sorted(problems)
@@ -288,7 +298,7 @@ def _touched(before, after, moved, kinds):
     """Lines `touched<TAB>id<TAB>through` for the direct neighbours of the `moved` ids that did not change themselves: `op-1.wall`
     when a moved element refers to it (before or after the change), `circuit -> cir-1` when it refers to a moved one."""
     every, through = {**before, **after}, {}
-    for eid, (kind, data) in [*before.items(), *after.items()]:
+    for eid, (kind, data, _) in [*before.items(), *after.items()]:
         for where, target in query.references(kind, data, kinds):
             climbs = kind == "stairs" and target in moved  # a stair does not only stand in its levels: it is as high as they are apart
             if (eid in moved) == (target in moved) or target not in every or (CONTAINERS & {kind, every[target][0]} and not climbs):
@@ -299,10 +309,11 @@ def _touched(before, after, moved, kinds):
     return [f"touched\t{e}\t{', '.join(sorted(why))}" for e, why in sorted(through.items())]
 
 
-def _worked_out_anew(house_dir, view, kinds):
+def _worked_out_anew(view, kinds):
     """Lines `derived<TAB>id<TAB>name before -> after` for each derived value of an element that stays, where the two read differently, then
     `open<TAB>id<TAB>what` for what is newly in doubt about a post, a beam or a brace."""
-    before, after = (export.build(house, kinds) for house in (house_dir, view))
+    built = query.View(view.meta, view.before, view.before)
+    before, after = (export.build(house, kinds) for house in (built, view))
     ids = [{item["id"] for items in found["elements"].values() for item in items} for found in (before, after)]
     out = []
     for eid in sorted(set.intersection(*ids)):
@@ -310,7 +321,7 @@ def _worked_out_anew(house_dir, view, kinds):
         said = [(name, figures.said(name, old.get(name)), figures.said(name, new.get(name))) for name in sorted({**old, **new})]
         if said := [f"{name} {one} -> {other}" for name, one, other in said if one != other]:
             out.append(f"derived\t{eid}\t{', '.join(said)}")
-    old, new = (query.index(house) for house in (house_dir, view))
+    old, new = view.before, view.elements
     for eid in sorted(new):
         known = supports.doubts(eid, old) if eid in old else []
         out += [f"open\t{eid}\t{doubt}" for doubt in supports.doubts(eid, new) if doubt not in known]
@@ -337,12 +348,11 @@ def _change(key, *values):
     return key if None in (old, new) else f"{key} {old} -> {new}"
 
 
-def diff(house_dir, kinds, sid, view=None):
-    """Lines `added|changed|removed<TAB>id<TAB>kind or what changed`, comparing the state with as-built, then `_touched`, and with `view`,
-    which holds the state, what comes of it."""
-    if sid in (None, AS_BUILT):
+def diff(view, kinds):
+    """Changes, neighbours and derived values from the two snapshots of a checked state."""
+    if not isinstance(view, query.View):
         return []
-    before, after = as_built(house_dir, kinds), apply(house_dir, kinds, sid)[0]
+    before, after = view.before, view.elements
     out = [f"added\t{e}\t{after[e][0]}" for e in sorted(after.keys() - before.keys())]
     for e in sorted(after.keys() & before.keys()):
         old, new = before[e][1], after[e][1]
@@ -350,4 +360,4 @@ def diff(house_dir, kinds, sid, view=None):
             out.append(f"changed\t{e}\t{', '.join(_change(key, old.get(key), new.get(key)) for key in fields)}")
     out += [f"removed\t{e}\t{before[e][0]}" for e in sorted(before.keys() - after.keys())]
     out += _touched(before, after, {line.split("\t")[1] for line in out}, kinds)
-    return out + (_worked_out_anew(house_dir, view, kinds) if view else [])
+    return out + _worked_out_anew(view, kinds)

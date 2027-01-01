@@ -44,8 +44,17 @@ class States(StateCase):
         self.assertEqual(self.found(), [])
         self.assertEqual(before, {p: p.read_bytes() for p in self.house.rglob("*.yml")})
 
+    def test_state_diff_applies_changes_once(self):
+        with mock.patch.object(states, "apply", wraps=states.apply) as apply:
+            code, _, err = self.command("state-diff", state="deck-post")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(apply.call_count, 1)
+
+    def diff(self, sid):
+        return states.diff(states.derived_house(self.house, KINDS, SEALED, sid), KINDS)
+
     def test_diff_lists_added_changed_and_removed_ids(self):
-        self.assertEqual(states.diff(self.house, KINDS, "kitchen-reno"), [
+        self.assertEqual(self.diff("kitchen-reno"), [
             "added\tcir-08\tcircuits", "added\tdev-dishwasher\tdevices", "added\teq-sink-kitchen-double\tequipment",
             "changed\top-i-passage\toffset 1.2 m -> 0.6 m, width 1 m -> 1.8 m",
             "changed\top-n-window\tsill 0.9 m -> 1.05 m, width 1.2 m -> 1.8 m",
@@ -58,7 +67,8 @@ class States(StateCase):
             "touched\tpnl-main\tcir-08.panel",
             "touched\trm-kitchen\tdev-dishwasher.room, eq-sink-kitchen-double.room, eq-sink-kitchen.room",
             "touched\tsys-power\tsys-kitchen-power.parent", "touched\twall-i-01\top-i-passage.wall",
-            "touched\twall-n-01\top-n-window.wall", "touched\tzn-kitchen-reno\tsys-kitchen-power.serves"])
+            "touched\twall-n-01\top-n-window.wall", "touched\tzn-kitchen-reno\tsys-kitchen-power.serves",
+            "derived\tpnl-main\tload 700 W -> 1900 W, utilisation 0.0292 -> 0.0792"])
 
     def test_diff_gives_a_short_value_and_names_the_rest(self):
         layers, long = [{"material": "drywall", "thickness": "1/2 in"}], "a" * 61
@@ -70,11 +80,7 @@ class States(StateCase):
                 self.assertEqual(states._change(key, old, new), said)
 
     def figures(self, sid):
-        view = states.derived_house(self.house, KINDS, SEALED, sid)
-        lines = states.diff(self.house, KINDS, sid, view)
-        count = len(states.diff(self.house, KINDS, sid))
-        self.assertTrue(all(line.startswith(("derived\t", "open\t")) for line in lines[count:]))
-        return [line.split("\t", 1)[1] for line in lines[count:]]
+        return [line.split("\t", 1)[1] for line in self.diff(sid) if line.startswith(("derived\t", "open\t"))]
 
     def test_diff_gives_the_derived_values_that_change(self):
         self.assertEqual(self.figures("kitchen-reno"), ["pnl-main\tload 700 W -> 1900 W, utilisation 0.0292 -> 0.0792"])
@@ -94,7 +100,7 @@ class States(StateCase):
         self.assertEqual(self.figures("slope"), ["pipe-sink-drain\tslope 0.025 -> 0.0245"])
         self.make("notes", "  - {op: set, id: post-deck-1, expect: {notes: null}, to: {notes: x}}\n")
         self.assertEqual(self.figures("notes"), [])
-        self.assertEqual(states.diff(self.house, KINDS, "as-built", self.house), [])
+        self.assertEqual(self.diff("as-built"), [])
 
     def test_the_words_in_the_docs(self):
         text = (ROOT / "docs" / "spec-supports.md").read_text()
@@ -105,7 +111,7 @@ class States(StateCase):
         """id -> through, of a state made of `ops` that passes its checks."""
         self.make(sid, ops, base)
         self.assertEqual(self.found(), [])
-        return dict(line.split("\t")[1:] for line in states.diff(self.house, KINDS, sid) if line.startswith("touched\t"))
+        return dict(line.split("\t")[1:] for line in self.diff(sid) if line.startswith("touched\t"))
 
     def test_a_changed_wall_touches_its_rooms_openings_and_records_only(self):
         self.assertEqual(self.touched("wall", "  - {op: set, id: wall-n-01, expect: {height: 2.4 m}, to: {height: 2.5 m}}\n"), {
@@ -142,7 +148,7 @@ class States(StateCase):
         self.assertEqual(self.touched("wider", "  - {op: set, id: st-up, expect: {width: 0.8 m}, to: {width: 0.9 m}}\n"), {})
 
     def test_nothing_is_touched_without_a_change(self):
-        self.assertEqual(states.diff(self.house, KINDS, "as-built"), [])
+        self.assertEqual(self.diff("as-built"), [])
 
     def test_export_of_a_state_is_marked_and_derived(self):
         view = states.derived_house(self.house, KINDS, SEALED, "kitchen-reno")
@@ -186,6 +192,15 @@ class States(StateCase):
         p = self.house / "states" / sid / "changes" / f"cs-{sid}.yml"
         p.write_text(p.read_text() + "checks:\n" + checks)
 
+    def test_text_that_looks_like_a_size_stays_text(self):
+        self.edit("structure.yml", "name: Kitchen\n", "name: 1 m\n")
+        for how, value, why in (("eq", "100 cm", "check failed"), ("gt", "2 cm", "compares quantities")):
+            with self.subTest(how):
+                self.check(f"  - {{id: rm-kitchen, field: name, is: {how}, value: {value}}}\n")
+                problems = self.found()
+                shutil.rmtree(self.house / "states" / "chk")
+                self.assertIn(why, str(problems))
+
     def test_checks_hold_in_si_across_written_units(self):
         self.check("  - {id: cir-08, field: breaker, is: lt, value: 20 A}\n  - {id: cir-08, field: breaker, is: eq, value: 15 A}\n"
                    "  - {id: op-i-passage, field: width, is: ge, value: 1800 mm}\n")
@@ -199,7 +214,7 @@ class States(StateCase):
     def test_each_comparison_above_at_and_below_the_value(self):
         elements, derived = {"cir-1": ("circuits", {"breaker": "15 A"})}, {"cir-1": {"load": {"si": 15.0, "unit": "W"}}}
         for how, holds in (("lt", [0, 0, 1]), ("le", [0, 1, 1]), ("eq", [0, 1, 0]), ("ge", [1, 1, 0]), ("gt", [1, 0, 0])):
-            for key, name, sides, unit in (("field", "breaker", partial(states._as_written, elements), "A"),
+            for key, name, sides, unit in (("field", "breaker", partial(states._as_written, elements, KINDS), "A"),
                                            ("derived", "load", partial(states._worked_out, derived), "W")):
                 found = [states._check({"id": "cir-1", key: name, "is": how, "value": f"{n} {unit}"}, key, sides) for n in (14, 15, 16)]
                 self.assertEqual([why is None for why in found], [bool(h) for h in holds], (how, key, found))

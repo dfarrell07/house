@@ -182,7 +182,10 @@ def _bounds(floors, paths, elements, err):
         path, sagittas, _ = found
         line, reach = geometry.flatten(path, sagittas), thickness / 2 + BOUNDS_SLACK_M
         for rid in wall.get("bounds") or []:
-            if rid in floors and elements[rid][1].get("level") == wall.get("level") and not geometry.near(line, floors[rid][0], reach):
+            if rid not in floors or elements[rid][1].get("level") != wall.get("level"):
+                continue
+            outline, *holes = floors[rid]
+            if not geometry.near(line, outline, reach, holes):
                 far.setdefault(rid, []).append(wid)
     alone = {}  # wall id -> the rooms that no other wall is far from
     for rid, wids in sorted(far.items()):
@@ -225,22 +228,39 @@ def _wall(eid, item, f, elements, err):
 
 def _walls_twice(found, paths, elements, err):
     """Two walls of one level, thickness and height on the same line, whichever end each starts from, are one wall entered twice."""
-    alike = defaultdict(list)  # (level, thickness, height) -> [(id, the numbers of its path and bulges)]
+    alike = defaultdict(list)  # (level, thickness, height) -> [(id, original line, simplified line)]
     for wid, line in paths.items():
         item, f = found[wid]
         key = item.get("level"), units.size(item, "thickness"), units.size(item, "height")
         if not line or None in key:
             continue
         path, bows = line[0], line[1] or [0] * (len(line[0]) - 1)
-        ahead = [*map(float, chain(*path, bows))]
-        back = [*map(float, chain(*path[::-1], (-bow for bow in bows[::-1])))]
-        for other, numbers in alike[key]:
-            if len(numbers) == len(ahead) and any(all(abs(a - b) <= geometry.FIT_SLACK_M for a, b in zip(numbers, way, strict=True))
-                                                  for way in (ahead, back)):
+        # A survey point between two straight stretches does not change the line.
+        keep = [0]
+        for i in range(1, len(path) - 1):
+            a, b, c = path[i - 1:i + 2]
+            if bows[i - 1] or bows[i] or geometry.cross(a, b, c) or not (a <= b <= c or c <= b <= a):
+                keep.append(i)
+        # Compare the surveyed points too: a small discrepancy can leave a bend in only one path.
+        original = _wall_numbers(path, bows)
+        straight = original if len(keep) == len(bows) else _wall_numbers([path[i] for i in keep] + [path[-1]], [bows[i] for i in keep])
+        for other, surveyed, simplified in alike[key]:
+            if _same_line(surveyed, original) or _same_line(simplified, straight):
                 err(f, item, "path", f"{wid} is {other} again, so its materials would count twice: leave one out, or correct its `path`")
                 break
         else:
-            alike[key].append((wid, ahead))
+            alike[key].append((wid, original[0], straight[0]))
+
+
+def _wall_numbers(path, bows):
+    ahead = [*map(float, chain(*path, bows))]
+    back = [*map(float, chain(*path[::-1], (-bow for bow in bows[::-1])))]
+    return ahead, back
+
+
+def _same_line(numbers, directions):
+    return len(numbers) == len(directions[0]) and any(
+        all(abs(a - b) <= geometry.FIT_SLACK_M for a, b in zip(numbers, way, strict=True)) for way in directions)
 
 
 def _up_to(eid, item, f, elements, line, err):

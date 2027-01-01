@@ -6,9 +6,7 @@ Containers and items are sealed kinds. They live in one file, `inventory.yml`: i
 makes a thing unplaced, never lost. A real house's inventory is refused while an agent runs, like the codes. `--state` looks
 at the rooms and furniture of a planned state. This tool rewrites the file, so comments in it do not survive."""
 
-import contextlib
 import datetime
-import fcntl
 import os
 import re
 import secrets
@@ -59,18 +57,6 @@ def _refuse_agents():
         raise InventoryError(str(e)) from None
     if running:
         raise InventoryError(f"a real house's inventory stays closed while agent programs run ({', '.join(running)})")
-
-
-@contextlib.contextmanager
-def _locked(where):
-    """One writer at a time: a lock on the folder itself, so no lock file is left in the data."""
-    where.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd = os.open(where, os.O_RDONLY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
 
 
 def load(house):
@@ -311,6 +297,8 @@ def change(data, known, args):
         entry["count"] = total
         return f"{args.id}: {total}"
     if args.action == "lend":
+        if "out" in entry:
+            raise InventoryError(f"{args.id} is already lent; return it first")
         _text("--to", args.to)
         entry["out"] = {"to": args.to, "since": datetime.date.today().isoformat()}
         return f"lent {args.id}"
@@ -370,7 +358,7 @@ def run(house, kinds, args):
         return _run(house, kinds, args)
     if args.state:
         raise InventoryError("a state is a plan: look with ls, find, where or check; change the inventory without --state")
-    with _locked(folder(house)):
+    with query.locked(folder(house)):
         return _run(house, kinds, args)
 
 

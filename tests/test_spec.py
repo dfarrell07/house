@@ -1,5 +1,6 @@
 """Units, how the files of a house are read (strict YAML, ids, references, sealed words), what may be tracked, and the whole check."""
 
+import io
 import shutil
 import subprocess
 import unittest
@@ -255,6 +256,48 @@ class WholeCheck(HouseCase):
     def test_the_repository_and_the_fictional_house_pass(self):
         self.assertEqual(cli.check(ROOT), [])
         self.assertEqual(self.checked(), [])
+
+    def test_check_masks_private_paths_in_all_diagnostics(self):
+        (self.root / ".git/info/scan-words").write_text("Zyxwood Lane\n")
+        path = self.root / "fixtures/example/spec/zyxwood-lane.yml"
+        path.write_text("schema_version: 1\nrooms:\n  - {id: rm-test, level: lv-none}\n")
+        self.assertNotIn("zyxwood", str(self.checked()).lower())
+        with mock.patch.object(cli, "ROOT", self.root), mock.patch("sys.stderr", new_callable=io.StringIO) as err, \
+                mock.patch.object(cli, "warnings", return_value=[f"{path}: warning"]):
+            self.assertEqual(cli.run_check(mock.Mock(content_root=None, house=None)), 1)
+        output = err.getvalue()
+        self.assertIn("rm-test.level", output)
+        self.assertIn("file name holds a private word", output)
+        self.assertIn("warning", output)
+        self.assertNotIn("zyxwood", output.lower())
+
+    def test_check_masks_private_paths_in_exceptions(self):
+        (self.root / ".git/info/scan-words").write_text("Zyxwood Lane\n")
+        for stage in ("_problems", "warnings"):
+            with self.subTest(stage), mock.patch.object(cli, "ROOT", self.root), mock.patch("sys.stderr", new_callable=io.StringIO) as err, \
+                    mock.patch.object(cli, stage, side_effect=PermissionError("denied: fixtures/zyxwood-lane/states")):
+                self.assertEqual(cli.main(["check"]), 1)
+                self.assertIn("denied: fixtures/***/states", err.getvalue())
+                self.assertNotIn("zyxwood", err.getvalue().lower())
+
+    def test_missing_fixture_identity_cannot_skip_validation(self):
+        fixture = self.root / "fixtures/example"
+        (fixture / "spec/extra.yml").write_text("schema_version: 1\nfoo: TYPO\n")
+        (fixture / "house.yml").unlink()
+        self.assertIn("fixtures/example: needs a house.yml (exact name)", self.checked())
+
+    def test_malformed_schema_tables_are_reported(self):
+        kind = '[a]\nprefix = "a"\n'
+        for body, why in (("common = []", "common must be a table"), ("[common]\nfields = []", "fields must be a table"),
+                          (kind + "fields = []", "fields must be a table"),
+                          (kind + 'required = [["name"]]', "required must list declared fields"),
+                          (kind + 'required = [{name = "text"}]', "required must list declared fields"),
+                          (kind + '[a.fields]\nr = {type = ["text"]}', "a.r: type must be"),
+                          (kind + '[a.fields]\nr = {dim = ["length"]}', "a.r: unknown dimension"),
+                          (kind + '[a.fields]\nr = {items = {fields = []}}', "a.r: fields must be a table")):
+            with self.subTest(body):
+                (self.root / "schemas/kinds.toml").write_text("kinds_version = 1\n" + body)
+                self.assertTrue(any("schemas/kinds.toml:" in p and why in p for p in self.checked()))
 
     def test_every_part_of_it_has_its_say(self):
         structure = (self.root / "fixtures/example/spec/structure.yml").read_text()
