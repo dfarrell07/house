@@ -160,12 +160,14 @@ def _joined(decks, heights, there):
 def _clearance(start, end, ground, spans, heights, floors, slopes, unplaced=()):
     """Between successive edges only the undersides of sloping braces can change height."""
     edges = sorted({start, end, *(x for lo, hi, _ in spans for x in (lo, hi))})
-    least, blocked, uncertain = math.inf, [], set()
+    least, blocked = math.inf, []
     # Follow the same continuous deck through every interval. A local step cannot take us onto the floor overhead.
     route = ground
     for z, eid in sorted((heights[eid][1], eid) for eid, (continuous, _) in floors.items() if continuous):
         if heights[eid][0] < route + WALK_M - geometry.NOISE_M:
             route = z
+    # An unplaced floor could span the gap and carry the route even when its top is above head height.
+    uncertain = {eid for eid in unplaced if heights[eid][1] > route and heights[eid][0] < route + WALK_M - geometry.NOISE_M}
     for left, right in pairwise(edges):
         if right - left <= geometry.NOISE_M:
             continue

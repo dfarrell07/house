@@ -387,3 +387,23 @@ class Gaps(HouseCase):
         self.more("slabs", slab("one", 20, 21.6, top=0.95), slab("two", 21.6, 24, bottom=1.05))
         row, = self.found(brace)
         self.assertIn("no_figures_because", row)
+
+    def test_unplaced_floor_can_lift_the_route_above_a_brace(self):
+        full = ", outline: [[20 m, 0 m], [24 m, 0 m], [24 m, 2 m], [20 m, 2 m]]"
+        partial = ", outline: [[21 m, 0 m], [24 m, 0 m], [24 m, 2 m], [21 m, 2 m]]"
+        for thickness, outline, expected in (
+            (0.3, "", None),
+            (0.16, "", None),
+            (0.15, "", (0.038, 0)),
+            (0.14, "", (0.038, 0)),
+            (0.3, full, (2.4, 3)),
+            (0.3, partial, (0.038, 0)),
+        ):
+            with self.subTest(thickness=thickness, outline=outline):
+                self.more("slabs", f"id: slab-t, level: lv-1, form: floor, top: 2.15 m, thickness: {thickness} m{outline}",
+                          f"id: slab-u, level: lv-1, form: floor, top: 4.85 m, thickness: 0.3 m{full}")
+                row, = self.found(self.brace("x", 20.1, 23.1, 0.1, 1.7))
+                if expected is None:
+                    self.assertIn("slab-t", row.get("no_figures_because", [""])[0], row)
+                else:
+                    self.assertEqual((row["least_height_m"], row["walkable_width_m"]), expected)
