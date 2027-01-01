@@ -430,15 +430,17 @@ def _publish(house, stage, written):
                 scratch.callback(cleanup, folder)
                 new, old = folder / "new", folder / "old"
                 shutil.copy(stage / rel, new)
-                if target.exists():
+                try:
                     old.hardlink_to(target)
+                except FileNotFoundError:
+                    old = None
                 ready.append((new, target, old))
             for new, target, old in ready:
                 new.replace(target)
-                if old.exists():
-                    rollback.callback(restore, old, target)
-                else:
+                if old is None:
                     rollback.callback(target.unlink)
+                else:
+                    rollback.callback(restore, old, target)
             rollback.pop_all()
     except OSError as error:
         if recovery:

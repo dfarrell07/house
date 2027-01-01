@@ -289,6 +289,27 @@ class Example(HouseCase):
         self.assertIn(str(backup), str(error.exception))
         self.assertIn(str(first), str(error.exception))
 
+    def test_a_failed_lookup_of_a_backup_does_not_discard_the_previous_reading(self):
+        text = fill(sheet.blank(self.house, {}), {("post-deck-1", "width"): "95"})
+        replace = Path.replace
+        exists = Path.exists
+        attempts = []
+
+        def disk_full(path, target):
+            attempts.append(target)
+            if len(attempts) == 2:
+                raise OSError("disk full")
+            return replace(path, target)
+
+        def lookup_fails(path):
+            return False if path.name == "old" else exists(path)
+
+        before = {f: f.read_bytes() for f in (self.house / "spec").iterdir()}
+        with mock.patch.object(Path, "replace", disk_full), mock.patch.object(Path, "exists", lookup_fails):
+            with self.assertRaises(OSError):
+                sheet.convert(self.house, text, KINDS, set(), "2026-05-01")
+        self.assertEqual({f: f.read_bytes() for f in (self.house / "spec").iterdir()}, before)
+
     def test_re_measuring_updates_the_element_in_place(self):
         text = sheet.blank(self.house, {})
         sheet.convert(self.house, fill(text, {("post-deck-1", "width"): "95"}), KINDS, set(), "2026-05-01")
