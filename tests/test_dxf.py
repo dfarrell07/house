@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from fractions import Fraction
 from unittest.mock import patch
 
-from support import KINDS, HouseCase
+from support import KINDS, HouseCase, points
 from test_stairs import DOGLEG, ELL, StairCase
 
 from tools.house import drawing, dxf, geometry, ifc, plan, walls
@@ -515,9 +515,22 @@ class Status(Drawing):
         self.add("rooms", "id: rm-far, level: lv-1")
         self.add("furnishings", "id: fur-far, room: rm-far, form: other, at: [20 m, 0 m]")
         self.add("furnishings", "id: fur-wide, room: rm-far, form: rug, at: [0 m, -20 m], width: 2 m, depth: 4 m")
-        self.state("op-far", {"op": "set", "id": "wall-far", "expect": {"path": [["-12 m", "0 m"], ["-8 m", "0 m"]]},
-                              "to": {"path": [["10 m", "0 m"], ["14 m", "0 m"]]}})
-        left, top, width, _ = map(float, self.drawn()[0].get("viewBox").split())
+        for path in ([["10 m", "0 m"], ["14 m", "0 m"]], None):
+            with self.subTest(path=path):
+                self.state("op-far", {"op": "set", "id": "wall-far", "expect": {"path": [["-12 m", "0 m"], ["-8 m", "0 m"]]},
+                                      "to": {"path": path}})
+                self.check_old_window()
+
+    def check_old_window(self):
+        self.fine()
+        root, by_id = self.drawn()
+        outline = {(x, y) for x in (-11000, -10000) for y in (-50, 50)}
+        with self.subTest("SVG outline"):
+            self.assertIn("op-far", by_id)
+            self.assertEqual(set(points(by_id["op-far"][0])), outline)
+        with self.subTest("DXF outline"):
+            self.assertIn(outline, self.corners(self.on("DEMOLISH")[0]))
+        left, top, width, _ = map(float, root.get("viewBox").split())
         header = records(groups(self.text()))
         fields = next(f for n, f in header if n == "SECTION")
         for fmt, low, high, upper in (("SVG", left, left + width, top),

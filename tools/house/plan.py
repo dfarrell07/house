@@ -287,7 +287,7 @@ def render(house_dir, house_name, kinds, level=None, state=None):
     gone = [(e, d, view.around[e]) for e, d in view.openings if not stays(e)]
     out += _walls(view, cut(True))
     out += [_line(_face(walls.gap(d, pieces), 0), class_="closed", stroke="#bbb", stroke_width=half * 2000)
-            for _, d, (pieces, half) in gone if stays(d["wall"]) and (pieces, half) == view.lines[d["wall"]]]  # the wall closes there
+            for _, d, (pieces, half) in gone if stays(d["wall"]) and (pieces, half) == view.lines.get(d["wall"])]  # the wall closes there
     out += cut(False)
     for e, d, line in gone:
         out += _opening_gone(e, d, line, font, stays(d["wall"]))

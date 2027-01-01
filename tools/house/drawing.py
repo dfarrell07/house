@@ -37,7 +37,7 @@ class View(NamedTuple):
         return self.shown.elements
 
     def stays(self, eid):
-        return self.marks[eid] != "demolish"
+        return eid in self.shown.after
 
 
 def mm(line):
@@ -81,10 +81,10 @@ def view(house_dir, house_name, kinds, level=None, state=None):
     rooms = {e: [mm(ring) for ring in geometry.room_rings(d)] for e, d in query.of(elements, "rooms") if "outline" in d}
     lines = {e: walls.line(d) for e, d in query.of(elements, "walls") if "path" in d}
     flights = query.of(elements, "stairs")
-    if not (rooms or lines or flights):
-        raise DrawingError(f"level {level} has nothing to draw: no wall has a `path`, no room an `outline` and no stair meets it")
-    openings = sorted(((e, d) for e, d in query.of(elements, "openings") if d["wall"] in lines and "path" in shown.among(e)[d["wall"]][1]),
+    openings = sorted(((e, d) for e, d in query.of(elements, "openings") if "path" in shown.among(e)[d["wall"]][1]),
                       key=lambda o: -(units.size(o[1], "sill") or 0))  # a door is drawn over the window above it
+    if not (rooms or lines or openings or flights):
+        raise DrawingError(f"level {level} has nothing to draw: no wall has a `path`, no room an `outline` and no stair meets it")
     around = {e: walls.line(shown.among(e)[d["wall"]][1]) for e, d in openings}
     # rugs lie under everything, then from the floor up, so a piece on a desk is drawn over the desk
     pieces = sorted(query.of(elements, "furnishings"),
