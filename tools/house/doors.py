@@ -89,17 +89,21 @@ def turn(hung, shape):
 def opens(item, elements):
     """How far a door turns before its leaf meets a piece of furniture on its level, in degrees up to 90, or None when unknown.
 
-    Left out: rugs, a piece known to start at or above the door's head, and one whose size nobody has measured."""
+    Left out: rugs, pieces outside the height of the leaf and pieces without a footprint."""
     wall = elements[item["wall"]][1]
     if "path" not in wall or not (hung := hang(item, *walls.line(wall))):
         return None
     head = float(units.to_si(item["head"], "length")) - SLACK_M
+    sill = (units.metres(item, "sill") or 0.0) + SLACK_M
     rooms = {e for e, (kind, room, _) in elements.items() if kind == "rooms" and room.get("level") == wall["level"]}
     least = OPEN
     for kind, piece, _ in elements.values():
         if kind != "furnishings" or piece["form"] == "rug" or piece["room"] not in rooms:
             continue
         base, shape = furnishings.base(piece, elements), furnishings.footprint(piece, elements)
+        height = furnishings.size(piece, elements, "height")
+        if base is not None and height is not None and base + height <= sill:
+            continue
         if shape and (base is None or base < head):
             least = min(least, turn(hung, shape))
     return round(least, 6)

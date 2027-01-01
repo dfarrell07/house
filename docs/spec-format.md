@@ -154,8 +154,8 @@ has neither.
 
 The derived `opens` is how far such a door turns, up to 90 deg, before its leaf meets a piece of furniture on its level. The leaf
 is a line from the hinge at the wall face, as long as the opening is wide (on a curved wall, straight between its jambs). Left out
-are rugs, pieces whose underside is known to be at or above the door's head and pieces of unknown size; a touch of up to 1 mm does
-not count. Walls, other doors, handles and the leaf's thickness are not looked at.
+are rugs, pieces without a measured footprint and pieces known to lie entirely below the sill or above the head. A touch of up to
+1 mm does not count. Walls, other doors, handles and the leaf's thickness are not looked at.
 
 ## Furniture
 

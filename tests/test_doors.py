@@ -176,6 +176,15 @@ class Opens(HouseCase):
         self.fine()
         self.assertEqual(self.opens(), {"si": 45.0, "unit": "deg"})  # its corner is 0.5 m along the shut leaf and 0.5 m out
 
+    def test_furniture_below_the_sill(self):
+        self.edit("structure.yml", HUNG, "    sill: 0.3 m\n" + HUNG)
+        self.piece("    width: 0.4 m\n    depth: 0.4 m\n")
+        for height, angle in (("200 mm", 90), ("300 mm", 90), ("301 mm", 90), ("302 mm", 45), (None, 45)):
+            extra = f"    height: {height}\n" if height else ""
+            with self.subTest(height), self.edited("structure.yml", "products:", extra + "products:"):
+                self.fine()
+                self.assertEqual(self.opens()["si"], angle)
+
     def test_what_cannot_be_hit_is_left_out(self):
         size = "    width: 0.4 m\n    depth: 0.4 m\n"
         for extra, kw, blocked in ((size, {"form": "rug"}, False), ("    width: 0.4 m\n", {}, False),
