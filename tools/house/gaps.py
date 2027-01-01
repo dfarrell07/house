@@ -101,7 +101,7 @@ def _room(pair, braces, there, elements):
         if "outline" not in item:
             return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
         cuts = over(eid)
-        if item.get("form") == "floor" and any(low <= z + geometry.NOISE_M and geometry.common(beam, slab)
+        if item.get("form") == "floor" and any(ground + geometry.NOISE_M < low <= z + geometry.NOISE_M and geometry.common(beam, slab)
                                                for low, _, beam in crossings for slab in cuts):
             continue
         if cuts:
