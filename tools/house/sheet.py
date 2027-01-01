@@ -11,6 +11,7 @@ import json
 import math
 import shutil
 import tempfile
+from contextlib import ExitStack
 from fractions import Fraction
 from pathlib import Path
 
@@ -401,10 +402,30 @@ def _convert(house, text, kinds, sealed, date, level, private):
             rows = [f"{p.replace(str(stage) + '/', '')}" + "".join(
                 f"  <- sheet row {', '.join(map(str, where_of[i]))}" for i in where_of if i in p) for p in problems]
             raise SheetError("nothing written; fix these rows and run again:\n" + "\n".join(rows))
-        for rel in written:
-            shutil.copyfile(stage / rel, house / rel)
+        _publish(house, stage, written)
     made = [f"new: {item['id']}" for kind in PREFIX.values() for item in fresh.get(kind, [])]
     return [*made, *(f"replaced: {r}" for r in replaced), *skipped, *(f"wrote {rel}" for rel in written)]
+
+
+def _publish(house, stage, written):
+    """Prepare on each destination filesystem and undo completed replacements in reverse order on failure."""
+    with ExitStack() as scratch, ExitStack() as rollback:
+        ready = []
+        for rel in written:
+            target = house / rel
+            folder = Path(scratch.enter_context(tempfile.TemporaryDirectory(dir=target.parent)))
+            new, old = folder / "new", folder / "old"
+            shutil.copy(stage / rel, new)
+            if target.exists():
+                old.hardlink_to(target)
+            ready.append((new, target, old))
+        for new, target, old in ready:
+            new.replace(target)
+            if old.exists():
+                rollback.callback(old.replace, target)
+            else:
+                rollback.callback(target.unlink)
+        rollback.pop_all()
 
 
 def _joined(edits):

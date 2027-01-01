@@ -5,6 +5,7 @@ import io
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest import mock
 
 from support import ROOT, HouseCase
@@ -227,6 +228,23 @@ class Example(HouseCase):
             self.assertTrue(any(item.get("of") == f"{post}.width" and item["value"] == "95 mm"
                                 for _, _, _, item in items.values()))
 
+
+    def test_failed_publication_restores_every_file(self):
+        def snapshot():
+            return {p: p.read_bytes() for p in self.house.rglob("*") if p.is_file()}
+
+        before = snapshot()
+        text = fill(sheet.blank(self.house, {}), {("post-deck-1", "width"): "95"})
+        replace = Path.replace
+
+        def fail_reading(path, target):
+            if target == self.house / "spec/measured-2026-05-01.yml":
+                raise OSError("disk full")
+            return replace(path, target)
+
+        with mock.patch.object(Path, "replace", fail_reading), self.assertRaisesRegex(OSError, "disk full"):
+            sheet.convert(self.house, text, KINDS, set(), "2026-05-01")
+        self.assertEqual(snapshot(), before)
 
     def test_re_measuring_updates_the_element_in_place(self):
         text = sheet.blank(self.house, {})
