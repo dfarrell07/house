@@ -28,8 +28,9 @@ You can practise with `--house example` and invented readings under any setting.
   date, its `tol` and `method`. Readings of another day: `python3 -m tools.house sheet-in <file> --house <id> --date 2026-05-01`.
 - Heights are typed as read from one level line, and written from the house floor: fill in `level-line floor`.
 - A new element goes into `spec/measured-<date>.yml`. A value that replaces one is changed where it stands, and the old one is
-  kept as a `# replaced:` line in that day's file. Old readings stay. If a file replacement fails, the import restores
-  the files it already replaced.
+  kept as a `# replaced:` line in that day's file. Old readings stay. If a file replacement fails, the import tries to restore
+  each file it already replaced. If a restore also fails, the import keeps the backup and the error lists its path and
+  the file to restore.
 - Nothing at all is written unless all of the sheet is good: the message names the row. A second run of the same sheet writes nothing.
   Without `--date`, a value that the latest day's reading already holds is taken as read before and named; give the day to record that
   you measured it again. To correct a typo in a size or height on the day it was made, correct the number by hand on the element,

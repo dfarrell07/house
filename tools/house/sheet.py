@@ -408,24 +408,42 @@ def _convert(house, text, kinds, sealed, date, level, private):
 
 
 def _publish(house, stage, written):
-    """Prepare on each destination filesystem and undo completed replacements in reverse order on failure."""
-    with ExitStack() as scratch, ExitStack() as rollback:
-        ready = []
-        for rel in written:
-            target = house / rel
-            folder = Path(scratch.enter_context(tempfile.TemporaryDirectory(dir=target.parent)))
-            new, old = folder / "new", folder / "old"
-            shutil.copy(stage / rel, new)
-            if target.exists():
-                old.hardlink_to(target)
-            ready.append((new, target, old))
-        for new, target, old in ready:
-            new.replace(target)
-            if old.exists():
-                rollback.callback(old.replace, target)
-            else:
-                rollback.callback(target.unlink)
-        rollback.pop_all()
+    """Prepare on each destination filesystem and keep any backups that rollback cannot restore."""
+    recovery = {}
+
+    def cleanup(folder):
+        if folder not in recovery:
+            shutil.rmtree(folder)
+
+    def restore(old, target):
+        try:
+            old.replace(target)
+        except OSError as error:
+            recovery[old.parent] = f"restore {target} from {old} ({error})"
+
+    try:
+        with ExitStack() as scratch, ExitStack() as rollback:
+            ready = []
+            for rel in written:
+                target = house / rel
+                folder = Path(tempfile.mkdtemp(dir=target.parent))
+                scratch.callback(cleanup, folder)
+                new, old = folder / "new", folder / "old"
+                shutil.copy(stage / rel, new)
+                if target.exists():
+                    old.hardlink_to(target)
+                ready.append((new, target, old))
+            for new, target, old in ready:
+                new.replace(target)
+                if old.exists():
+                    rollback.callback(restore, old, target)
+                else:
+                    rollback.callback(target.unlink)
+            rollback.pop_all()
+    except OSError as error:
+        if recovery:
+            raise OSError(f"{error}\n" + "\n".join(recovery.values())) from error
+        raise
 
 
 def _joined(edits):

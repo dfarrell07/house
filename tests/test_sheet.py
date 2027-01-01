@@ -268,6 +268,27 @@ class Example(HouseCase):
             sheet.convert(self.house, text, KINDS, set(), "2026-05-01")
         self.assertEqual(snapshot(), before)
 
+    def test_failed_restore_keeps_and_reports_the_previous_reading(self):
+        text = fill(sheet.blank(self.house, {}), {("post-deck-1", "width"): "95"})
+        replace = Path.replace
+        attempts = []
+
+        def disk_full(path, target):
+            attempts.append((path, target))
+            if len(attempts) == 1:
+                return replace(path, target)
+            raise OSError("disk full")
+
+        with mock.patch.object(Path, "replace", disk_full), self.assertRaises(OSError) as error:
+            sheet.convert(self.house, text, KINDS, set(), "2026-05-01")
+        (_, first), (_, second), (backup, restored) = attempts
+        self.assertNotEqual(first, second)
+        self.assertEqual(restored, first)
+        self.assertTrue(backup.is_file())
+        self.assertEqual(backup.read_bytes(), (ROOT / "fixtures/example" / first.relative_to(self.house)).read_bytes())
+        self.assertIn(str(backup), str(error.exception))
+        self.assertIn(str(first), str(error.exception))
+
     def test_re_measuring_updates_the_element_in_place(self):
         text = sheet.blank(self.house, {})
         sheet.convert(self.house, fill(text, {("post-deck-1", "width"): "95"}), KINDS, set(), "2026-05-01")
