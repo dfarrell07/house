@@ -204,6 +204,11 @@ class Opens(HouseCase):
                 self.assertEqual(self.opens()["si"] < 90, blocked)
                 (self.house / "spec" / "structure.yml").write_text(before)
 
+        self.edit("structure.yml", "    head: 2.1 m\n" + HUNG, "    head: 2003 mm\n" + HUNG)
+        self.piece(size + "    base: 2002 mm\n")
+        self.fine()
+        self.assertEqual(self.opens()["si"], 90)
+
     def test_a_piece_that_a_state_removes_no_longer_counts(self):
         self.piece("    width: 0.4 m\n    depth: 0.4 m\n")
         self.fine()
