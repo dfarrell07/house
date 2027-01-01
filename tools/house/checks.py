@@ -232,6 +232,13 @@ def _walls_twice(found, paths, elements, err):
         if not line or None in key:
             continue
         path, bows = line[0], line[1] or [0] * (len(line[0]) - 1)
+        # A survey point between two straight stretches does not change the line.
+        keep = [0]
+        for i in range(1, len(path) - 1):
+            a, b, c = path[i - 1:i + 2]
+            if bows[i - 1] or bows[i] or geometry.cross(a, b, c) or not (a <= b <= c or c <= b <= a):
+                keep.append(i)
+        path, bows = [path[i] for i in keep] + [path[-1]], [bows[i] for i in keep]
         ahead = [*map(float, chain(*path, bows))]
         back = [*map(float, chain(*path[::-1], (-bow for bow in bows[::-1])))]
         for other, numbers in alike[key]:

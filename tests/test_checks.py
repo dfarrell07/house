@@ -198,6 +198,7 @@ class WallsTwice(HouseCase):
 
     def test_a_wall_entered_twice_is_refused(self):
         for given in ({}, {"path": "[[0 m, 0 m], [4 m, 0 m]]"}, {"path": "[[4.001 m, 0 m], [0 m, -0.001 m]]"},
+                      {"path": "[[0 m, 0 m], [2 m, 0 m], [4 m, 0 m]]"}, {"path": "[[4 m, 0 m], [2 m, 0 m], [0 m, 0 m]]"},
                       {"path": self.CURVED, "more": ", bulges: [0 m, -0.4 m, 0 m]"}):
             with self.subTest(given):
                 self.again(**given)
