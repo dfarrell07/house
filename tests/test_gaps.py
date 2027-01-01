@@ -221,6 +221,19 @@ class Gaps(HouseCase):
                 row, = self.found(self.brace("x", 20.1, 23.1, 2.6, 2.6))
                 self.assertEqual(row["no_figures_because"], ["slab-q: the way onto it is not known"])
 
+    def test_floor_above_the_pile_tops(self):
+        self.more("posts", *(f"id: post-{n}, level: lv-1, at: [{x} m, 1 m], width: 0.2 m, depth: 0.2 m, form: pile, "
+                             "ground: 0 m, top: 2.05 m" for n, x in (("a", 20), ("b", 23.2))))
+        for thickness, walk in (("", None), (", thickness: 0.10 m", 2.272), (", thickness: 0.25 m", 0.272)):
+            with self.subTest(thickness=thickness):
+                self.more("slabs", f"id: slab-q, level: lv-1, form: floor, top: 2.15 m{thickness}, "
+                          "outline: [[21.1 m, 0 m], [24 m, 0 m], [24 m, 2 m], [21.1 m, 2 m]]")
+                row, = self.found(self.brace("x", 20.1, 20.8, 1.95, 1.65, "post-a"))
+                if walk is None:
+                    self.assertEqual(row["no_figures_because"], ["slab-q: thickness is not measured"])
+                else:
+                    self.assertEqual(row["walkable_width_m"], walk)
+
     def test_upper_floor_across_walking_height(self):
         for low, walk in ((1.95, 1), (1.99, 1), (2, 3), (2.01, 3)):
             with self.subTest(low=low):
@@ -299,12 +312,16 @@ class Gaps(HouseCase):
     def test_what_is_over_and_under_the_way(self):
         knee, slab = self.brace("k", 20.1, 20.8, 1.9, 2.6, "post-a"), "id: slab-t, level: lv-1, form: {}, top: {} m{}"
         here = ", outline: [[19 m, 0 m], [24 m, 0 m], [24 m, 2 m], [19 m, 2 m]]"
-        for form, top, outline, least, walk in (("ground", 0.1, here, 1.751, 2.701), ("footing", 0.1, here, 1.851, 2.801), ("floor", 2.8, here, 1.851, 2.801),
+        for form, top, outline, least, walk in (("ground", 0.1, here, 1.751, 2.701), ("footing", 0.1, here, 1.851, 2.801),
+                                                # Above the piles, the old figures require a known underside.
+                                                ("floor", 2.8, here + ", thickness: 0.1 m", 1.851, 2.801),
                                                 ("ground", 0.1, here.replace(" 2 m]", " 0.5 m]"), 1.851, 2.801)):
             with self.subTest(form, top=top, outline=outline):
                 self.more("slabs", slab.format(form, top, outline))
                 row, = self.found(knee)
                 self.close((row["least_height_m"], row["walkable_width_m"]), (least, walk), 0.0011)
+        self.more("slabs", slab.format("floor", 2.8, here))
+        self.assertEqual(self.found(knee)[0]["no_figures_because"], ["slab-t: thickness is not measured"])
         self.more("slabs", slab.format("ground", 0.1, ""))
         self.assertEqual(self.found(knee)[0]["no_figures_because"], ["slab-t: where it is is not known, and one may stand on it there"])
         (self.house / "spec" / "slabs-more.yml").unlink()

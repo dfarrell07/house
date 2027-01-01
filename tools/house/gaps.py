@@ -92,7 +92,6 @@ def _room(pair, braces, there, elements):
         return {"no_figures_because": lost}
     feet = [*(foot for _, foot, _ in known), *(supports.ground_of(there[post], elements) for post in pair)]
     ground = max(z for z in feet if z is not None)
-    top = min((z for *_, z in known if z > ground), default=ground)
     floors, unplaced, unfinished = {}, [], []
     for eid, (low, z) in heights.items():
         if elements[eid][0] != "slabs" or z <= ground:
@@ -104,7 +103,7 @@ def _room(pair, braces, there, elements):
             if left <= reach + geometry.NOISE_M:
                 reach = max(reach, right)
         floors[eid] = reach >= end - geometry.NOISE_M, item.get("form") == "ground"
-        if low is None and (z <= top or item.get("layers")):
+        if low is None:
             # Layers may be incomplete. Even the highest possible underside may already limit the gap.
             total = sum(units.size(layer, "thickness") for layer in item.get("layers", []))
             heights[eid] = z - max(0, total - checks.LAYER_SLACK_M), z
@@ -128,7 +127,7 @@ def _room(pair, braces, there, elements):
         low, width, possible = _clearance(start, end, ground, worst, heights, floors, slopes, unplaced)
         if standing := [eid for eid in unplaced if eid in possible]:
             return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there" for eid in standing]}
-        if max(low, 0) < max(least, 0) - geometry.NOISE_M or width < free - geometry.NOISE_M:
+        if abs(max(low, 0) - max(least, 0)) > geometry.NOISE_M or abs(width - free) > geometry.NOISE_M:
             why = [f"{eid}: where it is is not known, and it may be overhead" for eid in unplaced]
             return {"no_figures_because": why + [f"{eid}: thickness is not measured" for eid in unfinished]}
     if math.isinf(least):
