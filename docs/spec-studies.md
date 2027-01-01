@@ -188,7 +188,7 @@ that of a part when it repeats that of its kind. In this order:
   2 m to walk upright under braces and beams. Where there is less than 2 m beneath a continuous deck, measure from its top,
   but if a suspended slab starts or ends in the gap and could be either a step or an overhead floor, `no_figures_because` names
   the slab and says the way onto it is not known. Walls, stairs and what is stored there are not looked at. A brace up to 0.3 m beside the
-  posts is in their gap. The text gives the worst one.
+  posts is in their gap. The text gives the worst measured gap in each state and names each gap or brace without figures and why.
 - What to measure first (`measure_first`): how much each assumption alone changes the sway, the bending of the piles and posts and the pull
   where a part only rests, in the state where that is most. 0.7 means 70% of what the figure is at `best`. One that brings up a figure
   that is 0 at `best` comes first (`appears`). The loads are not in it, nor any size: how thick the piles are and where the braces go count

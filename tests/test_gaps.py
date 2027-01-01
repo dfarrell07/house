@@ -1,10 +1,11 @@
 """Gaps: what braces leave open between posts."""
 
+import json
 import math
 
-from support import KINDS, HouseCase
+from support import KINDS, SEALED, HouseCase
 
-from tools.house import gaps, query, supports
+from tools.house import gaps, query, study_text, supports
 
 
 class Gaps(HouseCase):
@@ -346,3 +347,17 @@ class Gaps(HouseCase):
         self.piles("id: post-d, level: lv-1, form: pile, ground: 0 m, top: 2.7 m")
         self.assertEqual(self.found(whole.replace("post-b]", "post-d]"))[0]["no_figures_because"], [
             f"post-d: {key} is not measured" for key in ("at", "width", "depth")])
+
+    def test_printed_gap_beside_an_unrestricted_deck(self):
+        self.edit("slabs.yml", "spacing: 0.4 m\n    count: 8", "spacing: 1.4 m\n    count: 3")
+        self.found(self.brace("x", 20.1, 23.1, 0.1, 2.6), self.brace("y", 20.1, 23.1, 2.6, 0.1, y=0.875))
+        args = self.house, KINDS, SEALED, "deck-post"
+        whole, _ = study_text.render(*args, whole=True)
+        rows = json.loads(whole)["gaps_with_braces"]["as-built"]
+        self.assertEqual(rows, gaps.braced(self.elements, {"bld-main"}))
+        measured, deck = rows
+        self.assertEqual((measured["least_height_m"], measured["walkable_width_m"]), (0.046, 0))
+        self.assertEqual(deck["no_figures_because"], ["nothing above the walking surface limits the height"])
+        printed, _ = study_text.render(*args)
+        self.assertIn("as-built: post-a to post-b, the worst of 1: 0.046 high at the lowest, 0 of 3 to walk upright", printed)
+        self.assertIn("as-built: nothing above the walking surface limits the height (post-deck-1 to post-deck-2)", printed)
