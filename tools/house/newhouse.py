@@ -43,8 +43,8 @@ def create(root, house_id, name=None):
     root = Path(root)
     pol = policy.load(root / "policy.toml")
     paths = [f"houses/{house_id}/{rel}" for rel in ("house.yml", "retired.yml", "spec/rooms.yml")]
-    if policy.violations(paths, pol["files"], root):
-        raise NewHouseError(f"{house_id!r} is a folder name the file policy refuses (policy.toml [files]): pick another id")
+    if house_id == "sealed" or policy.violations(paths, pol["files"], root):
+        raise NewHouseError(f"{house_id!r} is a folder name the file policy refuses: pick another id")
     house = root / "houses" / house_id
     if house.exists() or (root / "fixtures" / house_id).exists():
         raise NewHouseError(f"house {house_id!r} already exists")
