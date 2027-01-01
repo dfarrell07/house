@@ -80,6 +80,10 @@ class Gaps(HouseCase):
             with self.subTest(low):
                 row, = self.found(self.brace("k", 20.1, 20.8, low, 2.6, "post-a"))
                 self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (least, 2.05))
+        self.more("slabs", "id: slab-t, level: lv-1, form: floor, top: 2.3 m, thickness: 0.1 m, "
+                  "outline: [[20.9 m, 0 m], [22 m, 0 m], [22 m, 2 m], [20.9 m, 2 m]]")
+        row, = self.found(self.brace("k", 20.1, 20.8, 2.3, 2.6, "post-a"))
+        self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (1.9, 2.05))
 
     def test_what_is_over_and_under_the_way(self):
         knee, slab = self.brace("k", 20.1, 20.8, 1.9, 2.6, "post-a"), "id: slab-t, level: lv-1, form: {}, top: {} m{}"
