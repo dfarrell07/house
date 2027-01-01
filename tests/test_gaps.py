@@ -96,25 +96,35 @@ class Gaps(HouseCase):
                 self.more("beams", "id: beam-t, level: lv-1, path: [[21 m, 0 m], [21 m, 2 m]], width: 0.1 m, "
                           f"height: {height} m, top: {top} m")
                 row, = self.found(self.brace("x", 20.1, 23.1, 2.23, 2.23))
-                self.assertEqual(row["walkable_width_m"], 0.0)
+                # Bare ground left of the beam has 2.06 m under the brace; the raised slab right of it has less.
+                self.assertEqual(row["walkable_width_m"], 0.85)
+
+    def test_low_beam_beside_a_raised_slab(self):
+        self.more("beams", "id: beam-t, level: lv-1, path: [[21 m, 0 m], [21 m, 2 m]], width: 0.1 m, height: 0.15 m, top: 0.2 m")
+        self.more("slabs", "id: slab-t, level: lv-1, form: ground, top: 0.25 m, thickness: 0.1 m, "
+                  "outline: [[21.1 m, 0 m], [24 m, 0 m], [24 m, 2 m], [21.1 m, 2 m]]")
+        row, = self.found(self.brace("x", 20.1, 23.1, 2.4, 2.4))
+        self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (0.05, 2.05))
 
     def test_clearance_along_a_crossing_beam_and_slab(self):
         # The horizontal brace leaves 2.16 m over zero, only 1.91 m over the raised slab.
-        # ground, beam centre/width/top/depth, slab fields/start/top, least height, widest upright stretch
+        # ground, beam centre/width/top/depth, slab fields/start/top, least height, widest upright stretch.
+        # Each position takes its own surface and lowest obstruction: a beam beside the slab is measured from bare
+        # ground, a floor above the brace is overhead, and a beam touching the ground still blocks only its own width.
         cases = (
-            (0.1, 20.15, 0.1, 0.45, 0.3, "form: ground", 20.2, 0.25, 0, 0),
+            (0.1, 20.15, 0.1, 0.45, 0.3, "form: ground", 20.2, 0.25, 0.05, 0),
             (0.1, 20.15, 0.1, 0.45, 0.3, "form: ground", 20.1, 0.25, 0, 0),
-            (0.1, 20.2, 0.2, 0.401, 0.3, "form: ground", 20.3, 0.25, 0, 0),
+            (0.1, 20.2, 0.2, 0.401, 0.3, "form: ground", 20.3, 0.25, 0.001, 0),
             (0.1, 20.2, 0.2, 0.399, 0.3, "form: ground", 20.3, 0.25, 0, 0),
             (0.1, 20.2, 0.2, 0.25, 0.3, "form: ground", 20.1, 0.25, 1.91, 0),
-            (0.1, 21, 0.1, 0.4, 0.3, "form: ground", 21.1, 0.25, 0, 0),
-            (0.1, 21, 0.1, 0.5, 0.4, "form: ground", 21.1, 0.25, 0, 0),
+            (0.1, 21, 0.1, 0.4, 0.3, "form: ground", 21.1, 0.25, 0, 0.85),
+            (0.1, 21, 0.1, 0.5, 0.4, "form: ground", 21.1, 0.25, 0, 0.85),
             (0, 21, 0.1, 0.3, 0.3, "form: ground", 20.1, 0, 0, 2.05),
             (0, 21, 0.1, 0.2, 0.2, "form: floor, on: [beam-t]", 20.1, 0.3, 1.86, 0),
             (0, 21, 0.1, 2.2, 0.3, "form: floor", 20.9, 2.3, 1.9, 2.05),
-            (0, 21, 0.1, 2.6, 0.3, "form: floor", 20.9, 2.3, 0, 0),
+            (0, 21, 0.1, 2.6, 0.3, "form: floor", 20.9, 2.3, 2.16, 3),
             (0, 21, 0.1, 2.2, 0.3, "on: [beam-t]", 20.9, 2.3, 1.9, 2.05),
-            (0.1, 20.15, 0.1, 0.45, 0.3, "form: floor", 20.2, 0.25, 0, 0),
+            (0.1, 20.15, 0.1, 0.45, 0.3, "form: floor", 20.2, 0.25, 0.05, 0),
             (0.1, 21, 0.2, 2.5, 0.3, "form: ground", 20.1, 0.25, 1.91, 0),
             (0, 21, 0.2, 2.2, 0.3, "form: ground", 20.1, 0.1, 1.8, 2),
         )
@@ -135,6 +145,8 @@ class Gaps(HouseCase):
         cases = (
             (2.4, "", 20.9, 2.01, 3),
             (2.4, ", on: [post-z]", 20.9, 2.01, 3),
+            (2.4, ", form: floor, on: [post-z]", 21.05, 2.01, 3),
+            (2.4, ", form: floor, on: [post-z]", 21.1, 2.01, 3),
             (2.4, ", form: floor, on: [beam-t]", 21.05, 2.01, 3),
             (2.4, ", on: [beam-t]", 21.05, 2.01, 3),
             (2.4, ", form: floor, on: [beam-t]", None, 2.01, 3),

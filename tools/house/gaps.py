@@ -74,60 +74,80 @@ def _room(pair, braces, there, elements):
     half = max(abs(beside) for _, beside in (*own, *other)) + supports.NEAR_M
     way = geometry.positive([(start, -half), (end, -half), (end, half), (start, half)])
 
-    def over(eid):
-        return [cut for ring in supports.covers(eid, elements)[0] if (cut := geometry.common(way, geometry.positive(_along(a, b, ring))))]
-
-    beams = {eid: cuts for eid in there if elements[eid][0] == "beams" and (cuts := over(eid))}
+    spans, heights = [], {}
+    for eid, item in there.items():
+        kind = elements[eid][0]
+        if eid in pair or kind == "braces" or item.get("form") == "footing":
+            continue
+        pieces, low, high = supports.covers(eid, elements)
+        if kind == "posts" and low is None:
+            low = supports.ground_of(item, elements)
+        heights[eid] = low, high
+        for ring in pieces:
+            if cut := geometry.common(way, geometry.positive(_along(a, b, ring))):
+                xs = [x for x, _ in cut]
+                spans.append((min(xs), max(xs), eid))
+    beams = dict.fromkeys(eid for _, _, eid in spans if elements[eid][0] == "beams")
     if lost := _unknown([*pair, *beams, *braces], elements):
         return {"no_figures_because": lost}
     feet = [*(foot for _, foot, _ in known), *(supports.ground_of(there[post], elements) for post in pair)]
     ground = max(z for z in feet if z is not None)
     top = min((z for *_, z in known if z > ground), default=ground)
-    crossings = []
-    for eid, cuts in beams.items():
-        _, low, high = supports.covers(eid, elements)
-        if high > ground + geometry.NOISE_M:
-            crossings.extend((eid, low, high, cut) for cut in cuts)
-
-    # Walk on the highest surface below the post tops. A suspended floor over a beam belongs
-    # upstairs, but a ground slab raises the surface. Beams and braces obstruct only their own spans.
-    surface = ground
-    for eid, item in there.items():
-        if elements[eid][0] != "slabs" or item.get("form") == "footing":
+    surfaces = set()
+    for eid, (low, z) in heights.items():
+        if elements[eid][0] != "slabs" or not ground < z < top:
             continue
-        z = supports.top_of(eid, elements)
-        if not surface < z < top:
-            continue
-        # Without an outline we cannot place the slab beside the beam, so keep the beam underside as the limit.
-        cuts = over(eid) if "outline" in item else None
-        if item.get("form") != "ground" and any(
-            ground + geometry.NOISE_M < low <= z
-            and (cuts is None or bid in item.get("on", ()) or any(geometry.common(beam, slab) for slab in cuts))
-            for bid, low, _, beam in crossings
-        ):
-            continue
-        if cuts is None:
+        item = there[eid]
+        # Ground raises the path. Other slabs span it overhead if they clear a walker
+        # or lie over a named or overlapping elevated beam. An unknown outline may overlap any beam.
+        if item.get("form") != "ground":
+            if "outline" in item and low is not None and low >= ground + WALK_M - geometry.NOISE_M:
+                continue
+            below = {bid for bid in beams if ground + geometry.NOISE_M < heights[bid][0] <= z}
+            if below and ("outline" not in item or below.intersection(item.get("on", ()))):
+                continue
+            if any(min(hi, v) - max(lo, u) > geometry.NOISE_M
+                   for lo, hi, slab in spans if slab == eid for u, v, beam in spans if beam in below):
+                continue
+        if "outline" not in item:
             return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
-        if cuts:
-            surface = z
-    head = surface + WALK_M - geometry.NOISE_M
-    lowest, free = top, [(start, end)] if top >= head else []
-    obstacles = [_under(eid, a, b, (start, end), head, elements) for eid in braces]
-    for _, low, high, cut in crossings:
-        if high > surface + geometry.NOISE_M:
-            along = [x for x, _ in cut]
-            obstacles.append((low, min(along), max(along)))
-    for low, one, two in obstacles:
-        lowest = min(lowest, low)
-        if low >= head:
-            continue
-        free = [cut for left, right in free for cut in ((left, min(right, one)), (max(left, two), right)) if cut[0] < cut[1]]
-    found = end - start, max(lowest - surface, 0.0), max((right - left for left, right in free), default=0.0)
+        surfaces.add(eid)
+    slopes = {eid: _under(eid, a, b, elements) for eid in braces}
+    spans.extend((max(start, lo), min(end, hi), eid) for eid, (lo, hi, _) in slopes.items() if lo < end and hi > start)
+    least, free = _clearance(start, end, ground, spans, heights, surfaces, slopes)
+    found = end - start, max(least, 0.0), free
     return {key: round(v, 3) + 0.0 for key, v in zip(("width_m", "least_height_m", "walkable_width_m"), found, strict=True)}
 
 
-def _under(eid, a, b, gap, head, elements):
-    """The lowest that a brace comes in a gap on the line from a to b, and from where to where it is lower than `head` there."""
+def _clearance(start, end, ground, spans, heights, surfaces, slopes):
+    """Between successive edges only the undersides of sloping braces can change height."""
+    edges = sorted({start, end, *(x for lo, hi, _ in spans for x in (lo, hi))})
+    least, blocked = math.inf, []
+    for left, right in pairwise(edges):
+        if right - left <= geometry.NOISE_M:
+            continue
+        here = {eid for lo, hi, eid in spans if lo <= left and right <= hi}
+        surface = max((heights[eid][1] for eid in here & surfaces), default=ground)
+        head = surface + WALK_M - geometry.NOISE_M
+        for eid in here - surfaces:
+            if eid in slopes:
+                low, one, two = slopes[eid][2](left, right, head)
+            else:
+                low, high = heights[eid]
+                if high is None or high <= surface + geometry.NOISE_M or low is None:
+                    continue
+                one, two = left, right
+            least = min(least, low - surface)
+            if low < head:
+                blocked.append((one, two))
+    free, cursor = 0.0, start
+    for left, right in sorted(blocked):
+        free, cursor = max(free, left - cursor), max(cursor, right)
+    return least, max(free, end - cursor)
+
+
+def _under(eid, a, b, elements):
+    """The span of a brace and its lowest corner and blocked width on any part of that span."""
     ends = supports.axes(eid, elements)[0]
     (s, z), (t, up) = sorted((_along(a, b, [p[:2]])[0][0], p[2]) for p in ends)
     long, half = math.dist(*ends), float(units.size(elements[eid][1], "depth")) / 2
@@ -135,9 +155,12 @@ def _under(eid, a, b, gap, head, elements):
     slope, thick, corner = (up - z) / (t - s), half * long / flat, min(z, up) - half * flat / long
     # its ends are cut square, so that it reaches past them, and its lowest point is a corner
     past = half * abs(up - z) / long
-    one, two = max(s - past, gap[0]), min(t + past, gap[1])
-    low, high = (max(z + slope * (at - s) - thick, corner) for at in (one, two))
-    if low < head <= high or high < head <= low:
-        cut = s + (head + thick - z) / slope
-        return min(low, high), *((one, cut) if low < head else (cut, two))
-    return min(low, high), *((one, two) if low < head else (gap[1], gap[1]))
+
+    def under(one, two, head):
+        low, high = (max(z + slope * (at - s) - thick, corner) for at in (one, two))
+        if low < head <= high or high < head <= low:
+            cut = s + (head + thick - z) / slope
+            return min(low, high), *((one, cut) if low < head else (cut, two))
+        return min(low, high), one, two
+
+    return s - past, t + past, under
