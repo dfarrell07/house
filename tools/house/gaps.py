@@ -87,7 +87,7 @@ def _room(pair, braces, there, elements):
     for eid, cuts in beams.items():
         _, low, high = supports.covers(eid, elements)
         if high > ground + geometry.NOISE_M:
-            crossings.extend((low, high, cut) for cut in cuts)
+            crossings.extend((eid, low, high, cut) for cut in cuts)
 
     # Walk on the highest surface below the post tops. A suspended floor over a beam belongs
     # upstairs, but a ground slab raises the surface. Beams and braces obstruct only their own spans.
@@ -101,15 +101,18 @@ def _room(pair, braces, there, elements):
         if "outline" not in item:
             return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
         cuts = over(eid)
-        if item.get("form") == "floor" and any(ground + geometry.NOISE_M < low <= z + geometry.NOISE_M and geometry.common(beam, slab)
-                                               for low, _, beam in crossings for slab in cuts):
+        form = item.get("form")
+        if any(ground + geometry.NOISE_M < low <= z + geometry.NOISE_M
+               and (form == "floor" or (form is None and bid in item.get("on", ())))
+               and geometry.common(beam, slab)
+               for bid, low, _, beam in crossings for slab in cuts):
             continue
         if cuts:
             surface = z
     head = surface + WALK_M - geometry.NOISE_M
     lowest, free = top, [(start, end)] if top >= head else []
     obstacles = [_under(eid, a, b, (start, end), head, elements) for eid in braces]
-    for low, high, cut in crossings:
+    for _, low, high, cut in crossings:
         if high > surface + geometry.NOISE_M:
             along = [x for x, _ in cut]
             obstacles.append((low, min(along), max(along)))
