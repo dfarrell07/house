@@ -25,6 +25,7 @@ class View(NamedTuple):
     openings: list  # (id, element), like the pieces of furniture and the stairs, in the order in which they are drawn
     around: dict  # opening id -> the line of its wall, of one that goes as it was built
     pieces: list
+    footprints: dict
     flights: list
     marks: dict  # id -> "new" for what comes and for what is resized, moved or of another form, "demolish" for what goes, else None
     boxes: list  # (left, top, right, bottom) of what the name of a room keeps off; names that are drawn first add theirs
@@ -89,6 +90,9 @@ def view(house_dir, house_name, kinds, level=None, state=None):
         corners += mm((x + s * half, y + s * half) for x, y in ends for s in (-1, 1))
         corners += mm(p[:2] for p in walls.outline(run, half))  # the tip of a bend and the corner of a slanted end reach past those
     for e, d in openings:
+        if e not in shown.after:
+            run, half = around[e]
+            corners += mm(p[:2] for p in walls.outline(walls.gap(d, run), half))
         if hung := doors.hang(d, *around[e]):
             corners += mm(doors.reach(hung))
     wells = []
@@ -96,8 +100,11 @@ def view(house_dir, house_name, kinds, level=None, state=None):
         path, width, risers, _ = stairs.layout(d)
         wells.append(stairs.strip(path, width, risers[0], risers[-1]))
         corners += mm(wells[-1])
+    footprints = {e: furnishings.footprint(d, elements) for e, d in pieces}
+    for e, d in pieces:
+        corners += mm(footprints[e] or [geometry.point(d["at"])])
     (left, *_, right), (top, *_, bottom) = map(sorted, zip(*corners, strict=True))
-    solid = [furnishings.footprint(d, elements) for _, d in pieces if d["form"] != "rug"]
+    solid = [footprints[e] for e, d in pieces if d["form"] != "rug"]
     title = [house_name, str(elements[level][1].get("name", level)), *([f"future state {state}"] if state else [])]
     drawn = (*rooms, *lines, *dict(flights), *dict(openings), *dict(pieces))
     marks = {e: shown.status.get(e, "new" if reshaped(e) else None) for e in drawn}
@@ -105,7 +112,8 @@ def view(house_dir, house_name, kinds, level=None, state=None):
     boxes = [_box(c) for c in solid + wells if c]
     boxes += [_name_box(d, elements, font) for _, d in pieces if d["form"] == "rug"]  # the name of a room may lie on a rug, not on its name
     return View(title=" - ".join(title), level=level, elements=elements, rooms=rooms, lines=lines, openings=openings, around=around,
-                pieces=pieces, flights=flights, marks=marks, boxes=boxes, extent=(left, top, right, bottom), font=font)
+                pieces=pieces, footprints=footprints, flights=flights, marks=marks, boxes=boxes,
+                extent=(left, top, right, bottom), font=font)
 
 
 def name(eid, view):
@@ -204,7 +212,7 @@ def hidden(eid, view):
     ids, pieces = [e for e, _ in view.pieces], dict(view.pieces)
     left, top, right, bottom = _name_box(pieces[eid], view.elements, view.font)
     over = ids[ids.index(eid) + 1:] if view.stays(eid) else ids  # they are in the order in which they are drawn
-    others = (furnishings.footprint(pieces[e], view.elements) for e in over if view.stays(e) and pieces[e]["form"] != "rug")
+    others = (view.footprints[e] for e in over if view.stays(e) and pieces[e]["form"] != "rug")
     return any(left < c and a < right and top < d and b < bottom for a, b, c, d in (_box(o) for o in others if o))
 
 

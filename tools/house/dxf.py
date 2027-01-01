@@ -13,7 +13,7 @@ layer of its own, so that one switch gives the house as it is or as it will be. 
 import math
 import re
 
-from . import drawing, furnishings, geometry, units, walls
+from . import drawing, geometry, units, walls
 from .drawing import mm
 
 # name, AutoCAD colour index (negative: the layer is off), line type
@@ -144,7 +144,7 @@ def _stair(eid, item, view):
 
 def _furnishing(eid, item, view):
     """The footprint and what it is; a piece of unknown size is a point, since a size nobody has measured is not invented."""
-    [(x, y)], corners = mm([geometry.point(item["at"])]), furnishings.footprint(item, view.elements)
+    [(x, y)], corners = mm([geometry.point(item["at"])]), view.footprints[eid]
     label, size, up = drawing.piece_label(item, view.elements, view.font)
     if corners is None:
         out, size = [[(0, "POINT"), (8, "FURNITURE"), (10, _n(x)), (20, _n(-y)), (30, "0.0")]], view.font * 0.3

@@ -486,6 +486,25 @@ class Status(Drawing):
         self.assertEqual(self.corners(lines), [{(1000, 70), (1000, -70), (2200, -70), (2200, 70)}, {(1000, 0), (2200, 0)}])
         self.assertIn("op-n-window", self.on("IDS")[1])
 
+    def test_extents_include_old_window_and_remote_furniture(self):
+        self.add("walls", "id: wall-far, level: lv-1, thickness: 100 mm, height: 2.4 m, path: [[-12 m, 0 m], [-8 m, 0 m]]")
+        self.add("openings", "id: op-far, wall: wall-far, form: window, offset: 1 m, width: 1 m, sill: 1 m, head: 2 m")
+        self.add("rooms", "id: rm-far, level: lv-1")
+        self.add("furnishings", "id: fur-far, room: rm-far, form: other, at: [20 m, 0 m]")
+        self.add("furnishings", "id: fur-wide, room: rm-far, form: rug, at: [0 m, -20 m], width: 2 m, depth: 4 m")
+        self.state("op-far", {"op": "set", "id": "wall-far", "expect": {"path": [["-12 m", "0 m"], ["-8 m", "0 m"]]},
+                              "to": {"path": [["10 m", "0 m"], ["14 m", "0 m"]]}})
+        left, top, width, _ = map(float, self.drawn()[0].get("viewBox").split())
+        header = records(groups(self.text()))
+        fields = next(f for n, f in header if n == "SECTION")
+        for fmt, low, high, upper in (("SVG", left, left + width, top),
+                                      ("DXF", float(fields[fields.index((9, "$EXTMIN")) + 1][1]),
+                                       float(fields[fields.index((9, "$EXTMAX")) + 1][1]), -float(fields[fields.index((9, "$EXTMAX")) + 2][1]))):
+            with self.subTest(fmt):
+                self.assertLessEqual(low, -11000)
+                self.assertGreaterEqual(high, 20000)
+                self.assertLessEqual(upper, -22000)
+
     def test_a_window_that_goes_is_drawn_in_its_wall_as_it_was_when_the_state_moves_the_wall(self):
         self.state("op-n-window", {"op": "set", "id": "wall-n-01", "expect": {"path": [["0 m", "0 m"], ["4 m", "0 m"]]},
                                     "to": {"path": [["0 m", "0.2 m"], ["2 m", "0.2 m"]]}})  # too short for it now, and elsewhere
