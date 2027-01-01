@@ -150,6 +150,17 @@ class Bounds(HouseCase):
         self.north("[[0 m, -821 mm], [4 m, -821 mm]]")
         self.one("wall-n-01 is nowhere near rm-kitchen")
 
+    def test_wall_inside_a_courtyard_must_reach_its_edge(self):
+        self.more("rooms", "id: rm-around, level: lv-1, outline: [[20 m, 0 m], [30 m, 0 m], [30 m, 10 m], [20 m, 10 m]], "
+                  "holes: [[[21 m, 1 m], [29 m, 1 m], [29 m, 9 m], [21 m, 9 m]]]")
+        for y in ("1.8 m", "5 m"):
+            self.more("walls", "id: wall-yard, level: lv-1, thickness: 140 mm, height: 2 m, bounds: [rm-around], "
+                      f"path: [[24 m, {y}], [26 m, {y}]]")
+            if y == "5 m":
+                self.one("wall-yard is nowhere near rm-around")
+            else:
+                self.fine()
+
     def test_a_wall_inside_the_room_bounds_it(self):
         self.north("[[0.5 m, 1.5 m], [3.5 m, 1.5 m]]")
         self.fine()

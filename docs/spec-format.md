@@ -126,7 +126,7 @@ share a number.
 - Two walls of a level with the same `thickness`, `height` and line, from either end (1 mm slack), are refused as one wall
   entered twice. Extra points along a straight stretch do not make it a different wall.
 - `bounds` lists the rooms it bounds, all on its own level. The wall passes within half its thickness and 75 cm of each, or runs
-  inside it.
+  inside it. A wall inside a hole must come within that distance of the hole’s edge.
 - `layers` (each a `material` and a `thickness`) may add up to less than the wall, never to more (5 mm slack). What shares a
   cavity, such as studs and the insulation between them, is one layer.
 - `bulges` makes a wall curve. It has one length per segment of the `path`: how far the middle of the arc bows from the middle of

@@ -449,13 +449,17 @@ def point_gap(p, a, b):
     return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
 
 
-def near(path, outline, reach):
+def near(path, outline, reach, holes=()):
     """True when an open path comes within `reach` metres of an outline or runs inside it (floats: for checks with a tolerance)."""
     line, ring = ([(float(x), float(y)) for x, y in shape] for shape in (path, outline))
     if any(min(p[k] for p in one) - max(p[k] for p in two) > reach for one, two in ((line, ring), (ring, line)) for k in (0, 1)):
         return False
     if locate(path[0], outline) != "out":
-        return True
+        # From inside a hole the first room edge we can reach is its own boundary.
+        hole = next((h for h in holes if locate(path[0], h) == "in"), None)
+        if hole is None:
+            return True
+        ring = [(float(x), float(y)) for x, y in hole]
     return any(segments_meet(a, b, c, d) or min(point_gap(a, c, d), point_gap(b, c, d), point_gap(c, a, b), point_gap(d, a, b)) <= reach
                for a, b in zip(line, line[1:], strict=False) for c, d in sides(ring))
 

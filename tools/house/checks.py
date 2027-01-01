@@ -182,7 +182,10 @@ def _bounds(floors, paths, elements, err):
         path, sagittas, _ = found
         line, reach = geometry.flatten(path, sagittas), thickness / 2 + BOUNDS_SLACK_M
         for rid in wall.get("bounds") or []:
-            if rid in floors and elements[rid][1].get("level") == wall.get("level") and not geometry.near(line, floors[rid][0], reach):
+            if rid not in floors or elements[rid][1].get("level") != wall.get("level"):
+                continue
+            outline, *holes = floors[rid]
+            if not geometry.near(line, outline, reach, holes):
                 far.setdefault(rid, []).append(wid)
     alone = {}  # wall id -> the rooms that no other wall is far from
     for rid, wids in sorted(far.items()):
