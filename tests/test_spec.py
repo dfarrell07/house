@@ -271,6 +271,15 @@ class WholeCheck(HouseCase):
         self.assertIn("warning", output)
         self.assertNotIn("zyxwood", output.lower())
 
+    def test_check_masks_private_paths_in_exceptions(self):
+        (self.root / ".git/info/scan-words").write_text("Zyxwood Lane\n")
+        for stage in ("_problems", "warnings"):
+            with self.subTest(stage), mock.patch.object(cli, "ROOT", self.root), mock.patch("sys.stderr", new_callable=io.StringIO) as err, \
+                    mock.patch.object(cli, stage, side_effect=PermissionError("denied: fixtures/zyxwood-lane/states")):
+                self.assertEqual(cli.main(["check"]), 1)
+                self.assertIn("denied: fixtures/***/states", err.getvalue())
+                self.assertNotIn("zyxwood", err.getvalue().lower())
+
     def test_missing_fixture_identity_cannot_skip_validation(self):
         fixture = self.root / "fixtures/example"
         (fixture / "spec/extra.yml").write_text("schema_version: 1\nfoo: TYPO\n")

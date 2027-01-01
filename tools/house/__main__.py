@@ -233,9 +233,13 @@ def run_query(args, root=ROOT):
 def run_check(args):
     root = Path(args.content_root).resolve() if args.content_root else ROOT
     listed = foundation.scan_words(ROOT)
-    problems = _problems(root, args.house, ROOT, listed)
     pats = words.patterns(listed)
-    for line in warnings(root, _paths(root, ROOT)) + problems:
+    try:
+        problems = _problems(root, args.house, ROOT, listed)
+        diagnostics = warnings(root, _paths(root, ROOT)) + problems
+    except (OSError, ValueError) as e:
+        return _refused(words.mask(str(e), pats))
+    for line in diagnostics:
         print(words.mask(line, pats), file=sys.stderr)
     print(f"check: {len(problems)} problem(s)")
     return 1 if problems else 0

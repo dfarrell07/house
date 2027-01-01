@@ -92,6 +92,7 @@ run `make words-init`, then add one word or phrase per line to the file it names
 committed. From then on a commit is refused when a file, a file name or a commit message holds one of the words, and
 `make words-check` checks each saved version of a changed file, including phrases that span lines written in different
 commits. It reports where, never the word. GitHub has no copy of the list, so it protects only a computer where you filled it in.
+`make check` also masks listed words in file paths when validation or warning collection fails.
 
 ## Reviewing a pull request from the other owner
 
