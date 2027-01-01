@@ -191,8 +191,10 @@ def _refused(e):
     return 1
 
 
-def run_query(args, root=ROOT):
+def run_query(args, root=None):
     """A command about one house: prints its answer and returns the exit code."""
+    if root is None:
+        root = ROOT
     try:
         house, kinds, code = query.find_house(root, args.house), _kinds(root), 0
         if args.cmd not in ("new", "inv") and (args.cmd not in LOOKS or args.state):
