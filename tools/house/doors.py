@@ -94,7 +94,7 @@ def opens(item, elements):
     if "path" not in wall or not (hung := hang(item, *walls.line(wall))):
         return None
     head = float(units.to_si(item["head"], "length")) - SLACK_M
-    sill = (units.metres(item, "sill") or 0.0) + SLACK_M
+    sill = (units.metres(item, "sill") or 0.0) + SLACK_M + geometry.NOISE_M
     rooms = {e for e, (kind, room, _) in elements.items() if kind == "rooms" and room.get("level") == wall["level"]}
     least = OPEN
     for kind, piece, _ in elements.values():

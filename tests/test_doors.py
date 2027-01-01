@@ -185,6 +185,10 @@ class Opens(HouseCase):
                 self.fine()
                 self.assertEqual(self.opens()["si"], angle)
 
+        self.edit("structure.yml", "products:", "    base: 100 mm\n    height: 201 mm\nproducts:")
+        self.fine()
+        self.assertEqual(self.opens()["si"], 90)
+
     def test_what_cannot_be_hit_is_left_out(self):
         size = "    width: 0.4 m\n    depth: 0.4 m\n"
         for extra, kw, blocked in ((size, {"form": "rug"}, False), ("    width: 0.4 m\n", {}, False),
