@@ -137,15 +137,26 @@ class Gaps(HouseCase):
             (2.4, ", on: [post-z]", 20.9, 2.01, 3),
             (2.4, ", form: floor, on: [beam-t]", 21.05, 2.01, 3),
             (2.4, ", on: [beam-t]", 21.05, 2.01, 3),
+            (2.4, ", form: floor, on: [beam-t]", None, 2.01, 3),
+            (2.4, ", on: [beam-t]", None, 2.01, 3),
+            (2.4, ", form: floor, on: [post-z]", None, 2.01, 3),
+            (2.4, ", on: [post-z]", None, 2.01, 3),
+            (2.4, ", form: floor", None, 2.01, 3),
+            (2.4, "", None, 2.01, 3),
+            (2.9, "", None, None, None),
         )
         for top, fields, left, least, walk in cases:
             with self.subTest(top=top, fields=fields, left=left):
                 self.more("beams", "id: beam-t, level: lv-1, path: [[21 m, 0 m], [21 m, 2 m]], width: 0.1 m, "
                           f"height: 0.3 m, top: {top} m")
-                self.more("slabs", f"id: slab-t, level: lv-t, thickness: 0.1 m{fields}, "
-                          f"outline: [[{left} m, 0 m], [24 m, 0 m], [24 m, 2 m], [{left} m, 2 m]]")
+                outline = "" if left is None else f", outline: [[{left} m, 0 m], [24 m, 0 m], [24 m, 2 m], [{left} m, 2 m]]"
+                self.more("slabs", f"id: slab-t, level: lv-t, thickness: 0.1 m{fields}{outline}")
                 row, = self.found(self.brace("x", 20.1, 23.1, 2.08, 2.08))
-                self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (least, walk))
+                if least is None:
+                    self.assertEqual(row["no_figures_because"], ["slab-t: where it is is not known, and one may stand on it there"])
+                else:
+                    self.assertNotIn("no_figures_because", row)
+                    self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (least, walk))
 
     def test_what_is_over_and_under_the_way(self):
         knee, slab = self.brace("k", 20.1, 20.8, 1.9, 2.6, "post-a"), "id: slab-t, level: lv-1, form: {}, top: {} m{}"

@@ -98,14 +98,16 @@ def _room(pair, braces, there, elements):
         z = supports.top_of(eid, elements)
         if not surface < z < top:
             continue
-        if "outline" not in item:
-            return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
-        cuts = over(eid)
+        # Without an outline we cannot place the slab beside the beam, so keep the beam underside as the limit.
+        cuts = over(eid) if "outline" in item else None
         if item.get("form") != "ground" and any(
-            ground + geometry.NOISE_M < low <= z and (bid in item.get("on", ()) or any(geometry.common(beam, slab) for slab in cuts))
+            ground + geometry.NOISE_M < low <= z
+            and (cuts is None or bid in item.get("on", ()) or any(geometry.common(beam, slab) for slab in cuts))
             for bid, low, _, beam in crossings
         ):
             continue
+        if cuts is None:
+            return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
         if cuts:
             surface = z
     head = surface + WALK_M - geometry.NOISE_M
