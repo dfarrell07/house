@@ -129,6 +129,14 @@ class Export(HouseCase):
         circuits = self.build()["elements"]["circuits"]
         self.assertEqual(circuits[0]["breaker"], {"text": "20 A", "si": 20.0, "unit": "A"})
 
+    def test_geometry_and_measurement_quantities(self):
+        elements = self.build()["elements"]
+        wall = next(w for w in elements["walls"] if w["id"] == "wall-e-01")
+        reading = next(m for m in elements["measurements"] if m["id"] == "ms-wall-n-01-thickness")
+        self.assertEqual(wall["thickness"], {"text": "140 mm", "si": 0.14, "unit": "m"})
+        self.assertEqual(wall["path"], [["8.5 m", "0 m"], ["8.5 m", "5 m"]])
+        self.assertEqual((reading["value"], reading["tol"]), ("141 mm", "2 mm"))
+
     def test_units_are_converted_exactly(self):
         self.edit("systems.yml", "load: 700 W", "load: 1 kW")
         d = next(x for x in self.build()["elements"]["devices"] if x["id"] == "dev-fridge")

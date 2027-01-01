@@ -27,8 +27,9 @@ They have this in common:
 
 ## Export
 
-`elements` lists the plain elements by kind, each size as `{"text", "si", "unit"}`: as written, and in SI (angles in degrees, flow
-in m3/s). `derived` holds the [derived values](#derived-values) by element id, each `{"si", "unit"}`; a ratio has the unit `"1"`.
+`elements` lists the plain elements by kind. Only fields declared with `dim` in the schema expand to `{"text", "si", "unit"}`,
+with the original text and the SI value (angles in degrees, flow in m3/s). Coordinates and measurement fields `value` and `tol`
+keep their original text. `derived` holds the [derived values](#derived-values) by element id as `{"si", "unit"}`. A ratio has unit `"1"`.
 Of a future state, `new` and `demolish` list the ids that it adds and removes; what it removes is not among the `elements`.
 
 ## Derived values
