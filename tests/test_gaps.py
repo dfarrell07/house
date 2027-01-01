@@ -173,6 +173,20 @@ class Gaps(HouseCase):
         row, = self.found(self.brace("k", 20.1, 20.8, 2.1, 2.16, "post-a"))
         self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (1.95, 0.9))
 
+    def test_braces_below_and_across_a_deck(self):
+        self.more("slabs", "id: slab-q, level: lv-1, form: floor, top: 0.45 m, thickness: 0.1 m, "
+                  "outline: [[20 m, 0 m], [24 m, 0 m], [24 m, 2 m], [20 m, 2 m]]")
+        upper = self.brace("u", 20.1, 23.1, 2.6, 2.6, y=0.875)
+        # The top of the sloping board is 70 mm above its axis measured normal to the slope.
+        crossing = (0.45 - 0.12 - 0.07 * math.hypot(1, 0.2)) / 0.2
+        for a, b, least, width in ((0.12, 0.23, 2.08, 3), (0.38, 0.38, 2.08, 3), (0.12, 0.72, 0, crossing), (0.72, 0.12, 0, crossing)):
+            with self.subTest(a=a, b=b):
+                row, = self.found(self.brace("l", 20.1, 23.1, a, b), upper)
+                self.close((row["least_height_m"], row["walkable_width_m"]), (least, width), 0.001)
+
+        row, = self.found(self.brace("l", 20.1, 23.1, 0.12, 0.23))
+        self.assertIn("no_figures_because", row)
+
     def test_upper_floor_across_walking_height(self):
         for low, walk in ((1.95, 1), (1.99, 1), (2, 3), (2.01, 3)):
             with self.subTest(low=low):

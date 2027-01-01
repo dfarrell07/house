@@ -123,6 +123,8 @@ def _room(pair, braces, there, elements):
         if max(low, 0) < max(least, 0) - geometry.NOISE_M or width < free - geometry.NOISE_M:
             why = [f"{eid}: where it is is not known, and it may be overhead" for eid in unplaced]
             return {"no_figures_because": why + [f"{eid}: thickness is not measured" for eid in unfinished]}
+    if math.isinf(least):
+        return {"no_figures_because": ["nothing above the walking surface limits the height"]}
     found = end - start, max(least, 0.0), free
     return {key: round(v, 3) + 0.0 for key, v in zip(("width_m", "least_height_m", "walkable_width_m"), found, strict=True)}
 
@@ -144,7 +146,7 @@ def _clearance(start, end, ground, spans, heights, floors, slopes):
         head = surface + WALK_M - geometry.NOISE_M
         for eid in here:
             if eid in slopes:
-                low, one, two = slopes[eid][1](left, right, head)
+                low, one, two = slopes[eid][1](left, right, surface, head)
             else:
                 low, high = heights[eid]
                 if high is None or high <= surface + geometry.NOISE_M or low is None:
@@ -160,7 +162,7 @@ def _clearance(start, end, ground, spans, heights, floors, slopes):
 
 
 def _under(eid, a, b, elements):
-    """Project the square-cut brace onto the passage. Between corners its lower face is linear."""
+    """Project the square-cut brace onto the passage. Between corners both limits are linear."""
     level = elements[eid][1]["level"]
     floor = units.metres(elements[level][1], "elevation")
     edges = set()
@@ -170,11 +172,18 @@ def _under(eid, a, b, elements):
             if p[0] != q[0]:
                 edges.add((min(p, q), max(p, q)))
 
-    def height(at):
-        return min(z + (up - z) * (at - x) / (y - x) for (x, z), (y, up) in edges if x <= at <= y)
+    def height(at, limit):
+        return limit(z + (up - z) * (at - x) / (y - x) for (x, z), (y, up) in edges if x <= at <= y)
 
-    def under(one, two, head):
-        low, high = height(one), height(two)
+    def under(one, two, surface, head):
+        # Clip to the part above the walker's feet before testing the underside at head height.
+        a, b = height(one, max), height(two, max)
+        if max(a, b) <= surface + geometry.NOISE_M:
+            return math.inf, one, two
+        if min(a, b) <= surface:
+            cut = one + (two - one) * (surface - a) / (b - a)
+            one, two = (one, cut) if a > b else (cut, two)
+        low, high = height(one, min), height(two, min)
         if low < head <= high or high < head <= low:
             cut = one + (two - one) * (head - low) / (high - low)
             return min(low, high), *((one, cut) if low < head else (cut, two))
