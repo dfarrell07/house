@@ -208,7 +208,8 @@ def span(opening, pieces):
         return near if abs(near - at) <= geometry.FIT_SLACK_M else at
 
     at, width = marks[0] + float(units.size(opening, "offset")), float(units.size(opening, "width"))
-    return edge(at), edge(at + width)
+    start, end = edge(at), edge(at + width)
+    return (start, end) if start < end else (at, at + width)
 
 
 def gap(opening, pieces):

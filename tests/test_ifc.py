@@ -523,9 +523,16 @@ class Shape(Built):
             self.assertEqual(b.one(kind, tag)[1][5:7], [None, None])  # nobody has said where
         self.assertEqual(b.one("IfcDoor", "op-i-door")[1][8:10], [2.1, 0.8])
 
-    def test_an_opening_too_narrow_to_model_is_named(self):
-        with self.assertRaisesRegex(ifc.IfcError, "op-n-window"):
-            self.north("[[0 m, 0 m], [2 m, 0 m], [4 m, 0 m]]", "offset: 1.9995 m\n    width: 1 mm\n    sill: 0.9 m")
+    def test_narrow_window_across_a_vertex(self):
+        self.edit("structure.yml", NORTH, "    path: [[0 m, 0 m], [2 m, 0 m], [4 m, 0 m]]\n")
+        self.edit("structure.yml", WINDOW, "offset: 1.9995 m\n    width: 1 mm\n    sill: 0.9 m")
+        self.fine()
+        for cmd in ("plan", "dxf", "ifc", "gltf"):
+            with self.subTest(cmd):
+                code, _, err = self.command(cmd)
+                self.assertEqual(code, 0, err)
+        m = Model(gltf.render(self.view, KINDS))
+        self.assertEqual(m.hits("wall-n-01", (2.0001, 1.4, -1), (0, 0, 1)), 0)
 
 
 class Stairs(Built):
