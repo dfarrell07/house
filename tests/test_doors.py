@@ -176,6 +176,19 @@ class Opens(HouseCase):
         self.fine()
         self.assertEqual(self.opens(), {"si": 45.0, "unit": "deg"})  # its corner is 0.5 m along the shut leaf and 0.5 m out
 
+    def test_furniture_below_the_sill(self):
+        self.edit("structure.yml", HUNG, "    sill: 0.3 m\n" + HUNG)
+        self.piece("    width: 0.4 m\n    depth: 0.4 m\n")
+        for height, angle in (("200 mm", 90), ("300 mm", 90), ("301 mm", 90), ("302 mm", 45), (None, 45)):
+            extra = f"    height: {height}\n" if height else ""
+            with self.subTest(height), self.edited("structure.yml", "products:", extra + "products:"):
+                self.fine()
+                self.assertEqual(self.opens()["si"], angle)
+
+        self.edit("structure.yml", "products:", "    base: 100 mm\n    height: 201 mm\nproducts:")
+        self.fine()
+        self.assertEqual(self.opens()["si"], 90)
+
     def test_what_cannot_be_hit_is_left_out(self):
         size = "    width: 0.4 m\n    depth: 0.4 m\n"
         for extra, kw, blocked in ((size, {"form": "rug"}, False), ("    width: 0.4 m\n", {}, False),
@@ -190,6 +203,11 @@ class Opens(HouseCase):
                 self.fine()
                 self.assertEqual(self.opens()["si"] < 90, blocked)
                 (self.house / "spec" / "structure.yml").write_text(before)
+
+        self.edit("structure.yml", "    head: 2.1 m\n" + HUNG, "    head: 2003 mm\n" + HUNG)
+        self.piece(size + "    base: 2002 mm\n")
+        self.fine()
+        self.assertEqual(self.opens()["si"], 90)
 
     def test_a_piece_that_a_state_removes_no_longer_counts(self):
         self.piece("    width: 0.4 m\n    depth: 0.4 m\n")

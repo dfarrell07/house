@@ -13,7 +13,7 @@ layer of its own, so that one switch gives the house as it is or as it will be. 
 import math
 import re
 
-from . import drawing, furnishings, geometry, units, walls
+from . import drawing, geometry, units, walls
 from .drawing import mm
 
 # name, AutoCAD colour index (negative: the layer is off), line type
@@ -103,13 +103,15 @@ def _beside(pieces, at, side):
 
 def _wall(eid, view):
     """A wall and its openings. One to be demolished in a wall that stays is its outline, dashed, over the wall, which is whole there."""
-    (pieces, half), size = view.lines[eid], view.font * 0.3
+    size, out = view.font * 0.3, []
     openings = [(oid, item, view.stays(eid) and not view.stays(oid)) for oid, item in view.openings if item["wall"] == eid]
-    solids = walls.solids(pieces, [walls.span(item, pieces) for _, item, closed in openings if not closed])
-    beside = half + size / 1000
-    x, y, angle = _beside(pieces, sum(p.length() for p in pieces) / 2, beside)
-    out = _marked([*(_polyline("WALLS", mm(walls.outline(solid, half))) for solid in solids), _text("IDS", eid, x, y, size, angle)],
-                  view.marks[eid])
+    if eid in view.lines:
+        pieces, half = view.lines[eid]
+        solids = walls.solids(pieces, [walls.span(item, pieces) for _, item, closed in openings if not closed])
+        beside = half + size / 1000
+        x, y, angle = _beside(pieces, sum(p.length() for p in pieces) / 2, beside)
+        out = _marked([*(_polyline("WALLS", mm(walls.outline(solid, half))) for solid in solids), _text("IDS", eid, x, y, size, angle)],
+                      view.marks[eid])
     for oid, item, closed in openings:
         layer, sides = OPENING_LAYERS[item["form"]]
         pieces, half = view.around[oid]  # of one that goes, its wall as it was
@@ -119,7 +121,7 @@ def _wall(eid, view):
         if door := drawing.door(item, view.around[oid]):  # the open leaf and, from its end, the quarter circle back to where it shuts
             hinge, shut, opened, _, turn = door
             drawn.append(_polyline(layer, [hinge, (*opened, -turn * math.pi / 2), shut], closed=False))
-        x, y, angle = _beside(pieces, (low + high) / 2, -beside)
+        x, y, angle = _beside(pieces, (low + high) / 2, -half - size / 1000)
         out += _marked([*drawn, _text("IDS", oid, x, y, size, angle)], view.marks[oid])
     return out
 
@@ -144,8 +146,8 @@ def _stair(eid, item, view):
 
 def _furnishing(eid, item, view):
     """The footprint and what it is; a piece of unknown size is a point, since a size nobody has measured is not invented."""
-    [(x, y)], corners = mm([geometry.point(item["at"])]), furnishings.footprint(item, view.elements)
-    label, size, up = drawing.piece_label(item, view.elements, view.font)
+    [(x, y)], corners = mm([geometry.point(item["at"])]), view.footprints[eid]
+    label, size, up = drawing.piece_label(item, view.shown.among(eid), view.font)
     if corners is None:
         out, size = [[(0, "POINT"), (8, "FURNITURE"), (10, _n(x)), (20, _n(-y)), (30, "0.0")]], view.font * 0.3
         y += size
@@ -192,7 +194,7 @@ def render(house_dir, house_name, kinds, level=None, state=None):
             view.boxes.append((a - (c - a) / 2, b, c + (c - a) / 2, max(d, y + 1.4 * size)))
     for eid, item in view.flights:
         out += _marked(_stair(eid, item, view), marks[eid])
-    for eid in view.lines:
+    for eid in sorted(view.lines.keys() | {item["wall"] for _, item in view.openings}):
         out += _wall(eid, view)
     for eid, item in view.pieces:
         out += _marked(_furnishing(eid, item, view), marks[eid])

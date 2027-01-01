@@ -209,7 +209,7 @@ class _File:
         plane = self.add("IfcPlane", self.add("IfcAxis2Placement3D", self.add("IfcCartesianPoint", (0.0, 0.0, at)), *ways))
         return self.add("IfcHalfSpaceSolid", plane, _Raw(".F."))
 
-    def body(self, frame, blocks):
+    def body(self, eid, frame, blocks):
         """Blocks of (outline or [outline, *holes], underside, top) as solids; one too small to see is left out. A top is a level, or a list
         of levels and slopes of which the lowest counts: with a slope among them every solid is pulled up past its top and cut off there."""
         out, sloping = [], any(isinstance(top, tuple) for *_, high in blocks if isinstance(high, list) for top in high)
@@ -220,6 +220,8 @@ class _File:
             outer, *inner = [self.curve(frame, ring) for ring in rings]
             if outer is None or high <= low:
                 continue
+            if None in inner:
+                raise IfcError(f"{eid}: hole {inner.index(None) + 1} too small to model")
             kind, holes = ("IfcArbitraryProfileDefWithVoids", [inner]) if inner else ("IfcArbitraryClosedProfileDef", [])
             profile = self.add(kind, _Raw(".AREA."), None, outer, *holes)
             out.append(self.add("IfcExtrudedAreaSolid", profile, self.axes(0.0, 0.0, low),
@@ -300,10 +302,13 @@ def _opening(out, oid, item, wall, place):
         pieces = walls.gap(item, pieces)
         if not pieces:
             raise IfcError(f"{oid}: too small to model")
+        ring = _gap(pieces, half)
+        if len(pieces) > 1 and (problem := geometry.polygon_problem(_points(ring))):
+            raise IfcError(f"{oid}: opening outline {problem}")
         (ax, ay), (bx, by) = ends = pieces[0].a, pieces[-1].b
         frame = _Frame(ends[0], ((bx - ax) / math.dist(*ends), (by - ay) / math.dist(*ends)))
         at = out.placement(parent, frame, sill, within)
-        shape = out.shape(oid, out.body(frame, [(_gap(pieces, half), 0.0, head - sill)]))
+        shape = out.shape(oid, out.body(oid, frame, [(ring, 0.0, head - sill)]))
     void = out.root(oid if form == "passage" else f"{oid}#void", "IfcOpeningElement", _name(oid, item), None, None, at, shape, oid,
                     _Raw(".OPENING."))
     out.root(f"{oid}#voids", "IfcRelVoidsElement", None, None, wall, void)
@@ -347,7 +352,7 @@ def _wall(out, eid, wall, openings, elements, storey):
         at, tops = out.placement(storey, frame), {top for *_, tops in blocks for top in tops}
         high = None if len(tops) > 1 or any(isinstance(top, tuple) for top in tops) else tops.pop()  # known where it is so all along
         axis = [(*p.a, p.sweep()) for p in pieces[1:-1]] + [(*pieces[-2].b, 0.0)]
-        shape = out.shape(eid, ("Axis", "Curve2D", [out.curve(frame, axis, closed=False)]), out.body(frame, blocks))
+        shape = out.shape(eid, ("Axis", "Curve2D", [out.curve(frame, axis, closed=False)]), out.body(eid, frame, blocks))
         place = at, frame, pieces, half
         length = geometry.wall_length(wall)
     if walls.over(wall, elements) and not cover:  # it rises to a roof that is not measured yet
@@ -383,7 +388,7 @@ def _room(out, eid, room, elements, storey):
         found = ceilings.heights(geometry.convex(rings), eid, elements) if ceilings.measured(room, over) else []
         rings = [[(float(x), float(y), 0.0) for x, y in ring] for ring in rings]
         tops = list(dict.fromkeys(high for _, high in found)) or [height or math.inf]
-        shape = out.shape(eid, out.footprint(_PLAN, rings) if math.inf in tops else out.body(_PLAN, _below(rings, found, tops)))
+        shape = out.shape(eid, out.footprint(_PLAN, rings) if math.inf in tops else out.body(eid, _PLAN, _below(rings, found, tops)))
         height = None if len(tops) > 1 or isinstance(tops[0], tuple) or math.inf in tops else tops[0]  # known where it is so all over
     space = out.root(eid, "IfcSpace", eid, None, None, at, shape, _name(eid, room), _Raw(".ELEMENT."), None, None)
     out.quantities(eid, space, "Qto_SpaceBaseQuantities", (
@@ -405,7 +410,7 @@ def _stair(out, eid, item, elements, storey):
     stair = out.root(eid, "IfcStair", _name(eid, item), None, None, at, None, eid, straight)
 
     def part(key, entity, steps, *more):
-        shape = out.shape(eid, out.body(frame, _flat(steps))) if steps else None  # a lone riser has no tread
+        shape = out.shape(eid, out.body(eid, frame, _flat(steps))) if steps else None  # a lone riser has no tread
         parts.append(out.root(f"{eid}#{key}", entity, f"{eid} {key}", None, None, out.placement(at), shape, eid, *more))
         out.status(entity, eid, parts[-1])
 
@@ -445,7 +450,7 @@ def _slab(out, eid, item, storey):
     shape, known, (under, top) = None, slabs.derived(item), slabs.heights(item)
     if "outline" in item:
         rings = [[(float(x), float(y), 0.0) for x, y in ring] for ring in geometry.room_rings(item)]
-        shape = out.shape(eid, out.footprint(_PLAN, rings) if under is None else out.body(_PLAN, [(rings, under - top, 0.0)]))
+        shape = out.shape(eid, out.footprint(_PLAN, rings) if under is None else out.body(eid, _PLAN, [(rings, under - top, 0.0)]))
     form = {"ground": "BASESLAB", "floor": "FLOOR"}.get(item.get("form"), "NOTDEFINED")
     entity, thickness = "IfcFooting" if item.get("form") == "footing" else "IfcSlab", units.size(item, "thickness")
     slab = out.root(eid, entity, _name(eid, item), None, None, out.placement(storey, z=top or 0), shape, eid, _Raw(f".{form}."))
@@ -473,7 +478,7 @@ def _support(out, eid, elements, storey):
         entity = "IfcBeam" if kind == "beams" else "IfcPile" if item.get("form") == "pile" else "IfcColumn"
         form = "NOTDEFINED" if entity == "IfcPile" else "COLUMN" if kind == "posts" else "JOIST" if "count" in item else "BEAM"
         if blocks := supports.blocks(eid, elements):
-            shape = out.shape(eid, out.body(_PLAN, _flat(blocks)))
+            shape = out.shape(eid, out.body(eid, _PLAN, _flat(blocks)))
             volume = sum(geometry.area(ring) * (high - low) for ring, low, high in blocks)
     support = out.root(eid, entity, _name(eid, item), None, None, out.placement(storey), shape, eid, _Raw(f".{form}."),
                        *([None] if entity == "IfcPile" else []))
@@ -503,7 +508,7 @@ def _furnishing(out, eid, item, elements, floor):
     if outline and low is not None and high is None:
         shape = out.shape(eid, out.footprint(_PLAN, [[(*p, 0.0) for p in outline]]))
     elif outline and low is not None:
-        shape = out.shape(eid, out.body(_PLAN, _flat(furnishings.model(item, outline, high))))
+        shape = out.shape(eid, out.body(eid, _PLAN, _flat(furnishings.model(item, outline, high))))
     at = out.placement(floor, _Frame((float(x), float(y)), (math.cos(turn), math.sin(turn))), low or 0.0)
     piece = out.root(eid, "IfcFurniture", _name(eid, item), None, item["form"], at, shape, eid,
                      _Raw(f".{_FURNITURE.get(item['form'], 'USERDEFINED')}."))
@@ -517,7 +522,7 @@ def render(house_dir, kinds, state=None):
     elements, out = shown.elements, _File(house["uuid"], shown.status)
 
     def fits(oid, wid):
-        return all(shown.among(oid)[wid][1].get(key) == elements[wid][1].get(key) for key in ("path", "bulges", "thickness"))
+        return all(shown.among(oid)[wid][1].get(key) == elements[wid][1].get(key) for key in ("level", "path", "bulges", "thickness"))
 
     project, ground = _project(out, house, state), out.placement(None)
     site = out.root("site", "IfcSite", "Site", None, None, ground, None, None, _Raw(".ELEMENT."), *[None] * 5)

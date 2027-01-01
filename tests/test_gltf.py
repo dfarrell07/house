@@ -637,15 +637,3 @@ class Small(Built):
         node = self.model().nodes["op-n-window"]
         self.assertEqual(node["extras"]["unmeasured"], ["position"])
         self.assertNotIn("translation", node)
-
-
-class Command(HouseCase):
-    def setUp(self):
-        super().setUp()
-        self.root = self.tmp / "root"
-
-    def refused(self, out, word):
-        code, printed, err = self.command("gltf", out=str(out))
-        self.assertEqual((code, printed), (1, ""), err)
-        self.assertIn(word, err)
-        self.assertEqual([p for p in self.tmp.rglob("*.new")], [])

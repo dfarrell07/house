@@ -106,6 +106,16 @@ class Checks(PanelCase):
         self.office("room: rm-office, fed_from: pnl-main", "room: rm-office, fed_from: dev-printer")
         self.one("pnl-office.fed_from: 'dev-printer' is not a cir- or pnl- id")
 
+    def test_cycles_through_alternate_panel_feeds(self):
+        a = "id: pnl-a, main: 40 A, voltage: 240 V, also_fed_by: [pnl-b]"
+        b = "id: pnl-b, main: 40 A, voltage: 240 V, also_fed_by: [pnl-a]"
+        with self.subTest("alternate"):
+            self.more("panels", a, b)
+            self.one("pnl-a.also_fed_by loops back through pnl-a -> pnl-b -> pnl-a")
+        with self.subTest("mixed"):
+            self.more("panels", a, b.replace("[pnl-a]", "[pnl-c]"), "id: pnl-c, main: 40 A, voltage: 240 V, fed_from: pnl-a")
+            self.one("pnl-a.also_fed_by loops back through pnl-a -> pnl-b -> pnl-c -> pnl-a")
+
     def test_a_circle_through_circuits_and_panels_is_reported_once(self):
         self.office("fed_from: cir-office", "fed_from: cir-13")
         self.one("cir-13.panel loops back through cir-13 -> pnl-office -> cir-13")
@@ -282,6 +292,15 @@ class Legs(PanelCase):
                 named = f"slots {slots} of cir-office are likely {what}, unless the panel is numbered down each side: check the numbers"
                 for eid, wanted in (("pnl-main", [named]), ("cir-office", [named]), ("cir-21", [])):
                     self.assertEqual([line for line in self.shown(eid) if "likely" in line], wanted)
+
+    def test_ambiguous_numbering_keeps_agreed_neutral_warnings(self):
+        self.office("slots: [2, 4]", "slots: [2, 3]")
+        for slots in (("7a", "7b"), (7, 11), (7, 8)):
+            self.pair(*slots)
+            self.fine()
+            for eid in ("cir-20", "cir-21", "pnl-main"):
+                with self.subTest(slots=slots, eid=eid):
+                    self.assertEqual(any("share a neutral and" in line for line in self.likely(eid)), slots != (7, 8))
 
     def test_a_european_panel_has_no_two_legs(self):
         self.edit("systems.yml", "    voltage: 120 V\n    panel: pnl-main", "    voltage: 240 V\n    panel: pnl-main")

@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from fractions import Fraction
 from unittest.mock import patch
 
-from support import KINDS, HouseCase
+from support import KINDS, HouseCase, points
 from test_stairs import DOGLEG, ELL, StairCase
 
 from tools.house import drawing, dxf, geometry, ifc, plan, walls
@@ -485,6 +485,61 @@ class Status(Drawing):
         lines, _ = self.on("DEMOLISH")
         self.assertEqual(self.corners(lines), [{(1000, 70), (1000, -70), (2200, -70), (2200, 70)}, {(1000, 0), (2200, 0)}])
         self.assertIn("op-n-window", self.on("IDS")[1])
+
+    def test_removed_desk_keeps_its_original_product_width(self):
+        self.state("fur-lamp", "fur-desk", {"op": "set", "id": "pd-desk-160", "expect": {"width": "1.6 m"}, "to": {"width": "1 m"}})
+        desk = self.drawn()[1]["fur-desk"]
+        xs = [float(p.split(",")[0]) for p in desk.find(".//{*}polygon").get("points").split()]
+        with self.subTest("SVG"):
+            self.assertEqual(max(xs) - min(xs), 1600)
+        with self.subTest("DXF"):
+            spans = ([p[0] for p in line] for line in self.lines("DEMOLISH"))
+            widths = [max(x) - min(x) for x in spans]
+            self.assertIn(1600, widths)
+
+    def test_extents_include_apex_of_removed_curved_window(self):
+        self.add("walls", "id: wall-arc, level: lv-1, thickness: 100 mm, height: 2.4 m, path: [[0 m, -2 m], [4 m, -2 m]], bulges: [2 m]")
+        self.add("openings", "id: op-arc, wall: wall-arc, form: window, offset: 0.1 m, width: 6 m, sill: 1 m, head: 2 m")
+        self.state("op-arc", {"op": "set", "id": "wall-arc", "expect": {"path": [["0 m", "-2 m"], ["4 m", "-2 m"]]},
+                              "to": {"path": [["0 m", "3 m"], ["4 m", "3 m"]]}})
+        self.fine()
+        with self.subTest("SVG"):
+            self.assertLessEqual(float(self.drawn()[0].get("viewBox").split()[1]), -4050)
+        with self.subTest("DXF"):
+            fields = records(groups(self.text()))[0][1]
+            self.assertGreaterEqual(float(fields[fields.index((9, "$EXTMAX")) + 2][1]), 4050)
+
+    def test_extents_include_old_window_and_remote_furniture(self):
+        self.add("walls", "id: wall-far, level: lv-1, thickness: 100 mm, height: 2.4 m, path: [[-12 m, 0 m], [-8 m, 0 m]]")
+        self.add("openings", "id: op-far, wall: wall-far, form: window, offset: 1 m, width: 1 m, sill: 1 m, head: 2 m")
+        self.add("rooms", "id: rm-far, level: lv-1")
+        self.add("furnishings", "id: fur-far, room: rm-far, form: other, at: [20 m, 0 m]")
+        self.add("furnishings", "id: fur-wide, room: rm-far, form: rug, at: [0 m, -20 m], width: 2 m, depth: 4 m")
+        for path in ([["10 m", "0 m"], ["14 m", "0 m"]], None):
+            with self.subTest(path=path):
+                self.state("op-far", {"op": "set", "id": "wall-far", "expect": {"path": [["-12 m", "0 m"], ["-8 m", "0 m"]]},
+                                      "to": {"path": path}})
+                self.check_old_window()
+
+    def check_old_window(self):
+        self.fine()
+        root, by_id = self.drawn()
+        outline = {(x, y) for x in (-11000, -10000) for y in (-50, 50)}
+        with self.subTest("SVG outline"):
+            self.assertIn("op-far", by_id)
+            self.assertEqual(set(points(by_id["op-far"][0])), outline)
+        with self.subTest("DXF outline"):
+            self.assertIn(outline, self.corners(self.on("DEMOLISH")[0]))
+        left, top, width, _ = map(float, root.get("viewBox").split())
+        header = records(groups(self.text()))
+        fields = next(f for n, f in header if n == "SECTION")
+        for fmt, low, high, upper in (("SVG", left, left + width, top),
+                                      ("DXF", float(fields[fields.index((9, "$EXTMIN")) + 1][1]),
+                                       float(fields[fields.index((9, "$EXTMAX")) + 1][1]), -float(fields[fields.index((9, "$EXTMAX")) + 2][1]))):
+            with self.subTest(fmt):
+                self.assertLessEqual(low, -11000)
+                self.assertGreaterEqual(high, 20000)
+                self.assertLessEqual(upper, -22000)
 
     def test_a_window_that_goes_is_drawn_in_its_wall_as_it_was_when_the_state_moves_the_wall(self):
         self.state("op-n-window", {"op": "set", "id": "wall-n-01", "expect": {"path": [["0 m", "0 m"], ["4 m", "0 m"]]},

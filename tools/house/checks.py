@@ -73,8 +73,8 @@ def _run(elements, err, kinds, gone):
     _orders(of["levels"], err)
     _systems(of["systems"], err)
     loops(elements, {"systems": "parent"}, err)
-    panels.check(elements, err)
-    loops(elements, {"panels": "fed_from", "circuits": "panel"}, err)
+    backfeeds = panels.check(elements, err)
+    loops(elements, {"panels": ("fed_from", "also_fed_by"), "circuits": "panel"}, err, backfeeds)
     loops(elements, {"pipes": ("branch_of", "into"), **dict.fromkeys(water.FITTED, "drain")}, err)
     water.check(elements, err)
     supports.check(elements, err)
@@ -362,7 +362,7 @@ def _systems(systems, err):
                 err(f, item, "parent", f"{sid} is {own} but its parent {item['parent']} is {above}")
 
 
-def loops(elements, keys, err):
+def loops(elements, keys, err, reported=()):
     """Report each loop that reference fields make, on its smallest id. `keys`: the field of each kind, or several; one holds an id or a
     list."""
     named = {}  # id -> the ids it names -> by which field
@@ -370,7 +370,7 @@ def loops(elements, keys, err):
         if kind in keys:
             fields = [keys[kind]] if isinstance(keys[kind], str) else keys[kind]
             named[eid] = {to: key for key in fields for on in [item.get(key)] for to in (on if isinstance(on, list) else [on])
-                          if to in elements and elements[to][0] in keys}
+                          if to in elements and elements[to][0] in keys and (eid, to) not in reported}
     for loop in links.circles(named):
         _, item, f = elements[loop[0]]
         key = named[loop[0]][loop[1 % len(loop)]]

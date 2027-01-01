@@ -330,6 +330,16 @@ class Tree(Built):
             ("IFCFURNITURE", "fur-bench"): ("Pset_FurnitureTypeCommon", "NEW"), ("IFCSPACE", "rm-shed"): ("House_Common", "NEW")})
         self.assertAlmostEqual(b.one("IfcWindow", "op-n-window")[1][9], 1.8)  # what the state only changes is as it will be
 
+    def test_removed_window_stays_downstairs_when_wall_moves_up(self):
+        self.add("levels", "id: lv-2, building: bld-main, elevation: 2.8 m")
+        self.add("walls", "id: wall-low, level: lv-1, thickness: 100 mm, height: 2.4 m, path: [[10 m, 0 m], [13 m, 0 m]]")
+        self.add("openings", "id: op-low, wall: wall-low, form: window, offset: 1 m, width: 1 m, sill: 1 m, head: 2 m")
+        self.state("op-low", {"op": "set", "id": "wall-low", "expect": {"level": "lv-1"}, "to": {"level": "lv-2"}})
+        with self.subTest("IFC"):
+            self.assertFalse(any("op-low" in v for v in self.built().of("IfcOpeningElement").values()))
+        with self.subTest("GLB"):
+            self.assertEqual(Model(gltf.render(self.view, KINDS)).place("op-low", (0, 0, 0))[1], 1)
+
     def test_an_opening_that_goes_from_a_wall_that_the_state_moves_is_left_out(self):
         self.state("op-n-window", {"op": "set", "id": "wall-n-01", "expect": {"path": [["0 m", "0 m"], ["4 m", "0 m"]]},
                                     "to": {"path": [["0 m", "0.2 m"], ["2 m", "0.2 m"]]}})  # too short for it now
@@ -483,6 +493,17 @@ class Shape(Built):
         self.assertAlmostEqual(area(ring), 0.1 / 0.05 * (0.05 + 0.09) ** 2 / 2, places=5)  # a slice of the circle
         self.assertTrue(any(math.dist(p, (2.05, 3)) < 1e-5 for p in ring))
 
+    def test_collapsed_profile_hole_is_named(self):
+        hole = "    holes: [[[1 m, 1 m], [1.0000001 m, 1 m], [1.0000001 m, 2 m], [1 m, 2 m]]]\n"
+        for file, old, eid in (("structure.yml", "    area: 12 m2\n", "rm-kitchen"), ("slabs.yml", "    form: ground\n", "slab-ground")):
+            with self.subTest(eid), self.edited(file, old, hole):
+                self.fine()
+                with self.assertRaisesRegex(ifc.IfcError, f"{eid}.*hole 1"):
+                    self.blob()
+                target = self.tmp / f"{eid}.ifc"
+                self.assertEqual(self.command("ifc", out=str(target))[0], 1)
+                self.assertFalse(target.exists())
+
     def test_a_hole_in_a_room_is_a_hole_in_its_solid(self):
         self.edit("structure.yml", "    area: 12 m2\n", "    holes: [[[1 m, 1 m], [2 m, 1 m], [2 m, 1.5 m], [1 m, 1.5 m]]]\n")
         b = self.built()
@@ -513,9 +534,23 @@ class Shape(Built):
             self.assertEqual(b.one(kind, tag)[1][5:7], [None, None])  # nobody has said where
         self.assertEqual(b.one("IfcDoor", "op-i-door")[1][8:10], [2.1, 0.8])
 
-    def test_an_opening_too_narrow_to_model_is_named(self):
-        with self.assertRaisesRegex(ifc.IfcError, "op-n-window"):
-            self.north("[[0 m, 0 m], [2 m, 0 m], [4 m, 0 m]]", "offset: 1.9995 m\n    width: 1 mm\n    sill: 0.9 m")
+    def test_narrow_window_at_a_right_angle_names_the_invalid_void(self):
+        self.edit("structure.yml", NORTH, "    path: [[10 m, 0 m], [12 m, 0 m], [12 m, 2 m]]\n")
+        self.edit("structure.yml", "    bounds: [rm-kitchen]\n", "")
+        self.edit("structure.yml", WINDOW + "\n    head: 2.1 m", "offset: 1.9995 m\n    width: 1 mm\n    sill: 1 m\n    head: 2 m")
+        with self.assertRaisesRegex(ifc.IfcError, "op-n-window.*crosses or touches itself"):
+            self.blob()
+
+    def test_narrow_window_across_a_vertex(self):
+        self.edit("structure.yml", NORTH, "    path: [[0 m, 0 m], [2 m, 0 m], [4 m, 0 m]]\n")
+        self.edit("structure.yml", WINDOW, "offset: 1.9995 m\n    width: 1 mm\n    sill: 0.9 m")
+        self.fine()
+        for cmd in ("plan", "dxf", "ifc", "gltf"):
+            with self.subTest(cmd):
+                code, _, err = self.command(cmd)
+                self.assertEqual(code, 0, err)
+        m = Model(gltf.render(self.view, KINDS))
+        self.assertEqual(m.hits("wall-n-01", (2.0001, 1.4, -1), (0, 0, 1)), 0)
 
 
 class Stairs(Built):

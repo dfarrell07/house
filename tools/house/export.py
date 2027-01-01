@@ -1,7 +1,7 @@
 """`python3 -m tools.house export`: the plain spec of one house as deterministic JSON, for other tools to read.
 
-Only plain elements are exported (sealed kinds never live in plain files). Every quantity becomes `{"text": "8 ft", "si": 2.4384,
-"unit": "m"}` so a reader needs no unit table; `si` is a float of the exact value. Derived values (tools/house/figures.py) sit under
+Only plain elements are exported. Fields declared with `dim` expand to objects such as `{"text": "8 ft", "si": 2.4384, "unit": "m"}`.
+Coordinates and measurement values and tolerances retain their original text. Derived values (tools/house/figures.py) sit under
 `derived`, never mixed into the elements, and are shown, not enforced: a circuit above 80 % or a door that hits a desk is information
 for the owner, not an error. The text is stable (sorted keys, fixed indent, no timestamps), so two runs on the same spec are
 byte-identical and a diff shows only real changes.
@@ -16,7 +16,7 @@ SCHEMA_VERSION = 1
 
 
 def _value(v, fs):
-    """One field value in export form: quantities expanded, everything else as written."""
+    """One field value in export form: fields with `dim` expanded, everything else as written."""
     if fs.get("many"):
         return [_value(x, {**fs, "many": False}) for x in v]
     if "items" in fs:
