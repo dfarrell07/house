@@ -21,6 +21,14 @@ class NewHouse(HouseCase):
         self.root = self.checkout()
         (self.root / "houses").mkdir()
 
+    def test_checkout_starts_undecided_for_every_repository_layout(self):
+        source = self.root.rename(self.tmp / "source")
+        with mock.patch("support.ROOT", source):
+            for layout in ("open", "B", "C"):
+                with self.subTest(layout=layout):
+                    self.set_layout(source, layout)
+                    self.assertEqual(policy.load(self.checkout() / "policy.toml")["decisions"]["layout"], "open")
+
     def test_skeleton_passes_validation_and_has_no_sealed_folder(self):
         house = newhouse.create(self.root, "second")
         self.assertEqual(spec.validate_house(house, KINDS), [])
@@ -88,11 +96,9 @@ class NewHouse(HouseCase):
                 self.assertIn(word, (err if code else out).getvalue())
         for house_id in ("h2", "the-old-lake-house", "a" * 31):  # the name comes from the id
             newhouse.create(self.root, house_id)
-        rules = self.root / "policy.toml"
-        text = rules.read_text()
         git(self.root, "init", "-q")
         for layout in ("open", "B", "C"):  # the stub is what a real house may hold before the owners decide
-            rules.write_text(text.replace('layout = "open"', f'layout = "{layout}"'))
+            self.set_layout(self.root, layout)
             git(self.root, "add", "-A", "-f")
             self.assertEqual(cli.check(self.root), [], layout)
 
@@ -121,8 +127,7 @@ class NewHouse(HouseCase):
         self.assertEqual([p.split(": nothing from a real house")[0] for p in found], ["houses/second/spec/levels.yml"])
         with mock.patch.object(policy, "tracked", return_value=[]):  # the hook checks what is staged and nothing else
             self.assertEqual(cli.check(self.root, git_root=shutil.copytree(self.root, self.tmp / "staged")), [])
-        rules = self.root / "policy.toml"
-        rules.write_text(rules.read_text().replace('layout = "open"', 'layout = "B"'))
+        self.set_layout(self.root, "B")
         self.assertEqual(cli.check(self.root), [])
         with mock.patch.object(cli, "ROOT", self.root), redirect_stdout(io.StringIO()) as out:
             cli.main(["new-house", "third"])
