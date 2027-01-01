@@ -6,7 +6,7 @@ them. A gap is measured along the way from the middle of one post to that of the
 import math
 from itertools import pairwise
 
-from . import frame, geometry, supports, units
+from . import checks, frame, geometry, supports, units
 
 WALK_M = 2.0  # enough to walk upright
 RISE_M = 0.45  # greatest single rise covered by the low-deck examples
@@ -94,12 +94,17 @@ def _room(pair, braces, there, elements):
     feet = [*(foot for _, foot, _ in known), *(supports.ground_of(there[post], elements) for post in pair)]
     ground = max(z for z in feet if z is not None)
     top = min((z for *_, z in known if z > ground), default=ground)
-    floors, unplaced = set(), []
-    for eid, (_, z) in heights.items():
+    floors, unplaced, unfinished = set(), [], []
+    for eid, (low, z) in heights.items():
         if elements[eid][0] != "slabs" or z <= ground:
             continue
         item = there[eid]
         floors.add(eid)
+        if low is None and (z <= top or item.get("layers")):
+            # Layers may be incomplete. Even the highest possible underside may already limit the gap.
+            total = sum(units.size(layer, "thickness") for layer in item.get("layers", []))
+            heights[eid] = z - max(0, total - checks.LAYER_SLACK_M), z
+            unfinished.append(eid)
         if "outline" not in item:
             # With neither form nor outline, a slab below all crossing beams may still be ground.
             if z - ground <= RISE_M + geometry.NOISE_M or ("form" not in item and z < top and all(z + geometry.NOISE_M < heights[bid][0] for bid in beams)):
@@ -109,12 +114,15 @@ def _room(pair, braces, there, elements):
     for eid, (corners, _) in slopes.items():
         spans.extend((max(start, lo), min(end, hi), eid) for lo, hi in pairwise(corners) if lo < end and hi > start)
     least, free = _clearance(start, end, ground, spans, heights, floors, slopes)
-    # Full coverage gives the worst possible effect of any missing overhead outlines.
-    if unplaced:
+    # Compare with full coverage and the lowest possible undersides.
+    if unplaced or unfinished:
+        for eid in unfinished:
+            heights[eid] = ground, heights[eid][1]
         worst = spans + [(start, end, eid) for eid in unplaced]
         low, width = _clearance(start, end, ground, worst, heights, floors, slopes)
         if max(low, 0) < max(least, 0) - geometry.NOISE_M or width < free - geometry.NOISE_M:
-            return {"no_figures_because": [f"{eid}: where it is is not known, and it may be overhead" for eid in unplaced]}
+            why = [f"{eid}: where it is is not known, and it may be overhead" for eid in unplaced]
+            return {"no_figures_because": why + [f"{eid}: thickness is not measured" for eid in unfinished]}
     found = end - start, max(least, 0.0), free
     return {key: round(v, 3) + 0.0 for key, v in zip(("width_m", "least_height_m", "walkable_width_m"), found, strict=True)}
 

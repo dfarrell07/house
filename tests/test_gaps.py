@@ -160,6 +160,19 @@ class Gaps(HouseCase):
                 row, = self.found(self.brace("k", 30.1, 30.8, 2.1, 2.16, "post-a"))
                 self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (2.03, 3))
 
+    def test_unmeasured_upper_floor(self):
+        self.more("levels", "id: lv-new, building: bld-main, elevation: 2.05 m")
+        outline = ", outline: [[21 m, 0 m], [24 m, 0 m], [24 m, 2 m], [21 m, 2 m]]"
+        layers = ", layers: [{material: boards, thickness: 100 mm}]"
+        for measured, where in ((layers, outline), (layers, ""), ("", outline), ("", "")):
+            with self.subTest(measured=measured, where=where):
+                self.more("slabs", f"id: slab-q, level: lv-new, form: floor{measured}{where}")
+                row, = self.found(self.brace("k", 20.1, 20.8, 2.1, 2.16, "post-a"))
+                self.assertIn("slab-q", row["no_figures_because"][0])
+        self.more("slabs", f"id: slab-q, level: lv-new, form: floor, thickness: 100 mm{layers}{outline}")
+        row, = self.found(self.brace("k", 20.1, 20.8, 2.1, 2.16, "post-a"))
+        self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (1.95, 0.9))
+
     def test_upper_floor_across_walking_height(self):
         for low, walk in ((1.95, 1), (1.99, 1), (2, 3), (2.01, 3)):
             with self.subTest(low=low):
