@@ -47,9 +47,9 @@ Do this once. Skip what you already have.
 2. `make help` lists what you can do. Targets marked "(owner)" are yours, not the assistant's.
 3. `make gate` runs every check. When one fails, the last line starts with `make: ***`. Run it before you commit anything.
 
-If a command fails, read its last few lines first: they usually say what to do. It is safe to paste the errors from
-`make install` and `make gate` to the other owner or the assistant. Never paste anything you saw after `make unlock`: that
-output can hold private facts.
+If a command fails, read its last few lines first. Before sharing errors from `make install` or `make gate`, check paths and
+messages for private facts. `make check` masks listed words, but the list may be incomplete and other commands may print
+them. Never paste anything you saw after `make unlock`.
 
 ## Daily use with an assistant
 

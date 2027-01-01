@@ -75,10 +75,10 @@ def _sealed_fields(pol):
     return set(pol.get("spec", {}).get("sealed_fields", []))
 
 
-def screen(root, git_root, paths):
+def screen(root, listed, paths):
     """The private words in the content and names of these files (tools/house/words.py)."""
     try:
-        return words.screen_files(root, paths, foundation.scan_words(git_root))
+        return words.screen_files(root, paths, listed)
     except words.WordsError as e:
         return [str(e)]
 
@@ -95,6 +95,12 @@ def check(root, only=None, git_root=None):
     """`root` holds the content to check; `git_root` (default: root) names the repository whose index lists the paths,
     so the hook can check the staged content exported to a temporary folder."""
     git_root = git_root or root
+    listed = foundation.scan_words(git_root)
+    pats = words.patterns(listed)
+    return [words.mask(line, pats) for line in _problems(root, only, git_root, listed)]
+
+
+def _problems(root, only, git_root, listed):
     pol, paths = policy.load(root / "policy.toml"), _paths(root, git_root)
     sealed = _sealed_fields(pol)
     problems = policy.violations(paths, pol["files"], root) + foundation.check_all(root)
@@ -121,7 +127,7 @@ def check(root, only=None, git_root=None):
                 problems += inventory.problems(h, kinds, inventory.load(h))
             except inventory.InventoryError as e:
                 problems.append(str(e))
-    return problems + decisions.problems(root, git_root, pol, paths) + screen(root, git_root, paths)
+    return problems + decisions.problems(root, git_root, pol, paths) + screen(root, listed, paths)
 
 
 def warnings(root, paths):
@@ -222,9 +228,11 @@ def run_query(args, root=ROOT):
 
 def run_check(args):
     root = Path(args.content_root).resolve() if args.content_root else ROOT
-    problems = check(root, args.house, ROOT)
+    listed = foundation.scan_words(ROOT)
+    problems = _problems(root, args.house, ROOT, listed)
+    pats = words.patterns(listed)
     for line in warnings(root, _paths(root, ROOT)) + problems:
-        print(line, file=sys.stderr)
+        print(words.mask(line, pats), file=sys.stderr)
     print(f"check: {len(problems)} problem(s)")
     return 1 if problems else 0
 
@@ -238,7 +246,7 @@ def run_words(args):
     if not listed:
         print("words-check: the list is empty, so nothing is screened (make words-init, then add words)", file=sys.stderr)
         return 1
-    problems = sorted(set(screen(ROOT, ROOT, policy.tracked(ROOT)) + words.screen_history(ROOT, listed)))
+    problems = sorted(set(screen(ROOT, listed, policy.tracked(ROOT)) + words.screen_history(ROOT, listed)))
     for p in problems:
         print(p, file=sys.stderr)
     print(f"words-check: {len(listed)} word(s), {len(problems)} problem(s)")

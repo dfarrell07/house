@@ -1,5 +1,6 @@
 """Units, how the files of a house are read (strict YAML, ids, references, sealed words), what may be tracked, and the whole check."""
 
+import io
 import shutil
 import subprocess
 import unittest
@@ -255,6 +256,20 @@ class WholeCheck(HouseCase):
     def test_the_repository_and_the_fictional_house_pass(self):
         self.assertEqual(cli.check(ROOT), [])
         self.assertEqual(self.checked(), [])
+
+    def test_check_masks_private_paths_in_all_diagnostics(self):
+        (self.root / ".git/info/scan-words").write_text("Zyxwood Lane\n")
+        path = self.root / "fixtures/example/spec/zyxwood-lane.yml"
+        path.write_text("schema_version: 1\nrooms:\n  - {id: rm-test, level: lv-none}\n")
+        self.assertNotIn("zyxwood", str(self.checked()).lower())
+        with mock.patch.object(cli, "ROOT", self.root), mock.patch("sys.stderr", new_callable=io.StringIO) as err, \
+                mock.patch.object(cli, "warnings", return_value=[f"{path}: warning"]):
+            self.assertEqual(cli.run_check(mock.Mock(content_root=None, house=None)), 1)
+        output = err.getvalue()
+        self.assertIn("rm-test.level", output)
+        self.assertIn("file name holds a private word", output)
+        self.assertIn("warning", output)
+        self.assertNotIn("zyxwood", output.lower())
 
     def test_every_part_of_it_has_its_say(self):
         structure = (self.root / "fixtures/example/spec/structure.yml").read_text()
