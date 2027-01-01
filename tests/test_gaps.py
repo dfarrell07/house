@@ -74,6 +74,13 @@ class Gaps(HouseCase):
         self.assertEqual(self.found(self.brace("x", 26.5, 27.2, 1.9, 2.6, "post-c")),
                          [{"between": None, "braces": ["brace-x"], "no_figures_because": ["it stands between no two posts"]}])
 
+    def test_crossing_beam_only_blocks_its_own_width(self):
+        self.more("beams", "id: beam-t, level: lv-1, path: [[21 m, 0 m], [21 m, 2 m]], width: 0.1 m, height: 0.3 m, top: 2.2 m")
+        for low, least in ((1.9, 1.851), (2.3, 1.9)):
+            with self.subTest(low):
+                row, = self.found(self.brace("k", 20.1, 20.8, low, 2.6, "post-a"))
+                self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (least, 2.05))
+
     def test_what_is_over_and_under_the_way(self):
         knee, slab = self.brace("k", 20.1, 20.8, 1.9, 2.6, "post-a"), "id: slab-t, level: lv-1, form: {}, top: {} m{}"
         here = ", outline: [[19 m, 0 m], [24 m, 0 m], [24 m, 2 m], [19 m, 2 m]]"

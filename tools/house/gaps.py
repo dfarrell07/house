@@ -75,24 +75,32 @@ def _room(pair, braces, there, elements):
     way = geometry.positive([(start, -half), (end, -half), (end, half), (start, half)])
 
     def over(eid):
-        return any(geometry.common(way, geometry.positive(_along(a, b, ring))) for ring in supports.covers(eid, elements)[0])
+        return [cut for ring in supports.covers(eid, elements)[0] if (cut := geometry.common(way, geometry.positive(_along(a, b, ring))))]
 
-    beams = [eid for eid in there if elements[eid][0] == "beams" and over(eid)]
+    beams = {eid: cuts for eid in there if elements[eid][0] == "beams" and (cuts := over(eid))}
     if lost := _unknown([*pair, *beams, *braces], elements):
         return {"no_figures_because": lost}
     feet = [*(foot for _, foot, _ in known), *(supports.ground_of(there[post], elements) for post in pair)]
     ground = max(z for z in feet if z is not None)
-    over_it = [*(top for *_, top in known), *(supports.covers(eid, elements)[1] for eid in beams)]
-    top = min((z for z in over_it if z > ground), default=ground)
+    top = min((z for *_, z in known if z > ground), default=ground)
     for eid, item in there.items():
         if elements[eid][0] == "slabs" and item.get("form") != "footing" and ground < (z := supports.top_of(eid, elements)) < top:
             if "outline" not in item:
                 return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
             ground = z if over(eid) else ground
-    lowest, free = top, [(start, end)] if top - ground > WALK_M - geometry.NOISE_M else []
-    for eid in braces:
-        low, one, two = _under(eid, a, b, (start, end), ground + WALK_M - geometry.NOISE_M, elements)
+    head = ground + WALK_M - geometry.NOISE_M
+    lowest, free = top, [(start, end)] if top >= head else []
+    obstacles = [_under(eid, a, b, (start, end), head, elements) for eid in braces]
+    for eid, cuts in beams.items():
+        low = supports.covers(eid, elements)[1]
+        if low > ground:
+            for cut in cuts:
+                along = [x for x, _ in cut]
+                obstacles.append((low, min(along), max(along)))
+    for low, one, two in obstacles:
         lowest = min(lowest, low)
+        if low >= head:
+            continue
         free = [cut for left, right in free for cut in ((left, min(right, one)), (max(left, two), right)) if cut[0] < cut[1]]
     found = end - start, max(lowest - ground, 0.0), max((right - left for left, right in free), default=0.0)
     return {key: round(v, 3) + 0.0 for key, v in zip(("width_m", "least_height_m", "walkable_width_m"), found, strict=True)}
