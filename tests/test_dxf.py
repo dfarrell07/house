@@ -486,6 +486,17 @@ class Status(Drawing):
         self.assertEqual(self.corners(lines), [{(1000, 70), (1000, -70), (2200, -70), (2200, 70)}, {(1000, 0), (2200, 0)}])
         self.assertIn("op-n-window", self.on("IDS")[1])
 
+    def test_removed_desk_keeps_its_original_product_width(self):
+        self.state("fur-lamp", "fur-desk", {"op": "set", "id": "pd-desk-160", "expect": {"width": "1.6 m"}, "to": {"width": "1 m"}})
+        desk = self.drawn()[1]["fur-desk"]
+        xs = [float(p.split(",")[0]) for p in desk.find(".//{*}polygon").get("points").split()]
+        with self.subTest("SVG"):
+            self.assertEqual(max(xs) - min(xs), 1600)
+        with self.subTest("DXF"):
+            spans = ([p[0] for p in line] for line in self.lines("DEMOLISH"))
+            widths = [max(x) - min(x) for x in spans]
+            self.assertIn(1600, widths)
+
     def test_extents_include_old_window_and_remote_furniture(self):
         self.add("walls", "id: wall-far, level: lv-1, thickness: 100 mm, height: 2.4 m, path: [[-12 m, 0 m], [-8 m, 0 m]]")
         self.add("openings", "id: op-far, wall: wall-far, form: window, offset: 1 m, width: 1 m, sill: 1 m, head: 2 m")

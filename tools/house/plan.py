@@ -171,7 +171,7 @@ def _furnishing(eid, item, view):
     """A piece with its name, which is left out where it would run into another piece."""
     font, mark = view.font, view.marks[eid]
     new, gone = mark == "new", mark == "demolish"
-    [(cx, cy)], shape = drawing.mm([geometry.point(item["at"])]), furnishings.local_shape(item, view.elements)
+    [(cx, cy)], shape = drawing.mm([geometry.point(item["at"])]), furnishings.local_shape(item, view.shown.among(eid))
     look = _dashed(font) if gone else {"fill": NEW_FILL if new else "none" if item["form"] == "rug" else "#e4ded0",
                                        "stroke": NEW if new else "#555", "stroke_width": font / (7 if new else 14)}
     out = [f"<g{_attrs(id=eid, class_=_class('furnishing ' + item['form'], mark))}>"]
@@ -189,7 +189,7 @@ def _furnishing(eid, item, view):
             out += [_tag("line", x1=a, y1=b, x2=c, y2=e, stroke="#777", stroke_width=font / 20)
                     for a, b, c, e in _lines(item["form"], *(max(v) - min(v) for v in zip(*corners, strict=True)))]
         out.append("</g>")
-    text, size, up = drawing.piece_label(item, view.elements, view.font)
+    text, size, up = drawing.piece_label(item, view.shown.among(eid), view.font)
     # a smaller one is hard to read; that of a marker, longer than the marker, stays
     if size >= drawing.LEAST * font and not ((gone or shape) and drawing.hidden(eid, view)):
         out.append(_label(text, cx, cy if up else cy + size / 2.4, size, up, **(STRUCK if gone else {"fill": "#444"})))
