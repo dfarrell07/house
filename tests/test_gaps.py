@@ -361,3 +361,13 @@ class Gaps(HouseCase):
         printed, _ = study_text.render(*args)
         self.assertIn("as-built: post-a to post-b, the worst of 1: 0.046 high at the lowest, 0 of 3 to walk upright", printed)
         self.assertIn("as-built: nothing above the walking surface limits the height (post-deck-1 to post-deck-2)", printed)
+
+    def test_landing_beneath_a_continuous_floor(self):
+        for left, right, start, end, post in ((21.1, 24, 20.1, 20.8, "post-a"), (19, 22.1, 23.1, 22.4, "post-b")):
+            with self.subTest(post=post):
+                self.more("slabs", "id: slab-upper, level: lv-1, form: floor, top: 2.25 m, thickness: 0.15 m, "
+                          "outline: [[19 m, 0 m], [24 m, 0 m], [24 m, 2 m], [19 m, 2 m]]",
+                          "id: slab-step, level: lv-1, form: ground, top: 0.2 m, thickness: 0.25 m, "
+                          f"outline: [[{left} m, 0 m], [{right} m, 0 m], [{right} m, 2 m], [{left} m, 2 m]]")
+                row, = self.found(self.brace("k", start, end, 1.85, 1.95, post))
+                self.assertEqual(row["walkable_width_m"], 0.29)

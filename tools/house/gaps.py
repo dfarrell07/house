@@ -140,20 +140,22 @@ def _clearance(start, end, ground, spans, heights, floors, slopes, unplaced=()):
     """Between successive edges only the undersides of sloping braces can change height."""
     edges = sorted({start, end, *(x for lo, hi, _ in spans for x in (lo, hi))})
     least, blocked, uncertain = math.inf, [], set()
+    # Follow the same continuous deck through every interval. A local step cannot take us onto the floor overhead.
+    route = ground
+    for z, eid in sorted((heights[eid][1], eid) for eid, (continuous, _) in floors.items() if continuous):
+        if heights[eid][0] < route + WALK_M - geometry.NOISE_M:
+            route = z
     for left, right in pairwise(edges):
         if right - left <= geometry.NOISE_M:
             continue
         here = {eid for lo, hi, eid in spans if lo <= left and right <= hi}
-        surface = ground
+        surface = route
         for z, eid in sorted((heights[eid][1], eid) for eid in here & floors.keys()):
             low = heights[eid][0]
-            if low is None or low >= surface + WALK_M - geometry.NOISE_M:
-                continue
             continuous, on_ground = floors[eid]
-            # A partial slab across head height is overhead. Below it, a suspended edge needs a way up.
-            if not continuous and z >= surface + WALK_M - geometry.NOISE_M:
+            if continuous or z <= surface or z >= surface + WALK_M - geometry.NOISE_M:
                 continue
-            if eid in unplaced or (not continuous and not on_ground and low > surface + geometry.NOISE_M):
+            if eid in unplaced or (not on_ground and low > surface + geometry.NOISE_M):
                 uncertain.add(eid)
             surface = z
         head = surface + WALK_M - geometry.NOISE_M
