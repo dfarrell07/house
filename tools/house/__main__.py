@@ -191,8 +191,10 @@ def _refused(e):
     return 1
 
 
-def run_query(args, root=ROOT):
+def run_query(args, root=None):
     """A command about one house: prints its answer and returns the exit code."""
+    if root is None:
+        root = ROOT
     try:
         house, kinds, code = query.find_house(root, args.house), _kinds(root), 0
         if args.cmd not in ("new", "inv") and (args.cmd not in LOOKS or args.state):
@@ -289,6 +291,9 @@ def run_sheet(args):
         print(f"wrote {out}: AirDrop it to the phone and open it in Numbers (docs/measuring-sheet.md)")
         return 0
     pol = policy.load(ROOT / "policy.toml")
+    layout = decisions.load(pol)[0]["layout"]
+    if why := decisions.layout_problem(house.parent.name, pol.get("repo", {}).get("units_dir", "houses"), layout):
+        raise ValueError(why)
     private = [shape for _, shape in SEALED_SHAPES]
     done = sheet.convert(house, Path(args.file).read_text(encoding="utf-8-sig"), _kinds(ROOT), _sealed_fields(pol), args.date,
                          args.level, private)

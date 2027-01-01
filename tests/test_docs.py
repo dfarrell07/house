@@ -59,6 +59,11 @@ class Pages(unittest.TestCase):
         for page, most in (("spec-format.md", 4000), ("outputs.md", 5000)):
             self.assertLess(len(DOCS[ROOT / "docs" / page].split()), most, f"{page}: give a big part a page of its own")
 
+    def test_gate_prerequisites_precede_the_first_command(self):
+        intro = DOCS[ROOT / "README.md"].split("make install")[0]
+        self.assertIn("Python 3.12+, git and age are required for `make gate`", intro)
+        self.assertIn("Owners using YubiKeys also need age-plugin-yubikey", intro)
+
     def test_a_make_target_exists(self):
         rules = {name for path in ("Makefile", "foundation.mk") for name in re.findall(r"(?m)^([a-z-]+):", (ROOT / path).read_text())}
         for page, text in DOCS.items():
@@ -111,7 +116,8 @@ class Examples(HouseCase):
     def test_the_example_of_a_study_is_that_of_the_example_house(self):
         (shown, weighed), path = blocks("assumptions"), self.house / "studies" / "deck-post.yml"
         self.assertEqual(yaml.safe_load(shown), yaml.safe_load(path.read_text()))
-        for more in (weighed.removeprefix("assumptions:\n"), *(text + shown[shown.index("stiff_floors:"):] for text in blocks("loads")[-2:])):
+        loads = (text for text in blocks("loads") if "assumptions" not in yaml.safe_load(text))
+        for more in (weighed.removeprefix("assumptions:\n"), *(text + shown[shown.index("stiff_floors:"):] for text in loads)):
             path.write_text(shown[:shown.index("loads:")] + more)
             self.assertEqual(study_file.validate_studies(self.house, KINDS, SEALED), [])
 

@@ -11,6 +11,7 @@ import json
 import math
 import shutil
 import tempfile
+from contextlib import ExitStack
 from fractions import Fraction
 from pathlib import Path
 
@@ -18,7 +19,7 @@ import yaml
 
 from tools.foundation import scan
 
-from . import spec, states, units
+from . import query, spec, states, units
 
 HEADER = ["id", "field", "value", "unit", "tol", "method", "how to read it"]
 PREFIX = {"post": "posts", "beam": "beams", "brace": "braces"}
@@ -200,7 +201,12 @@ def _mm(si):
 def convert(house, text, kinds, sealed, date=None, level=None, private=()):
     """Apply a filled sheet to the house and return what was done, one line each. Nothing is written unless all of it is good.
     `private` are patterns that no note may match."""
-    house, dated, date = Path(house), bool(date), date or datetime.date.today().isoformat()
+    with query.locked(Path(house)):
+        return _convert(Path(house), text, kinds, sealed, date, level, private)
+
+
+def _convert(house, text, kinds, sealed, date, level, private):
+    dated, date = bool(date), date or datetime.date.today().isoformat()
     try:
         datetime.date.fromisoformat(date)
     except ValueError:
@@ -396,10 +402,50 @@ def convert(house, text, kinds, sealed, date=None, level=None, private=()):
             rows = [f"{p.replace(str(stage) + '/', '')}" + "".join(
                 f"  <- sheet row {', '.join(map(str, where_of[i]))}" for i in where_of if i in p) for p in problems]
             raise SheetError("nothing written; fix these rows and run again:\n" + "\n".join(rows))
-        for rel in written:
-            shutil.copyfile(stage / rel, house / rel)
+        _publish(house, stage, written)
     made = [f"new: {item['id']}" for kind in PREFIX.values() for item in fresh.get(kind, [])]
     return [*made, *(f"replaced: {r}" for r in replaced), *skipped, *(f"wrote {rel}" for rel in written)]
+
+
+def _publish(house, stage, written):
+    """Prepare on each destination filesystem and keep any backups that rollback cannot restore."""
+    recovery = {}
+
+    def cleanup(folder):
+        if folder not in recovery:
+            shutil.rmtree(folder)
+
+    def restore(old, target):
+        try:
+            old.replace(target)
+        except OSError as error:
+            recovery[old.parent] = f"restore {target} from {old} ({error})"
+
+    try:
+        with ExitStack() as scratch, ExitStack() as rollback:
+            ready = []
+            for rel in written:
+                target = house / rel
+                folder = Path(tempfile.mkdtemp(dir=target.parent))
+                scratch.callback(cleanup, folder)
+                new, old = folder / "new", folder / "old"
+                shutil.copy(stage / rel, new)
+                try:
+                    old.hardlink_to(target)
+                except FileNotFoundError:
+                    old = None
+                ready.append((new, target, old))
+            for new, target, old in ready:
+                new.replace(target)
+                if old is None:
+                    rollback.callback(target.unlink)
+                else:
+                    rollback.callback(restore, old, target)
+            rollback.pop_all()
+    except OSError as error:
+        if recovery:
+            raise OSError(f"{error}\n" + "\n".join(recovery.values())) from error
+        raise
 
 
 def _joined(edits):

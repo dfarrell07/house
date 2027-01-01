@@ -6,6 +6,10 @@ what [measuring what holds the house up](measuring-supports.md) lists, in the or
 It is a CSV and not a web page because the preview of a local `.html` in the iPhone's Files app runs no JavaScript, and nothing
 here may depend on a website or an account. Numbers opens a CSV without a connection and exports one again.
 
+Before measuring a real house, both owners must agree to plain layout data and set `layout = "B"` in
+`policy.toml` ([decision 1](owner-decisions.md)). While layout is open or C, `sheet-in` refuses real-house imports.
+You can practise with `--house example` and invented readings under any setting.
+
 ## There and back
 
 1. On the Mac: `.venv/bin/python -m tools.house sheet --house <id> --posts 12 --beams 3 --braces 4`. The counts are of new ones; what the house has is in the sheet
@@ -24,7 +28,9 @@ here may depend on a website or an account. Numbers opens a CSV without a connec
   date, its `tol` and `method`. Readings of another day: `python3 -m tools.house sheet-in <file> --house <id> --date 2026-05-01`.
 - Heights are typed as read from one level line, and written from the house floor: fill in `level-line floor`.
 - A new element goes into `spec/measured-<date>.yml`. A value that replaces one is changed where it stands, and the old one is
-  kept as a `# replaced:` line in that day's file. Old readings stay.
+  kept as a `# replaced:` line in that day's file. Old readings stay. If a file replacement fails, the import tries to restore
+  each file it already replaced. If a restore also fails, the import keeps the backup and the error lists its path and
+  the file to restore.
 - Nothing at all is written unless all of the sheet is good: the message names the row. A second run of the same sheet writes nothing.
   Without `--date`, a value that the latest day's reading already holds is taken as read before and named; give the day to record that
   you measured it again. To correct a typo in a size or height on the day it was made, correct the number by hand on the element,

@@ -56,13 +56,16 @@ class Outputs(HouseCase):
                 self.assertEqual(self.command(cmd, root, state="nope", table="openings")[:2], (1, ""))
 
     def test_a_look_at_an_element_may_be_one_into_a_future_state(self):
-        root = self.checkout()
+        with self.edited("systems.yml", "name: Kitchen power", "name: Test kitchen power"):
+            root = self.checkout()
         with mock.patch.object(cli, "ROOT", root):
             for cmd, asked, now, then in (("show", "sys-kitchen-power", "- dev-fridge\n", "- dev-fridge\n- dev-dishwasher\n"), ("refs", "pnl-main", "", "cir-08\tpanel\n"),
                                           ("list", "cir", "", "cir-08\tcircuits\t\n")):
                 for state, wanted in ((None, now), ("as-built", now), ("kitchen-reno", then)):
                     with self.subTest(cmd, state=state), contextlib.redirect_stdout(io.StringIO()) as out:
                         self.assertEqual(cli.main([cmd, "--house", "example", asked, *(["--state", state] if state else [])]), 0)
+                        if cmd == "show":
+                            self.assertIn("Test kitchen power", out.getvalue())
                         self.assertIn(wanted, out.getvalue())
                         self.assertEqual(state == "kitchen-reno", then in out.getvalue())
         with self.edited("structure.yml", "offset: 1 m\n    width: 1.2 m", "offset: 9 m\n    width: 1.2 m"):

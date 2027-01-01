@@ -2,7 +2,6 @@
 (Holland 1980, Willoughby & Rahn 2004, Vickery & Wadhera 2008, Zhang & Uhlhorn 2012, Lin & Chavas 2012, Jelesnianski 1966).
 Where each formula comes from: docs/study-methods.md "Storms"."""
 
-import argparse
 import datetime as dt
 import json
 import math
@@ -370,20 +369,16 @@ def render(result):
     return "\n".join(lines) + "\n"
 
 
-def _add_args(parser):
-    parser.add_argument("hurdat2", help="path to a NOAA HURDAT2 best-track text file")
-    parser.add_argument("--lat", type=float, required=True, help="latitude in degrees north (negative south)")
-    parser.add_argument("--lon", type=float, required=True, help="longitude in degrees east (negative west)")
-    parser.add_argument("--min-speed", default="50 kt", help="damaging-wind threshold (1-min mean at 10 m), e.g. '50 kt' or '25 m/s'")
-    parser.add_argument("--since", type=int, help="ignore storms before this year")
-    parser.add_argument("--json", action="store_true", help="print the summary and every passing storm as JSON")
-    return parser
-
-
 def add_parser(sub, run):
     c = sub.add_parser("storms", help="wind directions and turning of passing tropical cyclones at a point from a NOAA HURDAT2 file")
     c.set_defaults(run=run)
-    return _add_args(c)
+    c.add_argument("hurdat2", help="path to a NOAA HURDAT2 best-track text file")
+    c.add_argument("--lat", type=float, required=True, help="latitude in degrees north (negative south)")
+    c.add_argument("--lon", type=float, required=True, help="longitude in degrees east (negative west)")
+    c.add_argument("--min-speed", default="50 kt", help="damaging-wind threshold (1-min mean at 10 m), e.g. '50 kt' or '25 m/s'")
+    c.add_argument("--since", type=int, help="ignore storms before this year")
+    c.add_argument("--json", action="store_true", help="print the summary and every passing storm as JSON")
+    return c
 
 
 def run(args):
@@ -391,16 +386,3 @@ def run(args):
     result = analyze(storms, args.lat, args.lon, parse_speed(args.min_speed))
     sys.stdout.write(json.dumps(result, indent=2) + "\n" if args.json else render(result))
     return 0
-
-
-def main(argv=None):
-    ap = _add_args(argparse.ArgumentParser(prog="tools.house.storms"))
-    try:
-        return run(ap.parse_args(argv))
-    except (OSError, ValueError) as e:
-        print(f"error: {e}", file=sys.stderr)
-        return 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())

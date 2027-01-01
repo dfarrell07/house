@@ -1,11 +1,17 @@
 """The measuring sheet: filled in under an invented house, read back, and accepted by the commands that use it."""
 
+import contextlib
 import csv
 import io
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest import mock
 
 from support import ROOT, HouseCase
 
+from tools.house import __main__ as cli
 from tools.house import newhouse, query, sheet, spec, states, study_text, wind
 from tools.house.__main__ import SEALED_SHAPES
 
@@ -200,6 +206,110 @@ class NewHouse(HouseCase):
 
 
 class Example(HouseCase):
+    def test_import_obeys_layout_for_real_houses_only(self):
+        csv_path = self.tmp / "filled.csv"
+        for layout in ("open", "C", "B"):
+            root = self.checkout()
+            self.set_layout(root, layout)
+            trial = newhouse.create(root, "trial")
+            before = {p: p.read_bytes() for p in (trial / "spec").iterdir()}
+            for house, post in ((trial, "post-01"), (root / "fixtures/example", "post-deck-1")):
+                with self.subTest(layout=layout, house=house.name), mock.patch.object(cli, "ROOT", root):
+                    csv_path.write_text(fill(sheet.blank(house, {"posts": 1}), {(post, "width"): "250"}))
+                    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                        code = cli.main(["sheet-in", str(csv_path), "--house", house.name])
+                    if house == trial and layout != "B":
+                        self.assertEqual({p: p.read_bytes() for p in (house / "spec").iterdir()}, before)
+                        self.assertEqual(code, 1)
+                        self.assertIn("nothing from a real house", err.getvalue())
+                    else:
+                        self.assertEqual(code, 0, err.getvalue())
+                        self.assertEqual(sheet._spec(house)[post][3]["width"], "250 mm")
+
+    def test_concurrent_imports_keep_both_readings(self):
+        ready = threading.Barrier(2, timeout=1)
+        validate = states.validate_states
+        blank = sheet.blank(self.house, {})
+        posts = ("post-deck-1", "post-deck-2")
+
+        def together(*args):
+            try:
+                ready.wait()  # Without the lock both copies are ready before either is published.
+            except threading.BrokenBarrierError:
+                pass
+            return validate(*args)
+
+        def measure(post):
+            sheet.convert(self.house, fill(blank, {(post, "width"): "95"}), KINDS, set(), "2026-05-01")
+
+        with mock.patch.object(states, "validate_states", together), ThreadPoolExecutor(2) as pool:
+            list(pool.map(measure, posts))
+        items = sheet._spec(self.house)
+        for post in posts:
+            self.assertEqual(items[post][3]["width"], "95 mm")
+            self.assertTrue(any(item.get("of") == f"{post}.width" and item["value"] == "95 mm"
+                                for _, _, _, item in items.values()))
+
+
+    def test_failed_publication_restores_every_file(self):
+        def snapshot():
+            return {p: p.read_bytes() for p in self.house.rglob("*") if p.is_file()}
+
+        before = snapshot()
+        text = fill(sheet.blank(self.house, {}), {("post-deck-1", "width"): "95"})
+        replace = Path.replace
+
+        def fail_reading(path, target):
+            if target == self.house / "spec/measured-2026-05-01.yml":
+                raise OSError("disk full")
+            return replace(path, target)
+
+        with mock.patch.object(Path, "replace", fail_reading), self.assertRaisesRegex(OSError, "disk full"):
+            sheet.convert(self.house, text, KINDS, set(), "2026-05-01")
+        self.assertEqual(snapshot(), before)
+
+    def test_failed_restore_keeps_and_reports_the_previous_reading(self):
+        text = fill(sheet.blank(self.house, {}), {("post-deck-1", "width"): "95"})
+        replace = Path.replace
+        attempts = []
+
+        def disk_full(path, target):
+            attempts.append((path, target))
+            if len(attempts) == 1:
+                return replace(path, target)
+            raise OSError("disk full")
+
+        with mock.patch.object(Path, "replace", disk_full), self.assertRaises(OSError) as error:
+            sheet.convert(self.house, text, KINDS, set(), "2026-05-01")
+        (_, first), (_, second), (backup, restored) = attempts
+        self.assertNotEqual(first, second)
+        self.assertEqual(restored, first)
+        self.assertTrue(backup.is_file())
+        self.assertEqual(backup.read_bytes(), (ROOT / "fixtures/example" / first.relative_to(self.house)).read_bytes())
+        self.assertIn(str(backup), str(error.exception))
+        self.assertIn(str(first), str(error.exception))
+
+    def test_a_failed_lookup_of_a_backup_does_not_discard_the_previous_reading(self):
+        text = fill(sheet.blank(self.house, {}), {("post-deck-1", "width"): "95"})
+        replace = Path.replace
+        exists = Path.exists
+        attempts = []
+
+        def disk_full(path, target):
+            attempts.append(target)
+            if len(attempts) == 2:
+                raise OSError("disk full")
+            return replace(path, target)
+
+        def lookup_fails(path):
+            return False if path.name == "old" else exists(path)
+
+        before = {f: f.read_bytes() for f in (self.house / "spec").iterdir()}
+        with mock.patch.object(Path, "replace", disk_full), mock.patch.object(Path, "exists", lookup_fails):
+            with self.assertRaises(OSError):
+                sheet.convert(self.house, text, KINDS, set(), "2026-05-01")
+        self.assertEqual({f: f.read_bytes() for f in (self.house / "spec").iterdir()}, before)
+
     def test_re_measuring_updates_the_element_in_place(self):
         text = sheet.blank(self.house, {})
         sheet.convert(self.house, fill(text, {("post-deck-1", "width"): "95"}), KINDS, set(), "2026-05-01")

@@ -17,6 +17,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from tools.foundation import policy
 from tools.house import __main__ as cli  # noqa: E402
 import yaml  # noqa: E402
 
@@ -150,13 +151,20 @@ class HouseCase(unittest.TestCase):
         root = ET.fromstring(self.svg(**kw))
         return root, {e.get("id"): e for e in root.iter() if e.get("id")}
 
+    def set_layout(self, root, layout):
+        rules = root / "policy.toml"
+        rules.write_text(re.sub(r'(?m)^layout\s*=.*$', f'layout = "{layout}"', rules.read_text()))
+        self.assertEqual(policy.load(rules)["decisions"]["layout"], layout)
+
     def checkout(self):
         """A checkout with this house as its example, at `self.tmp / "root"`."""
         root = self.tmp / "root"
         shutil.rmtree(root, ignore_errors=True)
         shutil.copytree(self.house, root / "fixtures" / "example")
         shutil.copytree(ROOT / "schemas", root / "schemas")
-        shutil.copy(ROOT / "policy.toml", root / "policy.toml")
+        # Keep the file rules, but start with undecided switches whatever the owners have chosen.
+        rules = (ROOT / "policy.toml").read_text()
+        (root / "policy.toml").write_text(re.sub(r"(?ms)^\[decisions\].*?(?=^\[|\Z)", '[decisions]\nlayout = "open"\n\n', rules))
         return root
 
     def command(self, cmd, root=None, **args):
