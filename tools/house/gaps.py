@@ -9,6 +9,7 @@ from itertools import pairwise
 from . import frame, geometry, supports, units
 
 WALK_M = 2.0  # enough to walk upright
+RISE_M = 0.45  # greatest single rise covered by the low-deck examples
 SIZES = ("path", "heights", "width", "depth", "at", "top", "height", "ground")  # without one of these nobody can say how much room there is
 
 
@@ -93,36 +94,32 @@ def _room(pair, braces, there, elements):
     feet = [*(foot for _, foot, _ in known), *(supports.ground_of(there[post], elements) for post in pair)]
     ground = max(z for z in feet if z is not None)
     top = min((z for *_, z in known if z > ground), default=ground)
-    levels = {there[post]["level"] for post in pair}
-    surfaces, unplaced = set(), []
+    floors, unplaced = set(), []
     for eid, (_, z) in heights.items():
         if elements[eid][0] != "slabs" or z <= ground:
             continue
         item = there[eid]
-        # Within its footprint, walk on ground or a floor at the passage level
-        # with room to stand below the post tops. Otherwise pass beneath it.
-        if z < top and (item.get("form") == "ground" or (item["level"] in levels and z + WALK_M <= top + geometry.NOISE_M)):
-            surfaces.add(eid)
+        floors.add(eid)
         if "outline" not in item:
             # With neither form nor outline, a slab below all crossing beams may still be ground.
-            if eid in surfaces or ("form" not in item and z < top and all(z + geometry.NOISE_M < heights[bid][0] for bid in beams)):
+            if z - ground <= RISE_M + geometry.NOISE_M or ("form" not in item and z < top and all(z + geometry.NOISE_M < heights[bid][0] for bid in beams)):
                 return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
             unplaced.append(eid)
     slopes = {eid: _under(eid, a, b, elements) for eid in braces}
     for eid, (corners, _) in slopes.items():
         spans.extend((max(start, lo), min(end, hi), eid) for lo, hi in pairwise(corners) if lo < end and hi > start)
-    least, free = _clearance(start, end, ground, spans, heights, surfaces, slopes)
+    least, free = _clearance(start, end, ground, spans, heights, floors, slopes)
     # Full coverage gives the worst possible effect of any missing overhead outlines.
     if unplaced:
         worst = spans + [(start, end, eid) for eid in unplaced]
-        low, width = _clearance(start, end, ground, worst, heights, surfaces, slopes)
+        low, width = _clearance(start, end, ground, worst, heights, floors, slopes)
         if max(low, 0) < max(least, 0) - geometry.NOISE_M or width < free - geometry.NOISE_M:
             return {"no_figures_because": [f"{eid}: where it is is not known, and it may be overhead" for eid in unplaced]}
     found = end - start, max(least, 0.0), free
     return {key: round(v, 3) + 0.0 for key, v in zip(("width_m", "least_height_m", "walkable_width_m"), found, strict=True)}
 
 
-def _clearance(start, end, ground, spans, heights, surfaces, slopes):
+def _clearance(start, end, ground, spans, heights, floors, slopes):
     """Between successive edges only the undersides of sloping braces can change height."""
     edges = sorted({start, end, *(x for lo, hi, _ in spans for x in (lo, hi))})
     least, blocked = math.inf, []
@@ -130,9 +127,14 @@ def _clearance(start, end, ground, spans, heights, surfaces, slopes):
         if right - left <= geometry.NOISE_M:
             continue
         here = {eid for lo, hi, eid in spans if lo <= left and right <= hi}
-        surface = max((heights[eid][1] for eid in here & surfaces), default=ground)
+        # Climb the covering tops in order independently of upright clearance.
+        surface = ground
+        for z in sorted(heights[eid][1] for eid in here & floors):
+            if z - surface > RISE_M + geometry.NOISE_M:
+                break
+            surface = z
         head = surface + WALK_M - geometry.NOISE_M
-        for eid in here - surfaces:
+        for eid in here:
             if eid in slopes:
                 low, one, two = slopes[eid][1](left, right, head)
             else:

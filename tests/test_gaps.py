@@ -148,6 +148,18 @@ class Gaps(HouseCase):
                 row, = self.found(self.brace("x", 20.1, 23.1, 2.5, 2.5))
                 self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (round(2.13 - low, 2), 3))
 
+    def test_deck_beside_a_knee_brace(self):
+        self.more("levels", "id: lv-new, building: bld-main, elevation: 0.3 m")
+        self.more("beams", "id: beam-q, level: lv-1, path: [[32 m, 0 m], [32 m, 2 m]], width: 0.2 m, height: 0.15 m, top: 0.2 m")
+        for top, level in ((2.2, "lv-1, top: 0.3 m"), (2.7, "lv-new")):
+            with self.subTest(level=level):
+                self.more("posts", *(f"id: post-{n}, level: lv-1, at: [{x} m, 1 m], width: 0.2 m, depth: 0.2 m, form: pile, "
+                                     f"ground: 0 m, top: {top} m" for n, x in (("a", 30), ("b", 33.2))))
+                self.more("slabs", f"id: slab-q, level: {level}, form: floor, on: [beam-q], thickness: 0.1 m, "
+                          "outline: [[31 m, 0 m], [34 m, 0 m], [34 m, 2 m], [31 m, 2 m]]")
+                row, = self.found(self.brace("k", 30.1, 30.8, 2.1, 2.16, "post-a"))
+                self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (2.03, 3))
+
     def test_upper_floor_across_walking_height(self):
         for low, walk in ((1.95, 1), (1.99, 1), (2, 3), (2.01, 3)):
             with self.subTest(low=low):
