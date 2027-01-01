@@ -185,7 +185,9 @@ that of a part when it repeats that of its kind. In this order:
 - In a study with water, the lowest beam or floor (`above_the_water`).
 - The room under the braces (`gaps_with_braces`): every gap between two neighbouring posts with a brace in it, how wide it is, the
   `least_height_m` anywhere on the way (near 0 where a brace starts at the ground), and the `walkable_width_m`, the widest stretch with
-  2 m to walk upright under braces and beams. Walls, stairs and what is stored there are not looked at. A brace up to 0.3 m beside the
+  2 m to walk upright under braces and beams. Where there is less than 2 m beneath a continuous deck, measure from its top,
+  but if a suspended slab starts or ends in the gap and could be either a step or an overhead floor, `no_figures_because` names
+  the slab and says the way onto it is not known. Walls, stairs and what is stored there are not looked at. A brace up to 0.3 m beside the
   posts is in their gap. The text gives the worst one.
 - What to measure first (`measure_first`): how much each assumption alone changes the sway, the bending of the piles and posts and the pull
   where a part only rests, in the state where that is most. 0.7 means 70% of what the figure is at `best`. One that brings up a figure

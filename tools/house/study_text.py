@@ -73,10 +73,11 @@ def text(a):
         f"  {s}: {c['lowest']}, {c['above_the_ground']:g} above the ground, {c['above_the_water']:g} above the deepest water"
         for s, c in a.get("above_the_water", {}).items() if c])
     part("Room under the braces, in metres, in the worst of the gaps between two posts that have any:", [
+        f"  {s}: {', '.join(gap['no_figures_because'])}" if "no_figures_because" in gap else
         f"  {s}: {' to '.join(gap['between'])}, the worst of {len(gaps)}: {gap['least_height_m']:g} high at the lowest, "
         f"{gap['walkable_width_m']:g} of {gap['width_m']:g} to walk upright"
         for s, gaps in a.get("gaps_with_braces", {}).items() if gaps
-        for gap in [min(gaps, key=lambda gap: (gap["walkable_width_m"], gap["least_height_m"]))]])
+        for gap in [min(gaps, key=lambda gap: (gap.get("walkable_width_m", -1), gap.get("least_height_m", -1)))]])
     part("Measure first: how much of itself a figure changes between the ends of one assumption, from 5% on.", [
         f"  {row['of']}: {', '.join(told)}" for row in a.get("measure_first", [])
         if (told := [*(f"{figure} is 0 at best and not at an end" for figure in row.get("appears", [])),

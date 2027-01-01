@@ -9,7 +9,6 @@ from itertools import pairwise
 from . import checks, frame, geometry, supports, units
 
 WALK_M = 2.0  # enough to walk upright
-RISE_M = 0.45  # greatest single rise covered by the low-deck examples
 SIZES = ("path", "heights", "width", "depth", "at", "top", "height", "ground")  # without one of these nobody can say how much room there is
 
 
@@ -94,12 +93,17 @@ def _room(pair, braces, there, elements):
     feet = [*(foot for _, foot, _ in known), *(supports.ground_of(there[post], elements) for post in pair)]
     ground = max(z for z in feet if z is not None)
     top = min((z for *_, z in known if z > ground), default=ground)
-    floors, unplaced, unfinished = set(), [], []
+    floors, unplaced, unfinished = {}, [], []
     for eid, (low, z) in heights.items():
         if elements[eid][0] != "slabs" or z <= ground:
             continue
         item = there[eid]
-        floors.add(eid)
+        # Join the projected pieces of one slab before looking for an edge inside the gap.
+        reach = start
+        for left, right in sorted((lo, hi) for lo, hi, slab in spans if slab == eid):
+            if left <= reach + geometry.NOISE_M:
+                reach = max(reach, right)
+        floors[eid] = reach >= end - geometry.NOISE_M, item.get("form") == "ground"
         if low is None and (z <= top or item.get("layers")):
             # Layers may be incomplete. Even the highest possible underside may already limit the gap.
             total = sum(units.size(layer, "thickness") for layer in item.get("layers", []))
@@ -113,14 +117,15 @@ def _room(pair, braces, there, elements):
     slopes = {eid: _under(eid, a, b, elements) for eid in braces}
     for eid, (corners, _) in slopes.items():
         spans.extend((max(start, lo), min(end, hi), eid) for lo, hi in pairwise(corners) if lo < end and hi > start)
-    least, free = _clearance(start, end, ground, spans, heights, floors, slopes)
+    least, free, uncertain = _clearance(start, end, ground, spans, heights, floors, slopes)
+    if uncertain:
+        return {"no_figures_because": [f"{eid}: the way onto it is not known" for eid in sorted(uncertain)]}
     # Compare with full coverage and the lowest possible undersides.
     if unplaced or unfinished:
         for eid in unfinished:
             heights[eid] = ground, heights[eid][1]
         worst = spans + [(start, end, eid) for eid in unplaced]
-        possible = set()
-        low, width = _clearance(start, end, ground, worst, heights, floors, slopes, possible)
+        low, width, possible = _clearance(start, end, ground, worst, heights, floors, slopes, unplaced)
         if standing := [eid for eid in unplaced if eid in possible]:
             return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there" for eid in standing]}
         if max(low, 0) < max(least, 0) - geometry.NOISE_M or width < free - geometry.NOISE_M:
@@ -132,22 +137,26 @@ def _room(pair, braces, there, elements):
     return {key: round(v, 3) + 0.0 for key, v in zip(("width_m", "least_height_m", "walkable_width_m"), found, strict=True)}
 
 
-def _clearance(start, end, ground, spans, heights, floors, slopes, possible=None):
+def _clearance(start, end, ground, spans, heights, floors, slopes, unplaced=()):
     """Between successive edges only the undersides of sloping braces can change height."""
     edges = sorted({start, end, *(x for lo, hi, _ in spans for x in (lo, hi))})
-    least, blocked = math.inf, []
+    least, blocked, uncertain = math.inf, [], set()
     for left, right in pairwise(edges):
         if right - left <= geometry.NOISE_M:
             continue
         here = {eid for lo, hi, eid in spans if lo <= left and right <= hi}
-        # Climb the covering tops in order independently of upright clearance.
         surface = ground
-        for z, eid in sorted((heights[eid][1], eid) for eid in here & floors):
-            if z - surface > RISE_M + geometry.NOISE_M:
-                break
+        for z, eid in sorted((heights[eid][1], eid) for eid in here & floors.keys()):
+            low = heights[eid][0]
+            if low is None or low >= surface + WALK_M - geometry.NOISE_M:
+                continue
+            continuous, on_ground = floors[eid]
+            # A partial slab across head height is overhead. Below it, a suspended edge needs a way up.
+            if not continuous and z >= surface + WALK_M - geometry.NOISE_M:
+                continue
+            if eid in unplaced or (not continuous and not on_ground and low > surface + geometry.NOISE_M):
+                uncertain.add(eid)
             surface = z
-            if possible is not None:
-                possible.add(eid)
         head = surface + WALK_M - geometry.NOISE_M
         for eid in here:
             if eid in slopes:
@@ -163,7 +172,7 @@ def _clearance(start, end, ground, spans, heights, floors, slopes, possible=None
     free, cursor = 0.0, start
     for left, right in sorted(blocked):
         free, cursor = max(free, left - cursor), max(cursor, right)
-    return least, max(free, end - cursor)
+    return least, max(free, end - cursor), uncertain
 
 
 def _under(eid, a, b, elements):

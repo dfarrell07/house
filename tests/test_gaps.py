@@ -121,10 +121,13 @@ class Gaps(HouseCase):
             (0.1, 21, 0.1, 0.5, 0.4, "form: ground", 21.1, 0.25, 0, 0.85),
             (0, 21, 0.1, 0.3, 0.3, "form: ground", 20.1, 0, 0, 2.05),
             (0, 21, 0.1, 0.2, 0.2, "form: floor, on: [beam-t]", 20.1, 0.3, 1.86, 0),
+            # A partial slab crossing head height obstructs the way even if labelled ground.
+            (0, 21, 0.1, 2.6, 0.3, "form: ground", 20.9, 2.05, 1.95, 0.8),
             (0, 21, 0.1, 2.2, 0.3, "form: floor", 20.9, 2.3, 1.9, 2.05),
             (0, 21, 0.1, 2.6, 0.3, "form: floor", 20.9, 2.3, 2.16, 3),
             (0, 21, 0.1, 2.2, 0.3, "on: [beam-t]", 20.9, 2.3, 1.9, 2.05),
-            (0.1, 20.15, 0.1, 0.45, 0.3, "form: floor", 20.2, 0.25, 0.05, 0),
+            # The 0.45 m cutoff assumed this partial suspended floor was a step. Its approach is unknown.
+            (0.1, 20.15, 0.1, 0.45, 0.3, "form: floor", 20.2, 0.25, None, None),
             (0.1, 21, 0.2, 2.5, 0.3, "form: ground", 20.1, 0.25, 1.91, 0),
             (0, 21, 0.2, 2.2, 0.3, "form: ground", 20.1, 0.1, 1.8, 2),
         )
@@ -136,7 +139,10 @@ class Gaps(HouseCase):
                 self.more("slabs", f"id: slab-t, level: lv-1, {fields}, top: {surface} m, thickness: 0.1 m, "
                           f"outline: [[{left} m, 0 m], [24 m, 0 m], [24 m, 2 m], [{left} m, 2 m]]")
                 row, = self.found(self.brace("x", 20.1, 23.1, 2.23, 2.23))
-                self.assertEqual((row["width_m"], row["least_height_m"], row["walkable_width_m"]), (3, least, walk))
+                if least is None:
+                    self.assertEqual(row["no_figures_because"], ["slab-t: the way onto it is not known"])
+                else:
+                    self.assertEqual((row["width_m"], row["least_height_m"], row["walkable_width_m"]), (3, least, walk))
 
     def test_low_deck_over_a_crossing_beam(self):
         for low in (0, 0.01, 0.05):
@@ -146,7 +152,8 @@ class Gaps(HouseCase):
                 self.more("slabs", "id: slab-t, level: lv-1, form: floor, on: [beam-t], thickness: 0.1 m, "
                           f"top: {low + 0.3:.2f} m, outline: [[21.1 m, 0 m], [24 m, 0 m], [24 m, 2 m], [21.1 m, 2 m]]")
                 row, = self.found(self.brace("x", 20.1, 23.1, 2.5, 2.5))
-                self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (round(2.13 - low, 2), 3))
+                # All three passed the old 0.45 m cutoff. The beam supports the deck but gives no way onto it.
+                self.assertEqual(row["no_figures_because"], ["slab-t: the way onto it is not known"])
 
     def test_deck_beside_a_knee_brace(self):
         self.more("levels", "id: lv-new, building: bld-main, elevation: 0.3 m")
@@ -158,7 +165,8 @@ class Gaps(HouseCase):
                 self.more("slabs", f"id: slab-q, level: {level}, form: floor, on: [beam-q], thickness: 0.1 m, "
                           "outline: [[31 m, 0 m], [34 m, 0 m], [34 m, 2 m], [31 m, 2 m]]")
                 row, = self.found(self.brace("k", 30.1, 30.8, 2.1, 2.16, "post-a"))
-                self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (2.03, 3))
+                # Both levels passed the old 0.45 m cutoff. Neither tells how to reach the suspended top.
+                self.assertEqual(row["no_figures_because"], ["slab-q: the way onto it is not known"])
 
     def test_unmeasured_upper_floor(self):
         self.more("levels", "id: lv-new, building: bld-main, elevation: 2.05 m")
@@ -197,6 +205,21 @@ class Gaps(HouseCase):
                 self.more("slabs", f"id: slab-q, level: lv-new, thickness: 0.1 m, on: [post-q]{form}")
                 row, = self.found(self.brace("h", 20.1, 23.1, 2.16, 2.16))
                 self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (2.09, 3))
+
+    def test_continuous_deck_and_unknown_step(self):
+        for top, least in ((0.44, 2.09), (0.45, 2.08), (0.46, 2.07), (0.6, 1.93)):
+            with self.subTest(top=top):
+                self.more("slabs", f"id: slab-q, level: lv-1, form: floor, top: {top} m, thickness: 0.1 m, "
+                          "outline: [[19 m, 0 m], [24 m, 0 m], [24 m, 2 m], [19 m, 2 m]]")
+                row, = self.found(self.brace("x", 20.1, 23.1, 2.6, 2.6))
+                self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (least, 3 if least >= 2 else 0))
+
+        for left, right in ((21, 24), (19, 22)):
+            with self.subTest(left=left):
+                self.more("slabs", "id: slab-q, level: lv-1, form: floor, top: 0.6 m, thickness: 0.1 m, "
+                          f"outline: [[{left} m, 0 m], [{right} m, 0 m], [{right} m, 2 m], [{left} m, 2 m]]")
+                row, = self.found(self.brace("x", 20.1, 23.1, 2.6, 2.6))
+                self.assertEqual(row["no_figures_because"], ["slab-q: the way onto it is not known"])
 
     def test_upper_floor_across_walking_height(self):
         for low, walk in ((1.95, 1), (1.99, 1), (2, 3), (2.01, 3)):

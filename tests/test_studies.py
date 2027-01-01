@@ -512,7 +512,8 @@ class Answer(StudyCase):
         rows = self.answer()["gaps_with_braces"]
         self.assertEqual({s: [row["between"] for row in found] for s, found in rows.items()}, {
             "as-built": [["post-deck-1", "post-deck-2"]], "deck-post": [["post-deck-1", "post-deck-3"], ["post-deck-2", "post-deck-3"]]})
-        self.close([rows["as-built"][0][key] for key in ("width_m", "least_height_m", "walkable_width_m")], (2.01, 0.016, 0), 1e-9)
+        # The 0.45 m cutoff put the walker below this continuous deck. All braces are below its top.
+        self.assertEqual(rows["as-built"][0]["no_figures_because"], ["nothing above the walking surface limits the height"])
         text = (self.house / "spec" / "slabs.yml").read_text()
         (self.house / "spec" / "slabs.yml").write_text(text[:text.index("braces:\n")] + text[text.index("posts:\n"):])
         self.assertNotIn("gaps_with_braces", self.answer())
@@ -847,6 +848,7 @@ class Answer(StudyCase):
         self.assertIn("  bending stress in a post: deck-post < as-built", lines)
         self.assertNotIn("  bending stress in a beam: deck-post < as-built", lines)  # they are alike
         self.assertNotRegex(out, "  pull at|bending stress in a brace|weight of all parts|NO FIGURES")
+        self.assertIn("as-built: nothing above the walking surface limits the height", out)
         self.assertEqual(out.count("safe"), 1)  # in what it is for, and nowhere as a finding
         self.assertIn("\nNot covered:\n  - soil that yields", out)
         self.study(*self.NARROW, ("states: [as-built, deck-post]", "states: [as-built]"), ("low: 1 kPa, high: 3 kPa", "low: 0.1 kPa, high: 0.2 kPa"))
