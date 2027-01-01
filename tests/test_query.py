@@ -3,6 +3,10 @@
 import resource
 import shutil
 import signal
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest import mock
 
 from support import KINDS, ROOT, HouseCase
 
@@ -195,6 +199,22 @@ class Query(HouseCase):
         before = "schema_version: 1\nlevels:\n    - id: lv-1\nrooms:  # by floor\n  - id: rm-a\n\n# upstairs\n  - id: rm-b\n    level: lv-1\n"
         after = "\n\nwalls: []\n"
         self.assertEqual(self.scaffold_into(before + after)[0], before + "  - id: rm-den\n    level: TODO\n" + after)
+
+    def test_concurrent_additions_both_survive(self):
+        ready = threading.Barrier(2, timeout=1)
+        replace = Path.replace
+
+        def together(path, target):
+            try:
+                ready.wait()  # without the lock both writers have read the same file
+            except threading.BrokenBarrierError:
+                pass
+            return replace(path, target)
+
+        ids = ("rm-den", "rm-tower")
+        with mock.patch.object(Path, "replace", together), ThreadPoolExecutor(2) as pool:
+            list(pool.map(lambda eid: query.new(self.house, KINDS, "rooms", eid), ids))
+        self.assertTrue(set(ids) <= query.index(self.house).keys())
 
     def test_new_preserves_spec_on_write_failure(self):
         path = self.house / "spec" / "structure.yml"
