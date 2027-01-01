@@ -106,6 +106,16 @@ class Checks(PanelCase):
         self.office("room: rm-office, fed_from: pnl-main", "room: rm-office, fed_from: dev-printer")
         self.one("pnl-office.fed_from: 'dev-printer' is not a cir- or pnl- id")
 
+    def test_cycles_through_alternate_panel_feeds(self):
+        a = "id: pnl-a, main: 40 A, voltage: 240 V, also_fed_by: [pnl-b]"
+        b = "id: pnl-b, main: 40 A, voltage: 240 V, also_fed_by: [pnl-a]"
+        with self.subTest("alternate"):
+            self.more("panels", a, b)
+            self.one("pnl-a.also_fed_by loops back through pnl-a -> pnl-b -> pnl-a")
+        with self.subTest("mixed"):
+            self.more("panels", a, b.replace("[pnl-a]", "[pnl-c]"), "id: pnl-c, main: 40 A, voltage: 240 V, fed_from: pnl-a")
+            self.one("pnl-a.also_fed_by loops back through pnl-a -> pnl-b -> pnl-c -> pnl-a")
+
     def test_a_circle_through_circuits_and_panels_is_reported_once(self):
         self.office("fed_from: cir-office", "fed_from: cir-13")
         self.one("cir-13.panel loops back through cir-13 -> pnl-office -> cir-13")

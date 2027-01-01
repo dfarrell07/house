@@ -34,15 +34,17 @@ def _feeds(items, up):
 
 def check(elements, err):
     """What feeds a device or a panel, what a circuit says of its slots, its neutral and what is on it, and the spaces of a panel. Loops are
-    reported by the caller."""
+    reported by the caller, except for the backfeeds returned here."""
     known = {e: v for e, v in sorted(elements.items()) if v[0] in FED}
     up, there, taken = toward_street(known), defaultdict(list), Counter()
     on = _feeds(known, up)
+    backfeeds = set()
     for eid, (kind, item, f) in known.items():
         for other in _others(item):
             if other in up[eid]:
                 err(f, item, "also_fed_by", f"{eid}.also_fed_by names {other}, which `{FED[kind]}` names already")
             elif elements[other][0] in WIRED and eid in reach(up, other):
+                backfeeds.add((eid, other))
                 err(f, item, "also_fed_by", f"{eid}.also_fed_by: {other} is itself fed by {eid}: name the generator or battery behind it")
         if kind != "circuits":
             continue
@@ -64,6 +66,7 @@ def check(elements, err):
             if (last := max((n for n, _ in _halves(*known[cid][1].get("slots") or [])), default=0)) > spaces:
                 err(known[cid][2], known[cid][1], "slots", f"{cid}.slots names slot {last}, but {eid} has {spaces} spaces: correct one, "
                                                            "or leave `spaces` out if its numbers do not begin at 1")
+    return backfeeds
 
 
 def _halves(*slots):
