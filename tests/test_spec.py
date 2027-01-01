@@ -271,6 +271,12 @@ class WholeCheck(HouseCase):
         self.assertIn("warning", output)
         self.assertNotIn("zyxwood", output.lower())
 
+    def test_missing_fixture_identity_cannot_skip_validation(self):
+        fixture = self.root / "fixtures/example"
+        (fixture / "spec/extra.yml").write_text("schema_version: 1\nfoo: TYPO\n")
+        (fixture / "house.yml").unlink()
+        self.assertIn("fixtures/example: needs a house.yml (exact name)", self.checked())
+
     def test_every_part_of_it_has_its_say(self):
         structure = (self.root / "fixtures/example/spec/structure.yml").read_text()
         for name, text, why in (

@@ -112,10 +112,11 @@ def _problems(root, only, git_root, listed):
     unusable += [f"{w} is a sealed word, name it otherwise or make the kind sealed" for w in spec.sealed_word_fields(kinds, sealed)]
     if unusable:
         return problems + [f"schemas/kinds.toml: {p}" for p in unusable]
-    base = root / "houses"
-    problems += [f"houses/{p.name}: needs a house.yml (exact name)" for p in sorted(base.iterdir())
-                 if p.is_dir() and not (p / "house.yml").is_file()] if base.is_dir() else []
-    chosen = [h for h in houses(base) + houses(root / "fixtures") if h.name == (only or h.name)]
+    bases = (root / "houses", root / "fixtures")
+    for base in bases:
+        problems += [f"{base.name}/{p.name}: needs a house.yml (exact name)" for p in sorted(base.glob("*"))
+                     if p.is_dir() and not (p / "house.yml").is_file()]
+    chosen = [h for base in bases for h in houses(base) if h.name == (only or h.name)]
     if only and not chosen:
         problems.append("check --house: no such house")
     chosen_policy, _ = decisions.load(pol)
