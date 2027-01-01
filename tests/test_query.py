@@ -1,6 +1,8 @@
 """The agent commands: show, refs, list and new (a stub that fails validation until it is filled in)."""
 
+import resource
 import shutil
+import signal
 
 from support import KINDS, ROOT, HouseCase
 
@@ -193,6 +195,23 @@ class Query(HouseCase):
         before = "schema_version: 1\nlevels:\n    - id: lv-1\nrooms:  # by floor\n  - id: rm-a\n\n# upstairs\n  - id: rm-b\n    level: lv-1\n"
         after = "\n\nwalls: []\n"
         self.assertEqual(self.scaffold_into(before + after)[0], before + "  - id: rm-den\n    level: TODO\n" + after)
+
+    def test_new_preserves_spec_on_write_failure(self):
+        path = self.house / "spec" / "structure.yml"
+        path.chmod(0o640)
+        before = path.read_bytes()
+        limits = resource.getrlimit(resource.RLIMIT_FSIZE)
+        handler = signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        try:
+            resource.setrlimit(resource.RLIMIT_FSIZE, (256, limits[1]))
+            with self.assertRaises(OSError):
+                query.new(self.house, KINDS, "rooms", "rm-den")
+        finally:
+            resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+            signal.signal(signal.SIGXFSZ, handler)
+        self.assertEqual(path.read_bytes(), before)
+        query.new(self.house, KINDS, "rooms", "rm-den")
+        self.assertEqual(path.stat().st_mode & 0o777, 0o640)
 
     def test_new_adds_its_own_lines_and_changes_no_other_byte(self):
         f, stub = self.house / "spec" / "structure.yml", "  - id: rm-den\n    level: TODO\n"

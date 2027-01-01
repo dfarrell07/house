@@ -6,6 +6,8 @@ a stub whose required fields hold `TODO`, so it fails `check` until every placeh
 
 import difflib
 import re
+import shutil
+import tempfile
 from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
@@ -297,5 +299,11 @@ def new(house_dir, kinds, kind, eid):
     if not ok:
         raise QueryError(f"cannot add {eid} to {path} safely; add it by hand (file left unchanged)")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(text.encode("utf-8"))
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete_on_close=False) as temp:
+        temp.write(text.encode("utf-8"))
+        temp.close()
+        staged = Path(temp.name)
+        if path.exists():
+            shutil.copymode(path, staged)
+        staged.replace(path)
     return path
