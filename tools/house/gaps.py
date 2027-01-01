@@ -94,22 +94,29 @@ def _room(pair, braces, there, elements):
     ground = max(z for z in feet if z is not None)
     top = min((z for *_, z in known if z > ground), default=ground)
     levels = {there[post]["level"] for post in pair}
-    surfaces = set()
+    surfaces, unplaced = set(), []
     for eid, (_, z) in heights.items():
-        if elements[eid][0] != "slabs" or not ground < z < top:
+        if elements[eid][0] != "slabs" or z <= ground:
             continue
         item = there[eid]
-        if "outline" not in item:
-            if item.get("form") != "ground" and any(ground + geometry.NOISE_M < heights[bid][0] <= z for bid in beams):
-                continue
-            return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
         # Within its footprint, walk on ground or a floor at the passage level
         # with room to stand below the post tops. Otherwise pass beneath it.
-        if item.get("form") == "ground" or (item["level"] in levels and z + WALK_M <= top + geometry.NOISE_M):
+        if z < top and (item.get("form") == "ground" or (item["level"] in levels and z + WALK_M <= top + geometry.NOISE_M)):
             surfaces.add(eid)
+        if "outline" not in item:
+            # With neither form nor outline, a slab below all crossing beams may still be ground.
+            if eid in surfaces or ("form" not in item and z < top and all(z + geometry.NOISE_M < heights[bid][0] for bid in beams)):
+                return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
+            unplaced.append(eid)
     slopes = {eid: _under(eid, a, b, elements) for eid in braces}
     spans.extend((max(start, lo), min(end, hi), eid) for eid, (lo, hi, _) in slopes.items() if lo < end and hi > start)
     least, free = _clearance(start, end, ground, spans, heights, surfaces, slopes)
+    # Full coverage gives the worst possible effect of any missing overhead outlines.
+    if unplaced:
+        worst = spans + [(start, end, eid) for eid in unplaced]
+        low, width = _clearance(start, end, ground, worst, heights, surfaces, slopes)
+        if max(low, 0) < max(least, 0) - geometry.NOISE_M or width < free - geometry.NOISE_M:
+            return {"no_figures_because": [f"{eid}: where it is is not known, and it may be overhead" for eid in unplaced]}
     found = end - start, max(least, 0.0), free
     return {key: round(v, 3) + 0.0 for key, v in zip(("width_m", "least_height_m", "walkable_width_m"), found, strict=True)}
 

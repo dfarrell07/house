@@ -158,6 +158,31 @@ class Gaps(HouseCase):
                 row, = self.found(self.brace("x", 20.1, 20.8, 2.23, 2.23, "post-a"))
                 self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (low, walk))
 
+    def test_unplaced_floor_can_reduce_either_figure(self):
+        self.more("levels", "id: lv-t, building: bld-main, elevation: 2.3 m")
+        self.more("beams", "id: beam-t, level: lv-1, path: [[21.6 m, 0 m], [21.6 m, 2 m]], width: 0.1 m, height: 0.3 m, top: 2.6 m")
+        self.more("slabs", "id: slab-t, level: lv-t, thickness: 0.1 m")
+        row, = self.found(self.brace("x", 20.1, 23.1, 2.23, 2.23))
+        self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (2.16, 3))
+
+        # Under the beam the minimum is already lower, but a wider slab could still block the passage.
+        for low, beam, expected in ((1.95, True, None), (2, True, (1.8, 1.45)), (2.05, False, None), (2.16, False, (2.16, 3))):
+            with self.subTest(low=low, beam=beam):
+                self.more("levels", f"id: lv-t, building: bld-main, elevation: {low + 0.1:.2f} m")
+                on = ""
+                if beam:
+                    self.more("beams", "id: beam-t, level: lv-1, path: [[21.6 m, 0 m], [21.6 m, 2 m]], width: 0.1 m, "
+                              f"height: 0.2 m, top: {low} m")
+                    on = ", on: [beam-t]"
+                else:
+                    (self.house / "spec" / "beams-more.yml").unlink(missing_ok=True)
+                self.more("slabs", f"id: slab-t, level: lv-t, form: floor, thickness: 0.1 m{on}")
+                row, = self.found(self.brace("x", 20.1, 20.8, 2.23, 2.23, "post-a"))
+                if expected is None:
+                    self.assertIn("slab-t", row["no_figures_because"][0])
+                else:
+                    self.assertEqual((row["least_height_m"], row["walkable_width_m"]), expected)
+
     def test_clearance_under_an_upper_slab(self):
         self.add("levels", "id: lv-t, building: bld-main, elevation: 2.5 m")
         self.piles("id: post-z, level: lv-1, at: [23.8 m, 1 m], width: 0.2 m, depth: 0.2 m, form: pile, ground: 0 m, top: 2.4 m")
