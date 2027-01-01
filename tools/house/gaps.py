@@ -93,15 +93,14 @@ def _room(pair, braces, there, elements):
     feet = [*(foot for _, foot, _ in known), *(supports.ground_of(there[post], elements) for post in pair)]
     ground = max(z for z in feet if z is not None)
     top = min((z for *_, z in known if z > ground), default=ground)
+    levels = {there[post]["level"] for post in pair}
     surfaces = set()
-    for eid, (low, z) in heights.items():
+    for eid, (_, z) in heights.items():
         if elements[eid][0] != "slabs" or not ground < z < top:
             continue
         item = there[eid]
-        # Ground raises the path. Other slabs span it overhead if they clear a walker
-        # or lie over a named or overlapping elevated beam. An unknown outline may overlap any beam.
         if item.get("form") != "ground":
-            if "outline" in item and low is not None and low >= ground + WALK_M - geometry.NOISE_M:
+            if "outline" in item and (item["level"] not in levels or z + WALK_M > top + geometry.NOISE_M):
                 continue
             below = {bid for bid in beams if ground + geometry.NOISE_M < heights[bid][0] <= z}
             if below and ("outline" not in item or below.intersection(item.get("on", ()))):

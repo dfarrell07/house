@@ -138,6 +138,16 @@ class Gaps(HouseCase):
                 row, = self.found(self.brace("x", 20.1, 23.1, 2.23, 2.23))
                 self.assertEqual((row["width_m"], row["least_height_m"], row["walkable_width_m"]), (3, least, walk))
 
+    def test_upper_floor_across_walking_height(self):
+        for low, walk in ((1.95, 1), (1.99, 1), (2, 3), (2.01, 3)):
+            with self.subTest(low=low):
+                self.more("levels", f"id: lv-t, building: bld-main, elevation: {low + 0.1:.2f} m")
+                self.piles(f"id: post-z, level: lv-1, at: [23.8 m, 1 m], width: 0.2 m, depth: 0.2 m, form: pile, ground: 0 m, top: {low} m")
+                self.more("slabs", "id: slab-t, level: lv-t, form: floor, on: [post-z], thickness: 0.1 m, "
+                          "outline: [[21.1 m, 0 m], [24 m, 0 m], [24 m, 2 m], [21.1 m, 2 m]]")
+                row, = self.found(self.brace("x", 20.1, 20.8, 2.23, 2.23, "post-a"))
+                self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (low, walk))
+
     def test_clearance_under_an_upper_slab(self):
         self.add("levels", "id: lv-t, building: bld-main, elevation: 2.5 m")
         self.piles("id: post-z, level: lv-1, at: [23.8 m, 1 m], width: 0.2 m, depth: 0.2 m, form: pile, ground: 0 m, top: 2.4 m")
