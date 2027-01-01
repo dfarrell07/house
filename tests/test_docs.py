@@ -111,7 +111,8 @@ class Examples(HouseCase):
     def test_the_example_of_a_study_is_that_of_the_example_house(self):
         (shown, weighed), path = blocks("assumptions"), self.house / "studies" / "deck-post.yml"
         self.assertEqual(yaml.safe_load(shown), yaml.safe_load(path.read_text()))
-        for more in (weighed.removeprefix("assumptions:\n"), *(text + shown[shown.index("stiff_floors:"):] for text in blocks("loads")[-2:])):
+        loads = (text for text in blocks("loads") if "assumptions" not in yaml.safe_load(text))
+        for more in (weighed.removeprefix("assumptions:\n"), *(text + shown[shown.index("stiff_floors:"):] for text in loads)):
             path.write_text(shown[:shown.index("loads:")] + more)
             self.assertEqual(study_file.validate_studies(self.house, KINDS, SEALED), [])
 
