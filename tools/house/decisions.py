@@ -92,6 +92,14 @@ def _sealed_file_ok(path):
     return len(body) >= 32 and printable < 0.7 * len(body)  # ciphertext is near 0.37
 
 
+def layout_problem(base, units, layout):
+    """Why this folder cannot hold plain spec data beyond identity and empty files."""
+    if base.lower() == units.lower() and layout != "B":
+        why = "is undecided" if layout == "open" else "is C (everything sealed)"
+        return f"nothing from a real house goes into plain files while layout {why} (policy.toml [decisions]; docs/owner-decisions.md 1)"
+    return None
+
+
 def place_problems(root, units, paths, layout):
     """The folder of a house holds what `PLACES` lists and the files that the sealing tool writes, and nothing stands beside the houses: a
     file that no check reads could say anything. Until the layout is decided as B, a real house holds only its identity, since a plain
@@ -99,7 +107,6 @@ def place_problems(root, units, paths, layout):
     out = []
     # only the bundles the vendored engine has: it checks their keys, so a file of any other name would go unchecked
     sealed_file = re.compile(rf"sealed/({'|'.join(seal.BUNDLES)})\.(age|recipients|sealed-to)")
-    why = "is undecided" if layout == "open" else "is C (everything sealed)"
     for path in sorted(paths):
         base, *_ = parts = path.split("/")
         if base.lower() not in (units.lower(), "fixtures") or path == PLAIN_INVENTORY:
@@ -110,10 +117,9 @@ def place_problems(root, units, paths, layout):
             if not (sealed_file.fullmatch(rel) and _sealed_file_ok(at)):
                 out.append(f"{path}: not a file the sealing tool writes (plaintext?); only {', '.join(seal.BUNDLES)} bundles belong in "
                            "sealed/")
-        elif base.lower() == units.lower() and layout != "B" and not (
+        elif (why := layout_problem(base, units, layout)) and not (
                 spec_file and _only(at, IDENTITY_LINES if rel == "house.yml" else EMPTY_LINES)):
-            out.append(f"{path}: nothing from a real house goes into plain files while layout {why} "
-                       "(policy.toml [decisions]; docs/owner-decisions.md 1)")
+            out.append(f"{path}: {why}")
         elif not spec_file:
             out.append(f"{path}: no check reads a file here. A house holds house.yml, retired.yml, spec/*.yml, states/<id>/state.yml, "
                        "states/<id>/changes/<cs-id>.yml, studies/<slug>.yml and sealed/. Write a note in the `notes` of an element, and "

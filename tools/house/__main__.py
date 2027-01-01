@@ -289,6 +289,9 @@ def run_sheet(args):
         print(f"wrote {out}: AirDrop it to the phone and open it in Numbers (docs/measuring-sheet.md)")
         return 0
     pol = policy.load(ROOT / "policy.toml")
+    layout = decisions.load(pol)[0]["layout"]
+    if why := decisions.layout_problem(house.parent.name, pol.get("repo", {}).get("units_dir", "houses"), layout):
+        raise ValueError(why)
     private = [shape for _, shape in SEALED_SHAPES]
     done = sheet.convert(house, Path(args.file).read_text(encoding="utf-8-sig"), _kinds(ROOT), _sealed_fields(pol), args.date,
                          args.level, private)

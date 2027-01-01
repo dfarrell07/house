@@ -1,5 +1,6 @@
 """The measuring sheet: filled in under an invented house, read back, and accepted by the commands that use it."""
 
+import contextlib
 import csv
 import io
 import threading
@@ -10,6 +11,7 @@ from unittest import mock
 
 from support import ROOT, HouseCase
 
+from tools.house import __main__ as cli
 from tools.house import newhouse, query, sheet, spec, states, study_text, wind
 from tools.house.__main__ import SEALED_SHAPES
 
@@ -204,6 +206,26 @@ class NewHouse(HouseCase):
 
 
 class Example(HouseCase):
+    def test_import_obeys_layout_for_real_houses_only(self):
+        csv_path = self.tmp / "filled.csv"
+        for layout in ("open", "C", "B"):
+            root = self.checkout()
+            self.set_layout(root, layout)
+            trial = newhouse.create(root, "trial")
+            before = {p: p.read_bytes() for p in (trial / "spec").iterdir()}
+            for house, post in ((trial, "post-01"), (root / "fixtures/example", "post-deck-1")):
+                with self.subTest(layout=layout, house=house.name), mock.patch.object(cli, "ROOT", root):
+                    csv_path.write_text(fill(sheet.blank(house, {"posts": 1}), {(post, "width"): "250"}))
+                    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                        code = cli.main(["sheet-in", str(csv_path), "--house", house.name])
+                    if house == trial and layout != "B":
+                        self.assertEqual({p: p.read_bytes() for p in (house / "spec").iterdir()}, before)
+                        self.assertEqual(code, 1)
+                        self.assertIn("nothing from a real house", err.getvalue())
+                    else:
+                        self.assertEqual(code, 0, err.getvalue())
+                        self.assertEqual(sheet._spec(house)[post][3]["width"], "250 mm")
+
     def test_concurrent_imports_keep_both_readings(self):
         ready = threading.Barrier(2, timeout=1)
         validate = states.validate_states

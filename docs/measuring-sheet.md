@@ -6,6 +6,10 @@ what [measuring what holds the house up](measuring-supports.md) lists, in the or
 It is a CSV and not a web page because the preview of a local `.html` in the iPhone's Files app runs no JavaScript, and nothing
 here may depend on a website or an account. Numbers opens a CSV without a connection and exports one again.
 
+Before measuring a real house, both owners must agree to plain layout data and set `layout = "B"` in
+`policy.toml` ([decision 1](owner-decisions.md)). While layout is open or C, `sheet-in` refuses real-house imports.
+You can practise with `--house example` and invented readings under any setting.
+
 ## There and back
 
 1. On the Mac: `.venv/bin/python -m tools.house sheet --house <id> --posts 12 --beams 3 --braces 4`. The counts are of new ones; what the house has is in the sheet
