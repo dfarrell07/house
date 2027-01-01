@@ -138,6 +138,16 @@ class Gaps(HouseCase):
                 row, = self.found(self.brace("x", 20.1, 23.1, 2.23, 2.23))
                 self.assertEqual((row["width_m"], row["least_height_m"], row["walkable_width_m"]), (3, least, walk))
 
+    def test_low_deck_over_a_crossing_beam(self):
+        for low in (0, 0.01, 0.05):
+            with self.subTest(low=low):
+                self.more("beams", "id: beam-t, level: lv-1, path: [[21.6 m, 0 m], [21.6 m, 2 m]], width: 0.1 m, "
+                          f"height: 0.2 m, top: {low + 0.2:.2f} m")
+                self.more("slabs", "id: slab-t, level: lv-1, form: floor, on: [beam-t], thickness: 0.1 m, "
+                          f"top: {low + 0.3:.2f} m, outline: [[21.1 m, 0 m], [24 m, 0 m], [24 m, 2 m], [21.1 m, 2 m]]")
+                row, = self.found(self.brace("x", 20.1, 23.1, 2.5, 2.5))
+                self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (round(2.13 - low, 2), 3))
+
     def test_upper_floor_across_walking_height(self):
         for low, walk in ((1.95, 1), (1.99, 1), (2, 3), (2.01, 3)):
             with self.subTest(low=low):

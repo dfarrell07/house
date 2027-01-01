@@ -99,18 +99,14 @@ def _room(pair, braces, there, elements):
         if elements[eid][0] != "slabs" or not ground < z < top:
             continue
         item = there[eid]
-        if item.get("form") != "ground":
-            if "outline" in item and (item["level"] not in levels or z + WALK_M > top + geometry.NOISE_M):
-                continue
-            below = {bid for bid in beams if ground + geometry.NOISE_M < heights[bid][0] <= z}
-            if below and ("outline" not in item or below.intersection(item.get("on", ()))):
-                continue
-            if any(min(hi, v) - max(lo, u) > geometry.NOISE_M
-                   for lo, hi, slab in spans if slab == eid for u, v, beam in spans if beam in below):
-                continue
         if "outline" not in item:
+            if item.get("form") != "ground" and any(ground + geometry.NOISE_M < heights[bid][0] <= z for bid in beams):
+                continue
             return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
-        surfaces.add(eid)
+        # Within its footprint, walk on ground or a floor at the passage level
+        # with room to stand below the post tops. Otherwise pass beneath it.
+        if item.get("form") == "ground" or (item["level"] in levels and z + WALK_M <= top + geometry.NOISE_M):
+            surfaces.add(eid)
     slopes = {eid: _under(eid, a, b, elements) for eid in braces}
     spans.extend((max(start, lo), min(end, hi), eid) for eid, (lo, hi, _) in slopes.items() if lo < end and hi > start)
     least, free = _clearance(start, end, ground, spans, heights, surfaces, slopes)
