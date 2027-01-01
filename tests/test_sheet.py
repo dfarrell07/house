@@ -2,7 +2,10 @@
 
 import csv
 import io
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from unittest import mock
 
 from support import ROOT, HouseCase
 
@@ -200,6 +203,31 @@ class NewHouse(HouseCase):
 
 
 class Example(HouseCase):
+    def test_concurrent_imports_keep_both_readings(self):
+        ready = threading.Barrier(2, timeout=1)
+        validate = states.validate_states
+        blank = sheet.blank(self.house, {})
+        posts = ("post-deck-1", "post-deck-2")
+
+        def together(*args):
+            try:
+                ready.wait()  # Without the lock both copies are ready before either is published.
+            except threading.BrokenBarrierError:
+                pass
+            return validate(*args)
+
+        def measure(post):
+            sheet.convert(self.house, fill(blank, {(post, "width"): "95"}), KINDS, set(), "2026-05-01")
+
+        with mock.patch.object(states, "validate_states", together), ThreadPoolExecutor(2) as pool:
+            list(pool.map(measure, posts))
+        items = sheet._spec(self.house)
+        for post in posts:
+            self.assertEqual(items[post][3]["width"], "95 mm")
+            self.assertTrue(any(item.get("of") == f"{post}.width" and item["value"] == "95 mm"
+                                for _, _, _, item in items.values()))
+
+
     def test_re_measuring_updates_the_element_in_place(self):
         text = sheet.blank(self.house, {})
         sheet.convert(self.house, fill(text, {("post-deck-1", "width"): "95"}), KINDS, set(), "2026-05-01")

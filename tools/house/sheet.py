@@ -18,7 +18,7 @@ import yaml
 
 from tools.foundation import scan
 
-from . import spec, states, units
+from . import query, spec, states, units
 
 HEADER = ["id", "field", "value", "unit", "tol", "method", "how to read it"]
 PREFIX = {"post": "posts", "beam": "beams", "brace": "braces"}
@@ -200,7 +200,12 @@ def _mm(si):
 def convert(house, text, kinds, sealed, date=None, level=None, private=()):
     """Apply a filled sheet to the house and return what was done, one line each. Nothing is written unless all of it is good.
     `private` are patterns that no note may match."""
-    house, dated, date = Path(house), bool(date), date or datetime.date.today().isoformat()
+    with query.locked(Path(house)):
+        return _convert(Path(house), text, kinds, sealed, date, level, private)
+
+
+def _convert(house, text, kinds, sealed, date, level, private):
+    dated, date = bool(date), date or datetime.date.today().isoformat()
     try:
         datetime.date.fromisoformat(date)
     except ValueError:
