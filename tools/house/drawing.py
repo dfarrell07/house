@@ -97,7 +97,13 @@ def view(house_dir, house_name, kinds, level=None, state=None):
     for e, d in openings:
         if e not in shown.after:
             run, half = around[e]
-            corners += mm(p[:2] for p in walls.outline(walls.gap(d, run), half))
+            gap = walls.gap(d, run)
+            corners += mm(p[:2] for p in walls.outline(gap, half))
+            for piece in gap:
+                if piece.arc:
+                    x, y, radius, *_ = piece.arc
+                    r = radius + half
+                    corners += mm(p for p in ((x - r, y), (x + r, y), (x, y - r), (x, y + r)) if 0 <= piece.along(p) <= piece.length())
         if hung := doors.hang(d, *around[e]):
             corners += mm(doors.reach(hung))
     wells = []

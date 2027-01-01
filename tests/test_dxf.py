@@ -497,6 +497,18 @@ class Status(Drawing):
             widths = [max(x) - min(x) for x in spans]
             self.assertIn(1600, widths)
 
+    def test_extents_include_apex_of_removed_curved_window(self):
+        self.add("walls", "id: wall-arc, level: lv-1, thickness: 100 mm, height: 2.4 m, path: [[0 m, -2 m], [4 m, -2 m]], bulges: [2 m]")
+        self.add("openings", "id: op-arc, wall: wall-arc, form: window, offset: 0.1 m, width: 6 m, sill: 1 m, head: 2 m")
+        self.state("op-arc", {"op": "set", "id": "wall-arc", "expect": {"path": [["0 m", "-2 m"], ["4 m", "-2 m"]]},
+                              "to": {"path": [["0 m", "3 m"], ["4 m", "3 m"]]}})
+        self.fine()
+        with self.subTest("SVG"):
+            self.assertLessEqual(float(self.drawn()[0].get("viewBox").split()[1]), -4050)
+        with self.subTest("DXF"):
+            fields = records(groups(self.text()))[0][1]
+            self.assertGreaterEqual(float(fields[fields.index((9, "$EXTMAX")) + 2][1]), 4050)
+
     def test_extents_include_old_window_and_remote_furniture(self):
         self.add("walls", "id: wall-far, level: lv-1, thickness: 100 mm, height: 2.4 m, path: [[-12 m, 0 m], [-8 m, 0 m]]")
         self.add("openings", "id: op-far, wall: wall-far, form: window, offset: 1 m, width: 1 m, sill: 1 m, head: 2 m")
