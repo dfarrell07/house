@@ -493,6 +493,17 @@ class Shape(Built):
         self.assertAlmostEqual(area(ring), 0.1 / 0.05 * (0.05 + 0.09) ** 2 / 2, places=5)  # a slice of the circle
         self.assertTrue(any(math.dist(p, (2.05, 3)) < 1e-5 for p in ring))
 
+    def test_collapsed_profile_hole_is_named(self):
+        hole = "    holes: [[[1 m, 1 m], [1.0000001 m, 1 m], [1.0000001 m, 2 m], [1 m, 2 m]]]\n"
+        for file, old, eid in (("structure.yml", "    area: 12 m2\n", "rm-kitchen"), ("slabs.yml", "    form: ground\n", "slab-ground")):
+            with self.subTest(eid), self.edited(file, old, hole):
+                self.fine()
+                with self.assertRaisesRegex(ifc.IfcError, f"{eid}.*hole 1"):
+                    self.blob()
+                target = self.tmp / f"{eid}.ifc"
+                self.assertEqual(self.command("ifc", out=str(target))[0], 1)
+                self.assertFalse(target.exists())
+
     def test_a_hole_in_a_room_is_a_hole_in_its_solid(self):
         self.edit("structure.yml", "    area: 12 m2\n", "    holes: [[[1 m, 1 m], [2 m, 1 m], [2 m, 1.5 m], [1 m, 1.5 m]]]\n")
         b = self.built()
