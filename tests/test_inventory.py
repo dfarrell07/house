@@ -33,10 +33,10 @@ class InventoryCase(HouseCase):
         return self.inv(*argv)[0]
 
     def refused(self, *argv):
-        before = (self.house / "inventory" / "inventory.yml").read_text()
+        before = (self.house / "inventory" / "inventory.yml").read_bytes()
         with self.assertRaises(inventory.InventoryError) as caught:
             self.inv(*argv)
-        self.assertEqual((self.house / "inventory" / "inventory.yml").read_text(), before)
+        self.assertEqual((self.house / "inventory" / "inventory.yml").read_bytes(), before)
         return str(caught.exception)
 
     def added(self, *argv):
@@ -105,6 +105,9 @@ class Changing(InventoryCase):
         shutil.rmtree(where)
         self.added("item", "Patch cable")
         self.assertEqual([p.stat().st_mode & 0o777 for p in (where, where / "inventory.yml")], [0o700, 0o600])
+
+    def test_lend_preserves_an_existing_loan(self):
+        self.assertIn("return", self.refused("lend", "it-d8p6", "--to", "Someone"))
 
     def test_move_count_lend_and_return(self):
         self.out("mv", "it-w4n7", "--to", "box-k7q3")

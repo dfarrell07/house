@@ -297,6 +297,8 @@ def change(data, known, args):
         entry["count"] = total
         return f"{args.id}: {total}"
     if args.action == "lend":
+        if "out" in entry:
+            raise InventoryError(f"{args.id} is already lent; return it first")
         _text("--to", args.to)
         entry["out"] = {"to": args.to, "since": datetime.date.today().isoformat()}
         return f"lent {args.id}"
