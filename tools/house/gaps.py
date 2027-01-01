@@ -86,7 +86,7 @@ def _room(pair, braces, there, elements):
     slab_limit, crossings = top, []
     for eid, cuts in beams.items():
         _, low, high = supports.covers(eid, elements)
-        if low > ground:
+        if low > ground + geometry.NOISE_M:
             slab_limit = min(slab_limit, low)
         crossings.append((low, high, cuts))
     for eid, item in there.items():
@@ -98,7 +98,7 @@ def _room(pair, braces, there, elements):
     lowest, free = top, [(start, end)] if top >= head else []
     obstacles = [_under(eid, a, b, (start, end), head, elements) for eid in braces]
     for low, high, cuts in crossings:
-        if high > ground:
+        if high > ground + geometry.NOISE_M:
             for cut in cuts:
                 along = [x for x, _ in cut]
                 obstacles.append((low, min(along), max(along)))

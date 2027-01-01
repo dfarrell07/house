@@ -87,6 +87,17 @@ class Gaps(HouseCase):
         row, = self.found(self.brace("k", 20.1, 20.8, 2.3, 2.6, "post-a"))
         self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (1.9, 2.05))
 
+    def test_beam_at_ground_does_not_hide_a_raised_slab(self):
+        self.piles(ground="ground: 0.1 m, ")
+        self.more("slabs", "id: slab-t, level: lv-1, form: ground, top: 0.25 m, "
+                  "outline: [[21.1 m, 0 m], [24 m, 0 m], [24 m, 2 m], [21.1 m, 2 m]]")
+        for top, height in ((0.4, 0.3), (0.5, 0.4)):
+            with self.subTest(top=top):
+                self.more("beams", "id: beam-t, level: lv-1, path: [[21 m, 0 m], [21 m, 2 m]], width: 0.1 m, "
+                          f"height: {height} m, top: {top} m")
+                row, = self.found(self.brace("x", 20.1, 23.1, 2.23, 2.23))
+                self.assertEqual(row["walkable_width_m"], 0.0)
+
     def test_what_is_over_and_under_the_way(self):
         knee, slab = self.brace("k", 20.1, 20.8, 1.9, 2.6, "post-a"), "id: slab-t, level: lv-1, form: {}, top: {} m{}"
         here = ", outline: [[19 m, 0 m], [24 m, 0 m], [24 m, 2 m], [19 m, 2 m]]"
