@@ -302,10 +302,13 @@ def _opening(out, oid, item, wall, place):
         pieces = walls.gap(item, pieces)
         if not pieces:
             raise IfcError(f"{oid}: too small to model")
+        ring = _gap(pieces, half)
+        if len(pieces) > 1 and (problem := geometry.polygon_problem(_points(ring))):
+            raise IfcError(f"{oid}: opening outline {problem}")
         (ax, ay), (bx, by) = ends = pieces[0].a, pieces[-1].b
         frame = _Frame(ends[0], ((bx - ax) / math.dist(*ends), (by - ay) / math.dist(*ends)))
         at = out.placement(parent, frame, sill, within)
-        shape = out.shape(oid, out.body(oid, frame, [(_gap(pieces, half), 0.0, head - sill)]))
+        shape = out.shape(oid, out.body(oid, frame, [(ring, 0.0, head - sill)]))
     void = out.root(oid if form == "passage" else f"{oid}#void", "IfcOpeningElement", _name(oid, item), None, None, at, shape, oid,
                     _Raw(".OPENING."))
     out.root(f"{oid}#voids", "IfcRelVoidsElement", None, None, wall, void)

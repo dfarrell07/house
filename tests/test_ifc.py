@@ -534,6 +534,13 @@ class Shape(Built):
             self.assertEqual(b.one(kind, tag)[1][5:7], [None, None])  # nobody has said where
         self.assertEqual(b.one("IfcDoor", "op-i-door")[1][8:10], [2.1, 0.8])
 
+    def test_narrow_window_at_a_right_angle_names_the_invalid_void(self):
+        self.edit("structure.yml", NORTH, "    path: [[10 m, 0 m], [12 m, 0 m], [12 m, 2 m]]\n")
+        self.edit("structure.yml", "    bounds: [rm-kitchen]\n", "")
+        self.edit("structure.yml", WINDOW + "\n    head: 2.1 m", "offset: 1.9995 m\n    width: 1 mm\n    sill: 1 m\n    head: 2 m")
+        with self.assertRaisesRegex(ifc.IfcError, "op-n-window.*crosses or touches itself"):
+            self.blob()
+
     def test_narrow_window_across_a_vertex(self):
         self.edit("structure.yml", NORTH, "    path: [[0 m, 0 m], [2 m, 0 m], [4 m, 0 m]]\n")
         self.edit("structure.yml", WINDOW, "offset: 1.9995 m\n    width: 1 mm\n    sill: 0.9 m")
