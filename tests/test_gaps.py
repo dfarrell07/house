@@ -187,6 +187,17 @@ class Gaps(HouseCase):
         row, = self.found(self.brace("l", 20.1, 23.1, 0.12, 0.23))
         self.assertIn("no_figures_because", row)
 
+    def test_unplaced_floor_on_a_post(self):
+        self.more("levels", "id: lv-new, building: bld-main, elevation: 2.4 m")
+        self.piles("id: post-q, level: lv-1, at: [23.6 m, 1 m], width: 0.2 m, depth: 0.2 m, form: pile, ground: 0 m, top: 2.3 m")
+        for beam, form in ((False, ""), (False, ", form: floor"), (True, "")):
+            with self.subTest(beam=beam, form=form):
+                if beam:
+                    self.more("beams", "id: beam-q, level: lv-1, path: [[22 m, 0 m], [22 m, 2 m]], width: 0.2 m, height: 0.15 m, top: 2.4 m")
+                self.more("slabs", f"id: slab-q, level: lv-new, thickness: 0.1 m, on: [post-q]{form}")
+                row, = self.found(self.brace("h", 20.1, 23.1, 2.16, 2.16))
+                self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (2.09, 3))
+
     def test_upper_floor_across_walking_height(self):
         for low, walk in ((1.95, 1), (1.99, 1), (2, 3), (2.01, 3)):
             with self.subTest(low=low):

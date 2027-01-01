@@ -106,8 +106,8 @@ def _room(pair, braces, there, elements):
             heights[eid] = z - max(0, total - checks.LAYER_SLACK_M), z
             unfinished.append(eid)
         if "outline" not in item:
-            # With neither form nor outline, a slab below all crossing beams may still be ground.
-            if z - ground <= RISE_M + geometry.NOISE_M or ("form" not in item and z < top and all(z + geometry.NOISE_M < heights[bid][0] for bid in beams)):
+            # Preserve the standing warning for an unidentified surface beneath a higher beam.
+            if "form" not in item and "on" not in item and any(z + geometry.NOISE_M < heights[bid][0] for bid in beams):
                 return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
             unplaced.append(eid)
     slopes = {eid: _under(eid, a, b, elements) for eid in braces}
@@ -119,7 +119,10 @@ def _room(pair, braces, there, elements):
         for eid in unfinished:
             heights[eid] = ground, heights[eid][1]
         worst = spans + [(start, end, eid) for eid in unplaced]
-        low, width = _clearance(start, end, ground, worst, heights, floors, slopes)
+        possible = set()
+        low, width = _clearance(start, end, ground, worst, heights, floors, slopes, possible)
+        if standing := [eid for eid in unplaced if eid in possible]:
+            return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there" for eid in standing]}
         if max(low, 0) < max(least, 0) - geometry.NOISE_M or width < free - geometry.NOISE_M:
             why = [f"{eid}: where it is is not known, and it may be overhead" for eid in unplaced]
             return {"no_figures_because": why + [f"{eid}: thickness is not measured" for eid in unfinished]}
@@ -129,7 +132,7 @@ def _room(pair, braces, there, elements):
     return {key: round(v, 3) + 0.0 for key, v in zip(("width_m", "least_height_m", "walkable_width_m"), found, strict=True)}
 
 
-def _clearance(start, end, ground, spans, heights, floors, slopes):
+def _clearance(start, end, ground, spans, heights, floors, slopes, possible=None):
     """Between successive edges only the undersides of sloping braces can change height."""
     edges = sorted({start, end, *(x for lo, hi, _ in spans for x in (lo, hi))})
     least, blocked = math.inf, []
@@ -139,10 +142,12 @@ def _clearance(start, end, ground, spans, heights, floors, slopes):
         here = {eid for lo, hi, eid in spans if lo <= left and right <= hi}
         # Climb the covering tops in order independently of upright clearance.
         surface = ground
-        for z in sorted(heights[eid][1] for eid in here & floors):
+        for z, eid in sorted((heights[eid][1], eid) for eid in here & floors):
             if z - surface > RISE_M + geometry.NOISE_M:
                 break
             surface = z
+            if possible is not None:
+                possible.add(eid)
         head = surface + WALK_M - geometry.NOISE_M
         for eid in here:
             if eid in slopes:
