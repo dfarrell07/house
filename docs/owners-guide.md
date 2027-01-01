@@ -47,9 +47,9 @@ Do this once. Skip what you already have.
 2. `make help` lists what you can do. Targets marked "(owner)" are yours, not the assistant's.
 3. `make gate` runs every check. When one fails, the last line starts with `make: ***`. Run it before you commit anything.
 
-If a command fails, read its last few lines first: they usually say what to do. It is safe to paste the errors from
-`make install` and `make gate` to the other owner or the assistant. Never paste anything you saw after `make unlock`: that
-output can hold private facts.
+If a command fails, read its last few lines first. Before sharing errors from `make install` or `make gate`, check paths and
+messages for private facts. `make check` masks listed words, but the list may be incomplete and other commands may print
+them. Never paste anything you saw after `make unlock`.
 
 ## Daily use with an assistant
 
@@ -90,8 +90,10 @@ If `make seal` says the file changed since you unlocked, the other owner saved f
 Some facts must never appear even by accident: your names, the street, the city, a nickname for the house. On each computer,
 run `make words-init`, then add one word or phrase per line to the file it names. The file stays on that computer and is never
 committed. From then on a commit is refused when a file, a file name or a commit message holds one of the words, and
-`make words-check` searches everything already in the history. It reports where, never the word. GitHub has no copy of the
-list, so it protects only a computer where you filled it in.
+`make words-check` checks each saved version of a changed file, including phrases that span lines written in different
+commits. Even if a file name contains invalid UTF-8, the file is still checked. It reports where, never the word.
+GitHub has no copy of the list, so it protects only a computer where you filled it in.
+`make check` also masks listed words in file paths when validation or warning collection fails.
 
 ## Reviewing a pull request from the other owner
 
