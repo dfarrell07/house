@@ -7,6 +7,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
+from tools.house import __main__ as cli
 from tools.house import storms
 
 
@@ -215,14 +216,14 @@ class SyntheticTracks(unittest.TestCase):
             p.write_text(_hurdat2_text([_north_track("AL012020", "SYNONE", -50.5)]))
             out, err = io.StringIO(), io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
-                rc = storms.main([str(p), "--lat", "20.0", "--lon", "-50.0", "--min-speed", "50 kt"])
+                rc = cli.main(["storms", str(p), "--lat", "20.0", "--lon", "-50.0", "--min-speed", "50 kt"])
             self.assertEqual(rc, 0, err.getvalue())
             self.assertIn("Direction (from)", out.getvalue())
             self.assertIn("point right of track", out.getvalue())
 
             out = io.StringIO()
             with redirect_stdout(out):
-                rc = storms.main([str(p), "--lat", "20.0", "--lon", "-50.0", "--json"])
+                rc = cli.main(["storms", str(p), "--lat", "20.0", "--lon", "-50.0", "--json"])
             self.assertEqual(rc, 0)
             data = json.loads(out.getvalue())
             self.assertEqual(data["storms_damaging"], 1)
@@ -230,7 +231,7 @@ class SyntheticTracks(unittest.TestCase):
 
             err = io.StringIO()
             with redirect_stderr(err):
-                rc = storms.main([str(p), "--lat", "99.0", "--lon", "-50.0"])
+                rc = cli.main(["storms", str(p), "--lat", "99.0", "--lon", "-50.0"])
             self.assertEqual(rc, 1)
             self.assertIn("error:", err.getvalue())
 
