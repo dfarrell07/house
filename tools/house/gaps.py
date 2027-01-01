@@ -14,8 +14,16 @@ SIZES = ("path", "heights", "width", "depth", "at", "top", "height", "ground")  
 
 def braced(elements, buildings):
     """One row for each gap that a brace of these buildings stands in, and one for each brace that stands in none or nobody knows where."""
-    there = {eid: item for eid, (kind, item, *_) in elements.items() if kind in ("posts", "beams", "braces", "slabs")
-             and elements[item["level"]][1]["building"] in buildings}
+    members = {bid: {} for bid in sorted(buildings)}
+    for eid, (kind, item, *_) in elements.items():
+        if kind in ("posts", "beams", "braces", "slabs"):
+            bid = elements[item["level"]][1]["building"]
+            if bid in members:
+                members[bid][eid] = item
+    return [row for there in members.values() for row in _braced(there, elements)]
+
+
+def _braced(there, elements):
     posts, between, out = [eid for eid in there if elements[eid][0] == "posts"], {}, []
     placed = [eid for eid in posts if "at" in there[eid]]
     for eid in there:

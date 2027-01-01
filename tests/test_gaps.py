@@ -52,6 +52,14 @@ class Gaps(HouseCase):
                 self.close((row["least_height_m"], row["walkable_width_m"]), (least, walk), 0.0011)
                 self.close((least, walk), self.sampled(names, 20.1, 23.1), 0.01)
 
+    def test_other_building_does_not_split_or_lower_a_gap(self):
+        self.more("buildings", "id: bld-other, name: Shed")
+        self.add("levels", "id: lv-other, building: bld-other, elevation: 0 m")
+        self.piles("id: post-z, level: lv-other, at: [21.6 m, 1 m], width: 0.2 m, depth: 0.2 m, ground: 0 m, top: 2.7 m")
+        self.more("beams", "id: beam-z, level: lv-other, path: [[20 m, 1 m], [24 m, 1 m]], width: 0.1 m, height: 0.3 m, top: 2 m")
+        self.found(self.brace("x", 20.1, 23.1, 2.3, 2.3))
+        self.assertEqual(gaps.braced(self.elements, {"bld-main", "bld-other"}), gaps.braced(self.elements, {"bld-main"}))
+
     def test_which_gaps_a_brace_stands_in(self):
         for brace, pairs in ((self.brace("x", 20.1, 26.3, 0.1, 2.6, "post-a, post-c"), ["ab", "bc"]),  # past the one in the middle
                              (self.brace("x", 23.3, 24, 1.9, 2.6, "post-b"), ["bc"]),
