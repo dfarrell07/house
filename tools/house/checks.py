@@ -228,7 +228,7 @@ def _wall(eid, item, f, elements, err):
 
 def _walls_twice(found, paths, elements, err):
     """Two walls of one level, thickness and height on the same line, whichever end each starts from, are one wall entered twice."""
-    alike = defaultdict(list)  # (level, thickness, height) -> [(id, the numbers of its path and bulges)]
+    alike = defaultdict(list)  # (level, thickness, height) -> [(id, original line, simplified line)]
     for wid, line in paths.items():
         item, f = found[wid]
         key = item.get("level"), units.size(item, "thickness"), units.size(item, "height")
@@ -241,16 +241,26 @@ def _walls_twice(found, paths, elements, err):
             a, b, c = path[i - 1:i + 2]
             if bows[i - 1] or bows[i] or geometry.cross(a, b, c) or not (a <= b <= c or c <= b <= a):
                 keep.append(i)
-        path, bows = [path[i] for i in keep] + [path[-1]], [bows[i] for i in keep]
-        ahead = [*map(float, chain(*path, bows))]
-        back = [*map(float, chain(*path[::-1], (-bow for bow in bows[::-1])))]
-        for other, numbers in alike[key]:
-            if len(numbers) == len(ahead) and any(all(abs(a - b) <= geometry.FIT_SLACK_M for a, b in zip(numbers, way, strict=True))
-                                                  for way in (ahead, back)):
+        # Compare the surveyed points too: a small discrepancy can leave a bend in only one path.
+        original = _wall_numbers(path, bows)
+        straight = original if len(keep) == len(bows) else _wall_numbers([path[i] for i in keep] + [path[-1]], [bows[i] for i in keep])
+        for other, surveyed, simplified in alike[key]:
+            if _same_line(surveyed, original) or _same_line(simplified, straight):
                 err(f, item, "path", f"{wid} is {other} again, so its materials would count twice: leave one out, or correct its `path`")
                 break
         else:
-            alike[key].append((wid, ahead))
+            alike[key].append((wid, original[0], straight[0]))
+
+
+def _wall_numbers(path, bows):
+    ahead = [*map(float, chain(*path, bows))]
+    back = [*map(float, chain(*path[::-1], (-bow for bow in bows[::-1])))]
+    return ahead, back
+
+
+def _same_line(numbers, directions):
+    return len(numbers) == len(directions[0]) and any(
+        all(abs(a - b) <= geometry.FIT_SLACK_M for a, b in zip(numbers, way, strict=True)) for way in directions)
 
 
 def _up_to(eid, item, f, elements, line, err):

@@ -215,6 +215,14 @@ class WallsTwice(HouseCase):
                 self.again(**given)
                 self.one("wall-x is wall-n-0", "again, so its materials would count twice", "leave one out")
 
+    def test_a_straight_wall_with_a_survey_point_off_by_one_mm(self):
+        wall = "level: lv-1, thickness: 140 mm, height: 2.4 m, path: "
+        for start, end in ((20, 24), (24, 20)):
+            with self.subTest(start=start):
+                self.more("walls", "id: wall-a, " + wall + "[[20 m, 0 m], [22 m, 0 m], [24 m, 0 m]]",
+                          "id: wall-b, " + wall + f"[[{start} m, 0 m], [22 m, 1 mm], [{end} m, 0 m]]")
+                self.one("wall-b is wall-a again", "count twice")
+
     def test_walls_that_only_share_some_place_are_fine(self):
         for given in ({"path": "[[4.0011 m, 0 m], [0 m, 0 m]]"}, {"path": "[[1 m, 0 m], [2 m, 0 m]]"}, {"path": "[[2 m, 0 m], [2 m, 1 m]]"},
                       {"path": "[[4 m, 1.3 m], [4 m, 1.8 m]]", "thickness": "100 mm", "height": "1 m"},  # a half wall in op-i-passage

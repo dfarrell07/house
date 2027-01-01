@@ -124,7 +124,7 @@ share a number.
 - A wall rises to no roof whose `outline`, `eaves` or slope is not known yet. `make check` refuses a roof more than 3 m away from
   the wall, and one whose underside is everywhere more than 1 m below its `height`.
 - Two walls of a level with the same `thickness`, `height` and line, from either end (1 mm slack), are refused as one wall
-  entered twice. Extra points along a straight stretch do not make it a different wall.
+  entered twice. The check compares the points as surveyed and again after removing extra points on straight stretches.
 - `bounds` lists the rooms it bounds, all on its own level. The wall passes within half its thickness and 75 cm of each, or runs
   inside it. A wall inside a hole must come within that distance of the hole’s edge.
 - `layers` (each a `material` and a `thickness`) may add up to less than the wall, never to more (5 mm slack). What shares a
