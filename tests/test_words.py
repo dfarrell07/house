@@ -1,5 +1,6 @@
 """Private-word screening (tools/house/words.py). Every word and name here is made up."""
 
+import os
 import tempfile
 import unicodedata
 import unittest
@@ -88,6 +89,15 @@ class Screening(Repo):
         text, pats = Text("at Zyxwood Lane\n\n" * 50), words.patterns([WORD])
         self.assertEqual(words.hits(text, pats), list(range(1, 100, 2)))
         self.assertIn(sum(counted), range(1, len(text) + 1))
+
+    def test_history_screens_a_deleted_non_utf8_filename_and_its_contents(self):
+        name = os.fsdecode(b"zyxwood-lane-\xff.md")
+        self.commit(name, WORD)
+        (self.root / name).unlink()
+        self.commit("later.md", WORD)
+        found = words.screen_history(self.root, [WORD])
+        self.assertEqual([p.split(": ", 1)[1] for p in found], [
+            "***-\ufffd.md: the file name holds a private word", "***-\ufffd.md: a private word", "later.md: a private word"])
 
     def test_history_finds_a_phrase_across_commits(self):
         for text in ("Zyxwood\n", "Zyxwood\nLane\n", "clean\n"):

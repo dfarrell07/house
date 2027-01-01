@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import unicodedata
+from itertools import batched
 from pathlib import Path
 
 from tools.foundation import scan
@@ -132,15 +133,16 @@ def screen_history(root, words):
         short = sha[:10]
         if hits(_git(root, "log", "-n1", "--format=%an%x00%ae%x00%cn%x00%ce%x00%B", sha), pats):
             out.append(f"{short}: the author or message holds a private word")
-        names = _git(root, "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames",
-                     "--diff-filter=d", "-m", "--first-parent", sha)
-        for path in sorted({p for p in names.split("\0") if p}):
+        changes = _git(root, "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--raw", "--no-abbrev", "--no-renames",
+                       "--diff-filter=d", "-m", "--first-parent", sha)
+        # A decoded name can lose bytes. Read the new blob by id, never by the displayed path.
+        for header, path in batched(changes.split("\0")[:-1], 2):
             shown = mask(path, pats)
             if hits(path, pats):
                 out.append(f"{short}: {shown}: the file name holds a private word")
             if path.lower().endswith(SKIP_SUFFIXES):
                 continue
-            text = _git(root, "cat-file", "blob", f"{sha}:{path}")
+            text = _git(root, "cat-file", "blob", header.split()[3])
             if hits(screened(path, text), pats):
                 out.append(f"{short}: {shown}: a private word")
     return out
