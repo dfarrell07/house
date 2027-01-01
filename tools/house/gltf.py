@@ -296,7 +296,10 @@ def render(house_dir, kinds, state=None):
                      for kind in supports.SIZES for eid, _ in query.of(elements, kind, level=level)]
         for eid, wall in query.of(elements, "walls", level=level):
             children.append(add(eid, *_wall_node(eid, wall, blocks.get(eid, []), among(eid)), WALL))
-            children += [add(oid, _opening_node(opening, among(oid)[eid][1])) for oid, opening in query.of(elements, "openings", wall=eid)]
+        for oid, opening in query.of(elements, "openings"):
+            wall = among(oid)[opening["wall"]][1]
+            if wall["level"] == level:
+                children.append(add(oid, _opening_node(opening, wall)))
         children += [add(eid, *_stair_node(eid, item, among(eid), here), FLOOR) for eid, item in query.of(elements, "stairs", level=level)]
         children += [add(eid, *_roof_node(eid, item, among(eid)), ROOF) for eid, item in query.of(elements, "roofs", level=level)]
         hung = _ceiling_blocks(query.of(stays, "rooms", level=level), stays)

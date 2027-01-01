@@ -517,7 +517,7 @@ def render(house_dir, kinds, state=None):
     elements, out = shown.elements, _File(house["uuid"], shown.status)
 
     def fits(oid, wid):
-        return all(shown.among(oid)[wid][1].get(key) == elements[wid][1].get(key) for key in ("path", "bulges", "thickness"))
+        return all(shown.among(oid)[wid][1].get(key) == elements[wid][1].get(key) for key in ("level", "path", "bulges", "thickness"))
 
     project, ground = _project(out, house, state), out.placement(None)
     site = out.root("site", "IfcSite", "Site", None, None, ground, None, None, _Raw(".ELEMENT."), *[None] * 5)
