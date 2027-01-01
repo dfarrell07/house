@@ -112,6 +112,7 @@ class Gaps(HouseCase):
             (0, 21, 0.1, 0.3, 0.3, "form: ground", 20.1, 0, 0, 2.05),
             (0, 21, 0.1, 0.2, 0.2, "form: floor, on: [beam-t]", 20.1, 0.3, 1.86, 0),
             (0, 21, 0.1, 2.2, 0.3, "form: floor", 20.9, 2.3, 1.9, 2.05),
+            (0, 21, 0.1, 2.6, 0.3, "form: floor", 20.9, 2.3, 0, 0),
             (0, 21, 0.1, 2.2, 0.3, "on: [beam-t]", 20.9, 2.3, 1.9, 2.05),
             (0.1, 20.15, 0.1, 0.45, 0.3, "form: floor", 20.2, 0.25, 0, 0),
             (0.1, 21, 0.2, 2.5, 0.3, "form: ground", 20.1, 0.25, 1.91, 0),
@@ -126,6 +127,25 @@ class Gaps(HouseCase):
                           f"outline: [[{left} m, 0 m], [24 m, 0 m], [24 m, 2 m], [{left} m, 2 m]]")
                 row, = self.found(self.brace("x", 20.1, 23.1, 2.23, 2.23))
                 self.assertEqual((row["width_m"], row["least_height_m"], row["walkable_width_m"]), (3, least, walk))
+
+    def test_clearance_under_an_upper_slab(self):
+        self.add("levels", "id: lv-t, building: bld-main, elevation: 2.5 m")
+        self.piles("id: post-z, level: lv-1, at: [23.8 m, 1 m], width: 0.2 m, depth: 0.2 m, form: pile, ground: 0 m, top: 2.4 m")
+        # Beam top, slab fields, left edge, least height and walkable width.
+        cases = (
+            (2.4, "", 20.9, 2.01, 3),
+            (2.4, ", on: [post-z]", 20.9, 2.01, 3),
+            (2.4, ", form: floor, on: [beam-t]", 21.05, 2.01, 3),
+            (2.4, ", on: [beam-t]", 21.05, 2.01, 3),
+        )
+        for top, fields, left, least, walk in cases:
+            with self.subTest(top=top, fields=fields, left=left):
+                self.more("beams", "id: beam-t, level: lv-1, path: [[21 m, 0 m], [21 m, 2 m]], width: 0.1 m, "
+                          f"height: 0.3 m, top: {top} m")
+                self.more("slabs", f"id: slab-t, level: lv-t, thickness: 0.1 m{fields}, "
+                          f"outline: [[{left} m, 0 m], [24 m, 0 m], [24 m, 2 m], [{left} m, 2 m]]")
+                row, = self.found(self.brace("x", 20.1, 23.1, 2.08, 2.08))
+                self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (least, walk))
 
     def test_what_is_over_and_under_the_way(self):
         knee, slab = self.brace("k", 20.1, 20.8, 1.9, 2.6, "post-a"), "id: slab-t, level: lv-1, form: {}, top: {} m{}"
