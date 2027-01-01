@@ -215,6 +215,14 @@ class Gaps(HouseCase):
                     self.assertNotIn("no_figures_because", row)
                     self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (least, walk))
 
+    def test_square_end_above_a_step(self):
+        for start, end, post, left, right in ((20.1, 20.8, "post-a", 20.8, 24), (23.1, 22.4, "post-b", 19, 22.4)):
+            with self.subTest(post=post):
+                self.more("slabs", "id: slab-t, level: lv-1, form: ground, top: 0.15 m, thickness: 0.15 m, "
+                          f"outline: [[{left} m, 0 m], [{right} m, 0 m], [{right} m, 2 m], [{left} m, 2 m]]")
+                row, = self.found(self.brace("k", start, end, 2.6, 2.17, post))
+                self.assertEqual((row["least_height_m"], row["walkable_width_m"]), (2.02, 3))
+
     def test_what_is_over_and_under_the_way(self):
         knee, slab = self.brace("k", 20.1, 20.8, 1.9, 2.6, "post-a"), "id: slab-t, level: lv-1, form: {}, top: {} m{}"
         here = ", outline: [[19 m, 0 m], [24 m, 0 m], [24 m, 2 m], [19 m, 2 m]]"

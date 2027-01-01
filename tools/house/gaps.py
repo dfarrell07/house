@@ -109,7 +109,8 @@ def _room(pair, braces, there, elements):
                 return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
             unplaced.append(eid)
     slopes = {eid: _under(eid, a, b, elements) for eid in braces}
-    spans.extend((max(start, lo), min(end, hi), eid) for eid, (lo, hi, _) in slopes.items() if lo < end and hi > start)
+    for eid, (corners, _) in slopes.items():
+        spans.extend((max(start, lo), min(end, hi), eid) for lo, hi in pairwise(corners) if lo < end and hi > start)
     least, free = _clearance(start, end, ground, spans, heights, surfaces, slopes)
     # Full coverage gives the worst possible effect of any missing overhead outlines.
     if unplaced:
@@ -133,7 +134,7 @@ def _clearance(start, end, ground, spans, heights, surfaces, slopes):
         head = surface + WALK_M - geometry.NOISE_M
         for eid in here - surfaces:
             if eid in slopes:
-                low, one, two = slopes[eid][2](left, right, head)
+                low, one, two = slopes[eid][1](left, right, head)
             else:
                 low, high = heights[eid]
                 if high is None or high <= surface + geometry.NOISE_M or low is None:
@@ -149,20 +150,24 @@ def _clearance(start, end, ground, spans, heights, surfaces, slopes):
 
 
 def _under(eid, a, b, elements):
-    """The span of a brace and its lowest corner and blocked width on any part of that span."""
-    ends = supports.axes(eid, elements)[0]
-    (s, z), (t, up) = sorted((_along(a, b, [p[:2]])[0][0], p[2]) for p in ends)
-    long, half = math.dist(*ends), float(units.size(elements[eid][1], "depth")) / 2
-    flat = math.sqrt(long**2 - (up - z) ** 2)
-    slope, thick, corner = (up - z) / (t - s), half * long / flat, min(z, up) - half * flat / long
-    # its ends are cut square, so that it reaches past them, and its lowest point is a corner
-    past = half * abs(up - z) / long
+    """Project the square-cut brace onto the passage. Between corners its lower face is linear."""
+    level = elements[eid][1]["level"]
+    floor = units.metres(elements[level][1], "elevation")
+    edges = set()
+    for face in supports.faces(eid, elements):
+        points = [(_along(a, b, [(x, y)])[0][0], floor + z) for x, y, z in face]
+        for p, q in geometry.sides(points):
+            if p[0] != q[0]:
+                edges.add((min(p, q), max(p, q)))
+
+    def height(at):
+        return min(z + (up - z) * (at - x) / (y - x) for (x, z), (y, up) in edges if x <= at <= y)
 
     def under(one, two, head):
-        low, high = (max(z + slope * (at - s) - thick, corner) for at in (one, two))
+        low, high = height(one), height(two)
         if low < head <= high or high < head <= low:
-            cut = s + (head + thick - z) / slope
+            cut = one + (two - one) * (head - low) / (high - low)
             return min(low, high), *((one, cut) if low < head else (cut, two))
         return min(low, high), one, two
 
-    return s - past, t + past, under
+    return sorted({x for edge in edges for x, _ in edge}), under
