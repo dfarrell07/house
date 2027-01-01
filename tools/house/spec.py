@@ -158,15 +158,22 @@ def load_kinds(path):
     if raw.pop("kinds_version", None) != 1:
         raise ValueError(f"{path}: kinds_version must be 1")
     common_table = raw.pop("common", {})
+    if not isinstance(common_table, dict):
+        raise ValueError(f"{path}: common must be a table")
     if stray := _stray(common_table, {"fields"}):
         raise ValueError(f"{path}: [common] takes only `fields`, not {stray}")
     common = common_table.get("fields", {})
+    if not isinstance(common, dict):
+        raise ValueError(f"{path}: common fields must be a table")
     for name, kind in raw.items():
         if isinstance(kind, dict):
-            clash = sorted(set(common) & set(kind.get("fields", {})))
+            fields = kind.get("fields", {})
+            if not isinstance(fields, dict):
+                raise ValueError(f"{path}: kind {name}: fields must be a table")
+            clash = sorted(common.keys() & fields.keys())
             if clash:
                 raise ValueError(f"{path}: kind {name!r} redefines common field(s) {', '.join(clash)}")
-            kind["fields"] = {**common, **kind.get("fields", {})}
+            kind["fields"] = {**common, **fields}
     return raw
 
 
@@ -201,9 +208,9 @@ def _field_problem(fs, prefixes):
         return "many must be true or false"
     if len(SHAPES & set(fs)) != 1:
         return f"needs exactly one of {', '.join(sorted(SHAPES))}"
-    if "type" in fs and fs["type"] not in TYPES:
+    if "type" in fs and (not isinstance(fs["type"], str) or fs["type"] not in TYPES):
         return f"type must be one of {', '.join(sorted(TYPES))}"
-    if "dim" in fs and fs["dim"] not in units.DIMENSIONS:
+    if "dim" in fs and (not isinstance(fs["dim"], str) or fs["dim"] not in units.DIMENSIONS):
         return f"unknown dimension {fs['dim']!r}"
     if "ref" in fs and (not (wanted := _wanted(fs["ref"])) or fs["ref"] != ANY and not {*map(str, wanted)} <= {*prefixes}):
         return f"ref {fs['ref']!r} is not a kind prefix, nor a list of them"
@@ -265,7 +272,10 @@ def sealed_word_fields(kinds, sealed):
     found = []
 
     def walk(schema, where):
-        for name, fs in schema.get("fields", {}).items():
+        fields = schema.get("fields", {})
+        if not isinstance(fields, dict):
+            return  # reported by validate_kinds
+        for name, fs in fields.items():
             if is_sealed_key(name, sealed):
                 found.append(f"{where}.{name}")
             if isinstance(fs, dict) and isinstance(fs.get("items"), dict):

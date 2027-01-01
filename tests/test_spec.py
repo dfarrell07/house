@@ -277,6 +277,17 @@ class WholeCheck(HouseCase):
         (fixture / "house.yml").unlink()
         self.assertIn("fixtures/example: needs a house.yml (exact name)", self.checked())
 
+    def test_malformed_schema_tables_are_reported(self):
+        kind = '[a]\nprefix = "a"\n'
+        for body, why in (("common = []", "common must be a table"), ("[common]\nfields = []", "fields must be a table"),
+                          (kind + "fields = []", "fields must be a table"),
+                          (kind + '[a.fields]\nr = {type = ["text"]}', "a.r: type must be"),
+                          (kind + '[a.fields]\nr = {dim = ["length"]}', "a.r: unknown dimension"),
+                          (kind + '[a.fields]\nr = {items = {fields = []}}', "a.r: fields must be a table")):
+            with self.subTest(body):
+                (self.root / "schemas/kinds.toml").write_text("kinds_version = 1\n" + body)
+                self.assertTrue(any("schemas/kinds.toml:" in p and why in p for p in self.checked()))
+
     def test_every_part_of_it_has_its_say(self):
         structure = (self.root / "fixtures/example/spec/structure.yml").read_text()
         for name, text, why in (
