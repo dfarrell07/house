@@ -180,24 +180,26 @@ def _check(check, key, sides):
     return None if COMPARE[how](have, want) else f"check failed: {label} is not {how} the value"
 
 
-def _as_written(elements, eid, field, how, want):
+def _as_written(elements, kinds, eid, field, how, want):
     """The sides of a check after a change set: in SI, exact. What is no quantity is only the same as written, or not."""
     if not isinstance(eid, str) or eid not in elements:
         raise ValueError("no element of this id after this change set")
     if not isinstance(field, str) or field == "id":
         raise ValueError("`field` must name a field other than `id`")
-    have = elements[eid][1].get(field)
+    kind, item = elements[eid]
+    have = item.get(field)
     if have is None:
         raise ValueError("the element has no field of this name")
-    try:
-        dim, other = units.parse(have)[2], units.parse(want)[2]
-    except units.UnitError:
+    schema = kinds[kind]["fields"].get(field, {})
+    if "dim" not in schema or schema.get("many"):
         if how != "eq":
-            raise ValueError(f"`{how}` compares quantities, and the field or the value is not one") from None
+            raise ValueError(f"`{how}` compares quantities only")
         return _same(have, want), True
-    if dim != other:
-        raise ValueError(f"the field is a {dim}, the value is a {other}")
-    return units.to_si(have), units.to_si(want)
+    dim = schema["dim"]
+    try:
+        return units.to_si(have, dim), units.to_si(want, dim)
+    except units.UnitError:
+        raise ValueError(f"the field is a {dim}, both sides must have that dimension") from None
 
 
 def _worked_out(derived, eid, name, _, want):
@@ -237,7 +239,7 @@ def apply(house_dir, kinds, sid, before=None):
             if why := _operate(op, elements, gone, kinds):
                 raise StateError(f"{spec.at(path, op if isinstance(op, dict) else doc, 'operations')}: operation {number}: {why}")
         for number, check in enumerate(doc.get("checks", []), 1):
-            if why := _check(check, "field", partial(_as_written, elements)):
+            if why := _check(check, "field", partial(_as_written, elements, kinds)):
                 raise StateError(f"{spec.at(path, check if isinstance(check, dict) else doc, 'checks')}: check {number}: {why}")
     return elements, gone
 

@@ -192,6 +192,15 @@ class States(StateCase):
         p = self.house / "states" / sid / "changes" / f"cs-{sid}.yml"
         p.write_text(p.read_text() + "checks:\n" + checks)
 
+    def test_text_that_looks_like_a_size_stays_text(self):
+        self.edit("structure.yml", "name: Kitchen\n", "name: 1 m\n")
+        for how, value, why in (("eq", "100 cm", "check failed"), ("gt", "2 cm", "compares quantities")):
+            with self.subTest(how):
+                self.check(f"  - {{id: rm-kitchen, field: name, is: {how}, value: {value}}}\n")
+                problems = self.found()
+                shutil.rmtree(self.house / "states" / "chk")
+                self.assertIn(why, str(problems))
+
     def test_checks_hold_in_si_across_written_units(self):
         self.check("  - {id: cir-08, field: breaker, is: lt, value: 20 A}\n  - {id: cir-08, field: breaker, is: eq, value: 15 A}\n"
                    "  - {id: op-i-passage, field: width, is: ge, value: 1800 mm}\n")
@@ -205,7 +214,7 @@ class States(StateCase):
     def test_each_comparison_above_at_and_below_the_value(self):
         elements, derived = {"cir-1": ("circuits", {"breaker": "15 A"})}, {"cir-1": {"load": {"si": 15.0, "unit": "W"}}}
         for how, holds in (("lt", [0, 0, 1]), ("le", [0, 1, 1]), ("eq", [0, 1, 0]), ("ge", [1, 1, 0]), ("gt", [1, 0, 0])):
-            for key, name, sides, unit in (("field", "breaker", partial(states._as_written, elements), "A"),
+            for key, name, sides, unit in (("field", "breaker", partial(states._as_written, elements, KINDS), "A"),
                                            ("derived", "load", partial(states._worked_out, derived), "W")):
                 found = [states._check({"id": "cir-1", key: name, "is": how, "value": f"{n} {unit}"}, key, sides) for n in (14, 15, 16)]
                 self.assertEqual([why is None for why in found], [bool(h) for h in holds], (how, key, found))
