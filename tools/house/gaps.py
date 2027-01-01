@@ -83,14 +83,12 @@ def _room(pair, braces, there, elements):
     feet = [*(foot for _, foot, _ in known), *(supports.ground_of(there[post], elements) for post in pair)]
     ground = max(z for z in feet if z is not None)
     top = min((z for *_, z in known if z > ground), default=ground)
-    slab_limit, obstacles = top, []
+    slab_limit, crossings = top, []
     for eid, cuts in beams.items():
-        low = supports.covers(eid, elements)[1]
+        _, low, high = supports.covers(eid, elements)
         if low > ground:
             slab_limit = min(slab_limit, low)
-            for cut in cuts:
-                along = [x for x, _ in cut]
-                obstacles.append((low, min(along), max(along)))
+        crossings.append((low, high, cuts))
     for eid, item in there.items():
         if elements[eid][0] == "slabs" and item.get("form") != "footing" and ground < (z := supports.top_of(eid, elements)) < slab_limit:
             if "outline" not in item:
@@ -98,7 +96,12 @@ def _room(pair, braces, there, elements):
             ground = z if over(eid) else ground
     head = ground + WALK_M - geometry.NOISE_M
     lowest, free = top, [(start, end)] if top >= head else []
-    obstacles += [_under(eid, a, b, (start, end), head, elements) for eid in braces]
+    obstacles = [_under(eid, a, b, (start, end), head, elements) for eid in braces]
+    for low, high, cuts in crossings:
+        if high > ground:
+            for cut in cuts:
+                along = [x for x, _ in cut]
+                obstacles.append((low, min(along), max(along)))
     for low, one, two in obstacles:
         lowest = min(lowest, low)
         if low >= head:
