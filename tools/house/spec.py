@@ -228,7 +228,7 @@ def _schema_problems(schema, where, prefixes):
     fields, required, problems = schema.get("fields", {}), schema.get("required", []), []
     if not isinstance(fields, dict):
         return [f"{where}: fields must be a table"]
-    if not isinstance(required, list) or any(r not in fields for r in required):
+    if not isinstance(required, list) or any(not isinstance(r, str) or r not in fields for r in required):
         problems.append(f"{where}: required must list declared fields")
     for name, fs in fields.items():
         if not FIELD_NAME.fullmatch(name) or name == "id":

@@ -290,6 +290,8 @@ class WholeCheck(HouseCase):
         kind = '[a]\nprefix = "a"\n'
         for body, why in (("common = []", "common must be a table"), ("[common]\nfields = []", "fields must be a table"),
                           (kind + "fields = []", "fields must be a table"),
+                          (kind + 'required = [["name"]]', "required must list declared fields"),
+                          (kind + 'required = [{name = "text"}]', "required must list declared fields"),
                           (kind + '[a.fields]\nr = {type = ["text"]}', "a.r: type must be"),
                           (kind + '[a.fields]\nr = {dim = ["length"]}', "a.r: unknown dimension"),
                           (kind + '[a.fields]\nr = {items = {fields = []}}', "a.r: fields must be a table")):
