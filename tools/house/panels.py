@@ -189,7 +189,9 @@ def _one_leg(eid, items, neutrals):
             unless = ", unless the panel is numbered down each side" * (e == odd)
             out.append(f"{_where(here[e])} of {e} are likely {where}{unless}: check the numbers")
     if odd:
-        return out
+        # Two slots share a leg under both conventions exactly when they agree modulo four.
+        both = {e: {n % 4 for n, _ in _halves(*item["slots"])} for e, item in here.items()}
+        leg = {e: min(on) for e, on in both.items() if len(on) == 1}
     why = "are likely on one leg, so that wire carries the current of both, and no breaker guards it: ask an electrician"
     for e in mine:
         if volts[e] == 120 and e in leg:

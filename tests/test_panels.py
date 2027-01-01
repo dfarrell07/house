@@ -293,6 +293,15 @@ class Legs(PanelCase):
                 for eid, wanted in (("pnl-main", [named]), ("cir-office", [named]), ("cir-21", [])):
                     self.assertEqual([line for line in self.shown(eid) if "likely" in line], wanted)
 
+    def test_ambiguous_numbering_keeps_agreed_neutral_warnings(self):
+        self.office("slots: [2, 4]", "slots: [2, 3]")
+        for slots in (("7a", "7b"), (7, 11), (7, 8)):
+            self.pair(*slots)
+            self.fine()
+            for eid in ("cir-20", "cir-21", "pnl-main"):
+                with self.subTest(slots=slots, eid=eid):
+                    self.assertEqual(any("share a neutral and" in line for line in self.likely(eid)), slots != (7, 8))
+
     def test_a_european_panel_has_no_two_legs(self):
         self.edit("systems.yml", "    voltage: 120 V\n    panel: pnl-main", "    voltage: 240 V\n    panel: pnl-main")
         self.more("circuits", "id: cir-20, panel: pnl-main, breaker: 30 A, voltage: 240 V, poles: 2, slots: [7, 11]")
