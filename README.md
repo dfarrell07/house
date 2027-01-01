@@ -11,7 +11,7 @@ tools/house/        checks, commands and exports; tools/foundation/ is code shar
 policy.toml         what may be tracked and what must be sealed
 ```
 
-You need Python 3.12 or newer and git; the sealed part also needs `brew install age age-plugin-yubikey`.
+Python 3.12+, git and age are required for `make gate`. Owners using YubiKeys also need age-plugin-yubikey.
 
 ```sh
 make install                               # the environment and the git hooks
