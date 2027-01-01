@@ -371,3 +371,19 @@ class Gaps(HouseCase):
                           f"outline: [[{left} m, 0 m], [{right} m, 0 m], [{right} m, 2 m], [{left} m, 2 m]]")
                 row, = self.found(self.brace("k", start, end, 1.85, 1.95, post))
                 self.assertEqual(row["walkable_width_m"], 0.29)
+
+    def test_adjoining_slabs_make_one_deck(self):
+        def slab(name, left, right, bottom=0, top=2):
+            return (f"id: slab-{name}, level: lv-1, form: floor, top: 0.3 m, thickness: 0.1 m, "
+                    f"outline: [[{left} m, {bottom} m], [{right} m, {bottom} m], [{right} m, {top} m], [{left} m, {top} m]]")
+
+        brace = self.brace("x", 20.1, 23.1, 2.5, 2.5)
+        self.more("slabs", slab("whole", 20, 24))
+        joined, = self.found(brace)
+        self.assertEqual((joined["least_height_m"], joined["walkable_width_m"]), (2.13, 3))
+        self.more("slabs", slab("one", 20, 21.6), slab("two", 21.6, 24))
+        self.assertEqual(self.found(brace), [joined])
+        # Their projections meet, but these slabs do not.
+        self.more("slabs", slab("one", 20, 21.6, top=0.95), slab("two", 21.6, 24, bottom=1.05))
+        row, = self.found(brace)
+        self.assertIn("no_figures_because", row)

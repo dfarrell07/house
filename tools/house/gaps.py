@@ -74,7 +74,7 @@ def _room(pair, braces, there, elements):
     half = max(abs(beside) for _, beside in (*own, *other)) + supports.NEAR_M
     way = geometry.positive([(start, -half), (end, -half), (end, half), (start, half)])
 
-    spans, heights = [], {}
+    spans, heights, decks = [], {}, {}
     for eid, item in there.items():
         kind = elements[eid][0]
         if eid in pair or kind == "braces" or item.get("form") == "footing":
@@ -85,6 +85,8 @@ def _room(pair, braces, there, elements):
         heights[eid] = low, high
         for ring in pieces:
             if cut := geometry.common(way, geometry.positive(_along(a, b, ring))):
+                if kind == "slabs" and low is not None:
+                    decks.setdefault(eid, []).append(cut)
                 xs = [x for x, _ in cut]
                 spans.append((min(xs), max(xs), eid))
     beams = dict.fromkeys(eid for _, _, eid in spans if elements[eid][0] == "beams")
@@ -92,14 +94,16 @@ def _room(pair, braces, there, elements):
         return {"no_figures_because": lost}
     feet = [*(foot for _, foot, _ in known), *(supports.ground_of(there[post], elements) for post in pair)]
     ground = max(z for z in feet if z is not None)
+    joined = _joined(decks, heights, there)
     floors, unplaced, unfinished = {}, [], []
     for eid, (low, z) in heights.items():
         if elements[eid][0] != "slabs" or z <= ground:
             continue
         item = there[eid]
-        # Join the projected pieces of one slab before looking for an edge inside the gap.
+        # Look for an edge only after joining the projected pieces of the deck.
+        deck = joined.get(eid, {eid})
         reach = start
-        for left, right in sorted((lo, hi) for lo, hi, slab in spans if slab == eid):
+        for left, right in sorted((lo, hi) for lo, hi, slab in spans if slab in deck):
             if left <= reach + geometry.NOISE_M:
                 reach = max(reach, right)
         floors[eid] = reach >= end - geometry.NOISE_M, item.get("form") == "ground"
@@ -134,6 +138,23 @@ def _room(pair, braces, there, elements):
         return {"no_figures_because": ["nothing above the walking surface limits the height"]}
     found = end - start, max(least, 0.0), free
     return {key: round(v, 3) + 0.0 for key, v in zip(("width_m", "least_height_m", "walkable_width_m"), found, strict=True)}
+
+
+def _joined(decks, heights, there):
+    """Group matching slabs that touch inside the passage, even across several seams."""
+    joined = {}
+    for eid, cuts in decks.items():
+        group = {eid}
+        for other in joined:
+            if other in group or there[eid].get("form") != there[other].get("form"):
+                continue
+            if any(abs(a - b) > geometry.NOISE_M for a, b in zip(heights[eid], heights[other], strict=True)):
+                continue
+            if any(geometry.near([*one, one[0]], two, geometry.NOISE_M) for one in cuts for two in decks[other]):
+                group.update(joined[other])
+        for slab in group:
+            joined[slab] = group
+    return joined
 
 
 def _clearance(start, end, ground, spans, heights, floors, slopes, unplaced=()):

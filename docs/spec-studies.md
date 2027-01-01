@@ -185,11 +185,12 @@ that of a part when it repeats that of its kind. In this order:
 - In a study with water, the lowest beam or floor (`above_the_water`).
 - The room under the braces (`gaps_with_braces`): every gap between two neighbouring posts with a brace in it, how wide it is, the
   `least_height_m` anywhere on the way (near 0 where a brace starts at the ground), and the `walkable_width_m`, the widest stretch with
-  2 m to walk upright under braces and beams. Where there is less than 2 m beneath a continuous deck, measure from its top,
-  keeping a floor overhead if a local step reduces the clearance beneath it. If a suspended slab starts or ends in the gap and could be
-  either a step or an overhead floor, `no_figures_because` names
-  the slab and says the way onto it is not known. Walls, stairs and what is stored there are not looked at. A brace up to 0.3 m beside the
-  posts is in their gap. The text gives the worst measured gap in each state and names each gap or brace without figures and why.
+  2 m to walk upright under braces and beams. Adjoining slabs of the same form, top elevation and thickness count as one deck.
+  Measure from the top of a continuous deck when there is less than 2 m beneath it. A floor that clears the walker’s head stays
+  overhead where a local step reduces the clearance. If a suspended slab starts or ends in the gap and could be either a step or an
+  overhead floor, `no_figures_because` names the slab and says the way onto it is not known. Walls, stairs and what is stored there
+  are not looked at. A brace up to 0.3 m beside the posts is in their gap. The text gives the worst measured gap in each state and
+  names each gap or brace without figures and why.
 - What to measure first (`measure_first`): how much each assumption alone changes the sway, the bending of the piles and posts and the pull
   where a part only rests, in the state where that is most. 0.7 means 70% of what the figure is at `best`. One that brings up a figure
   that is 0 at `best` comes first (`appears`). The loads are not in it, nor any size: how thick the piles are and where the braces go count
