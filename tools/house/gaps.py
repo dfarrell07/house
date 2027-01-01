@@ -83,31 +83,42 @@ def _room(pair, braces, there, elements):
     feet = [*(foot for _, foot, _ in known), *(supports.ground_of(there[post], elements) for post in pair)]
     ground = max(z for z in feet if z is not None)
     top = min((z for *_, z in known if z > ground), default=ground)
-    slab_limit, crossings = top, []
+    crossings = []
     for eid, cuts in beams.items():
         _, low, high = supports.covers(eid, elements)
-        if low > ground + geometry.NOISE_M:
-            slab_limit = min(slab_limit, low)
-        crossings.append((low, high, cuts))
+        if high > ground + geometry.NOISE_M:
+            crossings.extend((low, high, cut) for cut in cuts)
+
+    # Walk on the highest surface below the post tops. A suspended floor over a beam belongs
+    # upstairs, but a ground slab raises the surface. Beams and braces obstruct only their own spans.
+    surface = ground
     for eid, item in there.items():
-        if elements[eid][0] == "slabs" and item.get("form") != "footing" and ground < (z := supports.top_of(eid, elements)) < slab_limit:
-            if "outline" not in item:
-                return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
-            ground = z if over(eid) else ground
-    head = ground + WALK_M - geometry.NOISE_M
+        if elements[eid][0] != "slabs" or item.get("form") == "footing":
+            continue
+        z = supports.top_of(eid, elements)
+        if not surface < z < top:
+            continue
+        if "outline" not in item:
+            return {"no_figures_because": [f"{eid}: where it is is not known, and one may stand on it there"]}
+        cuts = over(eid)
+        if item.get("form") == "floor" and any(low <= z + geometry.NOISE_M and geometry.common(beam, slab)
+                                               for low, _, beam in crossings for slab in cuts):
+            continue
+        if cuts:
+            surface = z
+    head = surface + WALK_M - geometry.NOISE_M
     lowest, free = top, [(start, end)] if top >= head else []
     obstacles = [_under(eid, a, b, (start, end), head, elements) for eid in braces]
-    for low, high, cuts in crossings:
-        if high > ground + geometry.NOISE_M:
-            for cut in cuts:
-                along = [x for x, _ in cut]
-                obstacles.append((low, min(along), max(along)))
+    for low, high, cut in crossings:
+        if high > surface + geometry.NOISE_M:
+            along = [x for x, _ in cut]
+            obstacles.append((low, min(along), max(along)))
     for low, one, two in obstacles:
         lowest = min(lowest, low)
         if low >= head:
             continue
         free = [cut for left, right in free for cut in ((left, min(right, one)), (max(left, two), right)) if cut[0] < cut[1]]
-    found = end - start, max(lowest - ground, 0.0), max((right - left for left, right in free), default=0.0)
+    found = end - start, max(lowest - surface, 0.0), max((right - left for left, right in free), default=0.0)
     return {key: round(v, 3) + 0.0 for key, v in zip(("width_m", "least_height_m", "walkable_width_m"), found, strict=True)}
 
 
