@@ -118,10 +118,13 @@ def _problems(root, only, git_root, listed):
     chosen = [h for h in houses(base) + houses(root / "fixtures") if h.name == (only or h.name)]
     if only and not chosen:
         problems.append("check --house: no such house")
+    chosen_policy, _ = decisions.load(pol)
     for h in chosen:
+        choice = decisions.RECOMMENDED if h.parent.name == "fixtures" and h.name in decisions.FICTIONAL else chosen_policy
         found = spec.validate_house(h, kinds, sealed)
         # states apply to a valid as-built spec only, and studies to valid states
-        problems += found or states.validate_states(h, kinds, sealed) or study_file.validate_studies(h, kinds, sealed)
+        problems += (found or states.validate_states(h, kinds, sealed, choice["media_hashes"])
+                     or study_file.validate_studies(h, kinds, sealed))
         if h.parent.name == "fixtures" and (h / "inventory").is_dir() and not found:  # the one plain inventory there may be
             try:
                 problems += inventory.problems(h, kinds, inventory.load(h))

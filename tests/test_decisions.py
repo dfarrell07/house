@@ -5,9 +5,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from support import KINDS, ROOT, git
+from support import KINDS, ROOT, HouseCase, git
 
 from tools.foundation import policy
+from tools.house import __main__ as cli
 from tools.house import decisions
 
 UNIT = "houses/h"
@@ -112,6 +113,24 @@ class Layout(Tree):
 
     def test_malformed_input_is_a_problem_not_a_crash(self):
         self.assertIn("must be a table", decisions.problems(self.root, self.root, {"decisions": "x"}, set())[0])
+
+
+class StateMedia(HouseCase):
+    def test_state_form_change_checks_inherited_fingerprint(self):
+        root = self.checkout()
+        git(root, "init", "-q")
+        path = root / "fixtures/example/states/deck-post/changes/cs-deck-post.yml"
+        original = path.read_text()
+        for form in ("manual", "photo"):
+            with self.subTest(form):
+                path.write_text(original + "  - op: set\n    id: med-kitchen-wall\n    expect: {form: invoice}\n"
+                                f"    to: {{form: {form}}}\n")
+                git(root, "add", "fixtures")
+                problems = cli.check(root)
+                if form == "manual":
+                    self.assertEqual(problems, [])
+                else:
+                    self.assertIn("fingerprint belongs in sealed data", str(problems))
 
 
 class Media(Tree):

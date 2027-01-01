@@ -13,7 +13,7 @@ import re
 from functools import partial
 from pathlib import Path
 
-from . import export, figures, query, spec, supports, units
+from . import decisions, export, figures, query, spec, supports, units
 from .redact import known_prefixes, shown_id, shown_name, shown_value
 
 AS_BUILT = "as-built"
@@ -260,7 +260,7 @@ def derived_house(house_dir, kinds, sealed, sid):
     return view
 
 
-def validate_states(house_dir, kinds, sealed):
+def validate_states(house_dir, kinds, sealed, media_hashes=None):
     """Problems of every state of a house (whose as-built spec is valid)."""
     base = Path(house_dir) / "states"
     if base.is_symlink():
@@ -278,7 +278,10 @@ def validate_states(house_dir, kinds, sealed):
             problems.add(f"{entry}: needs a state.yml")
             continue
         try:
-            derived_house(house_dir, kinds, sealed, entry.name)
+            view = derived_house(house_dir, kinds, sealed, entry.name)
+            if media_hashes is not None:
+                media = ((f"{entry}: {eid}", item) for eid, (kind, item, _) in view.elements.items() if kind == "media")
+                problems.update(decisions.media_problems(media, media_hashes))
         except StateError as e:
             problems.update(e.problems)
     return sorted(problems)

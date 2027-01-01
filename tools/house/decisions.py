@@ -138,13 +138,13 @@ def _plain_mappings(root, unit, paths):
     return [(p, node) for p in plain if spec.is_yaml(p) for node in mappings(spec.read(Path(root) / p, []))]
 
 
-def media_problems(root, unit, paths, choice):
+def media_problems(nodes, choice):
     if choice == "c":
         return []
     allowed = PLAIN_UNDER_A if choice == "a" else ()  # open counts as b
     return [f"{spec.at(path, node)}: this file fingerprint belongs in sealed data "
             f"(policy.toml [decisions] media_hashes = {choice}; docs/owner-decisions.md 1b)"
-            for path, node in _plain_mappings(root, unit, paths) if "sha256" in node and node.get("form") not in allowed]
+            for path, node in nodes if "sha256" in node and node.get("form") not in allowed]
 
 
 def _says_more(keys):
@@ -272,6 +272,6 @@ def problems(root, git_root, pol, paths):
             if base == "fixtures" and not fiction:
                 out.append(f"fixtures/{house.name}: only the fictional {', '.join(FICTIONAL)} belongs under fixtures/")
             choice = RECOMMENDED if fiction else chosen
-            out += media_problems(root, f"{base}/{house.name}", paths, choice["media_hashes"])
+            out += media_problems(_plain_mappings(root, f"{base}/{house.name}", paths), choice["media_hashes"])
             out += detail_problems(root, f"{base}/{house.name}", paths, choice["furnishing_detail"])
     return out + codeowners_problems(root, chosen) + email_problems(git_root, chosen["email"])
