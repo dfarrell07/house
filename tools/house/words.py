@@ -119,7 +119,7 @@ def _git(root, *args):
 
 def screen_history(root, words):
     """Problems for every ref (names, tag messages) and every commit reachable from one: author and committer names, message,
-    paths and added lines. Notes are commits, so they are covered too."""
+    paths and changed files. Notes are commits, so they are covered too."""
     pats = patterns(words)
     if not pats:
         return []
@@ -132,32 +132,17 @@ def screen_history(root, words):
         short = sha[:10]
         if hits(_git(root, "log", "-n1", "--format=%an%x00%ae%x00%cn%x00%ce%x00%B", sha), pats):
             out.append(f"{short}: the author or message holds a private word")
-        names = _git(root, "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "-m", "--first-parent", sha)
+        names = _git(root, "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames",
+                     "--diff-filter=d", "-m", "--first-parent", sha)
         for path in sorted({p for p in names.split("\0") if p}):
             shown = mask(path, pats)
             if hits(path, pats):
                 out.append(f"{short}: {shown}: the file name holds a private word")
             if path.lower().endswith(SKIP_SUFFIXES):
                 continue
-            if path == PUBLIC_LISTS:
-                done = subprocess.run(["git", "-C", str(root), "show", f"{sha}:{path}"], capture_output=True, timeout=120,
-                                      check=False)
-                if done.returncode == 0 and hits(screened(path, done.stdout.decode("utf-8", errors="replace")), pats):
-                    out.append(f"{short}: {shown}: a private word")
-                continue
-            diff = _git(root, "show", "--format=", "--no-color", "--text", "--no-textconv", "--no-ext-diff", "--no-renames", "-U0", "-m",
-                        "--first-parent", sha, "--", f":(literal){path}")
-            added, in_hunk = [], False
-            for line in diff.split("\n"):  # not splitlines: the rest of a line after a form feed has no "+"
-                if line.startswith("@@"):
-                    in_hunk = True
-                    added.append("\0")  # lines of two hunks are not next to each other, so they hold no phrase together
-                elif line.startswith("diff --git "):
-                    in_hunk = False
-                elif in_hunk and line.startswith("+"):
-                    added.append(line[1:])
-            if hits("\n".join(added), pats):
-                out.append(f"{short}: {shown}: an added line holds a private word")
+            text = _git(root, "cat-file", "blob", f"{sha}:{path}")
+            if hits(screened(path, text), pats):
+                out.append(f"{short}: {shown}: a private word")
     return out
 
 
